@@ -84,6 +84,10 @@ tests/
 - **Azure 無料構成**：App Service F1 と Azure SQL Database の無料オファーで、期限なしに 0円で公開する。DB 接続はマネージド ID（パスワードなし）、デプロイは OIDC（シークレットキーなし）。
 - **マイグレーションは起動時に適用**：単一インスタンスのデモ環境なので、CI から DB にファイアウォールを開けるより安全で簡単な方法を選んだ。
 
+## 設計書
+
+業務フロー、画面、データベース（ER 図とテーブル定義）、業務ルール、方式の設計は [docs/design/](docs/design/README.md) にまとめています。
+
 ## ローカルで動かす
 
 必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）
