@@ -101,6 +101,38 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     [Fact]
+    public async Task 何も入力していない行は取り除いて登録する()
+    {
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["Lines[2].ProductId"] = string.Empty;
+        form["Lines[2].Quantity"] = string.Empty;
+        form["Lines[2].UnitPrice"] = string.Empty;
+
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        var saved = await LoadAsync(int.Parse(location[(location.LastIndexOf('/') + 1)..]));
+        Assert.Equal(2, saved.Lines.Count);
+    }
+
+    [Fact]
+    public async Task 入力途中の行があると登録できない()
+    {
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["Lines[2].Quantity"] = "1";
+
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("商品を選択してください。", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 合計のプレビューは入力が済んだ行だけを計算する()
     {
         var client = await ClientAsync();
