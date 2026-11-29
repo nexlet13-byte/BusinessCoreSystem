@@ -11,7 +11,7 @@ namespace BusinessCore.Application.Sales;
 
 /// <summary>受注の登録・変更・取消・照会。</summary>
 public sealed class SalesOrderService(
-    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, ICurrentUser currentUser, IUserDirectory users)
+    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, ICurrentUser currentUser)
 {
     public Task<PagedResult<SalesOrderListItem>> SearchAsync(SalesOrderSearch search, CancellationToken ct = default)
     {
@@ -71,11 +71,12 @@ public sealed class SalesOrderService(
         var settings = await ResolveSettingsAsync(customer, ct);
         var totals = new SalesOrderTotals(order.CalculateTax(settings), settings);
 
-        var staffName = (await users.ListAsync(ct)).FirstOrDefault(u => u.UserName == order.StaffUserName)?.DisplayName;
+        var staffName = await db.Employees.Where(e => e.Id == order.StaffEmployeeId).Select(e => e.Name).FirstOrDefaultAsync(ct);
+        var departmentName = await db.Departments.Where(d => d.Id == order.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync(ct);
 
         return new SalesOrderDetail(
             order.Id, order.OrderNumber, order.OrderDate, order.RequestedDeliveryDate,
-            customer.Code, customer.Name, staffName ?? order.StaffUserName, order.Note, order.Status, order.CanModify,
+            customer.Code, customer.Name, staffName, departmentName, order.Note, order.Status, order.CanModify,
             lines.Select(l => new SalesOrderLineDetail(
                 l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
                 l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity)).ToList(),
@@ -89,10 +90,14 @@ public sealed class SalesOrderService(
         return new SalesOrderSearch(From: today.AddMonths(-1), To: today);
     }
 
-    public SalesOrderInput NewInput()
-        => new() { OrderDate = timeProvider.Today(), StaffUserName = currentUser.UserName, Lines = [new SalesOrderLineInput()] };
+    public async Task<SalesOrderInput> NewInputAsync(CancellationToken ct = default)
+        => new() { OrderDate = timeProvider.Today(), StaffEmployeeId = await MyEmployeeIdAsync(ct), Lines = [new SalesOrderLineInput()] };
 
-    public Task<IReadOnlyList<UserOption>> StaffOptionsAsync(CancellationToken ct = default) => users.ListAsync(ct);
+    /// <summary>ログインユーザーに紐づく社員。紐づけがなければ null。</summary>
+    private Task<int?> MyEmployeeIdAsync(CancellationToken ct)
+        => db.Employees.Where(e => e.UserName == currentUser.UserName && e.IsActive)
+            .Select(e => (int?)e.Id)
+            .FirstOrDefaultAsync(ct);
 
     public async Task<(string OrderNumber, SalesOrderInput Input)> GetForEditAsync(int id, CancellationToken ct = default)
     {
@@ -108,7 +113,7 @@ public sealed class SalesOrderService(
             OrderDate = order.OrderDate,
             RequestedDeliveryDate = order.RequestedDeliveryDate,
             Note = order.Note,
-            StaffUserName = order.StaffUserName,
+            StaffEmployeeId = order.StaffEmployeeId,
             TaxAdjustments = order.TaxAdjustments
                 .Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount })
                 .ToList(),
@@ -216,9 +221,10 @@ public sealed class SalesOrderService(
                 existing?.TaxCategory ?? product!.TaxCategory);
         }).ToList();
 
-        // 担当者を指定しない場合は、操作しているユーザーにする。
-        var staff = string.IsNullOrWhiteSpace(input.StaffUserName) ? currentUser.UserName : input.StaffUserName;
-        if ((await users.ListAsync(ct)).All(u => u.UserName != staff))
+        // 担当者を指定しない場合は、操作しているユーザーの社員にする（紐づけがなければ未設定）。
+        var staffId = input.StaffEmployeeId ?? await MyEmployeeIdAsync(ct);
+        var staff = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == staffId, ct);
+        if (staffId is not null && (staff is null || (!staff.IsActive && order.StaffEmployeeId != staffId)))
         {
             throw new DomainException("選択した担当者は使えません。");
         }
@@ -226,7 +232,7 @@ public sealed class SalesOrderService(
         var settings = await ResolveSettingsAsync(customer, ct);
         order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings.AmountRounding);
         order.SetTaxAdjustments(EnteredTax(input), settings);
-        order.StaffUserName = staff;
+        order.AssignStaff(staff?.Id, staff?.DepartmentId);
     }
 
     private async Task<TradeSettings> ResolveSettingsAsync(Customer? customer, CancellationToken ct)

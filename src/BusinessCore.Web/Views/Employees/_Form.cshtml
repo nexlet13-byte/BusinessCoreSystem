@@ -1,0 +1,46 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model BusinessCore.Application.Masters.Employees.EmployeeInput
+@{
+    var userItems = ((IReadOnlyList<BusinessCore.Application.Abstractions.UserOption>)ViewBag.Users)
+        .Select(u => new SelectListItem(u.DisplayName + "（" + u.UserName + "）", u.UserName));
+    var department = new LookupFieldViewModel("部署", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.DepartmentItem);
+}
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <label asp-for="Code" class="form-label required"></label>
+        <input asp-for="Code" class="form-control font-monospace" />
+        <span asp-validation-for="Code" class="text-danger small"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Name" class="form-label required"></label>
+        <input asp-for="Name" class="form-control" />
+        <span asp-validation-for="Name" class="text-danger small"></span>
+    </div>
+    <div class="col-md-5">
+        <label asp-for="NameKana" class="form-label"></label>
+        <input asp-for="NameKana" class="form-control" />
+        <span asp-validation-for="NameKana" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="DepartmentId" class="form-label"></label>
+        <div class="js-lookup js-department" data-type="department">
+            <input type="hidden" asp-for="DepartmentId" class="js-lookup-id" />
+            <partial name="_LookupField" model="department" />
+        </div>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="UserName" class="form-label"></label>
+        <select asp-for="UserName" asp-items="userItems" class="form-select">
+            <option value="">（紐づけない）</option>
+        </select>
+        <div class="form-text">紐づけると、受注の担当者の初期値と担当者印に使います。</div>
+    </div>
+    <div class="col-12 form-check ms-1">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label asp-for="IsActive" class="form-check-label"></label>
+    </div>
+</div>

@@ -28,11 +28,13 @@
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("Units") @Active("Company")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("Units") @Active("Departments") @Active("Employees") @Active("Company")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
                             <ul class="dropdown-menu">
                                 <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
                                 <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
                                 <li><a class="dropdown-item" asp-controller="Units" asp-action="Index">単位</a></li>
+                                <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">部署</a></li>
+                                <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
                                 @if (user.IsInRole(Roles.Accounting) || user.IsInRole(Roles.Admin))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">会社</a></li>

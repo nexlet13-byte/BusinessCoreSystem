@@ -21,7 +21,7 @@ public sealed class SalesOrderInput
 
     [Display(Name = "担当者")]
     [StringLength(256)]
-    public string? StaffUserName { get; set; }
+    public int? StaffEmployeeId { get; set; }
 
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]

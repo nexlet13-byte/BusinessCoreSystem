@@ -7,5 +7,5 @@ namespace BusinessCore.Web.Controllers;
 /// <summary>自分の担当者印。</summary>
 public sealed class MySealController(SealService service) : AppController
 {
-    public async Task<IActionResult> Index(CancellationToken ct) => View(await service.GetMySealImageIdAsync(ct));
+    public async Task<IActionResult> Index(CancellationToken ct) => View(await service.GetMySealAsync(ct));
 }

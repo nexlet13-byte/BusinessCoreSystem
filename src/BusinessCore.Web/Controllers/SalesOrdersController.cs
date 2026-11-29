@@ -42,7 +42,7 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpGet]
-    public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", service.NewInput(), ct);
+    public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", await service.NewInputAsync(ct), ct);
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpPost]
@@ -137,7 +137,9 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
         }
 
         var productIds = input.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).ToList();
-        ViewBag.Staff = await service.StaffOptionsAsync(ct);
+        ViewBag.StaffItem = input.StaffEmployeeId is { } staffId
+            ? (await lookup.GetByIdsAsync(LookupType.Employee, [staffId], ct)).GetValueOrDefault(staffId)
+            : null;
         int[] customerIds = input.CustomerId is { } customerId ? [customerId] : [];
         var customers = await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct);
         ViewBag.CustomerItem = customers.Values.FirstOrDefault();

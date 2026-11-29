@@ -33,6 +33,7 @@ public sealed partial class DataSeeder(
         await SeedAccountsAsync(ct);
         await SeedCompanyProfileAsync(ct);
         await SeedUnitsAsync(ct);
+        await SeedEmployeesAsync(ct);
         if (includeSampleData)
         {
             await SeedSampleMastersAsync(ct);
@@ -143,6 +144,42 @@ public sealed partial class DataSeeder(
             TaxRounding = RoundingMode.Floor,
         });
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>デモユーザーに紐づく社員と部署。社員に紐づいていないデモユーザーの分だけ追加する。</summary>
+    private async Task SeedEmployeesAsync(CancellationToken ct)
+    {
+        (string UserName, string Code, string DepartmentCode, string DepartmentName)[] employees =
+        [
+            ("admin@demo.local", "E001", "900", "管理部"),
+            ("sales@demo.local", "E002", "100", "営業部"),
+            ("accounting@demo.local", "E003", "200", "経理部"),
+        ];
+
+        foreach (var (userName, code, departmentCode, departmentName) in employees)
+        {
+            if (await db.Employees.AnyAsync(e => e.UserName == userName || e.Code == code, ct))
+            {
+                continue;
+            }
+
+            var department = await db.Departments.FirstOrDefaultAsync(d => d.Code == departmentCode, ct);
+            if (department is null)
+            {
+                department = new Department { Code = departmentCode, Name = departmentName };
+                db.Departments.Add(department);
+                await db.SaveChangesAsync(ct);
+            }
+
+            db.Employees.Add(new Employee
+            {
+                Code = code,
+                Name = DemoUsers.Single(u => u.UserName == userName).DisplayName,
+                DepartmentId = department.Id,
+                UserName = userName,
+            });
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task SeedUnitsAsync(CancellationToken ct)

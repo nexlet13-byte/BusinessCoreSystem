@@ -43,8 +43,11 @@ public class SalesOrder : AuditableEntity
 
     public string? Note { get; private set; }
 
-    /// <summary>担当者（ログインユーザー名）。担当者印入りの帳票ではこの人の印を使う。</summary>
-    public string? StaffUserName { get; set; }
+    /// <summary>担当者（社員）。担当者印入りの帳票ではこの人の印を使う。</summary>
+    public int? StaffEmployeeId { get; private set; }
+
+    /// <summary>担当者の部署。後で異動しても伝票の部署が変わらないように保存する。</summary>
+    public int? DepartmentId { get; private set; }
 
     public SalesOrderStatus Status { get; private set; } = SalesOrderStatus.Ordered;
 
@@ -107,6 +110,19 @@ public class SalesOrder : AuditableEntity
         }
 
         Lines.RemoveRange(lines.Count, Lines.Count - lines.Count);
+    }
+
+    /// <summary>担当者を設定する。担当者が変わらなければ、部署は受注した時点のままにする。</summary>
+    public void AssignStaff(int? employeeId, int? departmentId)
+    {
+        EnsureModifiable("変更");
+        if (StaffEmployeeId == employeeId && DepartmentId is not null)
+        {
+            return;
+        }
+
+        StaffEmployeeId = employeeId;
+        DepartmentId = departmentId;
     }
 
     /// <summary>受注の税率ごとの消費税（手入力を反映）。</summary>

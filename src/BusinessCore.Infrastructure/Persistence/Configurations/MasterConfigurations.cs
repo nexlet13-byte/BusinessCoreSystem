@@ -107,15 +107,32 @@ internal sealed class SealImageConfiguration : IEntityTypeConfiguration<SealImag
     }
 }
 
-internal sealed class StaffSealConfiguration : IEntityTypeConfiguration<StaffSeal>
+internal sealed class DepartmentConfiguration : IEntityTypeConfiguration<Department>
 {
-    public void Configure(EntityTypeBuilder<StaffSeal> builder)
+    public void Configure(EntityTypeBuilder<Department> builder)
     {
-        builder.ToTable("StaffSeals", t => t.HasComment("担当者印"));
+        builder.ToTable("Departments", t => t.HasComment("部署マスタ"));
         builder.ConfigureAudit();
-        builder.Property(s => s.UserName).HasMaxLength(256).IsRequired();
-        builder.HasIndex(s => s.UserName).IsUnique();
-        builder.HasOne<SealImage>().WithMany().HasForeignKey(s => s.SealImageId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(d => d.Code).IsUnique();
+        builder.Property(d => d.Code).HasMaxLength(10).IsRequired();
+        builder.Property(d => d.Name).HasMaxLength(Department.NameMaxLength).IsRequired();
+    }
+}
+
+internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
+{
+    public void Configure(EntityTypeBuilder<Employee> builder)
+    {
+        builder.ToTable("Employees", t => t.HasComment("社員マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(e => e.Code).IsUnique();
+        builder.HasIndex(e => e.UserName).IsUnique().HasFilter("[UserName] IS NOT NULL");
+        builder.Property(e => e.Code).HasMaxLength(10).IsRequired();
+        builder.Property(e => e.Name).HasMaxLength(50).IsRequired();
+        builder.Property(e => e.NameKana).HasMaxLength(50);
+        builder.Property(e => e.UserName).HasMaxLength(256).HasComment("ログインユーザー名");
+        builder.HasOne<Department>().WithMany().HasForeignKey(e => e.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SealImage>().WithMany().HasForeignKey(e => e.SealImageId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

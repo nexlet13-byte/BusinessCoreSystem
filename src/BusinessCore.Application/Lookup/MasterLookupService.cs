@@ -17,6 +17,10 @@ public enum LookupType
     SalesOrder,
 
     Unit,
+
+    Department,
+
+    Employee,
 }
 
 /// <summary>検索画面とコード入力で使うマスタの1件。単位・単価・税率は商品のときだけ入る。</summary>
@@ -48,6 +52,24 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         if (type == LookupType.Unit)
         {
             return await SearchCodeMasterAsync<UnitOfMeasure>(k, code, page, includeInactive, ct);
+        }
+
+        if (type == LookupType.Department)
+        {
+            return await SearchCodeMasterAsync<Department>(k, code, page, includeInactive, ct);
+        }
+
+        if (type == LookupType.Employee)
+        {
+            var employees = db.Employees.AsNoTracking().Where(e => includeInactive || e.IsActive);
+            if (!string.IsNullOrEmpty(k))
+            {
+                employees = employees.Where(e => e.Code.Contains(code) || e.Name.Contains(k) || (e.NameKana != null && e.NameKana.Contains(k)));
+            }
+
+            return await employees.OrderBy(e => e.Code)
+                .Select(e => new LookupItem(e.Id, e.Code, e.Name, null, null, null))
+                .ToPagedResultAsync(page, PageSize, ct);
         }
 
         if (type == LookupType.Customer)
@@ -89,6 +111,19 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             return await FindCodeMasterAsync<UnitOfMeasure>(x => x.Code == normalized && (includeInactive || x.IsActive), ct);
         }
 
+        if (type == LookupType.Department)
+        {
+            return await FindCodeMasterAsync<Department>(x => x.Code == normalized && (includeInactive || x.IsActive), ct);
+        }
+
+        if (type == LookupType.Employee)
+        {
+            return await db.Employees.AsNoTracking()
+                .Where(e => e.Code == normalized && (includeInactive || e.IsActive))
+                .Select(e => new LookupItem(e.Id, e.Code, e.Name, null, null, null))
+                .FirstOrDefaultAsync(ct);
+        }
+
         if (type == LookupType.Customer)
         {
             return await db.Customers.AsNoTracking()
@@ -106,6 +141,22 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
     public async Task<IReadOnlyDictionary<int, LookupItem>> GetByIdsAsync(
         LookupType type, IReadOnlyCollection<int> ids, CancellationToken ct = default)
     {
+        if (type == LookupType.Department)
+        {
+            return await db.Departments.AsNoTracking()
+                .Where(d => ids.Contains(d.Id))
+                .Select(d => new LookupItem(d.Id, d.Code, d.Name, null, null, null))
+                .ToDictionaryAsync(d => d.Id, ct);
+        }
+
+        if (type == LookupType.Employee)
+        {
+            return await db.Employees.AsNoTracking()
+                .Where(e => ids.Contains(e.Id))
+                .Select(e => new LookupItem(e.Id, e.Code, e.Name, null, null, null))
+                .ToDictionaryAsync(e => e.Id, ct);
+        }
+
         if (type == LookupType.Unit)
         {
             return await db.Units.AsNoTracking()

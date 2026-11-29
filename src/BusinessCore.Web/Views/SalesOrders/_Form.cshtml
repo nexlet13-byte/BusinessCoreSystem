@@ -1,12 +1,11 @@
-@using Microsoft.AspNetCore.Mvc.Rendering
+
 @using Microsoft.AspNetCore.Mvc.ViewFeatures
 @model BusinessCore.Application.Sales.SalesOrderInput
 @{
     const string templatePrefix = "Lines[__index__]";
     var customer = (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem;
 
-    var staffItems = ((IReadOnlyList<BusinessCore.Application.Abstractions.UserOption>)ViewBag.Staff)
-        .Select(u => new SelectListItem(u.DisplayName, u.UserName));
+    var staff = new LookupFieldViewModel("担当者", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.StaffItem);
 
     ViewDataDictionary LineViewData(string prefix)
         => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
@@ -35,11 +34,14 @@
             <input asp-for="RequestedDeliveryDate" class="form-control" />
             <span asp-validation-for="RequestedDeliveryDate" class="text-danger small"></span>
         </div>
-        <div class="col-md-3">
-            <label asp-for="StaffUserName" class="form-label"></label>
-            <select asp-for="StaffUserName" asp-items="staffItems" class="form-select"></select>
+        <div class="col-md-5">
+            <label asp-for="StaffEmployeeId" class="form-label"></label>
+            <div class="js-lookup js-staff" data-type="employee">
+                <input type="hidden" asp-for="StaffEmployeeId" class="js-lookup-id" />
+                <partial name="_LookupField" model="staff" />
+            </div>
         </div>
-        <div class="col-md-9">
+        <div class="col-md-7">
             <label asp-for="Note" class="form-label"></label>
             <input asp-for="Note" class="form-control" />
             <span asp-validation-for="Note" class="text-danger small"></span>

@@ -1,0 +1,75 @@
+using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Masters.Employees;
+using BusinessCore.Web.Infrastructure;
+using BusinessCore.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BusinessCore.Web.Controllers;
+
+/// <summary>社員マスタ。照会は全員、登録・変更は管理者。</summary>
+public sealed class EmployeesController(EmployeeService service, MasterLookupService lookup) : AppController
+{
+    public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
+    {
+        var result = await service.SearchAsync(keyword, includeInactive, page, ct);
+        ViewBag.Keyword = keyword;
+        ViewBag.IncludeInactive = includeInactive;
+        ViewBag.Users = (await service.UserOptionsAsync(ct)).ToDictionary(u => u.UserName, u => u.DisplayName);
+        ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
+        {
+            ["keyword"] = keyword,
+            ["includeInactive"] = includeInactive.ToString(),
+        });
+        return View(result);
+    }
+
+    [Authorize(Roles = Roles.Admin)]
+    [HttpGet]
+    public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new EmployeeInput(), ct);
+
+    [Authorize(Roles = Roles.Admin)]
+    [HttpPost]
+    public async Task<IActionResult> Create(EmployeeInput input, CancellationToken ct)
+    {
+        if (!await TryExecuteAsync(() => service.CreateAsync(input, ct)))
+        {
+            return await FormViewAsync("Create", input, ct);
+        }
+
+        SetSuccessMessage($"社員「{input.Name}」を登録しました。");
+        return RedirectToAction(nameof(Index));
+    }
+
+    [Authorize(Roles = Roles.Admin)]
+    [HttpGet]
+    public async Task<IActionResult> Edit(int id, CancellationToken ct)
+    {
+        ViewBag.Id = id;
+        return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
+    }
+
+    [Authorize(Roles = Roles.Admin)]
+    [HttpPost]
+    public async Task<IActionResult> Edit(int id, EmployeeInput input, CancellationToken ct)
+    {
+        if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
+        {
+            ViewBag.Id = id;
+            return await FormViewAsync("Edit", input, ct);
+        }
+
+        SetSuccessMessage($"社員「{input.Name}」を更新しました。");
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> FormViewAsync(string viewName, EmployeeInput input, CancellationToken ct)
+    {
+        ViewBag.DepartmentItem = input.DepartmentId is { } id
+            ? (await lookup.GetByIdsAsync(LookupType.Department, [id], ct)).GetValueOrDefault(id)
+            : null;
+        ViewBag.Users = await service.UserOptionsAsync(ct);
+        return View(viewName, input);
+    }
+}

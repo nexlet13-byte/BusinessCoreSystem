@@ -24,7 +24,9 @@ public interface IAppDbContext
 
     DbSet<SealImage> SealImages { get; }
 
-    DbSet<StaffSeal> StaffSeals { get; }
+    DbSet<Department> Departments { get; }
+
+    DbSet<Employee> Employees { get; }
 
     DbSet<UnitOfMeasure> Units { get; }
 

@@ -3,6 +3,7 @@ using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
+using BusinessCore.Application.Masters.Employees;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Application.Sales;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<CustomerService>();
         services.AddScoped<ProductService>();
+        services.AddScoped<EmployeeService>();
         services.AddScoped(typeof(CodeMasterService<>));
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<AccountService>();

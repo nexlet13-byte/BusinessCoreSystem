@@ -7,6 +7,9 @@ namespace BusinessCore.Application.Masters.Company;
 
 public sealed record SealContent(byte[] Content, string ContentType);
 
+/// <summary>自分の担当者印。<paramref name="EmployeeName"/> が null なら、社員に紐づいていない。</summary>
+public sealed record MySeal(string? EmployeeName, int? ImageId);
+
 /// <summary>社印と担当者印の登録・削除・取得。差し替えた古い画像は削除する。</summary>
 public sealed class SealService(IAppDbContext db, ICurrentUser currentUser)
 {
@@ -39,42 +42,38 @@ public sealed class SealService(IAppDbContext db, ICurrentUser currentUser)
         await db.SaveChangesAsync(ct);
     }
 
-    public Task<int?> GetMySealImageIdAsync(CancellationToken ct = default)
-        => db.StaffSeals.AsNoTracking()
-            .Where(s => s.UserName == currentUser.UserName)
-            .Select(s => (int?)s.SealImageId)
-            .FirstOrDefaultAsync(ct);
+    public async Task<MySeal> GetMySealAsync(CancellationToken ct = default)
+        => await db.Employees.AsNoTracking()
+            .Where(e => e.UserName == currentUser.UserName)
+            .Select(e => new MySeal(e.Name, e.SealImageId))
+            .FirstOrDefaultAsync(ct)
+            ?? new MySeal(null, null);
 
     public async Task SetMySealAsync(byte[] content, CancellationToken ct = default)
     {
+        var employee = await db.Employees.FirstOrDefaultAsync(e => e.UserName == currentUser.UserName, ct)
+            ?? throw new DomainException("社員マスタでログインユーザーを紐づけてから登録してください。");
+
+        var oldId = employee.SealImageId;
         var image = SealImage.Create(content);
         db.SealImages.Add(image);
         await db.SaveChangesAsync(ct);
 
-        var seal = await db.StaffSeals.FirstOrDefaultAsync(s => s.UserName == currentUser.UserName, ct);
-        if (seal is null)
-        {
-            db.StaffSeals.Add(new StaffSeal { UserName = currentUser.UserName, SealImageId = image.Id });
-        }
-        else
-        {
-            await RemoveImageAsync(seal.SealImageId, ct);
-            seal.SealImageId = image.Id;
-        }
-
+        employee.SealImageId = image.Id;
+        await RemoveImageAsync(oldId, ct);
         await db.SaveChangesAsync(ct);
     }
 
     public async Task DeleteMySealAsync(CancellationToken ct = default)
     {
-        var seal = await db.StaffSeals.FirstOrDefaultAsync(s => s.UserName == currentUser.UserName, ct);
-        if (seal is null)
+        var employee = await db.Employees.FirstOrDefaultAsync(e => e.UserName == currentUser.UserName, ct);
+        if (employee?.SealImageId is not { } imageId)
         {
             return;
         }
 
-        db.StaffSeals.Remove(seal);
-        await RemoveImageAsync(seal.SealImageId, ct);
+        employee.SealImageId = null;
+        await RemoveImageAsync(imageId, ct);
         await db.SaveChangesAsync(ct);
     }
 
