@@ -192,9 +192,14 @@ public class SalesOrder : AuditableEntity
             throw new DomainException($"{lineNo}行目：単価は0以上にしてください。");
         }
 
-        if (decimal.Round(line.Quantity, 2) != line.Quantity || decimal.Round(line.UnitPrice, 2) != line.UnitPrice)
+        if (decimal.Round(line.Quantity, 2) != line.Quantity)
         {
-            throw new DomainException($"{lineNo}行目：数量と単価は小数第2位までで入力してください。");
+            throw new DomainException($"{lineNo}行目：数量は小数第2位までで入力してください。");
+        }
+
+        if (decimal.Round(line.UnitPrice, 3) != line.UnitPrice)
+        {
+            throw new DomainException($"{lineNo}行目：単価は小数第3位までで入力してください。");
         }
     }
 

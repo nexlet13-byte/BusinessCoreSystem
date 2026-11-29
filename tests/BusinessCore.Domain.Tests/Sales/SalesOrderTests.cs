@@ -45,9 +45,20 @@ public class SalesOrderTests
     [InlineData(-1, 100)]
     [InlineData(1, -1)]
     [InlineData(1.005, 100)]
+    [InlineData(1, 100.0005)]
     public void 不正な数量や単価は登録できない(double quantity, double unitPrice)
     {
         Assert.Throws<DomainException>(() => Order(Line((decimal)quantity, (decimal)unitPrice)));
+    }
+
+    [Fact]
+    public void 単価は小数第3位まで登録でき金額は円単位になる()
+    {
+        // 3 × 12.345 = 37.035 → 37
+        var order = Order(Line(3, 12.345m));
+
+        Assert.Equal(12.345m, order.Lines[0].UnitPrice);
+        Assert.Equal(37m, order.Lines[0].Amount);
     }
 
     [Fact]
