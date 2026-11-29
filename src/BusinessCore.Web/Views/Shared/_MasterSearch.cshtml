@@ -1,0 +1,16 @@
+@model MasterSearchViewModel
+
+<form method="get" class="row g-2 align-items-center mb-3">
+    <div class="col-sm-6 col-lg-4">
+        <div class="js-lookup" data-type="@Model.LookupName" data-free data-include-inactive>
+            <partial name="_LookupField" model='new LookupFieldViewModel(Model.Label + "のコード・名称", null, InputName: "keyword", Value: Model.Keyword, ShowName: false)' />
+        </div>
+    </div>
+    <div class="col-auto form-check ms-2">
+        <input type="checkbox" name="includeInactive" value="true" class="form-check-input" id="includeInactive" checked="@Model.IncludeInactive" />
+        <label class="form-check-label" for="includeInactive">無効も表示</label>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>

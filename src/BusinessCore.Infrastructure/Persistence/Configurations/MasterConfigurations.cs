@@ -48,7 +48,7 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(p => p.Code).IsUnique();
         builder.Property(p => p.Code).HasMaxLength(20).IsRequired().HasComment("商品コード");
         builder.Property(p => p.Name).HasMaxLength(100).IsRequired().HasComment("商品名");
-        builder.Property(p => p.Unit).HasMaxLength(10).IsRequired();
+        builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(p => p.UnitId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（税抜）");
         builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
     }
@@ -81,6 +81,18 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(p => p.TaxCalculationUnit).HasDefaultValue(TaxCalculationUnit.Invoice).ValueGeneratedNever()
             .HasComment("消費税の計算単位（1=請求、2=伝票、3=明細）");
         builder.Property(p => p.AmountRounding).HasDefaultValue(RoundingMode.Floor).ValueGeneratedNever().HasComment("金額の端数処理");
+    }
+}
+
+internal sealed class UnitOfMeasureConfiguration : IEntityTypeConfiguration<UnitOfMeasure>
+{
+    public void Configure(EntityTypeBuilder<UnitOfMeasure> builder)
+    {
+        builder.ToTable("Units", t => t.HasComment("単位マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(u => u.Code).IsUnique();
+        builder.Property(u => u.Code).HasMaxLength(10).IsRequired();
+        builder.Property(u => u.Name).HasMaxLength(UnitOfMeasure.NameMaxLength).IsRequired();
     }
 }
 

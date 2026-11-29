@@ -1,4 +1,5 @@
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Web.Infrastructure;
 using BusinessCore.Web.Models;
@@ -8,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>商品マスタ。照会は全員、登録・変更は営業と管理者。</summary>
-public sealed class ProductsController(ProductService service) : AppController
+public sealed class ProductsController(ProductService service, MasterLookupService lookup) : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -25,7 +26,7 @@ public sealed class ProductsController(ProductService service) : AppController
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpGet]
-    public IActionResult Create() => View(new ProductInput());
+    public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new ProductInput(), ct);
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpPost]
@@ -33,7 +34,7 @@ public sealed class ProductsController(ProductService service) : AppController
     {
         if (!await TryExecuteAsync(() => service.CreateAsync(input, ct)))
         {
-            return View(input);
+            return await FormViewAsync("Create", input, ct);
         }
 
         SetSuccessMessage($"商品「{input.Name}」を登録しました。");
@@ -45,7 +46,7 @@ public sealed class ProductsController(ProductService service) : AppController
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
         ViewBag.Id = id;
-        return View(await service.GetForEditAsync(id, ct));
+        return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
@@ -55,10 +56,18 @@ public sealed class ProductsController(ProductService service) : AppController
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
             ViewBag.Id = id;
-            return View(input);
+            return await FormViewAsync("Edit", input, ct);
         }
 
         SetSuccessMessage($"商品「{input.Name}」を更新しました。");
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> FormViewAsync(string viewName, ProductInput input, CancellationToken ct)
+    {
+        ViewBag.UnitItem = input.UnitId is { } unitId
+            ? (await lookup.GetByIdsAsync(LookupType.Unit, [unitId], ct)).GetValueOrDefault(unitId)
+            : null;
+        return View(viewName, input);
     }
 }

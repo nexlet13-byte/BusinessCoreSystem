@@ -10,8 +10,8 @@ public class Product : AuditableEntity
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>単位（個、箱、kg など）。</summary>
-    public string Unit { get; set; } = "個";
+    /// <summary>単位マスタ（<see cref="UnitOfMeasure"/>）の Id。</summary>
+    public int UnitId { get; set; }
 
     /// <summary>標準販売単価（税抜）。</summary>
     public decimal UnitPrice { get; set; }

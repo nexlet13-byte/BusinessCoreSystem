@@ -30,9 +30,11 @@ public sealed class ProductService(IAppDbContext db)
             query = query.Where(p => p.Code.Contains(k) || p.Name.Contains(k));
         }
 
-        return query
-            .OrderBy(p => p.Code)
-            .Select(p => new ProductListItem(p.Id, p.Code, p.Name, p.Unit, p.UnitPrice, p.TaxCategory, p.IsActive))
+        return (
+            from p in query
+            join u in db.Units on p.UnitId equals u.Id
+            orderby p.Code
+            select new ProductListItem(p.Id, p.Code, p.Name, u.Name, p.UnitPrice, p.TaxCategory, p.IsActive))
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
 
@@ -47,6 +49,7 @@ public sealed class ProductService(IAppDbContext db)
     {
         ArgumentNullException.ThrowIfNull(input);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: null, ct);
+        await EnsureUnitIsSelectableAsync(input.UnitId, currentUnitId: null, ct);
 
         var product = new Product();
         input.ApplyTo(product);
@@ -61,6 +64,7 @@ public sealed class ProductService(IAppDbContext db)
         var product = await db.Products.SingleOrDefaultAsync(p => p.Id == id, ct)
             ?? throw NotFoundException.For<Product>(id);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: id, ct);
+        await EnsureUnitIsSelectableAsync(input.UnitId, product.UnitId, ct);
 
         input.ApplyTo(product);
         if (input.RowVersion is not null)
@@ -75,6 +79,15 @@ public sealed class ProductService(IAppDbContext db)
         catch (DbUpdateConcurrencyException ex)
         {
             throw new ConcurrencyException("他のユーザーが先に更新しました。画面を開き直してから、もう一度操作してください。", ex);
+        }
+    }
+
+    /// <summary>無効な単位は新しく選べない（登録済みの商品がそのまま使うのはよい）。</summary>
+    private async Task EnsureUnitIsSelectableAsync(int? unitId, int? currentUnitId, CancellationToken ct)
+    {
+        if (!await db.Units.AnyAsync(u => u.Id == unitId && (u.IsActive || u.Id == currentUnitId), ct))
+        {
+            throw new DomainException("単位を選択してください。");
         }
     }
 

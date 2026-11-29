@@ -32,6 +32,7 @@ public sealed partial class DataSeeder(
         await SeedRolesAndUsersAsync();
         await SeedAccountsAsync(ct);
         await SeedCompanyProfileAsync(ct);
+        await SeedUnitsAsync(ct);
         if (includeSampleData)
         {
             await SeedSampleMastersAsync(ct);
@@ -144,6 +145,18 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    private async Task SeedUnitsAsync(CancellationToken ct)
+    {
+        if (await db.Units.AnyAsync(ct))
+        {
+            return;
+        }
+
+        string[] names = ["個", "袋", "箱", "台", "本", "枚", "kg", "式"];
+        db.Units.AddRange(names.Select((name, i) => new UnitOfMeasure { Code = $"{i + 1:D2}", Name = name }));
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task SeedSampleMastersAsync(CancellationToken ct)
     {
         if (!await db.Customers.AnyAsync(ct))
@@ -156,12 +169,13 @@ public sealed partial class DataSeeder(
 
         if (!await db.Products.AnyAsync(ct))
         {
+            var units = await db.Units.ToDictionaryAsync(u => u.Name, u => u.Id, ct);
             db.Products.AddRange(
-                new Product { Code = "P-1001", Name = "業務用コーヒー豆 1kg", Unit = "袋", UnitPrice = 2_400m, TaxCategory = TaxCategory.Reduced },
-                new Product { Code = "P-1002", Name = "緑茶ティーバッグ 100包", Unit = "箱", UnitPrice = 1_280m, TaxCategory = TaxCategory.Reduced },
-                new Product { Code = "P-2001", Name = "紙コップ 7オンス 1000個", Unit = "箱", UnitPrice = 3_150m, TaxCategory = TaxCategory.Standard },
-                new Product { Code = "P-2002", Name = "コーヒーメーカー 業務用", Unit = "台", UnitPrice = 48_000m, TaxCategory = TaxCategory.Standard },
-                new Product { Code = "P-2003", Name = "ペーパーフィルター 500枚", Unit = "箱", UnitPrice = 105m, TaxCategory = TaxCategory.Standard });
+                new Product { Code = "P-1001", Name = "業務用コーヒー豆 1kg", UnitId = units["袋"], UnitPrice = 2_400m, TaxCategory = TaxCategory.Reduced },
+                new Product { Code = "P-1002", Name = "緑茶ティーバッグ 100包", UnitId = units["箱"], UnitPrice = 1_280m, TaxCategory = TaxCategory.Reduced },
+                new Product { Code = "P-2001", Name = "紙コップ 7オンス 1000個", UnitId = units["箱"], UnitPrice = 3_150m, TaxCategory = TaxCategory.Standard },
+                new Product { Code = "P-2002", Name = "コーヒーメーカー 業務用", UnitId = units["台"], UnitPrice = 48_000m, TaxCategory = TaxCategory.Standard },
+                new Product { Code = "P-2003", Name = "ペーパーフィルター 500枚", UnitId = units["箱"], UnitPrice = 105m, TaxCategory = TaxCategory.Standard });
         }
 
         await db.SaveChangesAsync(ct);

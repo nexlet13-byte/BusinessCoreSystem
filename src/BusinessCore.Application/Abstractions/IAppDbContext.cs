@@ -26,6 +26,12 @@ public interface IAppDbContext
 
     DbSet<StaffSeal> StaffSeals { get; }
 
+    DbSet<UnitOfMeasure> Units { get; }
+
+    /// <summary>共通の処理で、型を指定してマスタを扱う。</summary>
+    DbSet<TEntity> CodeMasters<TEntity>()
+        where TEntity : CodeMaster;
+
     /// <summary>子の明細だけが変わった場合でも、親を更新対象にして行バージョンを進める。</summary>
     void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity;

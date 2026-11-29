@@ -194,6 +194,9 @@ public sealed class SalesOrderService(
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
 
+            var unitIds = products.Values.Select(p => p.UnitId).ToList();
+            var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+
         var specs = input.Lines.Select((line, index) =>
         {
             // すでに受注にある商品は、受注した時点の商品名・単位・税区分を引き継ぐ。
@@ -207,7 +210,7 @@ public sealed class SalesOrderService(
             return new SalesOrderLineSpec(
                 line.ProductId!.Value,
                 existing?.ProductName ?? product!.Name,
-                existing?.Unit ?? product!.Unit,
+                existing?.Unit ?? units[product!.UnitId],
                 line.Quantity ?? 0,
                 line.UnitPrice ?? -1,
                 existing?.TaxCategory ?? product!.TaxCategory);

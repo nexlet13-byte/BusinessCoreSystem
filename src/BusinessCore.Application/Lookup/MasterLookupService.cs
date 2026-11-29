@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
@@ -14,6 +15,8 @@ public enum LookupType
 
     /// <summary>受注番号の検索（一覧の検索条件で使う）。</summary>
     SalesOrder,
+
+    Unit,
 }
 
 /// <summary>検索画面とコード入力で使うマスタの1件。単位・単価・税率は商品のときだけ入る。</summary>
@@ -42,6 +45,11 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             return await SearchSalesOrdersAsync(k, code, page, ct);
         }
 
+        if (type == LookupType.Unit)
+        {
+            return await SearchCodeMasterAsync<UnitOfMeasure>(k, code, page, includeInactive, ct);
+        }
+
         if (type == LookupType.Customer)
         {
             var customers = db.Customers.AsNoTracking().Where(c => includeInactive || c.IsActive);
@@ -55,14 +63,16 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
                 .ToPagedResultAsync(page, PageSize, ct);
         }
 
-        var products = db.Products.AsNoTracking().Where(p => p.IsActive);
+        var products = db.Products.AsNoTracking().Where(p => includeInactive || p.IsActive);
         if (!string.IsNullOrEmpty(k))
         {
             products = products.Where(p => p.Code.Contains(code) || p.Name.Contains(k));
         }
 
         var result = await products.OrderBy(p => p.Code).ToPagedResultAsync(page, PageSize, ct);
-        return new PagedResult<LookupItem>(result.Items.Select(ToItem).ToList(), result.Page, result.PageSize, result.TotalCount);
+        var units = await UnitNamesAsync(result.Items, ct);
+        return new PagedResult<LookupItem>(
+            result.Items.Select(p => ToItem(p, units)).ToList(), result.Page, result.PageSize, result.TotalCount);
     }
 
     public async Task<LookupItem?> FindByCodeAsync(
@@ -74,6 +84,11 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         }
 
         var normalized = NormalizeCode(code);
+        if (type == LookupType.Unit)
+        {
+            return await FindCodeMasterAsync<UnitOfMeasure>(x => x.Code == normalized && (includeInactive || x.IsActive), ct);
+        }
+
         if (type == LookupType.Customer)
         {
             return await db.Customers.AsNoTracking()
@@ -82,14 +97,23 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
                 .FirstOrDefaultAsync(ct);
         }
 
-        var product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.IsActive && p.Code == normalized, ct);
-        return product is null ? null : ToItem(product);
+        var product = await db.Products.AsNoTracking()
+            .FirstOrDefaultAsync(p => (includeInactive || p.IsActive) && p.Code == normalized, ct);
+        return product is null ? null : ToItem(product, await UnitNamesAsync([product], ct));
     }
 
     /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>
     public async Task<IReadOnlyDictionary<int, LookupItem>> GetByIdsAsync(
         LookupType type, IReadOnlyCollection<int> ids, CancellationToken ct = default)
     {
+        if (type == LookupType.Unit)
+        {
+            return await db.Units.AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .Select(u => new LookupItem(u.Id, u.Code, u.Name, null, null, null))
+                .ToDictionaryAsync(u => u.Id, ct);
+        }
+
         if (type == LookupType.Customer)
         {
             return await db.Customers.AsNoTracking()
@@ -99,7 +123,8 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         }
 
         var products = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
-        return products.Select(ToItem).ToDictionary(p => p.Id);
+        var units = await UnitNamesAsync(products, ct);
+        return products.Select(p => ToItem(p, units)).ToDictionary(p => p.Id);
     }
 
     /// <summary>受注番号か得意先名で検索する。受注番号の降順。名称欄には受注日と得意先名を出す。</summary>
@@ -122,6 +147,34 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         return new PagedResult<LookupItem>(items, result.Page, result.PageSize, result.TotalCount);
     }
 
-    private LookupItem ToItem(Product p)
-        => new(p.Id, p.Code, p.Name, p.Unit, p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label);
+    private Task<PagedResult<LookupItem>> SearchCodeMasterAsync<T>(
+        string? keyword, string code, int page, bool includeInactive, CancellationToken ct)
+        where T : CodeMaster
+    {
+        var query = db.CodeMasters<T>().AsNoTracking().Where(x => includeInactive || x.IsActive);
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            query = query.Where(x => x.Code.Contains(code) || x.Name.Contains(keyword));
+        }
+
+        return query.OrderBy(x => x.Code)
+            .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
+            .ToPagedResultAsync(page, PageSize, ct);
+    }
+
+    private Task<LookupItem?> FindCodeMasterAsync<T>(Expression<Func<T, bool>> predicate, CancellationToken ct)
+        where T : CodeMaster
+        => db.CodeMasters<T>().AsNoTracking()
+            .Where(predicate)
+            .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
+            .FirstOrDefaultAsync(ct);
+
+    private async Task<IReadOnlyDictionary<int, string>> UnitNamesAsync(IEnumerable<Product> products, CancellationToken ct)
+    {
+        var ids = products.Select(p => p.UnitId).Distinct().ToList();
+        return await db.Units.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+    }
+
+    private LookupItem ToItem(Product p, IReadOnlyDictionary<int, string> units)
+        => new(p.Id, p.Code, p.Name, units[p.UnitId], p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label);
 }

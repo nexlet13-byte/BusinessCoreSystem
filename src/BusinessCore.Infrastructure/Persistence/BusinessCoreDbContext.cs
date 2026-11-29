@@ -26,6 +26,12 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<StaffSeal> StaffSeals => Set<StaffSeal>();
 
+    public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();
+
+    public DbSet<TEntity> CodeMasters<TEntity>()
+        where TEntity : CodeMaster
+        => Set<TEntity>();
+
     public void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity
         => Entry(entity).Property(e => e.UpdatedAt).IsModified = true;
