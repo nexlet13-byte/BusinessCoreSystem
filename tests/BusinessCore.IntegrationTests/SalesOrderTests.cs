@@ -116,16 +116,38 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         Assert.DoesNotContain("10% 対象", html, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task 商品を選ぶと単価と税率を返す()
+    [Theory]
+    [InlineData("P-1001")]
+    [InlineData("p-1001")]
+    [InlineData("Ｐ－１００１")] // 全角で入力しても一致する
+    public async Task 商品コードから単価と税率を返す(string code)
     {
         var client = await ClientAsync();
-        var beans = await QueryAsync(db => db.Products.Where(p => p.Code == "P-1001").Select(p => p.Id).SingleAsync());
 
-        var json = await client.GetStringAsync(new Uri($"/SalesOrders/ProductLookup?productId={beans}", UriKind.Relative));
+        var json = await client.GetStringAsync(new Uri($"/Lookup/ByCode?type=product&code={Uri.EscapeDataString(code)}", UriKind.Relative));
 
+        Assert.Contains("\"code\":\"P-1001\"", json, StringComparison.Ordinal);
         Assert.Contains("\"unitPrice\":2400", json, StringComparison.Ordinal);
-        Assert.Contains("\"unit\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"taxLabel\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 無効なマスタと存在しないコードは選べない()
+    {
+        var client = await ClientAsync();
+        await QueryAsync(async db =>
+        {
+            db.Customers.Add(new Domain.Masters.Customer { Code = "Z-OFF", Name = "取引停止の得意先", IsActive = false });
+            return await db.SaveChangesAsync();
+        });
+
+        var inactive = await client.GetAsync(new Uri("/Lookup/ByCode?type=customer&code=Z-OFF", UriKind.Relative));
+        var missing = await client.GetAsync(new Uri("/Lookup/ByCode?type=product&code=NONE", UriKind.Relative));
+        var search = await client.GetStringAsync(new Uri("/Lookup/Search?type=customer&keyword=Z-OFF", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, inactive.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Contains("\"totalCount\":0", search, StringComparison.Ordinal);
     }
 
     [Fact]
