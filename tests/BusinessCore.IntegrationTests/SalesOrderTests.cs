@@ -87,6 +87,20 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     [Fact]
+    public async Task 単価の小数第3位が丸められずに保存される()
+    {
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["Lines[0].UnitPrice"] = "12.345";
+
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.True(await QueryAsync(db => db.SalesOrders.AnyAsync(o => o.Lines.Any(l => l.UnitPrice == 12.345m))));
+    }
+
+    [Fact]
     public async Task 合計のプレビューは入力が済んだ行だけを計算する()
     {
         var client = await ClientAsync();
