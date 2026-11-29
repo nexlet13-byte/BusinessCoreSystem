@@ -1,4 +1,5 @@
 using System.Net;
+using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 using BusinessCore.Infrastructure.Persistence;
@@ -43,10 +44,16 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         };
     }
 
-    private async Task<int> CreateOrderAsync(HttpClient client)
+    private async Task<int> CreateOrderAsync(HttpClient client, DateTime? orderDate = null)
     {
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
-        var response = await client.PostFormAsync("/SalesOrders/Create", token, await MixedOrderFormAsync());
+        var form = await MixedOrderFormAsync();
+        if (orderDate is { } date)
+        {
+            form["OrderDate"] = date.ToString("yyyy-MM-dd");
+        }
+
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var location = response.Headers.Location!.ToString();
@@ -55,6 +62,46 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
     private Task<SalesOrder> LoadAsync(int id)
         => QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id));
+
+    [Fact]
+    public async Task 一覧は受注日が1ヵ月前から当日までを初期値にし番号の降順で表示する()
+    {
+        var client = await ClientAsync();
+        var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, BusinessCalendar.Japan).Date;
+        var older = await CreateOrderAsync(client, today.AddDays(-3));
+        var newer = await CreateOrderAsync(client, today.AddDays(-10));
+        var outOfRange = await CreateOrderAsync(client, today.AddMonths(-2));
+        var olderNumber = (await LoadAsync(older)).OrderNumber;
+        var newerNumber = (await LoadAsync(newer)).OrderNumber;
+        var outNumber = (await LoadAsync(outOfRange)).OrderNumber;
+
+        var html = await client.GetStringAsync("/SalesOrders");
+
+        Assert.Contains($"value=\"{today.AddMonths(-1):yyyy-MM-dd}\"", html, StringComparison.Ordinal);
+        Assert.Contains($"value=\"{today:yyyy-MM-dd}\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(outNumber, html, StringComparison.Ordinal);
+        // 受注日の新しい順ではなく、受注番号の降順。
+        Assert.True(html.IndexOf(newerNumber, StringComparison.Ordinal) < html.IndexOf(olderNumber, StringComparison.Ordinal));
+
+        // 日付を空にして検索すると、期間で絞らない。
+        var all = await client.GetStringAsync("/SalesOrders?searched=true&from=&to=");
+        Assert.Contains(outNumber, all, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 一覧は受注番号と得意先コードで絞り込める()
+    {
+        var client = await ClientAsync();
+        var number = (await LoadAsync(await CreateOrderAsync(client))).OrderNumber;
+        var link = $">{number}</a>";
+
+        Assert.Contains(link, await client.GetStringAsync($"/SalesOrders?searched=true&orderNumber={number.ToLowerInvariant()}"), StringComparison.Ordinal);
+        Assert.Contains(link, await client.GetStringAsync($"/SalesOrders?searched=true&orderNumber={number}&customerCode=c0002"), StringComparison.Ordinal);
+        Assert.DoesNotContain(link, await client.GetStringAsync($"/SalesOrders?searched=true&orderNumber={number}&customerCode=C0001"), StringComparison.Ordinal);
+
+        var found = await client.GetStringAsync($"/Lookup/Search?type=salesOrder&keyword={number}");
+        Assert.Contains($"\"code\":\"{number}\"", found, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task 受注を登録すると番号が振られ税区分と金額が明細に保存される()
