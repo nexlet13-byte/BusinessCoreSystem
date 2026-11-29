@@ -1,0 +1,192 @@
+using System.Net;
+using BusinessCore.Domain.Sales;
+using BusinessCore.Domain.Tax;
+using BusinessCore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BusinessCore.IntegrationTests;
+
+public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+{
+    private async Task<HttpClient> ClientAsync(string userName = "sales@demo.local")
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync(userName);
+        return client;
+    }
+
+    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
+    }
+
+    /// <summary>軽減税率（コーヒー豆 2,400円）と標準税率（フィルター 105円）が混ざった受注の入力。</summary>
+    private async Task<Dictionary<string, string>> MixedOrderFormAsync()
+    {
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var beans = await QueryAsync(db => db.Products.Where(p => p.Code == "P-1001").Select(p => p.Id).SingleAsync());
+        var filter = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+
+        return new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}",
+            ["OrderDate"] = "2027-01-20",
+            ["Lines[0].ProductId"] = $"{beans}",
+            ["Lines[0].Quantity"] = "2",
+            ["Lines[0].UnitPrice"] = "2400",
+            ["Lines[1].ProductId"] = $"{filter}",
+            ["Lines[1].Quantity"] = "3",
+            ["Lines[1].UnitPrice"] = "105",
+        };
+    }
+
+    private async Task<int> CreateOrderAsync(HttpClient client)
+    {
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, await MixedOrderFormAsync());
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        return int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+    }
+
+    private Task<SalesOrder> LoadAsync(int id)
+        => QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id));
+
+    [Fact]
+    public async Task 受注を登録すると番号が振られ税区分と金額が明細に保存される()
+    {
+        var client = await ClientAsync();
+
+        var first = await LoadAsync(await CreateOrderAsync(client));
+        var second = await LoadAsync(await CreateOrderAsync(client));
+
+        Assert.Matches("^SO\\d{6}$", first.OrderNumber);
+        Assert.NotEqual(first.OrderNumber, second.OrderNumber);
+        Assert.Equal(SalesOrderStatus.Ordered, first.Status);
+        var lines = first.Lines.OrderBy(l => l.LineNo).ToList();
+        Assert.Equal((TaxCategory.Reduced, 4_800m), (lines[0].TaxCategory, lines[0].Amount));
+        Assert.Equal((TaxCategory.Standard, 315m), (lines[1].TaxCategory, lines[1].Amount));
+    }
+
+    [Fact]
+    public async Task 受注の詳細に税率ごとの金額と消費税の見込を表示する()
+    {
+        var client = await ClientAsync();
+        var id = await CreateOrderAsync(client);
+
+        var html = await client.GetStringAsync(new Uri($"/SalesOrders/Details/{id}", UriKind.Relative));
+
+        // 8%対象 4,800円 → 384円、10%対象 315円 → 31円（31.5を切り捨て）
+        Assert.Contains("消費税 384 円", html, StringComparison.Ordinal);
+        Assert.Contains("消費税 31 円", html, StringComparison.Ordinal);
+        Assert.Contains("5,530 円", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 合計のプレビューは入力が済んだ行だけを計算する()
+    {
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["Lines[1].Quantity"] = string.Empty;
+
+        var response = await client.PostFormAsync("/SalesOrders/PreviewTotals", token, form);
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("5,184 円", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("10% 対象", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 商品を選ぶと単価と税率を返す()
+    {
+        var client = await ClientAsync();
+        var beans = await QueryAsync(db => db.Products.Where(p => p.Code == "P-1001").Select(p => p.Id).SingleAsync());
+
+        var json = await client.GetStringAsync(new Uri($"/SalesOrders/ProductLookup?productId={beans}", UriKind.Relative));
+
+        Assert.Contains("\"unitPrice\":2400", json, StringComparison.Ordinal);
+        Assert.Contains("\"unit\":", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 受注残を超えない内容に変更でき古い画面からの変更は拒否する()
+    {
+        var client = await ClientAsync();
+        var id = await CreateOrderAsync(client);
+        var (html, token) = await client.GetFormAsync($"/SalesOrders/Edit/{id}");
+        var rowVersion = WebClientExtensions.RowVersionOf(html);
+
+        // 明細の数量だけを変えても、受注の行バージョンが進むことを確認する。
+        var form = await MixedOrderFormAsync();
+        form["Lines[0].Quantity"] = "5";
+        form["RowVersion"] = rowVersion;
+        var first = await client.PostFormAsync($"/SalesOrders/Edit/{id}", token, form);
+
+        form["Lines[0].Quantity"] = "9";
+        var second = await client.PostFormAsync($"/SalesOrders/Edit/{id}", token, form);
+
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Contains("他のユーザーが先に更新しました。", await second.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        var saved = await LoadAsync(id);
+        Assert.Equal(5m, saved.Lines.Single(l => l.LineNo == 1).Quantity);
+    }
+
+    [Fact]
+    public async Task 明細を減らして変更できる()
+    {
+        var client = await ClientAsync();
+        var id = await CreateOrderAsync(client);
+        var (html, token) = await client.GetFormAsync($"/SalesOrders/Edit/{id}");
+        var form = await MixedOrderFormAsync();
+        form.Remove("Lines[1].ProductId");
+        form.Remove("Lines[1].Quantity");
+        form.Remove("Lines[1].UnitPrice");
+        form["RowVersion"] = WebClientExtensions.RowVersionOf(html);
+
+        var response = await client.PostFormAsync($"/SalesOrders/Edit/{id}", token, form);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Single((await LoadAsync(id)).Lines);
+    }
+
+    [Fact]
+    public async Task 取り消した受注は変更できない()
+    {
+        var client = await ClientAsync();
+        var id = await CreateOrderAsync(client);
+        var (html, token) = await client.GetFormAsync($"/SalesOrders/Details/{id}");
+
+        var cancel = await client.PostFormAsync($"/SalesOrders/Cancel/{id}", token,
+            new Dictionary<string, string> { ["rowVersion"] = HiddenValue(html, "rowVersion") });
+        var edit = await client.GetAsync(new Uri($"/SalesOrders/Edit/{id}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.Redirect, cancel.StatusCode);
+        Assert.Equal(SalesOrderStatus.Cancelled, (await LoadAsync(id)).Status);
+        Assert.Equal(HttpStatusCode.Redirect, edit.StatusCode);
+    }
+
+    [Fact]
+    public async Task 経理は受注を照会できるが登録はできない()
+    {
+        var client = await ClientAsync("accounting@demo.local");
+
+        var index = await client.GetAsync(new Uri("/SalesOrders", UriKind.Relative));
+        var create = await client.GetAsync(new Uri("/SalesOrders/Create", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, index.StatusCode);
+        Assert.StartsWith("/Account/AccessDenied", create.Headers.Location?.PathAndQuery, StringComparison.Ordinal);
+    }
+
+    private static string HiddenValue(string html, string name)
+    {
+        var marker = $"name=\"{name}\" value=\"";
+        var start = html.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+        return WebUtility.HtmlDecode(html[start..html.IndexOf('"', start)]);
+    }
+}
