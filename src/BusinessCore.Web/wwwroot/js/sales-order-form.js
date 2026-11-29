@@ -34,7 +34,7 @@
 
   // 追加した行にも入力チェックが効くように、検証の設定を読み直す。
   function reparseValidation() {
-    $form.removeData("validator").removeData("unobtrusiveValidation");
+    $form.off(".validate").removeData("validator").removeData("unobtrusiveValidation");
     $.validator.unobtrusive.parse($form);
   }
 
@@ -75,6 +75,29 @@
   }
 
   $("#addLine").on("click", addLine);
+
+  // 何も入力していない行は、登録の前に取り除く（1行は残す）。入力途中の行はそのままエラーにする。
+  $form.on("click", "[type='submit']", function () {
+    var removed = false;
+    $body.children("tr").each(function () {
+      var $row = $(this);
+      var blank = $row.find(".js-lookup-code, input[name$='.Quantity'], input[name$='.UnitPrice']")
+        .filter(function () { return this.value.trim() !== ""; }).length === 0;
+      if (blank && $body.children("tr").length > 1) {
+        $row.remove();
+        removed = true;
+      }
+    });
+    if (removed) {
+      reindex();
+      reparseValidation();
+    }
+  });
+
+  // 新規登録は、得意先コードから打ち始められるようにする。
+  if (!$form.find("[name='CustomerId']").val()) {
+    $form.find(".js-customer .js-lookup-code").trigger("focus");
+  }
 
   $body.on("click", ".js-remove-line", function () {
     $(this).closest("tr").remove();

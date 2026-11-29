@@ -39,6 +39,7 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
     [HttpPost]
     public async Task<IActionResult> Create(SalesOrderInput input, CancellationToken ct)
     {
+        RemoveBlankLines(input);
         var id = 0;
         if (!await TryExecuteAsync(async () => id = await service.CreateAsync(input, ct)))
         {
@@ -71,6 +72,7 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
     [HttpPost]
     public async Task<IActionResult> Edit(int id, SalesOrderInput input, CancellationToken ct)
     {
+        RemoveBlankLines(input);
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
             ViewBag.Id = id;
@@ -106,6 +108,16 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
     {
         ViewBag.TotalsEditable = true;
         return PartialView("_Totals", await service.PreviewTotalsAsync(input, ct));
+    }
+
+    /// <summary>何も入力していない明細行を取り除いて、入力チェックをやり直す。</summary>
+    private void RemoveBlankLines(SalesOrderInput input)
+    {
+        if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null }) > 0)
+        {
+            ModelState.Clear();
+            TryValidateModel(input);
+        }
     }
 
     private async Task<IActionResult> FormViewAsync(string viewName, SalesOrderInput input, CancellationToken ct)
