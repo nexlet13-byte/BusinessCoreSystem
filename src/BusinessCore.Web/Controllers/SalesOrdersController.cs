@@ -1,4 +1,5 @@
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Sales;
@@ -10,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>受注。照会は全員、登録・変更・取消は営業と管理者。</summary>
-public sealed class SalesOrdersController(SalesOrderService service) : AppController
+public sealed class SalesOrdersController(SalesOrderService service, MasterLookupService lookup) : AppController
 {
     public async Task<IActionResult> Index(
         string? keyword, SalesOrderStatus? status, DateOnly? from, DateOnly? to, int page = 1, CancellationToken ct = default)
@@ -97,11 +98,6 @@ public sealed class SalesOrdersController(SalesOrderService service) : AppContro
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    /// <summary>商品を選んだときの単価・単位・税率（Ajax）。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
-    [HttpGet]
-    public async Task<IActionResult> ProductLookup(int productId, CancellationToken ct)
-        => Json(await service.LookupProductAsync(productId, ct));
 
     /// <summary>入力中の明細の合計と消費税（Ajax）。税計算はサーバー側だけで行う。</summary>
     [Authorize(Roles = Roles.SalesOrAdmin)]
@@ -121,8 +117,10 @@ public sealed class SalesOrdersController(SalesOrderService service) : AppContro
 
         var productIds = input.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).ToList();
         ViewBag.Staff = await service.StaffOptionsAsync(ct);
-        ViewBag.Customers = await service.CustomerOptionsAsync(input.CustomerId, ct);
-        ViewBag.Products = await service.ProductOptionsAsync(productIds, ct);
+        int[] customerIds = input.CustomerId is { } customerId ? [customerId] : [];
+        var customers = await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct);
+        ViewBag.CustomerItem = customers.Values.FirstOrDefault();
+        ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
         ViewBag.TotalsEditable = true;
         return View(viewName, input);

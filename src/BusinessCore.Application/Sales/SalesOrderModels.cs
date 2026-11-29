@@ -31,8 +31,3 @@ public sealed record SalesOrderTotals(IReadOnlyList<SalesTaxLine> TaxLines, Trad
     public decimal AmountIncludingTax => AmountExcludingTax + TaxAmount;
 }
 
-public sealed record CustomerOption(int Id, string Code, string Name);
-
-public sealed record ProductOption(int Id, string Code, string Name);
-
-public sealed record ProductLookup(int Id, string Unit, decimal UnitPrice, string TaxLabel);

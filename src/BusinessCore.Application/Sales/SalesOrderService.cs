@@ -163,28 +163,6 @@ public sealed class SalesOrderService(
         return new SalesOrderTotals(SalesTax.Calculate(lines, settings, EnteredTax(input)), settings);
     }
 
-    /// <summary>受注で選べる得意先。変更のときは、無効になっていても現在の得意先は含める。</summary>
-    public async Task<IReadOnlyList<CustomerOption>> CustomerOptionsAsync(int? currentId, CancellationToken ct = default)
-        => await db.Customers.AsNoTracking()
-            .Where(c => c.IsActive || c.Id == currentId)
-            .OrderBy(c => c.Code)
-            .Select(c => new CustomerOption(c.Id, c.Code, c.Name))
-            .ToListAsync(ct);
-
-    public async Task<IReadOnlyList<ProductOption>> ProductOptionsAsync(IReadOnlyCollection<int> currentIds, CancellationToken ct = default)
-        => await db.Products.AsNoTracking()
-            .Where(p => p.IsActive || currentIds.Contains(p.Id))
-            .OrderBy(p => p.Code)
-            .Select(p => new ProductOption(p.Id, p.Code, p.Name))
-            .ToListAsync(ct);
-
-    public async Task<ProductLookup> LookupProductAsync(int productId, CancellationToken ct = default)
-    {
-        var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(p => p.Id == productId, ct)
-            ?? throw NotFoundException.For<Product>(productId);
-        var rate = TaxRateTable.Get(product.TaxCategory, timeProvider.Today());
-        return new ProductLookup(product.Id, product.Unit, product.UnitPrice, rate.Label);
-    }
 
     private async Task ApplyAsync(SalesOrder order, SalesOrderInput input, CancellationToken ct)
     {

@@ -7,7 +7,7 @@
 <h1 class="h3 mb-3">受注の変更 <span class="font-monospace fs-5 text-muted">@ViewBag.OrderNumber</span></h1>
 
 <form id="salesOrderForm" asp-action="Edit" asp-route-id="@ViewBag.Id" method="post"
-      data-lookup-url="@Url.Action("ProductLookup")" data-preview-url="@Url.Action("PreviewTotals")" data-max-lines="@SalesOrder.MaxLines">
+      data-preview-url="@Url.Action("PreviewTotals")" data-max-lines="@SalesOrder.MaxLines">
     <partial name="_Form" model="Model" />
     <div class="d-flex gap-2 mt-3">
         <button type="submit" class="btn btn-primary">更新</button>
@@ -18,6 +18,9 @@
 @section Validation {
     <partial name="_ValidationScriptsPartial" />
 }
+<partial name="_LookupModal" />
+
 @section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
     <script src="~/js/sales-order-form.js" asp-append-version="true"></script>
 }

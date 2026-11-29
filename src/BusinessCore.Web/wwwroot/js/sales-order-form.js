@@ -1,4 +1,5 @@
 // 受注の入力画面：明細行の追加・削除、商品を選んだときの単価の反映、合計のプレビュー。
+// マスタの選択（コード入力・虫眼鏡）は master-lookup.js。
 // 税計算はここには書かず、サーバーの計算結果を表示する。
 (function ($) {
   "use strict";
@@ -43,32 +44,7 @@
     $body.append($.parseHTML($.trim(html)));
     reindex();
     reparseValidation();
-    $body.children("tr").last().find(".js-product").trigger("focus");
-  }
-
-  // 商品の単位・税率を表示する。applyPrice が true なら標準単価も入れる。
-  function showProduct($row, applyPrice) {
-    var productId = $row.find(".js-product").val();
-    if (!productId) {
-      $row.find(".js-unit, .js-tax").text("");
-      return;
-    }
-    $.getJSON($form.data("lookupUrl"), { productId: productId })
-      .done(function (product) {
-        // 応答を待つ間に別の商品が選ばれていたら、古い応答は捨てる。
-        if ($row.find(".js-product").val() !== String(product.id)) {
-          return;
-        }
-        $row.find(".js-unit").text(product.unit);
-        $row.find(".js-tax").text(product.taxLabel);
-        if (applyPrice) {
-          $row.find("input[name$='.UnitPrice']").val(product.unitPrice);
-          schedulePreview();
-        }
-      })
-      .fail(function () {
-        $row.find(".js-unit, .js-tax").text("取得できません");
-      });
+    $body.children("tr").last().find(".js-lookup-code").trigger("focus");
   }
 
   function preview() {
@@ -107,19 +83,25 @@
     schedulePreview();
   });
 
-  $body.on("change", ".js-product", function () {
-    showProduct($(this).closest("tr"), true);
+  // 商品を選んだら、単位・税率・標準単価を反映する。
+  $body.on("lookup:selected", ".js-lookup", function (event, product) {
+    var $row = $(this).closest("tr");
+    $row.find(".js-unit").text(product.unit);
+    $row.find(".js-tax").text(product.taxLabel);
+    $row.find("input[name$='.UnitPrice']").val(product.unitPrice);
+    schedulePreview();
+  });
+
+  $body.on("lookup:cleared", ".js-lookup", function () {
+    $(this).closest("tr").find(".js-unit, .js-tax").text("");
     schedulePreview();
   });
 
   $body.on("input", ".js-amount", schedulePreview);
   // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
-  $form.on("change", ".js-order-date, [name='CustomerId']", schedulePreview);
+  $form.on("change", ".js-order-date", schedulePreview);
+  $form.on("lookup:selected lookup:cleared", ".js-customer", schedulePreview);
   $form.on("change", ".js-tax-adjust", schedulePreview);
 
-  // 初期表示（編集・入力エラーの再表示）では、単価を上書きせず単位と税率だけ表示する。
-  $body.children("tr").each(function () {
-    showProduct($(this), false);
-  });
   reindex();
 })(jQuery);

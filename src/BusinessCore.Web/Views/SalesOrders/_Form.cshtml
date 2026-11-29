@@ -3,8 +3,7 @@
 @model BusinessCore.Application.Sales.SalesOrderInput
 @{
     const string templatePrefix = "Lines[__index__]";
-    var customers = (IReadOnlyList<BusinessCore.Application.Sales.CustomerOption>)ViewBag.Customers;
-    var customerItems = customers.Select(c => new SelectListItem($"{c.Code}　{c.Name}", c.Id.ToString()));
+    var customer = (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem;
 
     var staffItems = ((IReadOnlyList<BusinessCore.Application.Abstractions.UserOption>)ViewBag.Staff)
         .Select(u => new SelectListItem(u.DisplayName, u.UserName));
@@ -20,9 +19,10 @@
     <div class="card-body row g-3">
         <div class="col-md-6">
             <label asp-for="CustomerId" class="form-label required"></label>
-            <select asp-for="CustomerId" asp-items="customerItems" class="form-select">
-                <option value="">（選択してください）</option>
-            </select>
+            <div class="js-lookup js-customer" data-type="customer">
+                <input type="hidden" asp-for="CustomerId" class="js-lookup-id" />
+                <partial name="_LookupField" model='new LookupFieldViewModel("得意先", customer)' />
+            </div>
             <span asp-validation-for="CustomerId" class="text-danger small"></span>
         </div>
         <div class="col-md-3">
@@ -51,7 +51,7 @@
     <table class="table table-sm align-top" id="orderLines" style="min-width: 760px">
         <thead class="table-light">
             <tr>
-                <th>商品</th>
+                <th>商品（コード）</th>
                 <th style="width: 8rem">数量</th>
                 <th style="width: 4rem">単位</th>
                 <th style="width: 10rem">単価（税抜）</th>
