@@ -1,0 +1,49 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace BusinessCore.Infrastructure.Persistence.Configurations;
+
+internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrder>
+{
+    public void Configure(EntityTypeBuilder<SalesOrder> builder)
+    {
+        builder.ToTable("SalesOrders", t => t.HasComment("受注"));
+        builder.ConfigureAudit();
+
+        builder.HasIndex(o => o.OrderNumber).IsUnique();
+        builder.HasIndex(o => o.OrderDate);
+        builder.Property(o => o.OrderNumber).HasMaxLength(10).IsRequired().HasComment("受注番号");
+        builder.Property(o => o.Note).HasMaxLength(200);
+        builder.Property(o => o.Status).HasComment("状態（1=受注、2=一部出荷、3=出荷済、9=取消）");
+        builder.Ignore(o => o.AmountExcludingTax);
+        builder.Ignore(o => o.CanModify);
+
+        builder.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.SalesOrderId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<SalesOrderLine>
+{
+    public void Configure(EntityTypeBuilder<SalesOrderLine> builder)
+    {
+        builder.ToTable("SalesOrderLines", t =>
+        {
+            t.HasComment("受注明細");
+            t.HasCheckConstraint("CK_SalesOrderLines_Quantity", "[Quantity] > 0");
+            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity]");
+        });
+
+        builder.HasIndex(l => new { l.SalesOrderId, l.LineNo }).IsUnique();
+        builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired().HasComment("受注時点の商品名");
+        builder.Property(l => l.Unit).HasMaxLength(10).IsRequired();
+        builder.Property(l => l.UnitPrice).HasComment("受注時点の単価（税抜）");
+        builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
+        builder.Ignore(l => l.RemainingQuantity);
+
+        builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

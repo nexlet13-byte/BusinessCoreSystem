@@ -1,6 +1,8 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
 using BusinessCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,12 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+
+    public void MarkModified<TEntity>(TEntity entity)
+        where TEntity : AuditableEntity
+        => Entry(entity).Property(e => e.UpdatedAt).IsModified = true;
+
     public void SetOriginalRowVersion<TEntity>(TEntity entity, byte[] rowVersion)
         where TEntity : class
         => Entry(entity).Property("RowVersion").OriginalValue = rowVersion;
@@ -33,6 +41,7 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.SalesOrderSequence);
         builder.ApplyConfigurationsFromAssembly(typeof(BusinessCoreDbContext).Assembly);
     }
 }

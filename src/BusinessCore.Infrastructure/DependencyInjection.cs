@@ -29,6 +29,7 @@ public static class DependencyInjection
             options.AddInterceptors(sp.GetRequiredService<AuditInterceptor>());
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<BusinessCoreDbContext>());
+        services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

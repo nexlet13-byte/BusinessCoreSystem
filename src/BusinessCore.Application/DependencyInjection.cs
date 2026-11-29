@@ -2,6 +2,7 @@ using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
 using BusinessCore.Application.Masters.Products;
+using BusinessCore.Application.Sales;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.Application;
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<ProductService>();
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<SalesOrderService>();
         return services;
     }
 }
