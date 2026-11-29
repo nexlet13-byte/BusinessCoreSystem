@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "得意先";
     var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var search = new MasterSearchViewModel("customer", "得意先", (string?)ViewBag.Keyword, (bool)ViewBag.IncludeInactive);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -12,18 +13,7 @@
     }
 </div>
 
-<form method="get" class="row g-2 align-items-center mb-3">
-    <div class="col-sm-5">
-        <input type="search" name="keyword" value="@ViewBag.Keyword" class="form-control" placeholder="コード・得意先名・カナで検索" aria-label="キーワード" />
-    </div>
-    <div class="col-auto form-check ms-2">
-        <input type="checkbox" name="includeInactive" value="true" class="form-check-input" id="includeInactive" @(ViewBag.IncludeInactive ? "checked" : "") />
-        <label class="form-check-label" for="includeInactive">無効も表示</label>
-    </div>
-    <div class="col-auto">
-        <button type="submit" class="btn btn-outline-secondary">検索</button>
-    </div>
-</form>
+<partial name="_MasterSearch" model="search" />
 
 <div class="table-responsive">
     <table class="table table-hover table-sm align-middle">
@@ -63,3 +53,8 @@
 </div>
 
 <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}
