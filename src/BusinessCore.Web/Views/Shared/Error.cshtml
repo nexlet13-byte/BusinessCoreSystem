@@ -1,0 +1,12 @@
+﻿@model ErrorViewModel
+@{
+    ViewData["Title"] = "エラー";
+}
+
+<h1 class="h3 text-danger">エラーが発生しました</h1>
+<p>申し訳ありません。処理中にエラーが発生しました。時間をおいて、もう一度お試しください。</p>
+
+@if (Model.ShowRequestId)
+{
+    <p class="text-muted small">リクエストID: <code>@Model.RequestId</code></p>
+}

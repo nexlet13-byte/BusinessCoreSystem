@@ -1,0 +1,74 @@
+@model BusinessCore.Application.Masters.Customers.CustomerInput
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<fieldset class="mb-4">
+    <legend class="h6 border-bottom pb-1">基本情報</legend>
+    <div class="row g-3">
+        <div class="col-md-3">
+            <label asp-for="Code" class="form-label required"></label>
+            <input asp-for="Code" class="form-control font-monospace" />
+            <span asp-validation-for="Code" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="Name" class="form-label required"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Honorific" class="form-label"></label>
+            <select asp-for="Honorific" asp-items="SelectLists.Honorifics()" class="form-select"></select>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="NameKana" class="form-label"></label>
+            <input asp-for="NameKana" class="form-control" />
+            <span asp-validation-for="NameKana" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Phone" class="form-label"></label>
+            <input asp-for="Phone" class="form-control" />
+            <span asp-validation-for="Phone" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="PostalCode" class="form-label"></label>
+            <input asp-for="PostalCode" class="form-control" placeholder="123-4567" />
+            <span asp-validation-for="PostalCode" class="text-danger small"></span>
+        </div>
+        <div class="col-12">
+            <label asp-for="Address" class="form-label"></label>
+            <input asp-for="Address" class="form-control" />
+            <span asp-validation-for="Address" class="text-danger small"></span>
+        </div>
+    </div>
+</fieldset>
+
+<fieldset class="mb-4">
+    <legend class="h6 border-bottom pb-1">取引条件</legend>
+    <div class="row g-3">
+        <div class="col-md-3">
+            <label asp-for="ClosingDayValue" class="form-label"></label>
+            <select asp-for="ClosingDayValue" asp-items="SelectLists.ClosingDays()" class="form-select"></select>
+            <span asp-validation-for="ClosingDayValue" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="PaymentMonthOffset" class="form-label"></label>
+            <select asp-for="PaymentMonthOffset" asp-items="SelectLists.PaymentMonths()" class="form-select"></select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="PaymentDayValue" class="form-label"></label>
+            <select asp-for="PaymentDayValue" asp-items="SelectLists.PaymentDays()" class="form-select"></select>
+            <span asp-validation-for="PaymentDayValue" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="RevenueRecognitionBasis" class="form-label"></label>
+            <select asp-for="RevenueRecognitionBasis" asp-items="Html.GetEnumSelectList<RevenueRecognitionBasis>()" class="form-select"></select>
+            <div class="form-text">売上を計上するタイミング</div>
+        </div>
+        <div class="col-12 form-check ms-1">
+            <input asp-for="IsActive" class="form-check-input" />
+            <label asp-for="IsActive" class="form-check-label"></label>
+            <div class="form-text">無効にすると、受注で選べなくなります（過去の伝票は残ります）。</div>
+        </div>
+    </div>
+</fieldset>

@@ -1,0 +1,84 @@
+﻿@using BusinessCore.Infrastructure.Identity
+@{
+    var user = User.Identity?.IsAuthenticated == true ? User : null;
+    var displayName = user?.FindFirst(AppClaimsPrincipalFactory.DisplayNameClaim)?.Value ?? user?.Identity?.Name;
+    var role = new[] { Roles.Admin, Roles.Sales, Roles.Accounting }.FirstOrDefault(r => user?.IsInRole(r) == true);
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    string Active(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - 基幹業務システム</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg bg-primary app-navbar" data-bs-theme="dark">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold" asp-controller="Home" asp-action="Index">基幹業務システム</a>
+            @if (user is not null)
+            {
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="メニュー">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav me-auto">
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
+                                <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
+                            </ul>
+                        </li>
+                        <li class="nav-item"><span class="nav-link disabled" title="Phase 1 で実装予定">受注</span></li>
+                        <li class="nav-item"><span class="nav-link disabled" title="Phase 1 で実装予定">出荷・売上</span></li>
+                        <li class="nav-item"><span class="nav-link disabled" title="Phase 1 で実装予定">請求</span></li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle @Active("Accounts") @Active("Company")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">経理</a>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item" asp-controller="Accounts" asp-action="Index">勘定科目</a></li>
+                                @if (user.IsInRole(Roles.Accounting) || user.IsInRole(Roles.Admin))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">自社情報</a></li>
+                                }
+                            </ul>
+                        </li>
+                    </ul>
+                    <div class="d-flex align-items-center gap-3 text-white">
+                        <span class="small">
+                            @displayName
+                            @if (role is not null)
+                            {
+                                <span class="badge text-bg-light ms-1">@Roles.DisplayName(role)</span>
+                            }
+                        </span>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="btn btn-sm btn-outline-light">ログアウト</button>
+                        </form>
+                    </div>
+                </div>
+            }
+        </div>
+    </nav>
+
+    <main role="main" class="container-xl py-4">
+        <partial name="_StatusMessage" />
+        @RenderBody()
+    </main>
+
+    <footer class="border-top text-muted small py-3">
+        <div class="container-xl d-flex justify-content-between">
+            <span>基幹業務システム（ポートフォリオ）</span>
+            <span>ASP.NET Core MVC / EF Core / SQL Server</span>
+        </div>
+    </footer>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

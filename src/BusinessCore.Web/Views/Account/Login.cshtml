@@ -1,0 +1,62 @@
+@model LoginViewModel
+@{
+    ViewData["Title"] = "ログイン";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <h1 class="h3 mb-4 text-center">基幹業務システム</h1>
+        <div class="row g-4">
+            @if (Model.DemoEnabled)
+            {
+                <div class="col-md-7">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <h2 class="h5">デモユーザーでログイン</h2>
+                            <p class="small text-muted">役割ごとに、使える機能が違います（職務分掌）。</p>
+                            <div class="d-grid gap-2">
+                                @foreach (var demo in Model.DemoUsers)
+                                {
+                                    <form asp-action="DemoLogin" method="post" class="m-0">
+                                        <input type="hidden" name="userName" value="@demo.UserName" />
+                                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                        <button type="submit" class="btn btn-outline-primary w-100 text-start">
+                                            <span class="fw-bold">@demo.RoleName</span>（@demo.DisplayName）
+                                            <span class="d-block small text-muted">@demo.Description</span>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+            <div class="@(Model.DemoEnabled ? "col-md-5" : "col-md-6 mx-auto")">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h5">メールアドレスでログイン</h2>
+                        <form asp-action="Login" method="post">
+                            <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+                            <input type="hidden" asp-for="ReturnUrl" />
+                            <div class="mb-3">
+                                <label asp-for="Email" class="form-label"></label>
+                                <input asp-for="Email" class="form-control" autocomplete="username" />
+                                <span asp-validation-for="Email" class="text-danger small"></span>
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Password" class="form-label"></label>
+                                <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                                <span asp-validation-for="Password" class="text-danger small"></span>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100">ログイン</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

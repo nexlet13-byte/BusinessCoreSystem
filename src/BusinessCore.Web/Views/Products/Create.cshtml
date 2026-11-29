@@ -1,0 +1,18 @@
+@model BusinessCore.Application.Masters.Products.ProductInput
+@{
+    ViewData["Title"] = "商品の登録";
+}
+
+<h1 class="h3 mb-3">商品の登録</h1>
+
+<form asp-action="Create" method="post">
+    <partial name="_Form" model="Model" />
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

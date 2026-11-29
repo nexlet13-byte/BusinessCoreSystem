@@ -1,0 +1,10 @@
+@{
+    ViewData["Title"] = "権限がありません";
+}
+
+<h1 class="h3 text-danger">この操作をする権限がありません</h1>
+<p>ログイン中のユーザーの役割では、この画面は使えません。別のデモユーザーでログインし直してください。</p>
+<form asp-controller="Account" asp-action="Logout" method="post">
+    <a class="btn btn-outline-secondary" asp-controller="Home" asp-action="Index">ホームへ戻る</a>
+    <button type="submit" class="btn btn-primary">別のユーザーでログイン</button>
+</form>

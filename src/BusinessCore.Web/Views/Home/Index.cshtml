@@ -1,0 +1,68 @@
+﻿@{
+    ViewData["Title"] = "ホーム";
+}
+
+<h1 class="h3 mb-4">ホーム</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h6 card-title">マスタ</h2>
+                <p class="card-text small text-muted">得意先（締日・入金条件・売上計上基準）と商品（税区分）を管理します。</p>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h6 card-title">経理</h2>
+                <p class="card-text small text-muted">勘定科目と、適格請求書に印字する自社情報（登録番号・端数処理）を管理します。</p>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a>
+                @if (User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin))
+                {
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">自社情報</a>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-secondary-subtle">
+            <div class="card-body">
+                <h2 class="h6 card-title text-muted">販売（準備中）</h2>
+                <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<h2 class="h5">開発ロードマップ</h2>
+<table class="table table-sm align-middle">
+    <thead>
+        <tr><th>フェーズ</th><th>内容</th><th>簿記の論点</th><th>状態</th></tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Phase 0</td><td>土台（認証・マスタ・CI/CD）</td><td>勘定科目の5要素、税区分、締日</td>
+            <td><span class="badge text-bg-success">実装中</span></td>
+        </tr>
+        <tr>
+            <td>Phase 1</td><td>受注 → 出荷・売上 → 納品書 → 請求書</td><td>売上計上基準、消費税（税抜経理）、適格請求書</td>
+            <td><span class="badge text-bg-secondary">予定</span></td>
+        </tr>
+        <tr>
+            <td>Phase 2</td><td>入金・消込・債権管理</td><td>売掛金、電子記録債権、貸倒引当金</td>
+            <td><span class="badge text-bg-secondary">予定</span></td>
+        </tr>
+        <tr>
+            <td>Phase 3</td><td>発注 → 仕入 → 在庫</td><td>商品有高帳（移動平均法・先入先出法）、売上原価対立法、棚卸減耗</td>
+            <td><span class="badge text-bg-secondary">予定</span></td>
+        </tr>
+        <tr>
+            <td>Phase 4</td><td>製造・原価管理</td><td>個別原価計算、総合原価計算、標準原価計算と差異分析</td>
+            <td><span class="badge text-bg-secondary">予定</span></td>
+        </tr>
+    </tbody>
+</table>

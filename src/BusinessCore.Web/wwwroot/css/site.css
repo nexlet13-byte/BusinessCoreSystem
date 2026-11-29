@@ -1,0 +1,38 @@
+html {
+  font-size: 15px;
+  position: relative;
+  min-height: 100%;
+}
+
+body {
+  font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic", Meiryo, sans-serif;
+  background-color: #f6f7f9;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+.app-navbar .nav-link.disabled {
+  opacity: 0.55;
+}
+
+.form-label.required::after {
+  content: " *";
+  color: var(--bs-danger);
+}
+
+.table {
+  background-color: #fff;
+}
+
+.card {
+  border-color: #e3e6ea;
+}
+
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+}

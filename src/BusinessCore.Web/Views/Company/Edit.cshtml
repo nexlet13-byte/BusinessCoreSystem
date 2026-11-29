@@ -1,0 +1,54 @@
+@model BusinessCore.Application.Masters.Company.CompanyProfileInput
+@{
+    ViewData["Title"] = "自社情報";
+}
+
+<h1 class="h3 mb-1">自社情報</h1>
+<p class="text-muted small mb-4">納品書・請求書の発行者欄に印字します。登録番号と端数処理は、適格請求書（インボイス）の記載事項です。</p>
+
+<form asp-action="Edit" method="post">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <input type="hidden" asp-for="RowVersion" />
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <label asp-for="Name" class="form-label required"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="InvoiceRegistrationNumber" class="form-label required"></label>
+            <input asp-for="InvoiceRegistrationNumber" class="form-control font-monospace" placeholder="T1234567890123" />
+            <div class="form-text">「T」＋13桁の数字。全角やハイフン入りでも自動で直します。</div>
+            <span asp-validation-for="InvoiceRegistrationNumber" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="PostalCode" class="form-label"></label>
+            <input asp-for="PostalCode" class="form-control" />
+            <span asp-validation-for="PostalCode" class="text-danger small"></span>
+        </div>
+        <div class="col-md-9">
+            <label asp-for="Address" class="form-label"></label>
+            <input asp-for="Address" class="form-control" />
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Phone" class="form-label"></label>
+            <input asp-for="Phone" class="form-control" />
+        </div>
+        <div class="col-md-9">
+            <label asp-for="BankAccount" class="form-label"></label>
+            <input asp-for="BankAccount" class="form-control" />
+        </div>
+        <div class="col-md-3">
+            <label asp-for="TaxRounding" class="form-label"></label>
+            <select asp-for="TaxRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select"></select>
+            <div class="form-text">請求書1枚につき、税率ごとに1回だけ端数処理します。</div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">更新</button>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,28 @@
+@model IReadOnlyList<BusinessCore.Application.Accounting.AccountListItem>
+@{
+    ViewData["Title"] = "勘定科目";
+}
+
+<h1 class="h3 mb-1">勘定科目</h1>
+<p class="text-muted small mb-4">「自動仕訳」の科目は、売上計上・入金・仕入などの業務処理から仕訳を自動で作るときに使います。</p>
+
+@foreach (var group in Model.GroupBy(a => a.Category))
+{
+    <h2 class="h6 mt-4">@group.Key.DisplayName()</h2>
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr><th style="width:8rem">コード</th><th>科目名</th><th style="width:10rem">通常の残高</th><th style="width:8rem"></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var a in group)
+            {
+                <tr>
+                    <td class="font-monospace">@a.Code</td>
+                    <td>@a.Name</td>
+                    <td>@(a.IsDebitNormal ? "借方" : "貸方")</td>
+                    <td>@if (a.IsSystem) { <span class="badge text-bg-info">自動仕訳</span> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
