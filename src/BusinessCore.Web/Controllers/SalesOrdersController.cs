@@ -14,14 +14,23 @@ namespace BusinessCore.Web.Controllers;
 public sealed class SalesOrdersController(SalesOrderService service, MasterLookupService lookup) : AppController
 {
     public async Task<IActionResult> Index(
-        string? keyword, SalesOrderStatus? status, DateOnly? from, DateOnly? to, int page = 1, CancellationToken ct = default)
+        string? orderNumber, string? customerCode, SalesOrderStatus? status, DateOnly? from, DateOnly? to,
+        bool searched = false, int page = 1, CancellationToken ct = default)
     {
-        var search = new SalesOrderSearch(keyword, status, from, to, page);
+        // 検索ボタンを押す前だけ初期値を使う。日付を空にして検索した場合は、期間で絞らない。
+        var search = searched
+            ? new SalesOrderSearch(orderNumber, customerCode, status, from, to, page)
+            : service.DefaultSearch() with { Page = page };
         var result = await service.SearchAsync(search, ct);
         ViewBag.Search = search;
+        ViewBag.Customer = string.IsNullOrWhiteSpace(search.CustomerCode)
+            ? null
+            : await lookup.FindByCodeAsync(LookupType.Customer, search.CustomerCode, includeInactive: true, ct: ct);
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
         {
-            ["keyword"] = keyword,
+            ["searched"] = searched ? "true" : null,
+            ["orderNumber"] = orderNumber,
+            ["customerCode"] = customerCode,
             ["status"] = status?.ToString(),
             ["from"] = from?.ToString("yyyy-MM-dd"),
             ["to"] = to?.ToString("yyyy-MM-dd"),

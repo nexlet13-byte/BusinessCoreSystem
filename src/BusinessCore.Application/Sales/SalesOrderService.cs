@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -21,10 +22,16 @@ public sealed class SalesOrderService(
             join c in db.Customers on o.CustomerId equals c.Id
             select new { Order = o, Customer = c };
 
-        if (!string.IsNullOrWhiteSpace(search.Keyword))
+        var orderNumber = MasterLookupService.NormalizeCode(search.OrderNumber);
+        if (orderNumber.Length > 0)
         {
-            var k = search.Keyword.Trim();
-            query = query.Where(x => x.Order.OrderNumber.Contains(k) || x.Customer.Code.Contains(k) || x.Customer.Name.Contains(k));
+            query = query.Where(x => x.Order.OrderNumber.Contains(orderNumber));
+        }
+
+        var customerCode = MasterLookupService.NormalizeCode(search.CustomerCode);
+        if (customerCode.Length > 0)
+        {
+            query = query.Where(x => x.Customer.Code == customerCode);
         }
 
         if (search.Status is { } status)
@@ -43,7 +50,7 @@ public sealed class SalesOrderService(
         }
 
         return query
-            .OrderByDescending(x => x.Order.OrderDate).ThenByDescending(x => x.Order.Id)
+            .OrderByDescending(x => x.Order.OrderNumber)
             .Select(x => new SalesOrderListItem(
                 x.Order.Id, x.Order.OrderNumber, x.Order.OrderDate, x.Order.RequestedDeliveryDate,
                 x.Customer.Name, x.Order.Lines.Sum(l => l.Amount), x.Order.Status))
@@ -73,6 +80,13 @@ public sealed class SalesOrderService(
                 l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
                 l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity)).ToList(),
             totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion));
+    }
+
+    /// <summary>一覧を開いたときの検索条件。受注日は1ヵ月前から当日まで。</summary>
+    public SalesOrderSearch DefaultSearch()
+    {
+        var today = timeProvider.Today();
+        return new SalesOrderSearch(From: today.AddMonths(-1), To: today);
     }
 
     public SalesOrderInput NewInput()

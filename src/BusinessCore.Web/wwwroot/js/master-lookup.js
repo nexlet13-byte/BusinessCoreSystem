@@ -1,6 +1,10 @@
 // コード入力＋虫眼鏡のマスタ検索。
 // 画面側は .js-lookup[data-type] の中に、hidden の .js-lookup-id と _LookupField を置く。
 // 選択・解除は、コンテナの "lookup:selected" / "lookup:cleared" イベントで受け取る。
+// コンテナの data 属性:
+//   data-include-inactive … 無効なマスタも対象にする（過去の伝票を探す検索条件）
+//   data-free             … 自由入力。コードの確定はせず、検索画面から値を入れるだけ（受注番号）
+//   data-code-header / data-name-header … 検索画面の列見出し
 window.MasterLookup = (function ($) {
   "use strict";
 
@@ -19,6 +23,14 @@ window.MasterLookup = (function ($) {
   // hidden の Id も入力チェックの対象にする（jQuery Validation は既定で hidden を無視する）。
   if ($.validator) {
     $.validator.setDefaults({ ignore: ":hidden:not(.js-lookup-id)" });
+  }
+
+  function includeInactive($field) {
+    return $field.is("[data-include-inactive]");
+  }
+
+  function isFree($field) {
+    return $field.is("[data-free]");
   }
 
   function normalize(code) {
@@ -76,7 +88,7 @@ window.MasterLookup = (function ($) {
 
     var deferred = $.Deferred();
     $field.data("pending", { code: code, promise: deferred.promise() });
-    $.getJSON($modal.data("codeUrl"), { type: $field.data("type"), code: code })
+    $.getJSON($modal.data("codeUrl"), { type: $field.data("type"), code: code, includeInactive: includeInactive($field) })
       .done(function (item) {
         // 応答を待つ間に入力が変わっていたら、古い応答は捨てる。
         if (normalize($code.val()) === code) {
@@ -118,7 +130,8 @@ window.MasterLookup = (function ($) {
     }
     clearTimeout(timer);
     var keyword = $keyword.val();
-    request = $.getJSON($modal.data("searchUrl"), { type: current.data("type"), keyword: keyword, page: page })
+    var query = { type: current.data("type"), keyword: keyword, page: page, includeInactive: includeInactive(current) };
+    request = $.getJSON($modal.data("searchUrl"), query)
       .done(function (result) {
         items = result.items;
         shownKeyword = keyword;
@@ -144,6 +157,11 @@ window.MasterLookup = (function ($) {
     $results.empty();
     $keyword.val("");
     $("#lookupModalTitle").text($field.find(".js-lookup-open").attr("aria-label").replace("を検索", "の検索"));
+    var codeHeader = $field.data("codeHeader") || "コード";
+    var nameHeader = $field.data("nameHeader") || "名称";
+    $("#lookupCodeHeader").text(codeHeader);
+    $("#lookupNameHeader").text(nameHeader);
+    $keyword.attr("placeholder", codeHeader + "・" + nameHeader + "で検索");
     bootstrap.Modal.getOrCreateInstance($modal[0]).show();
     search();
   }
@@ -216,13 +234,19 @@ window.MasterLookup = (function ($) {
   // 打ち直し中は、前に選んだ Id が残ったまま送信されないようにする。
   $(document).on("input", ".js-lookup-code", function () {
     var $field = $(this).closest(".js-lookup");
+    if (isFree($field)) {
+      return;
+    }
     $(this).removeData("resolved");
     message($field, "");
     clear($field);
   });
 
   $(document).on("change", ".js-lookup-code", function () {
-    resolve($(this).closest(".js-lookup"));
+    var $field = $(this).closest(".js-lookup");
+    if (!isFree($field)) {
+      resolve($field);
+    }
   });
 
   // コードを打ってすぐ登録ボタンを押した場合は、取得の完了を待ってから送信する。

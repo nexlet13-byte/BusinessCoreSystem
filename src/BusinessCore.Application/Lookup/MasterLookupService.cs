@@ -11,12 +11,18 @@ public enum LookupType
 {
     Customer,
     Product,
+
+    /// <summary>受注番号の検索（一覧の検索条件で使う）。</summary>
+    SalesOrder,
 }
 
 /// <summary>検索画面とコード入力で使うマスタの1件。単位・単価・税率は商品のときだけ入る。</summary>
 public sealed record LookupItem(int Id, string Code, string Name, string? Unit = null, decimal? UnitPrice = null, string? TaxLabel = null);
 
-/// <summary>伝票入力で使うマスタの検索。新しく選べるのは有効なマスタだけ。</summary>
+/// <summary>
+/// 虫眼鏡の検索。伝票に新しく選べるのは有効なマスタだけ。
+/// 過去の伝票を探す画面では、無効なマスタも対象にする（includeInactive）。
+/// </summary>
 public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvider)
 {
     private const int PageSize = 10;
@@ -26,14 +32,19 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         => (code ?? string.Empty).Normalize(NormalizationForm.FormKC).Trim().ToUpperInvariant();
 
     public async Task<PagedResult<LookupItem>> SearchAsync(
-        LookupType type, string? keyword, int page, CancellationToken ct = default)
+        LookupType type, string? keyword, int page, bool includeInactive = false, CancellationToken ct = default)
     {
         var k = keyword?.Trim();
         var code = NormalizeCode(keyword);
 
+        if (type == LookupType.SalesOrder)
+        {
+            return await SearchSalesOrdersAsync(k, code, page, ct);
+        }
+
         if (type == LookupType.Customer)
         {
-            var customers = db.Customers.AsNoTracking().Where(c => c.IsActive);
+            var customers = db.Customers.AsNoTracking().Where(c => includeInactive || c.IsActive);
             if (!string.IsNullOrEmpty(k))
             {
                 customers = customers.Where(c => c.Code.Contains(code) || c.Name.Contains(k) || (c.NameKana != null && c.NameKana.Contains(k)));
@@ -54,13 +65,19 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         return new PagedResult<LookupItem>(result.Items.Select(ToItem).ToList(), result.Page, result.PageSize, result.TotalCount);
     }
 
-    public async Task<LookupItem?> FindByCodeAsync(LookupType type, string? code, CancellationToken ct = default)
+    public async Task<LookupItem?> FindByCodeAsync(
+        LookupType type, string? code, bool includeInactive = false, CancellationToken ct = default)
     {
+        if (type == LookupType.SalesOrder)
+        {
+            return null; // 受注番号は部分一致で検索するので、コードの確定はしない。
+        }
+
         var normalized = NormalizeCode(code);
         if (type == LookupType.Customer)
         {
             return await db.Customers.AsNoTracking()
-                .Where(c => c.IsActive && c.Code == normalized)
+                .Where(c => (includeInactive || c.IsActive) && c.Code == normalized)
                 .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
                 .FirstOrDefaultAsync(ct);
         }
@@ -83,6 +100,26 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
 
         var products = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
         return products.Select(ToItem).ToDictionary(p => p.Id);
+    }
+
+    /// <summary>受注番号か得意先名で検索する。受注番号の降順。名称欄には受注日と得意先名を出す。</summary>
+    private async Task<PagedResult<LookupItem>> SearchSalesOrdersAsync(string? keyword, string code, int page, CancellationToken ct)
+    {
+        var query =
+            from o in db.SalesOrders.AsNoTracking()
+            join c in db.Customers on o.CustomerId equals c.Id
+            select new { o.Id, o.OrderNumber, o.OrderDate, CustomerName = c.Name };
+
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            query = query.Where(x => x.OrderNumber.Contains(code) || x.CustomerName.Contains(keyword));
+        }
+
+        var result = await query.OrderByDescending(x => x.OrderNumber).ToPagedResultAsync(page, PageSize, ct);
+        var items = result.Items
+            .Select(x => new LookupItem(x.Id, x.OrderNumber, $"{x.OrderDate:yyyy/MM/dd}　{x.CustomerName}"))
+            .ToList();
+        return new PagedResult<LookupItem>(items, result.Page, result.PageSize, result.TotalCount);
     }
 
     private LookupItem ToItem(Product p)

@@ -1,9 +1,11 @@
+@using BusinessCore.Application.Lookup
 @using BusinessCore.Application.Sales
 @using BusinessCore.Domain.Sales
 @model PagedResult<SalesOrderListItem>
 @{
     ViewData["Title"] = "受注";
     var search = (SalesOrderSearch)ViewBag.Search;
+    var customer = (LookupItem?)ViewBag.Customer;
     var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
 }
 
@@ -16,11 +18,22 @@
 </div>
 
 <form method="get" class="row g-2 align-items-end mb-3">
-    <div class="col-md-4">
-        <label class="form-label small mb-1" for="keyword">受注番号・得意先</label>
-        <input type="search" id="keyword" name="keyword" value="@search.Keyword" class="form-control" />
+    <input type="hidden" name="searched" value="true" />
+    <div class="col-md-4 col-lg-3">
+        <span class="form-label small mb-1 d-block">受注番号</span>
+        <div class="js-lookup js-order-number" data-type="salesOrder" data-free
+             data-code-header="受注番号" data-name-header="受注日・得意先">
+            <partial name="_LookupField" model='new LookupFieldViewModel("受注番号", null, InputName: "orderNumber", Value: search.OrderNumber, ShowName: false)' />
+        </div>
     </div>
-    <div class="col-md-2">
+    <div class="col-md-8 col-lg-6">
+        <span class="form-label small mb-1 d-block">得意先</span>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@customer?.Id" />
+            <partial name="_LookupField" model='new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: search.CustomerCode)' />
+        </div>
+    </div>
+    <div class="col-md-4 col-lg-3">
         <label class="form-label small mb-1" for="status">状態</label>
         <select id="status" name="status" class="form-select">
             <option value="">すべて</option>
@@ -30,16 +43,18 @@
             }
         </select>
     </div>
-    <div class="col-md-2">
+    <div class="w-100 m-0"></div>
+    <div class="col-md-3 col-lg-2">
         <label class="form-label small mb-1" for="from">受注日（から）</label>
         <input type="date" id="from" name="from" value="@search.From?.ToString("yyyy-MM-dd")" class="form-control" />
     </div>
-    <div class="col-md-2">
+    <div class="col-md-3 col-lg-2">
         <label class="form-label small mb-1" for="to">受注日（まで）</label>
         <input type="date" id="to" name="to" value="@search.To?.ToString("yyyy-MM-dd")" class="form-control" />
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-outline-secondary">検索</button>
+        <a class="btn btn-link" asp-action="Index">条件を戻す</a>
     </div>
 </form>
 
@@ -76,3 +91,8 @@
 </div>
 
 <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

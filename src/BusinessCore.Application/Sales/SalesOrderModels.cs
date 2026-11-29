@@ -4,8 +4,10 @@ using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Application.Sales;
 
+/// <summary>受注一覧の検索条件。受注番号は部分一致、得意先コードは完全一致。</summary>
 public sealed record SalesOrderSearch(
-    string? Keyword = null, SalesOrderStatus? Status = null, DateOnly? From = null, DateOnly? To = null, int Page = 1);
+    string? OrderNumber = null, string? CustomerCode = null, SalesOrderStatus? Status = null,
+    DateOnly? From = null, DateOnly? To = null, int Page = 1);
 
 public sealed record SalesOrderListItem(
     int Id, string OrderNumber, DateOnly OrderDate, DateOnly? RequestedDeliveryDate,
