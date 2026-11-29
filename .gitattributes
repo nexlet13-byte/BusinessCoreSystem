@@ -1,0 +1,13 @@
+# 改行コードは .editorconfig に合わせて、作業ツリーでは CRLF（リポジトリ内は LF で保存）
+* text=auto eol=crlf
+
+# Linux で実行するファイルは LF
+*.sh  text eol=lf
+*.yml text eol=lf
+
+# バイナリ
+*.ico binary
+*.png binary
+*.ttf binary
+*.otf binary
+*.pdf binary

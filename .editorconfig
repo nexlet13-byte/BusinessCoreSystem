@@ -1,0 +1,44 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,csproj,props,slnx,xml}]
+indent_size = 2
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_style_qualification_for_field = false:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+# 日本語の業務用語をそのまま文字列リテラルで扱うため、グローバリゼーション警告は抑止
+dotnet_diagnostic.CA1303.severity = none
+# ローカライズ不要なアプリのため
+dotnet_diagnostic.CA1304.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1307.severity = none
+dotnet_diagnostic.CA1309.severity = none
+dotnet_diagnostic.CA1310.severity = none
+dotnet_diagnostic.CA1311.severity = none
+# EF Core エンティティのコレクションは setter を許容
+dotnet_diagnostic.CA2227.severity = none
+dotnet_diagnostic.CA1002.severity = none
+# ASP.NET Core アプリでは ConfigureAwait 不要
+dotnet_diagnostic.CA2007.severity = none
+# MVC の Controller/ViewModel は public で引数検証はフレームワークに任せる
+dotnet_diagnostic.CA1062.severity = none
+# URL を string で扱う設定値を許容
+dotnet_diagnostic.CA1056.severity = none
+dotnet_diagnostic.CA1054.severity = none
+# テスト・ドメインでは静的メソッド化の提案は不要
+dotnet_diagnostic.CA1822.severity = suggestion
+# xUnit のテストメソッド名にアンダースコアを使う
+dotnet_diagnostic.CA1707.severity = none
+# EF Migrations 生成コードを除外
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_diagnostic.CA1861.severity = none
