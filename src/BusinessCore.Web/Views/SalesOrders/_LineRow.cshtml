@@ -13,12 +13,12 @@
         <span asp-validation-for="ProductId" class="text-danger small"></span>
     </td>
     <td>
-        <input asp-for="Quantity" type="number" step="0.01" min="0.01" class="form-control form-control-sm text-end js-amount" aria-label="数量" />
+        <input asp-for="Quantity" type="number" step="0.01" min="0.01" asp-format="{0:0.##}" class="form-control form-control-sm text-end js-amount" aria-label="数量" />
         <span asp-validation-for="Quantity" class="text-danger small"></span>
     </td>
     <td class="text-muted small js-unit"></td>
     <td>
-        <input asp-for="UnitPrice" type="number" step="0.01" min="0" class="form-control form-control-sm text-end js-amount" aria-label="単価" />
+        <input asp-for="UnitPrice" type="number" step="0.001" min="0" asp-format="{0:0.###}" class="form-control form-control-sm text-end js-amount" aria-label="単価" />
         <span asp-validation-for="UnitPrice" class="text-danger small"></span>
     </td>
     <td class="small js-tax"></td>

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using BusinessCore.Application.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 
@@ -25,6 +26,7 @@ public sealed class ProductInput
 
     [Display(Name = "標準単価（税抜）")]
     [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    [MaxDecimalPlaces(3)]
     public decimal UnitPrice { get; set; }
 
     [Display(Name = "税区分")]
