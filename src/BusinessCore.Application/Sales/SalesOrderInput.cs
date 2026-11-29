@@ -20,7 +20,6 @@ public sealed class SalesOrderInput
     public DateOnly? RequestedDeliveryDate { get; set; }
 
     [Display(Name = "担当者")]
-    [StringLength(256)]
     public int? StaffEmployeeId { get; set; }
 
     [Display(Name = "備考")]

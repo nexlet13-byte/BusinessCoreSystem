@@ -113,6 +113,14 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
         Assert.Equal(me.Id, saved.StaffEmployeeId);
         Assert.Equal(me.DepartmentId, saved.DepartmentId);
+        // 画面のように担当者を指定して登録しても受け付ける。
+        var other = await QueryAsync(db => db.Employees.AsNoTracking().SingleAsync(e => e.UserName == "admin@demo.local"));
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["StaffEmployeeId"] = $"{other.Id}";
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+
         var html = await client.GetStringAsync($"/SalesOrders/Details/{id}");
         Assert.Contains("営業部", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
     }
