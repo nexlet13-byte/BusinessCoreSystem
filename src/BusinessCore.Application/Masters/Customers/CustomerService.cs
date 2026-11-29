@@ -1,0 +1,94 @@
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Common;
+using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Masters.Customers;
+
+public sealed record CustomerListItem(
+    int Id, string Code, string Name, string? Phone, string ClosingDayLabel, RevenueRecognitionBasis RevenueRecognitionBasis, bool IsActive);
+
+public sealed record CustomerSearch(string? Keyword = null, bool IncludeInactive = false, int Page = 1);
+
+/// <summary>
+/// 得意先マスタの管理。得意先は伝票から参照されるため物理削除せず、「有効」フラグで無効化する。
+/// </summary>
+public sealed class CustomerService(IAppDbContext db)
+{
+    public Task<PagedResult<CustomerListItem>> SearchAsync(CustomerSearch search, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+
+        var query = db.Customers.AsNoTracking();
+        if (!search.IncludeInactive)
+        {
+            query = query.Where(c => c.IsActive);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search.Keyword))
+        {
+            var k = search.Keyword.Trim();
+            query = query.Where(c => c.Code.Contains(k) || c.Name.Contains(k) || (c.NameKana != null && c.NameKana.Contains(k)));
+        }
+
+        return query
+            .OrderBy(c => c.Code)
+            .Select(c => new CustomerListItem(
+                c.Id, c.Code, c.Name, c.Phone,
+                c.ClosingDayValue == ClosingDay.EndOfMonthValue ? "末日締め" : c.ClosingDayValue + "日締め",
+                c.RevenueRecognitionBasis, c.IsActive))
+            .ToPagedResultAsync(search.Page, cancellationToken: ct);
+    }
+
+    public async Task<CustomerInput> GetForEditAsync(int id, CancellationToken ct = default)
+    {
+        var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
+            ?? throw NotFoundException.For<Customer>(id);
+        return CustomerInput.From(customer);
+    }
+
+    public async Task<int> CreateAsync(CustomerInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        await EnsureCodeIsUniqueAsync(input.Code, excludeId: null, ct);
+
+        var customer = new Customer();
+        input.ApplyTo(customer);
+        db.Customers.Add(customer);
+        await db.SaveChangesAsync(ct);
+        return customer.Id;
+    }
+
+    public async Task UpdateAsync(int id, CustomerInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var customer = await db.Customers.SingleOrDefaultAsync(c => c.Id == id, ct)
+            ?? throw NotFoundException.For<Customer>(id);
+        await EnsureCodeIsUniqueAsync(input.Code, excludeId: id, ct);
+
+        input.ApplyTo(customer);
+        if (input.RowVersion is not null)
+        {
+            db.SetOriginalRowVersion(customer, Convert.FromBase64String(input.RowVersion));
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyException("他のユーザーが先に更新しました。画面を開き直してから、もう一度操作してください。", ex);
+        }
+    }
+
+    private async Task EnsureCodeIsUniqueAsync(string code, int? excludeId, CancellationToken ct)
+    {
+        var normalized = code.Trim().ToUpperInvariant();
+        if (await db.Customers.AnyAsync(c => c.Code == normalized && c.Id != excludeId, ct))
+        {
+            throw new DomainException($"得意先コード「{normalized}」はすでに使われています。");
+        }
+    }
+}

@@ -1,0 +1,44 @@
+using BusinessCore.Domain.Common;
+
+namespace BusinessCore.Domain.Masters;
+
+/// <summary>得意先マスタ。</summary>
+public class Customer : AuditableEntity
+{
+    public string Code { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? NameKana { get; set; }
+
+    /// <summary>帳票の敬称（御中／様）。</summary>
+    public string Honorific { get; set; } = "御中";
+
+    public string? PostalCode { get; set; }
+
+    public string? Address { get; set; }
+
+    public string? Phone { get; set; }
+
+    /// <summary>締日（<see cref="Masters.ClosingDay"/> の値）。</summary>
+    public int ClosingDayValue { get; set; } = ClosingDay.EndOfMonthValue;
+
+    public ClosingDay ClosingDay => new(ClosingDayValue);
+
+    /// <summary>入金予定月（0=当月, 1=翌月, 2=翌々月）。</summary>
+    public int PaymentMonthOffset { get; set; } = 1;
+
+    /// <summary>入金予定日（1〜28、99=末日）。</summary>
+    public int PaymentDayValue { get; set; } = ClosingDay.EndOfMonthValue;
+
+    public RevenueRecognitionBasis RevenueRecognitionBasis { get; set; } = RevenueRecognitionBasis.Shipment;
+
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>締日から入金予定日（請求書の支払期限）を求める。例：末日締め翌月末払い。</summary>
+    public DateOnly PaymentDueDateFor(DateOnly closingDate)
+    {
+        var month = closingDate.AddMonths(PaymentMonthOffset);
+        return new ClosingDay(PaymentDayValue).ClosingDateOf(month.Year, month.Month);
+    }
+}

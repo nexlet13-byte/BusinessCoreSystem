@@ -1,2 +1,9 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BusinessCore.Application/BusinessCore.Application.csproj" />
+    <Project Path="src/BusinessCore.Domain/BusinessCore.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BusinessCore.Domain.Tests/BusinessCore.Domain.Tests.csproj" />
+  </Folder>
 </Solution>

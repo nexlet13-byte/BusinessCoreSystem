@@ -1,0 +1,49 @@
+namespace BusinessCore.Domain.Tax;
+
+/// <summary>税区分と税率の組み合わせ。</summary>
+public sealed record TaxRate(TaxCategory Category, decimal Rate)
+{
+    /// <summary>帳票表示用のラベル（例：「10%」「8%（軽減）」）。</summary>
+    public string Label => Category switch
+    {
+        TaxCategory.Reduced => $"{Rate * 100:0}%（軽減）",
+        TaxCategory.Exempt => "非課税",
+        _ => $"{Rate * 100:0}%",
+    };
+}
+
+/// <summary>
+/// 税率表。税率は法令で決まる値なので、マスタではなく履歴つきでコードに持つ。
+/// 2019年10月1日から 標準10%・軽減8%。
+/// </summary>
+public static class TaxRateTable
+{
+    private static readonly (DateOnly From, decimal Standard, decimal? Reduced)[] History =
+    [
+        (new DateOnly(1997, 4, 1), 0.05m, null),
+        (new DateOnly(2014, 4, 1), 0.08m, null),
+        (new DateOnly(2019, 10, 1), 0.10m, 0.08m),
+    ];
+
+    public static TaxRate Get(TaxCategory category, DateOnly date)
+    {
+        if (category == TaxCategory.Exempt)
+        {
+            return new TaxRate(TaxCategory.Exempt, 0m);
+        }
+
+        var entry = History.LastOrDefault(h => h.From <= date);
+        if (entry == default)
+        {
+            throw new ArgumentOutOfRangeException(nameof(date), date, "対応する税率がありません。");
+        }
+
+        return category switch
+        {
+            TaxCategory.Standard => new TaxRate(category, entry.Standard),
+            TaxCategory.Reduced => new TaxRate(category, entry.Reduced
+                ?? throw new ArgumentOutOfRangeException(nameof(date), date, "軽減税率の適用前の日付です。")),
+            _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
+        };
+    }
+}

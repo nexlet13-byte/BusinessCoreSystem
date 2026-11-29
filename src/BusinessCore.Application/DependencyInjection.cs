@@ -1,0 +1,20 @@
+using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Masters.Company;
+using BusinessCore.Application.Masters.Customers;
+using BusinessCore.Application.Masters.Products;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BusinessCore.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<CustomerService>();
+        services.AddScoped<ProductService>();
+        services.AddScoped<CompanyProfileService>();
+        services.AddScoped<AccountService>();
+        return services;
+    }
+}
