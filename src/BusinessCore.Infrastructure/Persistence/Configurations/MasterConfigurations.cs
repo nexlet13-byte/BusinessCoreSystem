@@ -49,7 +49,7 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Code).HasMaxLength(20).IsRequired().HasComment("商品コード");
         builder.Property(p => p.Name).HasMaxLength(100).IsRequired().HasComment("商品名");
         builder.Property(p => p.Unit).HasMaxLength(10).IsRequired();
-        builder.Property(p => p.UnitPrice).HasComment("標準販売単価（税抜）");
+        builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（税抜）");
         builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
     }
 }

@@ -363,8 +363,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(10)");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
                         .HasComment("標準販売単価（税抜）");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -599,8 +599,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(10)");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
                         .HasComment("受注時点の単価（税抜）");
 
                     b.HasKey("Id");

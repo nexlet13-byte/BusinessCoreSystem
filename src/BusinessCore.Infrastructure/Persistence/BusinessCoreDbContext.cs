@@ -38,7 +38,7 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
 
-        // 単価などは小数2桁まで。円単位の金額列は各設定で decimal(18,0) を指定する。
+        // 数量などは小数2桁まで。単価は小数3桁、円単位の金額列は decimal(18,0) を各設定で指定する。
         configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
     }
 

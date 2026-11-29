@@ -51,7 +51,7 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         builder.HasIndex(l => new { l.SalesOrderId, l.LineNo }).IsUnique();
         builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired().HasComment("受注時点の商品名");
         builder.Property(l => l.Unit).HasMaxLength(10).IsRequired();
-        builder.Property(l => l.UnitPrice).HasComment("受注時点の単価（税抜）");
+        builder.Property(l => l.UnitPrice).HasPrecision(18, 3).HasComment("受注時点の単価（税抜）");
         builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
         builder.Ignore(l => l.RemainingQuantity);
