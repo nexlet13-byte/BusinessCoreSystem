@@ -1,0 +1,103 @@
+# 基幹業務システム（販売・購買・在庫・原価管理）
+
+日商簿記の学習内容を、**動く業務システム**として実装しているポートフォリオです。
+画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成、原価計算）を、コードとテストで示すことを目標にしています。
+
+- デモ：準備中（Azure App Service）— ログイン画面の「デモユーザーでログイン」ボタンから、パスワードなしで試せます
+- 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Testcontainers / GitHub Actions / Azure
+
+> デモ環境は無料プランのため、最初の表示に数十秒かかることがあります。
+
+## 業務の範囲
+
+```mermaid
+flowchart LR
+    subgraph 販売["販売（Phase 1〜2）"]
+        受注 --> 出荷["出荷・売上計上"] --> 請求["請求締め"] --> 入金["入金・消込"]
+        出荷 -.-> 納品書
+        請求 -.-> 適格請求書
+    end
+    subgraph 購買["購買・在庫（Phase 3）"]
+        発注 --> 入荷["入荷・仕入計上"] --> 支払
+        入荷 --> 在庫["在庫（商品有高帳）"]
+    end
+    subgraph 製造["製造・原価（Phase 4）"]
+        製造指図 --> 原価計算
+    end
+    在庫 --> 出荷
+    出荷 & 入金 & 入荷 & 支払 & 原価計算 --> 仕訳["仕訳の自動生成"] --> 帳簿["仕訳帳・総勘定元帳・試算表"]
+```
+
+| フェーズ | 内容 | 状態 |
+|---|---|---|
+| Phase 0 | 認証（ロール別）、マスタ（得意先・商品・自社情報・勘定科目）、CI/CD | ✅ 実装済み |
+| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 次に実装 |
+| Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 予定 |
+| Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
+| Phase 4 | 個別原価計算、総合原価計算、標準原価計算と差異分析 | 予定 |
+
+## 簿記の論点と実装の対応
+
+| 論点 | 実装 | テスト |
+|---|---|---|
+| 適格請求書の端数処理（1請求書・税率ごとに1回） | [TaxCalculator.cs](src/BusinessCore.Domain/Tax/TaxCalculator.cs) | [TaxCalculatorTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculatorTests.cs) |
+| 標準税率・軽減税率と税率の改定履歴 | [TaxRate.cs](src/BusinessCore.Domain/Tax/TaxRate.cs) | [TaxRateTableTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxRateTableTests.cs) |
+| 適格請求書発行事業者の登録番号 | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
+| 締日と締め期間（20日締め・末日締め・うるう年） | [ClosingDay.cs](src/BusinessCore.Domain/Masters/ClosingDay.cs) | [ClosingDayTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingDayTests.cs) |
+| 支払条件（末日締め翌月末払い など） | [Customer.cs](src/BusinessCore.Domain/Masters/Customer.cs) | [CustomerTests.cs](tests/BusinessCore.Domain.Tests/Masters/CustomerTests.cs) |
+| 勘定科目の5要素と通常残高（評価勘定を含む） | [Account.cs](src/BusinessCore.Domain/Accounting/Account.cs) | [AccountTests.cs](tests/BusinessCore.Domain.Tests/Accounting/AccountTests.cs) |
+| 売上計上基準（出荷基準・検収基準） | [RevenueRecognitionBasis.cs](src/BusinessCore.Domain/Masters/RevenueRecognitionBasis.cs) | Phase 1 |
+
+例：105円（10%）の明細が3行ある請求書では、明細ごとに切り捨てると消費税は 10円×3 = **30円** ですが、
+インボイス制度のルールどおり税率ごとに合計してから1回だけ端数処理すると 315円×10% = 31.5 → **31円** になります。
+
+## 設計
+
+```
+src/
+  BusinessCore.Domain/          業務ルール（税計算・締日・勘定科目など）。他の層に依存しない
+  BusinessCore.Application/     ユースケース（マスタ管理、今後は受注・出荷・請求）
+  BusinessCore.Infrastructure/  EF Core（SQL Server）、Identity、監査項目、初期データ
+  BusinessCore.Web/             ASP.NET Core MVC（画面・認可）
+tests/
+  BusinessCore.Domain.Tests/        単体テスト
+  BusinessCore.IntegrationTests/    本物の SQL Server でアプリ全体を動かす結合テスト
+```
+
+### 設計で決めたこと
+
+- **確定した伝票は削除しない**：訂正は赤黒処理（マイナス伝票で取り消して作り直す）にして、監査証跡を残す。マスタも物理削除せず「無効」にする。
+- **楽観ロック**：全テーブルに `rowversion` を持たせ、他の人が先に更新していたら上書きしない。
+- **監査項目**：作成者・更新者・日時を、保存時に EF Core のインターセプターで自動で記録する。
+- **業務日付は日本時間**：Azure は UTC で動くため、日付は `Asia/Tokyo` に変換して求める（UTC のままだと 0〜9時の取引が前日になる）。
+- **税率はマスタではなくコード**：税率は法令で決まる値なので、改定履歴つきでドメイン層に持ち、テストで固定する。
+- **職務分掌**：ロール（営業・経理・管理者）ごとに使える画面を分ける。営業は自社情報を、経理は得意先を変更できない。
+- **Azure 無料構成**：App Service F1 と Azure SQL Database の無料オファーで、期限なしに 0円で公開する。DB 接続はマネージド ID（パスワードなし）、デプロイは OIDC（シークレットキーなし）。
+- **マイグレーションは起動時に適用**：単一インスタンスのデモ環境なので、CI から DB にファイアウォールを開けるより安全で簡単な方法を選んだ。
+
+## ローカルで動かす
+
+必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）
+
+```bash
+dotnet tool restore
+dotnet run --project src/BusinessCore.Web
+```
+
+- 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。
+- LocalDB がない場合は `docker compose up -d` で SQL Server を起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
+
+## テスト
+
+```bash
+# 単体テスト＋結合テスト（結合テストは Testcontainers で SQL Server のコンテナを起動。Docker が必要）
+dotnet test
+
+# Docker がない Windows では、LocalDB を使って結合テストを動かせます
+$env:BUSINESSCORE_TEST_CONNECTION = "Server=(localdb)\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True"
+dotnet test
+```
+
+## デプロイ
+
+[docs/azure-setup.md](docs/azure-setup.md) を参照してください。`main` に push すると GitHub Actions がビルド・テスト・デプロイを行います。

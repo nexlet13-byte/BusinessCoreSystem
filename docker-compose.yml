@@ -1,0 +1,26 @@
+# Windows の LocalDB が使えない環境（Mac / Linux）向けの SQL Server。
+#   docker compose up -d
+# 起動後、接続文字列を差し替えてアプリを起動する:
+#   ConnectionStrings__BusinessCore="Server=localhost,1433;Database=BusinessCoreSystem;User Id=sa;Password=BusinessCore_Local_Dev_1!;TrustServerCertificate=True" \
+#   dotnet run --project src/BusinessCore.Web
+# ※ パスワードはローカル開発専用の値です。本番では使わないでください。
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "BusinessCore_Local_Dev_1!"
+      MSSQL_PID: Developer
+      TZ: Asia/Tokyo
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sqlserver-data:
