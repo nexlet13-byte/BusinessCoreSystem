@@ -65,6 +65,13 @@
             <select asp-for="RevenueRecognitionBasis" asp-items="Html.GetEnumSelectList<RevenueRecognitionBasis>()" class="form-select"></select>
             <div class="form-text">売上を計上するタイミング</div>
         </div>
+        <div class="col-md-3">
+            <label asp-for="SealLayout" class="form-label"></label>
+            <select asp-for="SealLayout" asp-items="Html.GetEnumSelectList<ReportSealLayout>()" class="form-select">
+                <option value="">指定なし（会社の設定）</option>
+            </select>
+            <div class="form-text">納品書・請求書の印影欄</div>
+        </div>
         <div class="col-12 form-check ms-1">
             <input asp-for="IsActive" class="form-check-input" />
             <label asp-for="IsActive" class="form-check-label"></label>

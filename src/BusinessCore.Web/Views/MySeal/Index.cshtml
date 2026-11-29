@@ -1,0 +1,9 @@
+@model int?
+@{
+    ViewData["Title"] = "自分の担当者印";
+}
+
+<h1 class="h3 mb-1">自分の担当者印</h1>
+<p class="text-muted small mb-4">任意です。「社印と担当者印」の形式の帳票で、あなたが担当者の伝票に印字します。</p>
+
+<partial name="_SealPanel" model='new SealPanelViewModel("担当者印", Model, "UploadMine", "DeleteMine")' />

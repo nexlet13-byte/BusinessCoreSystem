@@ -9,7 +9,7 @@
         <div class="card h-100">
             <div class="card-body">
                 <h2 class="h6 card-title">マスタ</h2>
-                <p class="card-text small text-muted">得意先（締日・入金条件・売上計上基準）と商品（税区分）を管理します。</p>
+                <p class="card-text small text-muted">得意先（締日・入金条件・売上計上基準）、商品（税区分）、会社（決算月・帳票の発行者・印影）を管理します。</p>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
             </div>
@@ -19,11 +19,11 @@
         <div class="card h-100">
             <div class="card-body">
                 <h2 class="h6 card-title">経理</h2>
-                <p class="card-text small text-muted">勘定科目と、適格請求書に印字する自社情報（登録番号・端数処理）を管理します。</p>
+                <p class="card-text small text-muted">勘定科目と、適格請求書に印字する会社情報（登録番号・端数処理）を管理します。</p>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a>
                 @if (User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin))
                 {
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">自社情報</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">会社マスタ</a>
                 }
             </div>
         </div>

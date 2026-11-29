@@ -117,6 +117,7 @@ public sealed class SalesOrdersController(SalesOrderService service) : AppContro
         }
 
         var productIds = input.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).ToList();
+        ViewBag.Staff = await service.StaffOptionsAsync(ct);
         ViewBag.Customers = await service.CustomerOptionsAsync(input.CustomerId, ct);
         ViewBag.Products = await service.ProductOptionsAsync(productIds, ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);

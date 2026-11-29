@@ -6,6 +6,9 @@
     var customers = (IReadOnlyList<BusinessCore.Application.Sales.CustomerOption>)ViewBag.Customers;
     var customerItems = customers.Select(c => new SelectListItem($"{c.Code}　{c.Name}", c.Id.ToString()));
 
+    var staffItems = ((IReadOnlyList<BusinessCore.Application.Abstractions.UserOption>)ViewBag.Staff)
+        .Select(u => new SelectListItem(u.DisplayName, u.UserName));
+
     ViewDataDictionary LineViewData(string prefix)
         => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
 }
@@ -32,7 +35,11 @@
             <input asp-for="RequestedDeliveryDate" class="form-control" />
             <span asp-validation-for="RequestedDeliveryDate" class="text-danger small"></span>
         </div>
-        <div class="col-12">
+        <div class="col-md-3">
+            <label asp-for="StaffUserName" class="form-label"></label>
+            <select asp-for="StaffUserName" asp-items="staffItems" class="form-select"></select>
+        </div>
+        <div class="col-md-9">
             <label asp-for="Note" class="form-label"></label>
             <input asp-for="Note" class="form-control" />
             <span asp-validation-for="Note" class="text-danger small"></span>
