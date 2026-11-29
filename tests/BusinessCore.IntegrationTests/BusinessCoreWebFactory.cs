@@ -48,6 +48,7 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:SeedSampleData", "true");
         builder.UseSetting("Demo:Enabled", "true");
+        builder.UseSetting("Demo:AllowImageUpload", "true");
     }
 
     async Task IAsyncLifetime.DisposeAsync()
