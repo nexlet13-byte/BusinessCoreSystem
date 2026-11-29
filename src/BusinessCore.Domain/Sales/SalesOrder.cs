@@ -42,6 +42,9 @@ public class SalesOrder : AuditableEntity
 
     public string? Note { get; private set; }
 
+    /// <summary>担当者（ログインユーザー名）。担当者印入りの帳票ではこの人の印を使う。</summary>
+    public string? StaffUserName { get; set; }
+
     public SalesOrderStatus Status { get; private set; } = SalesOrderStatus.Ordered;
 
     public List<SalesOrderLine> Lines { get; private set; } = [];

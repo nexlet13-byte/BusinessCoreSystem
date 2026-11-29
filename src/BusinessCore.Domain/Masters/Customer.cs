@@ -33,6 +33,9 @@ public class Customer : AuditableEntity
 
     public RevenueRecognitionBasis RevenueRecognitionBasis { get; set; } = RevenueRecognitionBasis.Shipment;
 
+    /// <summary>帳票の印影欄の形式。null は指定なし（会社の設定を使う）。</summary>
+    public ReportSealLayout? SealLayout { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>締日から入金予定日（請求書の支払期限）を求める。例：末日締め翌月末払い。</summary>

@@ -8,6 +8,13 @@ public class CompanyProfile : AuditableEntity
 {
     public string Name { get; set; } = string.Empty;
 
+    public string? NameKana { get; set; }
+
+    /// <summary>代表者の役職（例：代表取締役）。</summary>
+    public string? RepresentativeTitle { get; set; }
+
+    public string? RepresentativeName { get; set; }
+
     /// <summary>適格請求書発行事業者の登録番号。</summary>
     public string InvoiceRegistrationNumber { get; set; } = string.Empty;
 
@@ -15,11 +22,27 @@ public class CompanyProfile : AuditableEntity
 
     public string? Address { get; set; }
 
+    /// <summary>住所の2行目（建物名など）。</summary>
+    public string? Address2 { get; set; }
+
     public string? Phone { get; set; }
+
+    public string? Fax { get; set; }
+
+    public string? Email { get; set; }
 
     /// <summary>振込先（請求書に印字する）。</summary>
     public string? BankAccount { get; set; }
 
     /// <summary>消費税の端数処理方法。</summary>
     public RoundingMode TaxRounding { get; set; } = RoundingMode.Floor;
+
+    /// <summary>決算月（1〜12）。</summary>
+    public int FiscalClosingMonth { get; set; } = 3;
+
+    /// <summary>帳票の印影欄の形式（得意先が指定しない場合に使う）。</summary>
+    public ReportSealLayout SealLayout { get; set; } = ReportSealLayout.CompanySealOnly;
+
+    /// <summary>社印の画像。</summary>
+    public int? SealImageId { get; set; }
 }
