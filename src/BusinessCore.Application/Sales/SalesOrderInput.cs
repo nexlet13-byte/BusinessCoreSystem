@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Application.Sales;
 
@@ -28,7 +29,18 @@ public sealed class SalesOrderInput
 
     public List<SalesOrderLineInput> Lines { get; set; } = [];
 
+    /// <summary>手入力の消費税（計算単位が「伝票」の得意先のみ）。</summary>
+    public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
+
     public string? RowVersion { get; set; }
+}
+
+public sealed class TaxAdjustmentInput
+{
+    public TaxCategory TaxCategory { get; set; }
+
+    [Display(Name = "消費税額")]
+    public decimal? TaxAmount { get; set; }
 }
 
 public sealed class SalesOrderLineInput

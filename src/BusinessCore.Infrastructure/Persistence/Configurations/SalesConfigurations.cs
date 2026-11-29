@@ -23,6 +23,17 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
 
         builder.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.SalesOrderId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(o => o.TaxAdjustments).WithOne().HasForeignKey(a => a.SalesOrderId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class SalesOrderTaxAdjustmentConfiguration : IEntityTypeConfiguration<SalesOrderTaxAdjustment>
+{
+    public void Configure(EntityTypeBuilder<SalesOrderTaxAdjustment> builder)
+    {
+        builder.ToTable("SalesOrderTaxAdjustments", t => t.HasComment("受注の消費税の手入力"));
+        builder.HasIndex(a => new { a.SalesOrderId, a.TaxCategory }).IsUnique();
+        builder.Property(a => a.TaxAmount).HasPrecision(18, 0);
     }
 }
 

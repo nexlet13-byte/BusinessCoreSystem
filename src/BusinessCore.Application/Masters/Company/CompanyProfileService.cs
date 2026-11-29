@@ -77,6 +77,14 @@ public sealed class CompanyProfileInput
     [EnumDataType(typeof(RoundingMode))]
     public RoundingMode TaxRounding { get; set; } = RoundingMode.Floor;
 
+    [Display(Name = "消費税の計算単位")]
+    [EnumDataType(typeof(TaxCalculationUnit))]
+    public TaxCalculationUnit TaxCalculationUnit { get; set; } = TaxCalculationUnit.Invoice;
+
+    [Display(Name = "金額の端数処理")]
+    [EnumDataType(typeof(RoundingMode))]
+    public RoundingMode AmountRounding { get; set; } = RoundingMode.Floor;
+
     public string? RowVersion { get; set; }
 }
 
@@ -108,6 +116,8 @@ public sealed class CompanyProfileService(IAppDbContext db)
             Phone = p.Phone,
             BankAccount = p.BankAccount,
             TaxRounding = p.TaxRounding,
+            TaxCalculationUnit = p.TaxCalculationUnit,
+            AmountRounding = p.AmountRounding,
             RowVersion = Convert.ToBase64String(p.RowVersion),
         };
     }
@@ -148,6 +158,8 @@ public sealed class CompanyProfileService(IAppDbContext db)
         profile.Phone = input.Phone?.Trim();
         profile.BankAccount = input.BankAccount?.Trim();
         profile.TaxRounding = input.TaxRounding;
+        profile.TaxCalculationUnit = input.TaxCalculationUnit;
+        profile.AmountRounding = input.AmountRounding;
 
         try
         {

@@ -1,5 +1,6 @@
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -30,6 +31,9 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PaymentDayValue).HasComment("入金日（1-28、99=末日）");
         builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷基準、2=検収基準）");
         builder.Property(c => c.SealLayout).HasComment("帳票の印影（null=会社の設定）");
+        builder.Property(c => c.TaxCalculationUnit).HasComment("消費税の計算単位（null=会社の設定）");
+        builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
+        builder.Property(c => c.AmountRounding).HasComment("金額の端数処理（null=会社の設定）");
         builder.Ignore(c => c.ClosingDay);
     }
 }
@@ -74,6 +78,9 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
             .HasComment("帳票の印影（1=社印のみ、2=社印と担当者印）");
         builder.HasOne<SealImage>().WithMany().HasForeignKey(p => p.SealImageId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.TaxRounding).HasComment("消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(p => p.TaxCalculationUnit).HasDefaultValue(TaxCalculationUnit.Invoice).ValueGeneratedNever()
+            .HasComment("消費税の計算単位（1=請求、2=伝票、3=明細）");
+        builder.Property(p => p.AmountRounding).HasDefaultValue(RoundingMode.Floor).ValueGeneratedNever().HasComment("金額の端数処理");
     }
 }
 

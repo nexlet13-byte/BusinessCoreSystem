@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Application.Masters.Customers;
 
@@ -58,6 +59,18 @@ public sealed class CustomerInput
     [EnumDataType(typeof(ReportSealLayout))]
     public ReportSealLayout? SealLayout { get; set; }
 
+    [Display(Name = "消費税の計算単位")]
+    [EnumDataType(typeof(TaxCalculationUnit))]
+    public TaxCalculationUnit? TaxCalculationUnit { get; set; }
+
+    [Display(Name = "消費税の端数処理")]
+    [EnumDataType(typeof(RoundingMode))]
+    public RoundingMode? TaxRounding { get; set; }
+
+    [Display(Name = "金額の端数処理")]
+    [EnumDataType(typeof(RoundingMode))]
+    public RoundingMode? AmountRounding { get; set; }
+
     [Display(Name = "有効")]
     public bool IsActive { get; set; } = true;
 
@@ -78,6 +91,9 @@ public sealed class CustomerInput
         customer.PaymentDayValue = PaymentDayValue;
         customer.RevenueRecognitionBasis = RevenueRecognitionBasis;
         customer.SealLayout = SealLayout;
+        customer.TaxCalculationUnit = TaxCalculationUnit;
+        customer.TaxRounding = TaxRounding;
+        customer.AmountRounding = AmountRounding;
         customer.IsActive = IsActive;
     }
 
@@ -95,6 +111,9 @@ public sealed class CustomerInput
         PaymentDayValue = c.PaymentDayValue,
         RevenueRecognitionBasis = c.RevenueRecognitionBasis,
         SealLayout = c.SealLayout,
+        TaxCalculationUnit = c.TaxCalculationUnit,
+        TaxRounding = c.TaxRounding,
+        AmountRounding = c.AmountRounding,
         IsActive = c.IsActive,
         RowVersion = Convert.ToBase64String(c.RowVersion),
     };

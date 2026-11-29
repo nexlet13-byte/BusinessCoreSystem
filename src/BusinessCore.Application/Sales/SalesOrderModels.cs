@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 
@@ -20,12 +21,12 @@ public sealed record SalesOrderDetail(
     IReadOnlyList<SalesOrderLineDetail> Lines, SalesOrderTotals Totals,
     string CreatedBy, DateTime CreatedAt, string RowVersion);
 
-/// <summary>受注の合計。消費税は見込額（確定するのは請求書の作成時）。</summary>
-public sealed record SalesOrderTotals(IReadOnlyList<TaxSummary> TaxSummaries)
+/// <summary>受注の合計。消費税は、適用した計算単位と丸め方での金額。</summary>
+public sealed record SalesOrderTotals(IReadOnlyList<SalesTaxLine> TaxLines, TradeSettings Settings)
 {
-    public decimal AmountExcludingTax => TaxSummaries.Sum(s => s.AmountExcludingTax);
+    public decimal AmountExcludingTax => TaxLines.Sum(s => s.AmountExcludingTax);
 
-    public decimal TaxAmount => TaxSummaries.Sum(s => s.TaxAmount);
+    public decimal TaxAmount => TaxLines.Sum(s => s.TaxAmount);
 
     public decimal AmountIncludingTax => AmountExcludingTax + TaxAmount;
 }

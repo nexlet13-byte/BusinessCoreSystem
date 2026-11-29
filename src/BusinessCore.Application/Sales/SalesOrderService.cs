@@ -61,8 +61,8 @@ public sealed class SalesOrderService(
             .ToDictionaryAsync(p => p.Id, p => p.Code, ct);
 
         var lines = order.Lines.OrderBy(l => l.LineNo).ToList();
-        var totals = await CalculateTotalsAsync(
-            order.OrderDate, lines.Select(l => (l.Amount, l.TaxCategory)).ToList(), ct);
+        var settings = await ResolveSettingsAsync(customer, ct);
+        var totals = new SalesOrderTotals(order.CalculateTax(settings), settings);
 
         var staffName = (await users.ListAsync(ct)).FirstOrDefault(u => u.UserName == order.StaffUserName)?.DisplayName;
 
@@ -95,6 +95,9 @@ public sealed class SalesOrderService(
             RequestedDeliveryDate = order.RequestedDeliveryDate,
             Note = order.Note,
             StaffUserName = order.StaffUserName,
+            TaxAdjustments = order.TaxAdjustments
+                .Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount })
+                .ToList(),
             Lines = order.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new SalesOrderLineInput { ProductId = l.ProductId, Quantity = l.Quantity, UnitPrice = l.UnitPrice })
                 .ToList(),
@@ -147,14 +150,17 @@ public sealed class SalesOrderService(
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
 
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
+        var settings = await ResolveSettingsAsync(customer, ct);
+        var date = input.OrderDate ?? timeProvider.Today();
+
         var lines = complete
             .Where(l => categories.ContainsKey(l.ProductId!.Value))
-            .Select(l => (
-                SalesOrderLine.CalculateAmount(l.Quantity!.Value, l.UnitPrice!.Value),
-                categories[l.ProductId!.Value]))
-            .ToList();
+            .Select(l => new TaxableLine(
+                SalesOrderLine.CalculateAmount(l.Quantity!.Value, l.UnitPrice!.Value, settings.AmountRounding),
+                TaxRateTable.Get(categories[l.ProductId!.Value], date)));
 
-        return await CalculateTotalsAsync(input.OrderDate ?? timeProvider.Today(), lines, ct);
+        return new SalesOrderTotals(SalesTax.Calculate(lines, settings, EnteredTax(input)), settings);
     }
 
     /// <summary>受注で選べる得意先。変更のときは、無効になっていても現在の得意先は含める。</summary>
@@ -222,22 +228,26 @@ public sealed class SalesOrderService(
             throw new DomainException("選択した担当者は使えません。");
         }
 
-        order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs);
+        var settings = await ResolveSettingsAsync(customer, ct);
+        order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings.AmountRounding);
+        order.SetTaxAdjustments(EnteredTax(input), settings);
         order.StaffUserName = staff;
     }
 
-    private async Task<SalesOrderTotals> CalculateTotalsAsync(
-        DateOnly date, IReadOnlyList<(decimal Amount, TaxCategory Category)> lines, CancellationToken ct)
+    private async Task<TradeSettings> ResolveSettingsAsync(Customer? customer, CancellationToken ct)
     {
-        var rounding = await db.CompanyProfiles.AsNoTracking()
-            .OrderBy(p => p.Id).Select(p => (RoundingMode?)p.TaxRounding).FirstOrDefaultAsync(ct) ?? RoundingMode.Floor;
-
-        var taxable = lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.Category, date)));
-        return new SalesOrderTotals(TaxCalculator.SummarizeByRate(taxable, rounding));
+        var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
+        return TradeSettings.Resolve(company, customer);
     }
 
+    private static Dictionary<TaxCategory, decimal> EnteredTax(SalesOrderInput input)
+        => input.TaxAdjustments
+            .Where(a => a.TaxAmount.HasValue)
+            .GroupBy(a => a.TaxCategory)
+            .ToDictionary(g => g.Key, g => g.Last().TaxAmount!.Value);
+
     private static async Task<SalesOrder> FindAsync(IQueryable<SalesOrder> query, int id, CancellationToken ct)
-        => await query.Include(o => o.Lines).SingleOrDefaultAsync(o => o.Id == id, ct)
+        => await query.Include(o => o.Lines).Include(o => o.TaxAdjustments).SingleOrDefaultAsync(o => o.Id == id, ct)
             ?? throw NotFoundException.For<SalesOrder>(id);
 
     private async Task SaveWithConcurrencyCheckAsync(SalesOrder order, string? rowVersion, CancellationToken ct)

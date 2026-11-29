@@ -103,6 +103,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int>("AmountRounding")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("金額の端数処理");
+
                     b.Property<string>("BankAccount")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -173,6 +178,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(1)
                         .HasComment("帳票の印影（1=社印のみ、2=社印と担当者印）");
 
+                    b.Property<int>("TaxCalculationUnit")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("消費税の計算単位（1=請求、2=伝票、3=明細）");
+
                     b.Property<int>("TaxRounding")
                         .HasColumnType("int")
                         .HasComment("消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
@@ -205,6 +215,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Address")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("AmountRounding")
+                        .HasColumnType("int")
+                        .HasComment("金額の端数処理（null=会社の設定）");
 
                     b.Property<int>("ClosingDayValue")
                         .HasColumnType("int")
@@ -271,6 +285,14 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int?>("SealLayout")
                         .HasColumnType("int")
                         .HasComment("帳票の印影（null=会社の設定）");
+
+                    b.Property<int?>("TaxCalculationUnit")
+                        .HasColumnType("int")
+                        .HasComment("消費税の計算単位（null=会社の設定）");
+
+                    b.Property<int?>("TaxRounding")
+                        .HasColumnType("int")
+                        .HasComment("消費税の端数処理（null=会社の設定）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -598,6 +620,35 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrderTaxAdjustment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("SalesOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<int>("TaxCategory")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SalesOrderId", "TaxCategory")
+                        .IsUnique();
+
+                    b.ToTable("SalesOrderTaxAdjustments", null, t =>
+                        {
+                            t.HasComment("受注の消費税の手入力");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Infrastructure.Identity.AppUser", b =>
                 {
                     b.Property<string>("Id")
@@ -841,6 +892,15 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrderTaxAdjustment", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Sales.SalesOrder", null)
+                        .WithMany("TaxAdjustments")
+                        .HasForeignKey("SalesOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -895,6 +955,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>
                 {
                     b.Navigation("Lines");
+
+                    b.Navigation("TaxAdjustments");
                 });
 #pragma warning restore 612, 618
         }
