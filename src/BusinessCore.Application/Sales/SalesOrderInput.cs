@@ -10,6 +10,25 @@ public sealed class SalesOrderInput
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }
 
+    [Display(Name = "納入先")]
+    public int? DeliveryDestinationId { get; set; }
+
+    [Display(Name = "納入先名")]
+    [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? DeliveryName { get; set; }
+
+    [Display(Name = "郵便番号")]
+    [RegularExpression(@"^\d{3}-?\d{4}$", ErrorMessage = "{0}は 123-4567 の形式で入力してください。")]
+    public string? DeliveryPostalCode { get; set; }
+
+    [Display(Name = "納入先住所")]
+    [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? DeliveryAddress { get; set; }
+
+    [Display(Name = "納入先電話番号")]
+    [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? DeliveryPhone { get; set; }
+
     [Display(Name = "受注日")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [DataType(DataType.Date)]

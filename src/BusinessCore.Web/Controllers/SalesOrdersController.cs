@@ -15,11 +15,11 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
 {
     public async Task<IActionResult> Index(
         string? orderNumber, string? customerCode, SalesOrderStatus? status, DateOnly? from, DateOnly? to,
-        bool searched = false, int page = 1, CancellationToken ct = default)
+        string? deliveryName = null, bool searched = false, int page = 1, CancellationToken ct = default)
     {
         // 検索ボタンを押す前だけ初期値を使う。日付を空にして検索した場合は、期間で絞らない。
         var search = searched
-            ? new SalesOrderSearch(orderNumber, customerCode, status, from, to, page)
+            ? new SalesOrderSearch(orderNumber, customerCode, status, from, to, page, deliveryName)
             : service.DefaultSearch() with { Page = page };
         var result = await service.SearchAsync(search, ct);
         ViewBag.Search = search;
@@ -31,6 +31,7 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
             ["searched"] = searched ? "true" : null,
             ["orderNumber"] = orderNumber,
             ["customerCode"] = customerCode,
+            ["deliveryName"] = deliveryName,
             ["status"] = status?.ToString(),
             ["from"] = from?.ToString("yyyy-MM-dd"),
             ["to"] = to?.ToString("yyyy-MM-dd"),
@@ -137,6 +138,9 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
         }
 
         var productIds = input.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).ToList();
+        ViewBag.DestinationItem = input.DeliveryDestinationId is { } destinationId
+            ? (await lookup.GetByIdsAsync(LookupType.Destination, [destinationId], ct)).GetValueOrDefault(destinationId)
+            : null;
         ViewBag.StaffItem = input.StaffEmployeeId is { } staffId
             ? (await lookup.GetByIdsAsync(LookupType.Employee, [staffId], ct)).GetValueOrDefault(staffId)
             : null;

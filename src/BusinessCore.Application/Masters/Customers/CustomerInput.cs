@@ -39,6 +39,9 @@ public sealed class CustomerInput
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Phone { get; set; }
 
+    [Display(Name = "請求先")]
+    public int? BillingCustomerId { get; set; }
+
     [Display(Name = "締日")]
     [ClosingDayValue]
     public int ClosingDayValue { get; set; } = ClosingDay.EndOfMonthValue;
@@ -86,6 +89,7 @@ public sealed class CustomerInput
         customer.PostalCode = PostalCode;
         customer.Address = Address?.Trim();
         customer.Phone = Phone?.Trim();
+        customer.BillingCustomerId = BillingCustomerId;
         customer.ClosingDayValue = ClosingDayValue;
         customer.PaymentMonthOffset = PaymentMonthOffset;
         customer.PaymentDayValue = PaymentDayValue;
@@ -106,6 +110,7 @@ public sealed class CustomerInput
         PostalCode = c.PostalCode,
         Address = c.Address,
         Phone = c.Phone,
+        BillingCustomerId = c.BillingCustomerId,
         ClosingDayValue = c.ClosingDayValue,
         PaymentMonthOffset = c.PaymentMonthOffset,
         PaymentDayValue = c.PaymentDayValue,

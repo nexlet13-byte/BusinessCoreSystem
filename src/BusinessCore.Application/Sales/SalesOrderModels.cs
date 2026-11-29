@@ -7,11 +7,11 @@ namespace BusinessCore.Application.Sales;
 /// <summary>受注一覧の検索条件。受注番号は部分一致、得意先コードは完全一致。</summary>
 public sealed record SalesOrderSearch(
     string? OrderNumber = null, string? CustomerCode = null, SalesOrderStatus? Status = null,
-    DateOnly? From = null, DateOnly? To = null, int Page = 1);
+    DateOnly? From = null, DateOnly? To = null, int Page = 1, string? DeliveryName = null);
 
 public sealed record SalesOrderListItem(
     int Id, string OrderNumber, DateOnly OrderDate, DateOnly? RequestedDeliveryDate,
-    string CustomerName, decimal AmountExcludingTax, SalesOrderStatus Status);
+    string CustomerName, decimal AmountExcludingTax, SalesOrderStatus Status, string? DeliveryName);
 
 public sealed record SalesOrderLineDetail(
     int LineNo, string ProductCode, string ProductName, string Unit, decimal Quantity, decimal UnitPrice,
@@ -20,7 +20,7 @@ public sealed record SalesOrderLineDetail(
 public sealed record SalesOrderDetail(
     int Id, string OrderNumber, DateOnly OrderDate, DateOnly? RequestedDeliveryDate,
     string CustomerCode, string CustomerName, string? StaffName, string? DepartmentName, string? Note,
-    SalesOrderStatus Status, bool CanModify,
+    SalesOrderStatus Status, bool CanModify, string? BillingCustomerName, DeliveryInfo? Delivery,
     IReadOnlyList<SalesOrderLineDetail> Lines, SalesOrderTotals Totals,
     string CreatedBy, DateTime CreatedAt, string RowVersion);
 

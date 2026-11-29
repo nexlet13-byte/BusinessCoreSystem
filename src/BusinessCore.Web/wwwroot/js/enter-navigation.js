@@ -25,10 +25,14 @@
     }
   }
 
+  // data-enter-skip の欄は、Enter で進むときに飛ばす（Shift+Enter や Tab では移れる）。
   function move($form, element, step) {
     var $all = fields($form);
-    var index = $all.index(element);
-    focus($all.get(Math.max(0, index + step)));
+    var index = Math.max(0, $all.index(element) + step);
+    while (step > 0 && index < $all.length - 1 && $all.eq(index).is("[data-enter-skip]")) {
+      index++;
+    }
+    focus($all.get(index));
   }
 
   // 明細より後ろの最初の項目（消費税の調整欄、登録ボタンなど）へ移る。

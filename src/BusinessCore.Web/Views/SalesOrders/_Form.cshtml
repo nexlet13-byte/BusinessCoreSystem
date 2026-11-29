@@ -6,6 +6,7 @@
     var customer = (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem;
 
     var staff = new LookupFieldViewModel("担当者", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.StaffItem);
+    var destination = new LookupFieldViewModel("納入先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.DestinationItem);
 
     ViewDataDictionary LineViewData(string prefix)
         => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
@@ -23,6 +24,33 @@
                 <partial name="_LookupField" model='new LookupFieldViewModel("得意先", customer)' />
             </div>
             <span asp-validation-for="CustomerId" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="DeliveryDestinationId" class="form-label"></label>
+            <div class="js-lookup js-destination" data-type="destination" data-parent="#CustomerId">
+                <input type="hidden" asp-for="DeliveryDestinationId" class="js-lookup-id" />
+                <partial name="_LookupField" model="destination" />
+            </div>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="DeliveryName" class="form-label"></label>
+            <input asp-for="DeliveryName" class="form-control js-delivery" placeholder="空欄なら得意先に納入" />
+            <span asp-validation-for="DeliveryName" class="text-danger small"></span>
+        </div>
+        <div class="col-md-2">
+            <label asp-for="DeliveryPostalCode" class="form-label"></label>
+            <input asp-for="DeliveryPostalCode" class="form-control js-delivery js-delivery-detail" />
+            <span asp-validation-for="DeliveryPostalCode" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="DeliveryAddress" class="form-label"></label>
+            <input asp-for="DeliveryAddress" class="form-control js-delivery js-delivery-detail" />
+            <span asp-validation-for="DeliveryAddress" class="text-danger small"></span>
+        </div>
+        <div class="col-md-2">
+            <label asp-for="DeliveryPhone" class="form-label"></label>
+            <input asp-for="DeliveryPhone" class="form-control js-delivery js-delivery-detail" />
+            <span asp-validation-for="DeliveryPhone" class="text-danger small"></span>
         </div>
         <div class="col-md-3">
             <label asp-for="OrderDate" class="form-label required"></label>

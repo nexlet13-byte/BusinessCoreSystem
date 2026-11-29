@@ -24,6 +24,8 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<SealImage> SealImages => Set<SealImage>();
 
+    public DbSet<DeliveryDestination> DeliveryDestinations => Set<DeliveryDestination>();
+
     public DbSet<Department> Departments => Set<Department>();
 
     public DbSet<Employee> Employees => Set<Employee>();

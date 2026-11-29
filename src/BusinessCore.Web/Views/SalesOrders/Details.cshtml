@@ -27,7 +27,25 @@
     <div class="card-body">
         <dl class="row mb-0">
             <dt class="col-sm-2">得意先</dt>
-            <dd class="col-sm-10">@Model.CustomerCode　@Model.CustomerName</dd>
+            <dd class="col-sm-10">
+                @Model.CustomerCode　@Model.CustomerName
+                @if (Model.BillingCustomerName is not null)
+                {
+                    <span class="text-muted small ms-2">請求先：@Model.BillingCustomerName</span>
+                }
+            </dd>
+            <dt class="col-sm-2">納入先</dt>
+            <dd class="col-sm-10">
+                @if (Model.Delivery is null)
+                {
+                    <span class="text-muted">得意先に納入</span>
+                }
+                else
+                {
+                    <span>@Model.Delivery.Name</span>
+                    <span class="d-block small text-muted">@Model.Delivery.PostalCode @Model.Delivery.Address @Model.Delivery.Phone</span>
+                }
+            </dd>
             <dt class="col-sm-2">受注日</dt>
             <dd class="col-sm-4">@Model.OrderDate.ToString("yyyy/MM/dd")</dd>
             <dt class="col-sm-2">希望納期</dt>

@@ -220,6 +220,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("金額の端数処理（null=会社の設定）");
 
+                    b.Property<int?>("BillingCustomerId")
+                        .HasColumnType("int")
+                        .HasComment("請求先（null=この得意先に請求）");
+
                     b.Property<int>("ClosingDayValue")
                         .HasColumnType("int")
                         .HasComment("締日（1-28、99=末日）");
@@ -303,6 +307,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BillingCustomerId");
+
                     b.HasIndex("Code")
                         .IsUnique();
 
@@ -313,6 +319,74 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Customers_ClosingDay", "[ClosingDayValue] BETWEEN 1 AND 28 OR [ClosingDayValue] = 99");
 
                             t.HasCheckConstraint("CK_Customers_PaymentDay", "[PaymentDayValue] BETWEEN 1 AND 28 OR [PaymentDayValue] = 99");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Masters.DeliveryDestination", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("DeliveryDestinations", null, t =>
+                        {
+                            t.HasComment("納入先マスタ");
                         });
                 });
 
@@ -632,6 +706,26 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
 
+                    b.Property<string>("DeliveryAddress")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("DeliveryDestinationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DeliveryName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("納入先名（null=得意先に納入）");
+
+                    b.Property<string>("DeliveryPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("DeliveryPostalCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<int?>("DepartmentId")
                         .HasColumnType("int")
                         .HasComment("受注した時点の担当者の部署");
@@ -676,6 +770,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("DeliveryDestinationId");
 
                     b.HasIndex("DepartmentId");
 
@@ -998,6 +1094,23 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Masters.Customer", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("BillingCustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Masters.DeliveryDestination", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.Employee", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Masters.Department", null)
@@ -1027,6 +1140,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.DeliveryDestination", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryDestinationId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("BusinessCore.Domain.Masters.Department", null)
                         .WithMany()

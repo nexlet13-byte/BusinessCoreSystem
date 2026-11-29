@@ -49,6 +49,18 @@ public class SalesOrder : AuditableEntity
     /// <summary>担当者の部署。後で異動しても伝票の部署が変わらないように保存する。</summary>
     public int? DepartmentId { get; private set; }
 
+    /// <summary>納入先マスタの Id。直送先や、得意先に納める場合は null。</summary>
+    public int? DeliveryDestinationId { get; private set; }
+
+    /// <summary>納入先名。null は得意先に納める。</summary>
+    public string? DeliveryName { get; private set; }
+
+    public string? DeliveryPostalCode { get; private set; }
+
+    public string? DeliveryAddress { get; private set; }
+
+    public string? DeliveryPhone { get; private set; }
+
     public SalesOrderStatus Status { get; private set; } = SalesOrderStatus.Ordered;
 
     public List<SalesOrderLine> Lines { get; private set; } = [];
@@ -110,6 +122,17 @@ public class SalesOrder : AuditableEntity
         }
 
         Lines.RemoveRange(lines.Count, Lines.Count - lines.Count);
+    }
+
+    /// <summary>納入先を設定する。null なら得意先に納める。</summary>
+    public void SetDelivery(DeliveryInfo? delivery)
+    {
+        EnsureModifiable("変更");
+        DeliveryDestinationId = delivery?.DestinationId;
+        DeliveryName = delivery?.Name;
+        DeliveryPostalCode = delivery?.PostalCode;
+        DeliveryAddress = delivery?.Address;
+        DeliveryPhone = delivery?.Phone;
     }
 
     /// <summary>担当者を設定する。担当者が変わらなければ、部署は受注した時点のままにする。</summary>

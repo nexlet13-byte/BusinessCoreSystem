@@ -94,6 +94,41 @@
     }
   });
 
+  // 納入先：マスタを選んだら名称や住所を入れる。得意先を変えたら入れ直す。
+  // Enter 移動では、入力の要らない欄を飛ばす（data-enter-skip）。
+  function updateDeliverySkip() {
+    var selected = $form.find("[name='DeliveryDestinationId']").val() !== "";
+    var named = $form.find("[name='DeliveryName']").val().trim() !== "";
+    $form.find("[name='DeliveryName']").attr("data-enter-skip", selected ? "" : null);
+    $form.find(".js-delivery-detail").attr("data-enter-skip", selected || !named ? "" : null);
+  }
+
+  function fillDelivery(item) {
+    $form.find("[name='DeliveryName']").val(item ? item.name : "");
+    $form.find("[name='DeliveryPostalCode']").val(item ? item.postalCode : "");
+    $form.find("[name='DeliveryAddress']").val(item ? item.address : "");
+    $form.find("[name='DeliveryPhone']").val(item ? item.phone : "");
+    updateDeliverySkip();
+  }
+
+  $form.on("lookup:selected", ".js-destination", function (event, item) {
+    fillDelivery(item);
+  });
+  $form.on("lookup:cleared", ".js-destination", function () {
+    fillDelivery(null);
+  });
+  $form.on("input", ".js-delivery", updateDeliverySkip);
+  $form.on("lookup:selected lookup:cleared", ".js-customer", function () {
+    var $destination = $form.find(".js-destination");
+    if ($destination.find(".js-lookup-id").val()) {
+      $destination.find(".js-lookup-id").val("");
+      $destination.find(".js-lookup-code").val("").removeData("resolved");
+      $destination.find(".js-lookup-name").text("").removeAttr("title");
+      fillDelivery(null);
+    }
+  });
+  updateDeliverySkip();
+
   // 新規登録は、得意先コードから打ち始められるようにする。
   if (!$form.find("[name='CustomerId']").val()) {
     $form.find(".js-customer .js-lookup-code").trigger("focus");

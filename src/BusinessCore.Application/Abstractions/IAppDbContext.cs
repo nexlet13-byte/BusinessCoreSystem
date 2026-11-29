@@ -24,6 +24,8 @@ public interface IAppDbContext
 
     DbSet<SealImage> SealImages { get; }
 
+    DbSet<DeliveryDestination> DeliveryDestinations { get; }
+
     DbSet<Department> Departments { get; }
 
     DbSet<Employee> Employees { get; }

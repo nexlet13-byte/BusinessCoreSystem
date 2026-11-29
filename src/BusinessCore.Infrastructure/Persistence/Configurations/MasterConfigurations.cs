@@ -35,6 +35,8 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
         builder.Property(c => c.AmountRounding).HasComment("金額の端数処理（null=会社の設定）");
         builder.Ignore(c => c.ClosingDay);
+        builder.Property(c => c.BillingCustomerId).HasComment("請求先（null=この得意先に請求）");
+        builder.HasOne<Customer>().WithMany().HasForeignKey(c => c.BillingCustomerId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -104,6 +106,22 @@ internal sealed class SealImageConfiguration : IEntityTypeConfiguration<SealImag
         builder.ConfigureAudit();
         builder.Property(i => i.ContentType).HasMaxLength(20).IsRequired();
         builder.Property(i => i.Content).IsRequired();
+    }
+}
+
+internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguration<DeliveryDestination>
+{
+    public void Configure(EntityTypeBuilder<DeliveryDestination> builder)
+    {
+        builder.ToTable("DeliveryDestinations", t => t.HasComment("納入先マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(d => new { d.CustomerId, d.Code }).IsUnique();
+        builder.Property(d => d.Code).HasMaxLength(10).IsRequired();
+        builder.Property(d => d.Name).HasMaxLength(100).IsRequired();
+        builder.Property(d => d.PostalCode).HasMaxLength(8);
+        builder.Property(d => d.Address).HasMaxLength(200);
+        builder.Property(d => d.Phone).HasMaxLength(20);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(d => d.CustomerId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

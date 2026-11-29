@@ -46,6 +46,12 @@ public class Customer : AuditableEntity
     /// <summary>金額の端数処理。null は指定なし（会社の設定）。</summary>
     public RoundingMode? AmountRounding { get; set; }
 
+    /// <summary>
+    /// 請求先（別の得意先）。null はこの得意先自身に請求する。
+    /// 請求先がある場合、締日・支払条件・消費税と端数処理は請求先の設定を使う。
+    /// </summary>
+    public int? BillingCustomerId { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>締日から入金予定日（請求書の支払期限）を求める。例：末日締め翌月末払い。</summary>

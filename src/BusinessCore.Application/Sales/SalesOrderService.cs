@@ -34,6 +34,12 @@ public sealed class SalesOrderService(
             query = query.Where(x => x.Customer.Code == customerCode);
         }
 
+        if (!string.IsNullOrWhiteSpace(search.DeliveryName))
+        {
+            var delivery = search.DeliveryName.Trim();
+            query = query.Where(x => x.Order.DeliveryName != null && x.Order.DeliveryName.Contains(delivery));
+        }
+
         if (search.Status is { } status)
         {
             query = query.Where(x => x.Order.Status == status);
@@ -53,7 +59,7 @@ public sealed class SalesOrderService(
             .OrderByDescending(x => x.Order.OrderNumber)
             .Select(x => new SalesOrderListItem(
                 x.Order.Id, x.Order.OrderNumber, x.Order.OrderDate, x.Order.RequestedDeliveryDate,
-                x.Customer.Name, x.Order.Lines.Sum(l => l.Amount), x.Order.Status))
+                x.Customer.Name, x.Order.Lines.Sum(l => l.Amount), x.Order.Status, x.Order.DeliveryName))
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
 
@@ -77,6 +83,11 @@ public sealed class SalesOrderService(
         return new SalesOrderDetail(
             order.Id, order.OrderNumber, order.OrderDate, order.RequestedDeliveryDate,
             customer.Code, customer.Name, staffName, departmentName, order.Note, order.Status, order.CanModify,
+            await db.Customers.Where(c => c.Id == customer.BillingCustomerId).Select(c => c.Name).FirstOrDefaultAsync(ct),
+            order.DeliveryName is null
+                ? null
+                : new DeliveryInfo(order.DeliveryDestinationId, order.DeliveryName, order.DeliveryPostalCode,
+                    order.DeliveryAddress, order.DeliveryPhone),
             lines.Select(l => new SalesOrderLineDetail(
                 l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
                 l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity)).ToList(),
@@ -114,6 +125,11 @@ public sealed class SalesOrderService(
             RequestedDeliveryDate = order.RequestedDeliveryDate,
             Note = order.Note,
             StaffEmployeeId = order.StaffEmployeeId,
+            DeliveryDestinationId = order.DeliveryDestinationId,
+            DeliveryName = order.DeliveryName,
+            DeliveryPostalCode = order.DeliveryPostalCode,
+            DeliveryAddress = order.DeliveryAddress,
+            DeliveryPhone = order.DeliveryPhone,
             TaxAdjustments = order.TaxAdjustments
                 .Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount })
                 .ToList(),
@@ -233,12 +249,58 @@ public sealed class SalesOrderService(
         order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings.AmountRounding);
         order.SetTaxAdjustments(EnteredTax(input), settings);
         order.AssignStaff(staff?.Id, staff?.DepartmentId);
+        order.SetDelivery(await ResolveDeliveryAsync(order, customerId, input, ct));
     }
 
+    /// <summary>
+    /// 納入先を決める。マスタを選んだ場合も、画面で直した名称や住所を優先する。
+    /// マスタを選ばず名称だけ入力した場合は直送先。どちらもなければ得意先に納める。
+    /// </summary>
+    private async Task<DeliveryInfo?> ResolveDeliveryAsync(
+        SalesOrder order, int customerId, SalesOrderInput input, CancellationToken ct)
+    {
+        static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        DeliveryDestination? master = null;
+        if (input.DeliveryDestinationId is { } destinationId)
+        {
+            master = await db.DeliveryDestinations.AsNoTracking().FirstOrDefaultAsync(d => d.Id == destinationId, ct);
+            if (master is null || master.CustomerId != customerId
+                || (!master.IsActive && order.DeliveryDestinationId != destinationId))
+            {
+                throw new DomainException("選択した納入先は、この得意先では使えません。");
+            }
+        }
+
+        var name = Trimmed(input.DeliveryName);
+        if (name is null)
+        {
+            if (master is not null)
+            {
+                return new DeliveryInfo(master.Id, master.Name, master.PostalCode, master.Address, master.Phone);
+            }
+
+            if (Trimmed(input.DeliveryAddress) is not null || Trimmed(input.DeliveryPostalCode) is not null
+                || Trimmed(input.DeliveryPhone) is not null)
+            {
+                throw new DomainException("納入先名を入力してください。");
+            }
+
+            return null;
+        }
+
+        return new DeliveryInfo(
+            master?.Id, name, Trimmed(input.DeliveryPostalCode), Trimmed(input.DeliveryAddress), Trimmed(input.DeliveryPhone));
+    }
+
+    /// <summary>得意先に請求先があれば、請求先の設定で税と端数を計算する。</summary>
     private async Task<TradeSettings> ResolveSettingsAsync(Customer? customer, CancellationToken ct)
     {
         var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
-        return TradeSettings.Resolve(company, customer);
+        var billing = customer?.BillingCustomerId is { } billingId
+            ? await db.Customers.AsNoTracking().SingleAsync(c => c.Id == billingId, ct)
+            : customer;
+        return TradeSettings.Resolve(company, billing);
     }
 
     private static Dictionary<TaxCategory, decimal> EnteredTax(SalesOrderInput input)

@@ -5,6 +5,8 @@
 //   data-include-inactive … 無効なマスタも対象にする（過去の伝票を探す検索条件）
 //   data-free             … 自由入力。コードの確定はせず、検索画面から値を入れるだけ（受注番号）
 //   data-code-header / data-name-header … 検索画面の列見出し
+//   data-parent           … 親の Id を持つ要素のセレクター（納入先は得意先で絞る）
+//   data-value="name"     … 自由入力の欄で、コードではなく名称を入れる
 window.MasterLookup = (function ($) {
   "use strict";
 
@@ -31,6 +33,11 @@ window.MasterLookup = (function ($) {
 
   function isFree($field) {
     return $field.is("[data-free]");
+  }
+
+  function parentId($field) {
+    var selector = $field.data("parent");
+    return selector ? $(selector).val() : "";
   }
 
   function normalize(code) {
@@ -60,7 +67,8 @@ window.MasterLookup = (function ($) {
 
   function select($field, item) {
     $field.find(".js-lookup-id").val(item.id);
-    $field.find(".js-lookup-code").val(item.code).data("resolved", item.code);
+    var value = $field.data("value") === "name" ? item.name : item.code;
+    $field.find(".js-lookup-code").val(value).data("resolved", item.code);
     $field.find(".js-lookup-name").text(item.name).attr("title", item.name);
     message($field, "");
     revalidate($field);
@@ -88,7 +96,8 @@ window.MasterLookup = (function ($) {
 
     var deferred = $.Deferred();
     $field.data("pending", { code: code, promise: deferred.promise() });
-    $.getJSON($modal.data("codeUrl"), { type: $field.data("type"), code: code, includeInactive: includeInactive($field) })
+    var request = { type: $field.data("type"), code: code, includeInactive: includeInactive($field), parentId: parentId($field) };
+    $.getJSON($modal.data("codeUrl"), request)
       .done(function (item) {
         // 応答を待つ間に入力が変わっていたら、古い応答は捨てる。
         if (normalize($code.val()) === code) {
@@ -130,7 +139,10 @@ window.MasterLookup = (function ($) {
     }
     clearTimeout(timer);
     var keyword = $keyword.val();
-    var query = { type: current.data("type"), keyword: keyword, page: page, includeInactive: includeInactive(current) };
+    var query = {
+      type: current.data("type"), keyword: keyword, page: page,
+      includeInactive: includeInactive(current), parentId: parentId(current)
+    };
     request = $.getJSON($modal.data("searchUrl"), query)
       .done(function (result) {
         items = result.items;
@@ -149,6 +161,11 @@ window.MasterLookup = (function ($) {
   }
 
   function open($field) {
+    // 親（得意先）が決まっていない納入先は検索しない。
+    if ($field.data("parent") && !parentId($field)) {
+      message($field, "先に得意先を選んでください。");
+      return;
+    }
     current = $field;
     page = 1;
     items = [];

@@ -9,14 +9,15 @@ public sealed class LookupController(MasterLookupService service) : AppControlle
 {
     [HttpGet]
     public async Task<IActionResult> Search(
-        LookupType type, string? keyword, int page = 1, bool includeInactive = false, CancellationToken ct = default)
-        => Json(await service.SearchAsync(type, keyword, page, includeInactive, ct));
+        LookupType type, string? keyword, int page = 1, bool includeInactive = false, int? parentId = null,
+        CancellationToken ct = default)
+        => Json(await service.SearchAsync(type, keyword, page, includeInactive, parentId, ct));
 
     [HttpGet]
     public async Task<IActionResult> ByCode(
-        LookupType type, string? code, bool includeInactive = false, CancellationToken ct = default)
+        LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
     {
-        var item = await service.FindByCodeAsync(type, code, includeInactive, ct);
+        var item = await service.FindByCodeAsync(type, code, includeInactive, parentId, ct);
         return item is null ? NotFound() : Json(item);
     }
 }

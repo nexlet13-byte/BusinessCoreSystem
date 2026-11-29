@@ -1,6 +1,7 @@
 @model BusinessCore.Application.Masters.Customers.CustomerInput
 @{
     var company = (BusinessCore.Application.Masters.Company.CompanyProfileInput)ViewBag.Company;
+    var billing = new LookupFieldViewModel("請求先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.BillingItem);
 }
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -49,6 +50,15 @@
 <fieldset class="mb-4">
     <legend class="h6 border-bottom pb-1">取引条件</legend>
     <div class="row g-3">
+        <div class="col-md-7">
+            <label asp-for="BillingCustomerId" class="form-label"></label>
+            <div class="js-lookup js-billing" data-type="customer">
+                <input type="hidden" asp-for="BillingCustomerId" class="js-lookup-id" />
+                <partial name="_LookupField" model="billing" />
+            </div>
+            <div class="form-text">この得意先に請求する場合は空欄。指定すると、締日・支払条件・消費税と端数処理は請求先の設定を使います。</div>
+        </div>
+        <div class="w-100 m-0"></div>
         <div class="col-md-3">
             <label asp-for="ClosingDayValue" class="form-label"></label>
             <select asp-for="ClosingDayValue" asp-items="SelectLists.ClosingDays()" class="form-select"></select>

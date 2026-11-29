@@ -1,0 +1,24 @@
+@model BusinessCore.Application.Masters.DeliveryDestinations.DeliveryDestinationInput
+@{
+    ViewData["Title"] = "納入先の編集";
+}
+
+<h1 class="h3 mb-3">納入先の編集</h1>
+
+<form asp-action="Edit" asp-route-id="@ViewBag.Id" method="post">
+    <partial name="_Form" model="Model" />
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">更新</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+<partial name="_LookupModal" />
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

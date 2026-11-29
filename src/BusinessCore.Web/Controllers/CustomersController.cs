@@ -1,4 +1,5 @@
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
 using BusinessCore.Web.Infrastructure;
@@ -9,7 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>得意先マスタ。照会は全員、登録・変更は営業と管理者。</summary>
-public sealed class CustomersController(CustomerService service, CompanyProfileService company) : AppController
+public sealed class CustomersController(CustomerService service, CompanyProfileService company, MasterLookupService lookup)
+    : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -67,6 +69,9 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
     private async Task<IActionResult> FormViewAsync(CustomerInput input, CancellationToken ct)
     {
         ViewBag.Company = await company.GetForEditAsync(ct);
+        ViewBag.BillingItem = input.BillingCustomerId is { } billingId
+            ? (await lookup.GetByIdsAsync(LookupType.Customer, [billingId], ct)).GetValueOrDefault(billingId)
+            : null;
         return View(input);
     }
 }
