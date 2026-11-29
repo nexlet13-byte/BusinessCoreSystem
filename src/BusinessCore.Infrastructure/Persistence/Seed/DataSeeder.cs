@@ -1,0 +1,172 @@
+using System.Security.Cryptography;
+using BusinessCore.Application.Common;
+using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
+using BusinessCore.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace BusinessCore.Infrastructure.Persistence.Seed;
+
+/// <summary>
+/// 初期データ投入。何度実行しても同じ結果になる（すでにあるデータは追加しない）。
+/// </summary>
+public sealed partial class DataSeeder(
+    BusinessCoreDbContext db,
+    UserManager<AppUser> userManager,
+    RoleManager<IdentityRole> roleManager,
+    ILogger<DataSeeder> logger)
+{
+    /// <summary>デモユーザー（ログイン画面のボタンからパスワードなしでログインできる）。</summary>
+    public static readonly IReadOnlyList<(string UserName, string DisplayName, string Role)> DemoUsers =
+    [
+        ("admin@demo.local", "管理 太郎", Roles.Admin),
+        ("sales@demo.local", "営業 花子", Roles.Sales),
+        ("accounting@demo.local", "経理 一郎", Roles.Accounting),
+    ];
+
+    public async Task SeedAsync(bool includeSampleData, CancellationToken ct = default)
+    {
+        await SeedRolesAndUsersAsync();
+        await SeedAccountsAsync(ct);
+        await SeedCompanyProfileAsync(ct);
+        if (includeSampleData)
+        {
+            await SeedSampleMastersAsync(ct);
+        }
+    }
+
+    private async Task SeedRolesAndUsersAsync()
+    {
+        foreach (var role in new[] { Roles.Admin, Roles.Sales, Roles.Accounting })
+        {
+            if (!await roleManager.RoleExistsAsync(role))
+            {
+                await roleManager.CreateAsync(new IdentityRole(role));
+            }
+        }
+
+        foreach (var (userName, displayName, role) in DemoUsers)
+        {
+            if (await userManager.FindByNameAsync(userName) is not null)
+            {
+                continue;
+            }
+
+            var user = new AppUser { UserName = userName, Email = userName, EmailConfirmed = true, DisplayName = displayName };
+
+            // デモユーザーはボタンでログインするため、パスワードは推測できない乱数にしておく。
+            var password = "Demo!" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
+            var result = await userManager.CreateAsync(user, password);
+            if (!result.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"デモユーザー {userName} を作成できません: {string.Join(", ", result.Errors.Select(e => e.Description))}");
+            }
+
+            await userManager.AddToRoleAsync(user, role);
+            LogUserCreated(userName, role);
+        }
+    }
+
+    private async Task SeedAccountsAsync(CancellationToken ct)
+    {
+        // 簿記2級の範囲で使う主な勘定科目。IsSystem=true は仕訳の自動生成で使う科目。
+        (string Code, string Name, AccountCategory Category, bool IsContra, bool IsSystem)[] accounts =
+        [
+            (SystemAccountCodes.Cash, "現金", AccountCategory.Asset, false, true),
+            ("1120", "当座預金", AccountCategory.Asset, false, false),
+            (SystemAccountCodes.OrdinaryDeposit, "普通預金", AccountCategory.Asset, false, true),
+            (SystemAccountCodes.AccountsReceivable, "売掛金", AccountCategory.Asset, false, true),
+            (SystemAccountCodes.ElectronicallyRecordedReceivables, "電子記録債権", AccountCategory.Asset, false, true),
+            (SystemAccountCodes.NotesReceivable, "受取手形", AccountCategory.Asset, false, true),
+            (SystemAccountCodes.AllowanceForDoubtfulAccounts, "貸倒引当金", AccountCategory.Asset, true, true),
+            (SystemAccountCodes.Merchandise, "商品", AccountCategory.Asset, false, true),
+            ("1320", "製品", AccountCategory.Asset, false, false),
+            ("1330", "仕掛品", AccountCategory.Asset, false, false),
+            ("1340", "材料", AccountCategory.Asset, false, false),
+            (SystemAccountCodes.ProvisionalTaxPaid, "仮払消費税", AccountCategory.Asset, false, true),
+            (SystemAccountCodes.AccountsPayable, "買掛金", AccountCategory.Liability, false, true),
+            ("2120", "支払手形", AccountCategory.Liability, false, false),
+            ("2130", "電子記録債務", AccountCategory.Liability, false, false),
+            (SystemAccountCodes.ProvisionalTaxReceived, "仮受消費税", AccountCategory.Liability, false, true),
+            ("2220", "未払消費税", AccountCategory.Liability, false, false),
+            ("3110", "資本金", AccountCategory.NetAssets, false, false),
+            ("3120", "繰越利益剰余金", AccountCategory.NetAssets, false, false),
+            (SystemAccountCodes.Sales, "売上", AccountCategory.Revenue, false, true),
+            (SystemAccountCodes.CostOfSales, "売上原価", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.Purchases, "仕入", AccountCategory.Expense, false, true),
+            ("5310", "貸倒引当金繰入", AccountCategory.Expense, false, false),
+            ("5320", "貸倒損失", AccountCategory.Expense, false, false),
+            ("5330", "棚卸減耗損", AccountCategory.Expense, false, false),
+            ("5340", "商品評価損", AccountCategory.Expense, false, false),
+            (SystemAccountCodes.BankCharges, "支払手数料", AccountCategory.Expense, false, true),
+        ];
+
+        var existing = await db.Accounts.Select(a => a.Code).ToListAsync(ct);
+        var order = 0;
+        foreach (var a in accounts)
+        {
+            order += 10;
+            if (existing.Contains(a.Code))
+            {
+                continue;
+            }
+
+            db.Accounts.Add(new Account
+            {
+                Code = a.Code, Name = a.Name, Category = a.Category, IsContra = a.IsContra, IsSystem = a.IsSystem, DisplayOrder = order,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedCompanyProfileAsync(CancellationToken ct)
+    {
+        if (await db.CompanyProfiles.AnyAsync(ct))
+        {
+            return;
+        }
+
+        db.CompanyProfiles.Add(new CompanyProfile
+        {
+            Name = "株式会社サンプル商事（デモ）",
+            InvoiceRegistrationNumber = "T0000000000000",
+            PostalCode = "100-0001",
+            Address = "東京都千代田区（デモ用の架空住所）",
+            Phone = "03-0000-0000",
+            BankAccount = "デモ銀行 本店 普通 0000000 カ）サンプルショウジ",
+            TaxRounding = RoundingMode.Floor,
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedSampleMastersAsync(CancellationToken ct)
+    {
+        if (!await db.Customers.AnyAsync(ct))
+        {
+            db.Customers.AddRange(
+                new Customer { Code = "C0001", Name = "株式会社みなと食品（架空）", NameKana = "ミナトショクヒン", ClosingDayValue = ClosingDay.EndOfMonthValue, PaymentMonthOffset = 1, PaymentDayValue = ClosingDay.EndOfMonthValue },
+                new Customer { Code = "C0002", Name = "さくら物産株式会社（架空）", NameKana = "サクラブッサン", ClosingDayValue = 20, PaymentMonthOffset = 1, PaymentDayValue = 10 },
+                new Customer { Code = "C0003", Name = "有限会社あおば商店（架空）", NameKana = "アオバショウテン", ClosingDayValue = 15, PaymentMonthOffset = 1, PaymentDayValue = 15, RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance });
+        }
+
+        if (!await db.Products.AnyAsync(ct))
+        {
+            db.Products.AddRange(
+                new Product { Code = "P-1001", Name = "業務用コーヒー豆 1kg", Unit = "袋", UnitPrice = 2_400m, TaxCategory = TaxCategory.Reduced },
+                new Product { Code = "P-1002", Name = "緑茶ティーバッグ 100包", Unit = "箱", UnitPrice = 1_280m, TaxCategory = TaxCategory.Reduced },
+                new Product { Code = "P-2001", Name = "紙コップ 7オンス 1000個", Unit = "箱", UnitPrice = 3_150m, TaxCategory = TaxCategory.Standard },
+                new Product { Code = "P-2002", Name = "コーヒーメーカー 業務用", Unit = "台", UnitPrice = 48_000m, TaxCategory = TaxCategory.Standard },
+                new Product { Code = "P-2003", Name = "ペーパーフィルター 500枚", Unit = "箱", UnitPrice = 105m, TaxCategory = TaxCategory.Standard });
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "デモユーザーを作成しました: {UserName}（{Role}）")]
+    private partial void LogUserCreated(string userName, string role);
+}
