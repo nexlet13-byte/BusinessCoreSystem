@@ -39,6 +39,7 @@ builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
     options.Filters.Add<NotFoundExceptionFilter>();
+    options.ModelBindingMessageProvider.UseJapanese();
 });
 
 if (builder.Environment.IsDevelopment())
