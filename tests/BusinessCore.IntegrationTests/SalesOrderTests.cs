@@ -104,6 +104,20 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     [Fact]
+    public async Task 担当者はログインユーザーの社員になり部署は受注した時点で保存する()
+    {
+        var client = await ClientAsync();
+        var id = await CreateOrderAsync(client);
+        var saved = await LoadAsync(id);
+        var me = await QueryAsync(db => db.Employees.AsNoTracking().SingleAsync(e => e.UserName == "sales@demo.local"));
+
+        Assert.Equal(me.Id, saved.StaffEmployeeId);
+        Assert.Equal(me.DepartmentId, saved.DepartmentId);
+        var html = await client.GetStringAsync($"/SalesOrders/Details/{id}");
+        Assert.Contains("営業部", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 受注を登録すると番号が振られ税区分と金額が明細に保存される()
     {
         var client = await ClientAsync();

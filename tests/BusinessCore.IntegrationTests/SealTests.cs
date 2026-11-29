@@ -63,7 +63,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
         var html = await client.GetStringAsync(new Uri("/MySeal", UriKind.Relative));
 
         Assert.Contains("PNG または JPEG の画像を選択してください。", html, StringComparison.Ordinal);
-        Assert.False(await QueryAsync(db => db.StaffSeals.AnyAsync(s => s.UserName == "sales@demo.local")));
+        Assert.False(await QueryAsync(db => db.Employees.AnyAsync(e => e.UserName == "sales@demo.local" && e.SealImageId != null)));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
 
         await UploadAsync(client, "/Seals/UploadMine", token, Png);
 
-        Assert.True(await QueryAsync(db => db.StaffSeals.AnyAsync(s => s.UserName == "admin@demo.local")));
+        Assert.True(await QueryAsync(db => db.Employees.AnyAsync(e => e.UserName == "admin@demo.local" && e.SealImageId != null)));
     }
 
     [Fact]
