@@ -30,7 +30,7 @@ flowchart LR
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| Phase 0 | 認証（ロール別）、マスタ（得意先・商品・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
+| Phase 0 | 認証（ロール別）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
 | Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 受注まで実装済み |
 | Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 予定 |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
@@ -44,6 +44,7 @@ flowchart LR
 | 標準税率・軽減税率と税率の改定履歴 | [TaxRate.cs](src/BusinessCore.Domain/Tax/TaxRate.cs) | [TaxRateTableTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxRateTableTests.cs) |
 | 適格請求書発行事業者の登録番号 | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
 | 締日と締め期間（20日締め・末日締め・うるう年） | [ClosingDay.cs](src/BusinessCore.Domain/Masters/ClosingDay.cs) | [ClosingDayTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingDayTests.cs) |
+| 複数回の締日（最大6回）と都度締め | [ClosingSchedule.cs](src/BusinessCore.Domain/Masters/ClosingSchedule.cs) | [ClosingScheduleTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingScheduleTests.cs) |
 | 支払条件（末日締め翌月末払い など） | [Customer.cs](src/BusinessCore.Domain/Masters/Customer.cs) | [CustomerTests.cs](tests/BusinessCore.Domain.Tests/Masters/CustomerTests.cs) |
 | 消費税の計算単位（請求・伝票・明細）と丸め、得意先の指定なし | [TradeSettings.cs](src/BusinessCore.Domain/Masters/TradeSettings.cs) | [TaxCalculationUnitTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculationUnitTests.cs) |
 | 伝票単位の消費税の手入力（相手との端数差の調整） | [SalesTax.cs](src/BusinessCore.Domain/Sales/SalesTax.cs) | [SalesTaxAdjustmentTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesTaxAdjustmentTests.cs) |
@@ -71,6 +72,7 @@ tests/
 ### 設計で決めたこと
 
 - **確定した伝票は削除しない**：訂正は赤黒処理（マイナス伝票で取り消して作り直す）にして、監査証跡を残す。マスタも物理削除せず「無効」にする。
+- **伝票は当時の内容を保つ**：商品名・単位、担当者の部署、納入先の名称と住所は、受注した時点の値を保存する。後でマスタを変えても過去の伝票は変わらない。
 - **楽観ロック**：全テーブルに `rowversion` を持たせ、他の人が先に更新していたら上書きしない。
 - **監査項目**：作成者・更新者・日時を、保存時に EF Core のインターセプターで自動で記録する。
 - **業務日付は日本時間**：Azure は UTC で動くため、日付は `Asia/Tokyo` に変換して求める（UTC のままだと 0〜9時の取引が前日になる）。
