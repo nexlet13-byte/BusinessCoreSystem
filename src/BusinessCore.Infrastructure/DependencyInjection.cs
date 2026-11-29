@@ -30,6 +30,7 @@ public static class DependencyInjection
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<BusinessCoreDbContext>());
         services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

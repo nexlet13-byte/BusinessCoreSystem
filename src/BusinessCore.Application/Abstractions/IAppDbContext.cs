@@ -22,6 +22,10 @@ public interface IAppDbContext
 
     DbSet<SalesOrder> SalesOrders { get; }
 
+    DbSet<SealImage> SealImages { get; }
+
+    DbSet<StaffSeal> StaffSeals { get; }
+
     /// <summary>子の明細だけが変わった場合でも、親を更新対象にして行バージョンを進める。</summary>
     void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity;

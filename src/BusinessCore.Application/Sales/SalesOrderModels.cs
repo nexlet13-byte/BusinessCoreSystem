@@ -16,7 +16,7 @@ public sealed record SalesOrderLineDetail(
 
 public sealed record SalesOrderDetail(
     int Id, string OrderNumber, DateOnly OrderDate, DateOnly? RequestedDeliveryDate,
-    string CustomerCode, string CustomerName, string? Note, SalesOrderStatus Status, bool CanModify,
+    string CustomerCode, string CustomerName, string? StaffName, string? Note, SalesOrderStatus Status, bool CanModify,
     IReadOnlyList<SalesOrderLineDetail> Lines, SalesOrderTotals Totals,
     string CreatedBy, DateTime CreatedAt, string RowVersion);
 

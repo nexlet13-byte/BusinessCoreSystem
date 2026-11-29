@@ -54,6 +54,10 @@ public sealed class CustomerInput
     [EnumDataType(typeof(RevenueRecognitionBasis))]
     public RevenueRecognitionBasis RevenueRecognitionBasis { get; set; } = RevenueRecognitionBasis.Shipment;
 
+    [Display(Name = "帳票の印影")]
+    [EnumDataType(typeof(ReportSealLayout))]
+    public ReportSealLayout? SealLayout { get; set; }
+
     [Display(Name = "有効")]
     public bool IsActive { get; set; } = true;
 
@@ -73,6 +77,7 @@ public sealed class CustomerInput
         customer.PaymentMonthOffset = PaymentMonthOffset;
         customer.PaymentDayValue = PaymentDayValue;
         customer.RevenueRecognitionBasis = RevenueRecognitionBasis;
+        customer.SealLayout = SealLayout;
         customer.IsActive = IsActive;
     }
 
@@ -89,6 +94,7 @@ public sealed class CustomerInput
         PaymentMonthOffset = c.PaymentMonthOffset,
         PaymentDayValue = c.PaymentDayValue,
         RevenueRecognitionBasis = c.RevenueRecognitionBasis,
+        SealLayout = c.SealLayout,
         IsActive = c.IsActive,
         RowVersion = Convert.ToBase64String(c.RowVersion),
     };

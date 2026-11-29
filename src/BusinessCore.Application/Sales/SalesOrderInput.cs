@@ -18,6 +18,10 @@ public sealed class SalesOrderInput
     [DataType(DataType.Date)]
     public DateOnly? RequestedDeliveryDate { get; set; }
 
+    [Display(Name = "担当者")]
+    [StringLength(256)]
+    public string? StaffUserName { get; set; }
+
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }

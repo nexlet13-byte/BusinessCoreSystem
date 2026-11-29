@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<AccountService>();
         services.AddScoped<SalesOrderService>();
+        services.AddScoped<SealService>();
         return services;
     }
 }

@@ -22,6 +22,10 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
 
+    public DbSet<SealImage> SealImages => Set<SealImage>();
+
+    public DbSet<StaffSeal> StaffSeals => Set<StaffSeal>();
+
     public void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity
         => Entry(entity).Property(e => e.UpdatedAt).IsModified = true;

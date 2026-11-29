@@ -16,6 +16,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         builder.HasIndex(o => o.OrderDate);
         builder.Property(o => o.OrderNumber).HasMaxLength(10).IsRequired().HasComment("受注番号");
         builder.Property(o => o.Note).HasMaxLength(200);
+        builder.Property(o => o.StaffUserName).HasMaxLength(256).HasComment("担当者");
         builder.Property(o => o.Status).HasComment("状態（1=受注、2=一部出荷、3=出荷済、9=取消）");
         builder.Ignore(o => o.AmountExcludingTax);
         builder.Ignore(o => o.CanModify);

@@ -29,6 +29,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PaymentMonthOffset).HasComment("入金月（0=当月、1=翌月…）");
         builder.Property(c => c.PaymentDayValue).HasComment("入金日（1-28、99=末日）");
         builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷基準、2=検収基準）");
+        builder.Property(c => c.SealLayout).HasComment("帳票の印影（null=会社の設定）");
         builder.Ignore(c => c.ClosingDay);
     }
 }
@@ -62,7 +63,40 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(p => p.Address).HasMaxLength(200);
         builder.Property(p => p.Phone).HasMaxLength(20);
         builder.Property(p => p.BankAccount).HasMaxLength(200);
+        builder.Property(p => p.NameKana).HasMaxLength(100);
+        builder.Property(p => p.RepresentativeTitle).HasMaxLength(30);
+        builder.Property(p => p.RepresentativeName).HasMaxLength(50);
+        builder.Property(p => p.Address2).HasMaxLength(100);
+        builder.Property(p => p.Fax).HasMaxLength(20);
+        builder.Property(p => p.Email).HasMaxLength(100);
+        builder.Property(p => p.FiscalClosingMonth).HasDefaultValue(3).ValueGeneratedNever().HasComment("決算月");
+        builder.Property(p => p.SealLayout).HasDefaultValue(ReportSealLayout.CompanySealOnly).ValueGeneratedNever()
+            .HasComment("帳票の印影（1=社印のみ、2=社印と担当者印）");
+        builder.HasOne<SealImage>().WithMany().HasForeignKey(p => p.SealImageId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.TaxRounding).HasComment("消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+    }
+}
+
+internal sealed class SealImageConfiguration : IEntityTypeConfiguration<SealImage>
+{
+    public void Configure(EntityTypeBuilder<SealImage> builder)
+    {
+        builder.ToTable("SealImages", t => t.HasComment("電子印の画像"));
+        builder.ConfigureAudit();
+        builder.Property(i => i.ContentType).HasMaxLength(20).IsRequired();
+        builder.Property(i => i.Content).IsRequired();
+    }
+}
+
+internal sealed class StaffSealConfiguration : IEntityTypeConfiguration<StaffSeal>
+{
+    public void Configure(EntityTypeBuilder<StaffSeal> builder)
+    {
+        builder.ToTable("StaffSeals", t => t.HasComment("担当者印"));
+        builder.ConfigureAudit();
+        builder.Property(s => s.UserName).HasMaxLength(256).IsRequired();
+        builder.HasIndex(s => s.UserName).IsUnique();
+        builder.HasOne<SealImage>().WithMany().HasForeignKey(s => s.SealImageId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

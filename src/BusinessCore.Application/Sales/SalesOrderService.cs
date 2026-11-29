@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BusinessCore.Application.Sales;
 
 /// <summary>受注の登録・変更・取消・照会。</summary>
-public sealed class SalesOrderService(IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider)
+public sealed class SalesOrderService(
+    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, ICurrentUser currentUser, IUserDirectory users)
 {
     public Task<PagedResult<SalesOrderListItem>> SearchAsync(SalesOrderSearch search, CancellationToken ct = default)
     {
@@ -63,16 +64,21 @@ public sealed class SalesOrderService(IAppDbContext db, IDocumentNumberGenerator
         var totals = await CalculateTotalsAsync(
             order.OrderDate, lines.Select(l => (l.Amount, l.TaxCategory)).ToList(), ct);
 
+        var staffName = (await users.ListAsync(ct)).FirstOrDefault(u => u.UserName == order.StaffUserName)?.DisplayName;
+
         return new SalesOrderDetail(
             order.Id, order.OrderNumber, order.OrderDate, order.RequestedDeliveryDate,
-            customer.Code, customer.Name, order.Note, order.Status, order.CanModify,
+            customer.Code, customer.Name, staffName ?? order.StaffUserName, order.Note, order.Status, order.CanModify,
             lines.Select(l => new SalesOrderLineDetail(
                 l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
                 l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity)).ToList(),
             totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion));
     }
 
-    public SalesOrderInput NewInput() => new() { OrderDate = timeProvider.Today(), Lines = [new SalesOrderLineInput()] };
+    public SalesOrderInput NewInput()
+        => new() { OrderDate = timeProvider.Today(), StaffUserName = currentUser.UserName, Lines = [new SalesOrderLineInput()] };
+
+    public Task<IReadOnlyList<UserOption>> StaffOptionsAsync(CancellationToken ct = default) => users.ListAsync(ct);
 
     public async Task<(string OrderNumber, SalesOrderInput Input)> GetForEditAsync(int id, CancellationToken ct = default)
     {
@@ -88,6 +94,7 @@ public sealed class SalesOrderService(IAppDbContext db, IDocumentNumberGenerator
             OrderDate = order.OrderDate,
             RequestedDeliveryDate = order.RequestedDeliveryDate,
             Note = order.Note,
+            StaffUserName = order.StaffUserName,
             Lines = order.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new SalesOrderLineInput { ProductId = l.ProductId, Quantity = l.Quantity, UnitPrice = l.UnitPrice })
                 .ToList(),
@@ -208,7 +215,15 @@ public sealed class SalesOrderService(IAppDbContext db, IDocumentNumberGenerator
                 existing?.TaxCategory ?? product!.TaxCategory);
         }).ToList();
 
+        // 担当者を指定しない場合は、操作しているユーザーにする。
+        var staff = string.IsNullOrWhiteSpace(input.StaffUserName) ? currentUser.UserName : input.StaffUserName;
+        if ((await users.ListAsync(ct)).All(u => u.UserName != staff))
+        {
+            throw new DomainException("選択した担当者は使えません。");
+        }
+
         order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs);
+        order.StaffUserName = staff;
     }
 
     private async Task<SalesOrderTotals> CalculateTotalsAsync(

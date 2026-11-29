@@ -16,6 +16,18 @@ public sealed class CompanyProfileInput
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string Name { get; set; } = string.Empty;
 
+    [Display(Name = "会社名カナ")]
+    [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? NameKana { get; set; }
+
+    [Display(Name = "代表者の役職")]
+    [StringLength(30, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? RepresentativeTitle { get; set; }
+
+    [Display(Name = "代表者名")]
+    [StringLength(50, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? RepresentativeName { get; set; }
+
     [Display(Name = "登録番号")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [StringLength(20)]
@@ -28,6 +40,30 @@ public sealed class CompanyProfileInput
     [Display(Name = "住所")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Address { get; set; }
+
+    [Display(Name = "住所2（建物名など）")]
+    [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Address2 { get; set; }
+
+    [Display(Name = "FAX番号")]
+    [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Fax { get; set; }
+
+    [Display(Name = "メールアドレス")]
+    [EmailAddress(ErrorMessage = "{0}の形式が正しくありません。")]
+    [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Email { get; set; }
+
+    [Display(Name = "決算月")]
+    [Range(1, 12, ErrorMessage = "{0}を選択してください。")]
+    public int FiscalClosingMonth { get; set; } = 3;
+
+    [Display(Name = "帳票の印影")]
+    [EnumDataType(typeof(ReportSealLayout))]
+    public ReportSealLayout SealLayout { get; set; } = ReportSealLayout.CompanySealOnly;
+
+    /// <summary>登録済みの社印（表示用）。</summary>
+    public int? SealImageId { get; set; }
 
     [Display(Name = "電話番号")]
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
@@ -57,6 +93,15 @@ public sealed class CompanyProfileService(IAppDbContext db)
         return new CompanyProfileInput
         {
             Name = p.Name,
+            NameKana = p.NameKana,
+            RepresentativeTitle = p.RepresentativeTitle,
+            RepresentativeName = p.RepresentativeName,
+            Address2 = p.Address2,
+            Fax = p.Fax,
+            Email = p.Email,
+            FiscalClosingMonth = p.FiscalClosingMonth,
+            SealLayout = p.SealLayout,
+            SealImageId = p.SealImageId,
             InvoiceRegistrationNumber = p.InvoiceRegistrationNumber,
             PostalCode = p.PostalCode,
             Address = p.Address,
@@ -89,6 +134,14 @@ public sealed class CompanyProfileService(IAppDbContext db)
         }
 
         profile.Name = input.Name.Trim();
+        profile.NameKana = input.NameKana?.Trim();
+        profile.RepresentativeTitle = input.RepresentativeTitle?.Trim();
+        profile.RepresentativeName = input.RepresentativeName?.Trim();
+        profile.Address2 = input.Address2?.Trim();
+        profile.Fax = input.Fax?.Trim();
+        profile.Email = input.Email?.Trim();
+        profile.FiscalClosingMonth = input.FiscalClosingMonth;
+        profile.SealLayout = input.SealLayout;
         profile.InvoiceRegistrationNumber = registrationNumber;
         profile.PostalCode = input.PostalCode;
         profile.Address = input.Address?.Trim();
