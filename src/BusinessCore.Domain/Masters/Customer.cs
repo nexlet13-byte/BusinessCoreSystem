@@ -1,4 +1,5 @@
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Masters;
 
@@ -35,6 +36,15 @@ public class Customer : AuditableEntity
 
     /// <summary>帳票の印影欄の形式。null は指定なし（会社の設定を使う）。</summary>
     public ReportSealLayout? SealLayout { get; set; }
+
+    /// <summary>消費税の計算単位。null は指定なし（会社の設定）。</summary>
+    public TaxCalculationUnit? TaxCalculationUnit { get; set; }
+
+    /// <summary>消費税の端数処理。null は指定なし（会社の設定）。</summary>
+    public RoundingMode? TaxRounding { get; set; }
+
+    /// <summary>金額の端数処理。null は指定なし（会社の設定）。</summary>
+    public RoundingMode? AmountRounding { get; set; }
 
     public bool IsActive { get; set; } = true;
 

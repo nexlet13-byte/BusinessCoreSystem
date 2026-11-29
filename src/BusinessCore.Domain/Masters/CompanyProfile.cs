@@ -37,6 +37,12 @@ public class CompanyProfile : AuditableEntity
     /// <summary>消費税の端数処理方法。</summary>
     public RoundingMode TaxRounding { get; set; } = RoundingMode.Floor;
 
+    /// <summary>消費税の端数処理をする単位。</summary>
+    public TaxCalculationUnit TaxCalculationUnit { get; set; } = TaxCalculationUnit.Invoice;
+
+    /// <summary>金額（数量×単価）の円未満の端数処理。</summary>
+    public RoundingMode AmountRounding { get; set; } = RoundingMode.Floor;
+
     /// <summary>決算月（1〜12）。</summary>
     public int FiscalClosingMonth { get; set; } = 3;
 

@@ -31,11 +31,11 @@ public class SalesOrderLine
     /// <summary>受注残。</summary>
     public decimal RemainingQuantity => Quantity - ShippedQuantity;
 
-    /// <summary>明細の金額。数量×単価の1円未満は切り捨てる。</summary>
-    public static decimal CalculateAmount(decimal quantity, decimal unitPrice)
-        => Rounding.ToYen(quantity * unitPrice, RoundingMode.Floor);
+    /// <summary>明細の金額。数量×単価の1円未満は、得意先または会社の設定で端数処理する。</summary>
+    public static decimal CalculateAmount(decimal quantity, decimal unitPrice, RoundingMode rounding)
+        => Rounding.ToYen(quantity * unitPrice, rounding);
 
-    internal void Apply(SalesOrderLineSpec spec)
+    internal void Apply(SalesOrderLineSpec spec, RoundingMode rounding)
     {
         ProductId = spec.ProductId;
         ProductName = spec.ProductName;
@@ -43,6 +43,6 @@ public class SalesOrderLine
         Quantity = spec.Quantity;
         UnitPrice = spec.UnitPrice;
         TaxCategory = spec.TaxCategory;
-        Amount = CalculateAmount(spec.Quantity, spec.UnitPrice);
+        Amount = CalculateAmount(spec.Quantity, spec.UnitPrice, rounding);
     }
 }

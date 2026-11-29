@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Sales;
@@ -49,7 +50,9 @@ public class SalesOrder : AuditableEntity
 
     public List<SalesOrderLine> Lines { get; private set; } = [];
 
-    /// <summary>税抜の合計。消費税は請求書で税率ごとに計算するため、ここには持たない。</summary>
+    public List<SalesOrderTaxAdjustment> TaxAdjustments { get; private set; } = [];
+
+    /// <summary>税抜の合計。消費税は設定に従って計算するため、ここには持たない。</summary>
     public decimal AmountExcludingTax => Lines.Sum(l => l.Amount);
 
     /// <summary>出荷が始まる前だけ、内容の変更と取消ができる。</summary>
@@ -61,7 +64,8 @@ public class SalesOrder : AuditableEntity
         DateOnly orderDate,
         DateOnly? requestedDeliveryDate,
         string? note,
-        IReadOnlyList<SalesOrderLineSpec> lines)
+        IReadOnlyList<SalesOrderLineSpec> lines,
+        RoundingMode amountRounding = RoundingMode.Floor)
     {
         ArgumentNullException.ThrowIfNull(lines);
         EnsureModifiable("変更");
@@ -99,10 +103,50 @@ public class SalesOrder : AuditableEntity
                 Lines.Add(new SalesOrderLine { LineNo = i + 1 });
             }
 
-            Lines[i].Apply(lines[i]);
+            Lines[i].Apply(lines[i], amountRounding);
         }
 
         Lines.RemoveRange(lines.Count, Lines.Count - lines.Count);
+    }
+
+    /// <summary>受注の税率ごとの消費税（手入力を反映）。</summary>
+    public IReadOnlyList<SalesTaxLine> CalculateTax(TradeSettings settings)
+        => SalesTax.Calculate(
+            Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))),
+            settings,
+            TaxAdjustments.ToDictionary(a => a.TaxCategory, a => a.TaxAmount));
+
+    /// <summary>
+    /// 手入力の消費税を設定する。指定のない税率は自動計算に戻る。
+    /// 計算単位が「伝票」でない場合と、明細にない税率の入力は保存しない。
+    /// </summary>
+    public void SetTaxAdjustments(IReadOnlyDictionary<TaxCategory, decimal> entered, TradeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(entered);
+        EnsureModifiable("変更");
+
+        var results = SalesTax.Calculate(
+            Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))), settings, entered);
+        var error = results.Select(r => r.Error).FirstOrDefault(e => e is not null);
+        if (error is not null)
+        {
+            throw new DomainException(error);
+        }
+
+        var accepted = results.Where(r => r.EnteredTax is not null).ToDictionary(r => r.TaxRate.Category, r => r.EnteredTax!.Value);
+        TaxAdjustments.RemoveAll(a => !accepted.ContainsKey(a.TaxCategory));
+        foreach (var (category, amount) in accepted)
+        {
+            var existing = TaxAdjustments.SingleOrDefault(a => a.TaxCategory == category);
+            if (existing is null)
+            {
+                TaxAdjustments.Add(new SalesOrderTaxAdjustment { TaxCategory = category, TaxAmount = amount });
+            }
+            else
+            {
+                existing.TaxAmount = amount;
+            }
+        }
     }
 
     public void Cancel()
