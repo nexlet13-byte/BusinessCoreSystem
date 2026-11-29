@@ -30,8 +30,8 @@ flowchart LR
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| Phase 0 | 認証（ロール別）、マスタ（得意先・商品・自社情報・勘定科目）、CI/CD | ✅ 実装済み |
-| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 次に実装 |
+| Phase 0 | 認証（ロール別）、マスタ（得意先・商品・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
+| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 受注まで実装済み |
 | Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 予定 |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
 | Phase 4 | 個別原価計算、総合原価計算、標準原価計算と差異分析 | 予定 |
@@ -45,6 +45,10 @@ flowchart LR
 | 適格請求書発行事業者の登録番号 | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
 | 締日と締め期間（20日締め・末日締め・うるう年） | [ClosingDay.cs](src/BusinessCore.Domain/Masters/ClosingDay.cs) | [ClosingDayTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingDayTests.cs) |
 | 支払条件（末日締め翌月末払い など） | [Customer.cs](src/BusinessCore.Domain/Masters/Customer.cs) | [CustomerTests.cs](tests/BusinessCore.Domain.Tests/Masters/CustomerTests.cs) |
+| 消費税の計算単位（請求・伝票・明細）と丸め、得意先の指定なし | [TradeSettings.cs](src/BusinessCore.Domain/Masters/TradeSettings.cs) | [TaxCalculationUnitTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculationUnitTests.cs) |
+| 伝票単位の消費税の手入力（相手との端数差の調整） | [SalesTax.cs](src/BusinessCore.Domain/Sales/SalesTax.cs) | [SalesTaxAdjustmentTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesTaxAdjustmentTests.cs) |
+| 受注残と出荷状態（受注は簿記上の取引ではないので仕訳なし） | [SalesOrder.cs](src/BusinessCore.Domain/Sales/SalesOrder.cs) | [SalesOrderTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesOrderTests.cs) |
+| 決算月と会計年度 | [FiscalYear.cs](src/BusinessCore.Domain/Accounting/FiscalYear.cs) | [FiscalYearTests.cs](tests/BusinessCore.Domain.Tests/Accounting/FiscalYearTests.cs) |
 | 勘定科目の5要素と通常残高（評価勘定を含む） | [Account.cs](src/BusinessCore.Domain/Accounting/Account.cs) | [AccountTests.cs](tests/BusinessCore.Domain.Tests/Accounting/AccountTests.cs) |
 | 売上計上基準（出荷基準・検収基準） | [RevenueRecognitionBasis.cs](src/BusinessCore.Domain/Masters/RevenueRecognitionBasis.cs) | Phase 1 |
 
@@ -71,7 +75,10 @@ tests/
 - **監査項目**：作成者・更新者・日時を、保存時に EF Core のインターセプターで自動で記録する。
 - **業務日付は日本時間**：Azure は UTC で動くため、日付は `Asia/Tokyo` に変換して求める（UTC のままだと 0〜9時の取引が前日になる）。
 - **税率はマスタではなくコード**：税率は法令で決まる値なので、改定履歴つきでドメイン層に持ち、テストで固定する。
-- **職務分掌**：ロール（営業・経理・管理者）ごとに使える画面を分ける。営業は自社情報を、経理は得意先を変更できない。
+- **職務分掌**：ロール（営業・経理・管理者）ごとに使える画面を分ける。営業は会社情報を、経理は得意先を変更できない。
+- **伝票を見ながら打てる入力**：Enter で項目移動と行追加、コードの直接入力と虫眼鏡検索（F2）。画面は Bootstrap と jQuery。
+- **税計算はサーバーだけ**：画面のプレビューも保存も同じドメインのコードで計算し、JavaScript に計算式を持たない。
+- **印影の登録は公開デモでは無効**：誰でもログインできる環境に画像を置けないようにする。
 - **Azure 無料構成**：App Service F1 と Azure SQL Database の無料オファーで、期限なしに 0円で公開する。DB 接続はマネージド ID（パスワードなし）、デプロイは OIDC（シークレットキーなし）。
 - **マイグレーションは起動時に適用**：単一インスタンスのデモ環境なので、CI から DB にファイアウォールを開けるより安全で簡単な方法を選んだ。
 
