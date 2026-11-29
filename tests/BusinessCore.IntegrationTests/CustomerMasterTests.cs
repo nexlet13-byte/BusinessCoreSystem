@@ -84,6 +84,30 @@ public class CustomerMasterTests(BusinessCoreWebFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task 請求先は1段までしか指定できない()
+    {
+        var client = await SalesClientAsync();
+        var (_, token) = await client.GetFormAsync("/Customers/Create");
+
+        async Task<int> IdOfAsync(string code)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>()
+                .Customers.Where(c => c.Code == code).Select(c => c.Id).SingleAsync();
+        }
+
+        var branch = Form("T-BRANCH", "支店");
+        branch["BillingCustomerId"] = $"{await IdOfAsync("C0001")}";
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/Customers/Create", token, branch)).StatusCode);
+
+        var grandChild = Form("T-NEST", "孫");
+        grandChild["BillingCustomerId"] = $"{await IdOfAsync("T-BRANCH")}";
+        var response = await client.PostFormAsync("/Customers/Create", token, grandChild);
+
+        Assert.Contains("別の請求先があるため", System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 他のユーザーが先に更新していたら上書きしない()
     {
         var client = await SalesClientAsync();

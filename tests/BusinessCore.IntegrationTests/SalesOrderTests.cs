@@ -126,6 +126,51 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     [Fact]
+    public async Task 納入先はマスタの内容か直送先の入力を受注に保存し一覧で検索できる()
+    {
+        var client = await ClientAsync();
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var (_, masterToken) = await client.GetFormAsync("/DeliveryDestinations/Create");
+        var created = await client.PostFormAsync("/DeliveryDestinations/Create", masterToken, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}",
+            ["Code"] = "d01",
+            ["Name"] = "北倉庫",
+            ["Address"] = "架空市1-1",
+            ["IsActive"] = "true",
+        });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        var destinationId = await QueryAsync(db => db.DeliveryDestinations.Where(d => d.Code == "D01").Select(d => d.Id).SingleAsync());
+        Assert.Contains("\"code\":\"D01\"", await client.GetStringAsync($"/Lookup/ByCode?type=destination&code=d01&parentId={customerId}"), StringComparison.Ordinal);
+
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["DeliveryDestinationId"] = $"{destinationId}";
+        var fromMaster = await client.PostFormAsync("/SalesOrders/Create", token, form);
+        Assert.Equal(HttpStatusCode.Redirect, fromMaster.StatusCode);
+
+        var direct = await MixedOrderFormAsync();
+        direct["DeliveryName"] = "展示会場（直送）";
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/SalesOrders/Create", token, direct)).StatusCode);
+
+        // ほかの得意先の納入先は使えない。
+        var wrong = await MixedOrderFormAsync();
+        wrong["CustomerId"] = $"{await QueryAsync(db => db.Customers.Where(c => c.Code == "C0001").Select(c => c.Id).SingleAsync())}";
+        wrong["DeliveryDestinationId"] = $"{destinationId}";
+        var rejected = await client.PostFormAsync("/SalesOrders/Create", token, wrong);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+
+        var saved = await QueryAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.DeliveryDestinationId == destinationId));
+        Assert.Equal("北倉庫", saved.DeliveryName);
+        Assert.Equal("架空市1-1", saved.DeliveryAddress);
+
+        var list = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(
+            "/SalesOrders?searched=true&deliveryName=" + Uri.EscapeDataString("北倉庫")));
+        Assert.Contains($">{saved.OrderNumber}</a>", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("展示会場", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 受注を登録すると番号が振られ税区分と金額が明細に保存される()
     {
         var client = await ClientAsync();

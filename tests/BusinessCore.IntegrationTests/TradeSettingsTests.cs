@@ -1,4 +1,5 @@
 using System.Net;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -67,6 +68,38 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
         var (_, html) = await PostAsync(client, "/SalesOrders/PreviewTotals", await FormAsync(code, unit, rounding));
 
         Assert.Contains($"data-total=\"including\">{total} 円", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 請求先がある得意先の受注は請求先の設定で計算する()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+        var billing = new Customer { Code = "T-HQ", Name = "本社", TaxCalculationUnit = TaxCalculationUnit.Line };
+        db.Customers.Add(billing);
+        await db.SaveChangesAsync();
+        var branch = new Customer { Code = "T-SHOP", Name = "店舗", BillingCustomerId = billing.Id };
+        db.Customers.Add(branch);
+        await db.SaveChangesAsync();
+        var productId = await db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync();
+
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var response = await client.PostFormAsync("/SalesOrders/PreviewTotals", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{branch.Id}",
+            ["OrderDate"] = "2027-01-20",
+            ["Lines[0].ProductId"] = $"{productId}",
+            ["Lines[0].Quantity"] = "1",
+            ["Lines[0].UnitPrice"] = "105",
+            ["Lines[1].ProductId"] = $"{productId}",
+            ["Lines[1].Quantity"] = "1",
+            ["Lines[1].UnitPrice"] = "105",
+        });
+
+        // 明細単位（請求先の設定）なら 10 + 10 = 20 円。請求単位なら 21 円。
+        Assert.Contains("data-total=\"including\">230 円<", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
