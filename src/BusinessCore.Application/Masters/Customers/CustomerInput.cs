@@ -42,9 +42,21 @@ public sealed class CustomerInput
     [Display(Name = "請求先")]
     public int? BillingCustomerId { get; set; }
 
+    [Display(Name = "締め方")]
+    [EnumDataType(typeof(ClosingType))]
+    public ClosingType ClosingType { get; set; } = ClosingType.Monthly;
+
+    /// <summary>締日の入力欄。空欄は使わない。</summary>
     [Display(Name = "締日")]
-    [ClosingDayValue]
-    public int ClosingDayValue { get; set; } = ClosingDay.EndOfMonthValue;
+    public List<int?> ClosingDays { get; set; } = [];
+
+    [Display(Name = "入金予定の決め方")]
+    [EnumDataType(typeof(PaymentTermType))]
+    public PaymentTermType PaymentTerm { get; set; } = PaymentTermType.MonthAndDay;
+
+    [Display(Name = "締日からの日数")]
+    [Range(0, 365, ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public int PaymentDaysAfter { get; set; } = 30;
 
     [Display(Name = "入金月")]
     [Range(0, 3, ErrorMessage = "{0}は当月〜3か月後で選択してください。")]
@@ -90,7 +102,10 @@ public sealed class CustomerInput
         customer.Address = Address?.Trim();
         customer.Phone = Phone?.Trim();
         customer.BillingCustomerId = BillingCustomerId;
-        customer.ClosingDayValue = ClosingDayValue;
+        customer.ClosingType = ClosingType;
+        customer.ClosingDayValues = ClosingDays.OfType<int>().ToList();
+        customer.PaymentTerm = PaymentTerm;
+        customer.PaymentDaysAfter = PaymentDaysAfter;
         customer.PaymentMonthOffset = PaymentMonthOffset;
         customer.PaymentDayValue = PaymentDayValue;
         customer.RevenueRecognitionBasis = RevenueRecognitionBasis;
@@ -99,6 +114,7 @@ public sealed class CustomerInput
         customer.TaxRounding = TaxRounding;
         customer.AmountRounding = AmountRounding;
         customer.IsActive = IsActive;
+        customer.NormalizeTerms();
     }
 
     internal static CustomerInput From(Customer c) => new()
@@ -111,7 +127,10 @@ public sealed class CustomerInput
         Address = c.Address,
         Phone = c.Phone,
         BillingCustomerId = c.BillingCustomerId,
-        ClosingDayValue = c.ClosingDayValue,
+        ClosingType = c.ClosingType,
+        ClosingDays = c.ClosingDayValues.Select(v => (int?)v).ToList(),
+        PaymentTerm = c.PaymentTerm,
+        PaymentDaysAfter = c.PaymentDaysAfter,
         PaymentMonthOffset = c.PaymentMonthOffset,
         PaymentDayValue = c.PaymentDayValue,
         RevenueRecognitionBasis = c.RevenueRecognitionBasis,
@@ -124,7 +143,7 @@ public sealed class CustomerInput
     };
 }
 
-/// <summary>締日・入金日の値（1〜28、99=末日）を検証する。</summary>
+/// <summary>入金日の値（1〜28、99=末日）を検証する。</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class ClosingDayValueAttribute : ValidationAttribute
 {

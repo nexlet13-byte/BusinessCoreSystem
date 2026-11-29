@@ -60,18 +60,47 @@
         </div>
         <div class="w-100 m-0"></div>
         <div class="col-md-3">
-            <label asp-for="ClosingDayValue" class="form-label"></label>
-            <select asp-for="ClosingDayValue" asp-items="SelectLists.ClosingDays()" class="form-select"></select>
-            <span asp-validation-for="ClosingDayValue" class="text-danger small"></span>
+            <label asp-for="ClosingType" class="form-label"></label>
+            <select asp-for="ClosingType" asp-items="Html.GetEnumSelectList<ClosingType>()" class="form-select js-closing-type"></select>
         </div>
+        <div class="col-md-9 js-closing-days">
+            <span class="form-label d-block">締日（最大@(ClosingSchedule.MaxDays)つ）</span>
+            <div class="row g-1">
+                @for (var i = 0; i < ClosingSchedule.MaxDays; i++)
+                {
+                    var selected = i < Model.ClosingDays.Count ? Model.ClosingDays[i]
+                        : Model.ClosingDays.Count == 0 && i == 0 ? ClosingDay.EndOfMonthValue : null;
+                    <div class="col-4 col-lg-2">
+                        <select name="ClosingDays[@i]" class="form-select" aria-label="締日@(i + 1)">
+                            <option value="">-</option>
+                            @foreach (var day in SelectLists.ClosingDays())
+                            {
+                                <option value="@day.Value" selected="@(day.Value == selected?.ToString())">@day.Text</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+            <div class="form-text">29日以降の締めは末日締めを選びます。</div>
+        </div>
+        <div class="w-100 m-0"></div>
         <div class="col-md-3">
+            <label asp-for="PaymentTerm" class="form-label"></label>
+            <select asp-for="PaymentTerm" asp-items="Html.GetEnumSelectList<PaymentTermType>()" class="form-select js-payment-term"></select>
+        </div>
+        <div class="col-md-3 js-payment-month">
             <label asp-for="PaymentMonthOffset" class="form-label"></label>
             <select asp-for="PaymentMonthOffset" asp-items="SelectLists.PaymentMonths()" class="form-select"></select>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-3 js-payment-month">
             <label asp-for="PaymentDayValue" class="form-label"></label>
             <select asp-for="PaymentDayValue" asp-items="SelectLists.PaymentDays()" class="form-select"></select>
             <span asp-validation-for="PaymentDayValue" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3 js-payment-days">
+            <label asp-for="PaymentDaysAfter" class="form-label"></label>
+            <input asp-for="PaymentDaysAfter" class="form-control text-end" />
+            <span asp-validation-for="PaymentDaysAfter" class="text-danger small"></span>
         </div>
         <div class="col-md-3">
             <label asp-for="RevenueRecognitionBasis" class="form-label"></label>

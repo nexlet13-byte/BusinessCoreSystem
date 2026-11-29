@@ -199,9 +199,9 @@ public sealed partial class DataSeeder(
         if (!await db.Customers.AnyAsync(ct))
         {
             db.Customers.AddRange(
-                new Customer { Code = "C0001", Name = "株式会社みなと食品（架空）", NameKana = "ミナトショクヒン", ClosingDayValue = ClosingDay.EndOfMonthValue, PaymentMonthOffset = 1, PaymentDayValue = ClosingDay.EndOfMonthValue },
-                new Customer { Code = "C0002", Name = "さくら物産株式会社（架空）", NameKana = "サクラブッサン", ClosingDayValue = 20, PaymentMonthOffset = 1, PaymentDayValue = 10 },
-                new Customer { Code = "C0003", Name = "有限会社あおば商店（架空）", NameKana = "アオバショウテン", ClosingDayValue = 15, PaymentMonthOffset = 1, PaymentDayValue = 15, RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance });
+                new Customer { Code = "C0001", Name = "株式会社みなと食品（架空）", NameKana = "ミナトショクヒン", ClosingDayValues = [ClosingDay.EndOfMonthValue], PaymentMonthOffset = 1, PaymentDayValue = ClosingDay.EndOfMonthValue },
+                new Customer { Code = "C0002", Name = "さくら物産株式会社（架空）", NameKana = "サクラブッサン", ClosingDayValues = [20], PaymentMonthOffset = 1, PaymentDayValue = 10 },
+                new Customer { Code = "C0003", Name = "有限会社あおば商店（架空）", NameKana = "アオバショウテン", ClosingDayValues = [15], PaymentMonthOffset = 1, PaymentDayValue = 15, RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance });
         }
 
         if (!await db.Products.AnyAsync(ct))

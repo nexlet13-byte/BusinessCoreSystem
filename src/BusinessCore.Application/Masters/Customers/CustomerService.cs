@@ -16,7 +16,7 @@ public sealed record CustomerSearch(string? Keyword = null, bool IncludeInactive
 /// </summary>
 public sealed class CustomerService(IAppDbContext db)
 {
-    public Task<PagedResult<CustomerListItem>> SearchAsync(CustomerSearch search, CancellationToken ct = default)
+    public async Task<PagedResult<CustomerListItem>> SearchAsync(CustomerSearch search, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(search);
 
@@ -32,13 +32,23 @@ public sealed class CustomerService(IAppDbContext db)
             query = query.Where(c => c.Code.Contains(k) || c.Name.Contains(k) || (c.NameKana != null && c.NameKana.Contains(k)));
         }
 
-        return query
-            .OrderBy(c => c.Code)
+        var page = await query.OrderBy(c => c.Code).ToPagedResultAsync(search.Page, cancellationToken: ct);
+
+        // 請求先がある得意先は、請求先の締日で締める。
+        var billingIds = page.Items.Select(c => c.BillingCustomerId).OfType<int>().Distinct().ToList();
+        var billing = await db.Customers.AsNoTracking()
+            .Where(c => billingIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, ct);
+
+        var items = page.Items
             .Select(c => new CustomerListItem(
                 c.Id, c.Code, c.Name, c.Phone,
-                c.ClosingDayValue == ClosingDay.EndOfMonthValue ? "末日締め" : c.ClosingDayValue + "日締め",
+                c.BillingCustomerId is { } id
+                    ? $"請求先：{billing[id].Code}（{billing[id].ClosingSchedule.Label}）"
+                    : c.ClosingSchedule.Label,
                 c.RevenueRecognitionBasis, c.IsActive))
-            .ToPagedResultAsync(search.Page, cancellationToken: ct);
+            .ToList();
+        return new PagedResult<CustomerListItem>(items, page.Page, page.PageSize, page.TotalCount);
     }
 
     public async Task<CustomerInput> GetForEditAsync(int id, CancellationToken ct = default)

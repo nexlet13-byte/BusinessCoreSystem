@@ -224,9 +224,15 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("請求先（null=この得意先に請求）");
 
-                    b.Property<int>("ClosingDayValue")
+                    b.PrimitiveCollection<string>("ClosingDayValues")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasComment("締日の一覧（1-28、99=末日）");
+
+                    b.Property<int>("ClosingType")
                         .HasColumnType("int")
-                        .HasComment("締日（1-28、99=末日）");
+                        .HasComment("締め方（1=日付締め、2=都度締め）");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -264,9 +270,17 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("入金日（1-28、99=末日）");
 
+                    b.Property<int>("PaymentDaysAfter")
+                        .HasColumnType("int")
+                        .HasComment("締日からの日数");
+
                     b.Property<int>("PaymentMonthOffset")
                         .HasColumnType("int")
                         .HasComment("入金月（0=当月、1=翌月…）");
+
+                    b.Property<int>("PaymentTerm")
+                        .HasColumnType("int")
+                        .HasComment("入金予定の決め方（1=月と日、2=締日からの日数）");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(20)
@@ -315,8 +329,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Customers", null, t =>
                         {
                             t.HasComment("得意先マスタ");
-
-                            t.HasCheckConstraint("CK_Customers_ClosingDay", "[ClosingDayValue] BETWEEN 1 AND 28 OR [ClosingDayValue] = 99");
 
                             t.HasCheckConstraint("CK_Customers_PaymentDay", "[PaymentDayValue] BETWEEN 1 AND 28 OR [PaymentDayValue] = 99");
                         });

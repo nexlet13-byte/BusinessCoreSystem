@@ -13,7 +13,6 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.ToTable("Customers", t =>
         {
             t.HasComment("得意先マスタ");
-            t.HasCheckConstraint("CK_Customers_ClosingDay", "[ClosingDayValue] BETWEEN 1 AND 28 OR [ClosingDayValue] = 99");
             t.HasCheckConstraint("CK_Customers_PaymentDay", "[PaymentDayValue] BETWEEN 1 AND 28 OR [PaymentDayValue] = 99");
         });
         builder.ConfigureAudit();
@@ -26,7 +25,10 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PostalCode).HasMaxLength(8);
         builder.Property(c => c.Address).HasMaxLength(200);
         builder.Property(c => c.Phone).HasMaxLength(20);
-        builder.Property(c => c.ClosingDayValue).HasComment("締日（1-28、99=末日）");
+        builder.Property(c => c.ClosingType).HasComment("締め方（1=日付締め、2=都度締め）");
+        builder.Property(c => c.ClosingDayValues).HasMaxLength(50).HasComment("締日の一覧（1-28、99=末日）");
+        builder.Property(c => c.PaymentTerm).HasComment("入金予定の決め方（1=月と日、2=締日からの日数）");
+        builder.Property(c => c.PaymentDaysAfter).HasComment("締日からの日数");
         builder.Property(c => c.PaymentMonthOffset).HasComment("入金月（0=当月、1=翌月…）");
         builder.Property(c => c.PaymentDayValue).HasComment("入金日（1-28、99=末日）");
         builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷基準、2=検収基準）");
@@ -34,7 +36,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.TaxCalculationUnit).HasComment("消費税の計算単位（null=会社の設定）");
         builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
         builder.Property(c => c.AmountRounding).HasComment("金額の端数処理（null=会社の設定）");
-        builder.Ignore(c => c.ClosingDay);
+        builder.Ignore(c => c.ClosingSchedule);
         builder.Property(c => c.BillingCustomerId).HasComment("請求先（null=この得意先に請求）");
         builder.HasOne<Customer>().WithMany().HasForeignKey(c => c.BillingCustomerId).OnDelete(DeleteBehavior.Restrict);
     }

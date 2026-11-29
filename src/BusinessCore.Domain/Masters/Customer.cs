@@ -21,10 +21,17 @@ public class Customer : AuditableEntity
 
     public string? Phone { get; set; }
 
-    /// <summary>締日（<see cref="Masters.ClosingDay"/> の値）。</summary>
-    public int ClosingDayValue { get; set; } = ClosingDay.EndOfMonthValue;
+    public ClosingType ClosingType { get; set; } = ClosingType.Monthly;
 
-    public ClosingDay ClosingDay => new(ClosingDayValue);
+    /// <summary>日付締めの締日（<see cref="ClosingDay"/> の値）。都度締めは空。</summary>
+    public List<int> ClosingDayValues { get; set; } = [ClosingDay.EndOfMonthValue];
+
+    public ClosingSchedule ClosingSchedule => ClosingSchedule.Create(ClosingType, ClosingDayValues);
+
+    public PaymentTermType PaymentTerm { get; set; } = PaymentTermType.MonthAndDay;
+
+    /// <summary>「締日から○日後」の日数。</summary>
+    public int PaymentDaysAfter { get; set; }
 
     /// <summary>入金予定月（0=当月, 1=翌月, 2=翌々月）。</summary>
     public int PaymentMonthOffset { get; set; } = 1;
@@ -57,7 +64,36 @@ public class Customer : AuditableEntity
     /// <summary>締日から入金予定日（請求書の支払期限）を求める。例：末日締め翌月末払い。</summary>
     public DateOnly PaymentDueDateFor(DateOnly closingDate)
     {
+        if (PaymentTerm == PaymentTermType.DaysAfterClosing)
+        {
+            return closingDate.AddDays(PaymentDaysAfter);
+        }
+
         var month = closingDate.AddMonths(PaymentMonthOffset);
         return new ClosingDay(PaymentDayValue).ClosingDateOf(month.Year, month.Month);
+    }
+
+    /// <summary>締日をそろえ、支払条件に矛盾がないことを確認する。保存の前に呼ぶ。</summary>
+    public void NormalizeTerms()
+    {
+        var schedule = ClosingSchedule;
+        ClosingDayValues = schedule.Days.Select(d => d.Value).ToList();
+
+        if (PaymentTerm == PaymentTermType.DaysAfterClosing)
+        {
+            if (PaymentDaysAfter is < 0 or > 365)
+            {
+                throw new DomainException("締日からの日数は0〜365で指定してください。");
+            }
+
+            return;
+        }
+
+        // 当月払いは、すべての締日以降の日でなければならない（都度締めは月末の取引もある）。
+        var lastClosingDay = schedule.Days.Count == 0 ? ClosingDay.EndOfMonthValue : schedule.Days[^1].Value;
+        if (PaymentMonthOffset == 0 && PaymentDayValue < lastClosingDay)
+        {
+            throw new DomainException("当月払いの入金日が締日より前になります。入金月か入金日を見直してください。");
+        }
     }
 }
