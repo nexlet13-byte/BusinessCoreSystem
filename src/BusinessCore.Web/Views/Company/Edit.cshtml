@@ -90,8 +90,21 @@
                 }
             </div>
             <div class="col-md-3">
+                <label asp-for="TaxCalculationUnit" class="form-label"></label>
+                <select asp-for="TaxCalculationUnit" asp-items="Html.GetEnumSelectList<TaxCalculationUnit>()" class="form-select js-tax-unit"></select>
+                <div class="form-text">得意先ごとに変えることもできます。</div>
+            </div>
+            <div class="col-md-3">
                 <label asp-for="TaxRounding" class="form-label"></label>
                 <select asp-for="TaxRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select"></select>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="AmountRounding" class="form-label"></label>
+                <select asp-for="AmountRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select"></select>
+                <div class="form-text">数量×単価の円未満</div>
+            </div>
+            <div class="col-12">
+                <partial name="_TaxUnitWarning" />
             </div>
             <div class="col-md-3">
                 <label asp-for="SealLayout" class="form-label"></label>

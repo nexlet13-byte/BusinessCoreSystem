@@ -37,6 +37,17 @@
     $("form[method='post']").removeData("submitting").find("[type='submit']").removeClass("disabled");
   });
 
+  // 消費税の計算単位が明細単位（指定なしで会社が明細単位の場合を含む）のとき、注意を表示する。
+  function toggleTaxUnitWarning() {
+    $(".js-tax-unit").each(function () {
+      var unit = this.value || this.dataset.companyUnit;
+      $("#taxUnitWarning").toggleClass("d-none", unit !== "3");
+    });
+  }
+
+  $(document).on("change", ".js-tax-unit", toggleTaxUnitWarning);
+  toggleTaxUnitWarning();
+
   // 確認ダイアログ：data-confirm="メッセージ" を持つボタンは、モーダルで確認してから送信する。
   var pendingButton = null;
 

@@ -78,7 +78,13 @@
     // フォーム全体（偽造防止トークンを含む）を送り、合計欄の HTML を受け取る。
     previewRequest = $.post($form.data("previewUrl"), $form.serialize())
       .done(function (html) {
+        // 合計欄を描き直しても、消費税の入力中のカーソル位置は保つ。
+        var active = document.activeElement;
+        var focused = active && $.contains(document.getElementById("totals"), active) ? active.name : null;
         $("#totals").html(html);
+        if (focused) {
+          $("#totals").find("[name='" + focused + "']").trigger("focus").trigger("select");
+        }
       })
       .fail(function (xhr, status) {
         if (status !== "abort") {
@@ -107,7 +113,9 @@
   });
 
   $body.on("input", ".js-amount", schedulePreview);
-  $form.on("change", ".js-order-date", schedulePreview);
+  // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
+  $form.on("change", ".js-order-date, [name='CustomerId']", schedulePreview);
+  $form.on("change", ".js-tax-adjust", schedulePreview);
 
   // 初期表示（編集・入力エラーの再表示）では、単価を上書きせず単位と税率だけ表示する。
   $body.children("tr").each(function () {

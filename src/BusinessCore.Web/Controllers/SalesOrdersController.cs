@@ -107,7 +107,10 @@ public sealed class SalesOrdersController(SalesOrderService service) : AppContro
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpPost]
     public async Task<IActionResult> PreviewTotals(SalesOrderInput input, CancellationToken ct)
-        => PartialView("_Totals", await service.PreviewTotalsAsync(input, ct));
+    {
+        ViewBag.TotalsEditable = true;
+        return PartialView("_Totals", await service.PreviewTotalsAsync(input, ct));
+    }
 
     private async Task<IActionResult> FormViewAsync(string viewName, SalesOrderInput input, CancellationToken ct)
     {
@@ -121,6 +124,7 @@ public sealed class SalesOrdersController(SalesOrderService service) : AppContro
         ViewBag.Customers = await service.CustomerOptionsAsync(input.CustomerId, ct);
         ViewBag.Products = await service.ProductOptionsAsync(productIds, ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
+        ViewBag.TotalsEditable = true;
         return View(viewName, input);
     }
 }

@@ -1,4 +1,7 @@
 @model BusinessCore.Application.Masters.Customers.CustomerInput
+@{
+    var company = (BusinessCore.Application.Masters.Company.CompanyProfileInput)ViewBag.Company;
+}
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 <input type="hidden" asp-for="RowVersion" />
@@ -66,11 +69,33 @@
             <div class="form-text">売上を計上するタイミング</div>
         </div>
         <div class="col-md-3">
+            <label asp-for="TaxCalculationUnit" class="form-label"></label>
+            <select asp-for="TaxCalculationUnit" asp-items="Html.GetEnumSelectList<TaxCalculationUnit>()" class="form-select js-tax-unit"
+                    data-company-unit="@((int)company.TaxCalculationUnit)">
+                <option value="">指定なし（会社：@(company.TaxCalculationUnit.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="TaxRounding" class="form-label"></label>
+            <select asp-for="TaxRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select">
+                <option value="">指定なし（会社：@(company.TaxRounding.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="AmountRounding" class="form-label"></label>
+            <select asp-for="AmountRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select">
+                <option value="">指定なし（会社：@(company.AmountRounding.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
             <label asp-for="SealLayout" class="form-label"></label>
             <select asp-for="SealLayout" asp-items="Html.GetEnumSelectList<ReportSealLayout>()" class="form-select">
                 <option value="">指定なし（会社の設定）</option>
             </select>
             <div class="form-text">納品書・請求書の印影欄</div>
+        </div>
+        <div class="col-12">
+            <partial name="_TaxUnitWarning" />
         </div>
         <div class="col-12 form-check ms-1">
             <input asp-for="IsActive" class="form-check-input" />

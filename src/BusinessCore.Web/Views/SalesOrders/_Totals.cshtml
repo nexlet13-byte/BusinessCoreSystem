@@ -1,14 +1,43 @@
 @model BusinessCore.Application.Sales.SalesOrderTotals
+@{
+    var editable = ViewBag.TotalsEditable == true;
+    var unit = Model.Settings.TaxUnit;
+    var index = 0;
+}
 
-<table class="table table-sm mb-1">
+<table class="table table-sm mb-1 align-middle">
     <tbody>
-        @foreach (var s in Model.TaxSummaries)
+        @foreach (var line in Model.TaxLines)
         {
             <tr>
-                <th scope="row" class="fw-normal">@s.TaxRate.Label 対象</th>
-                <td class="text-end">@s.AmountExcludingTax.ToString("N0") 円</td>
-                <td class="text-end text-muted">消費税 @s.TaxAmount.ToString("N0") 円</td>
+                <th scope="row" class="fw-normal">@line.TaxRate.Label 対象</th>
+                <td class="text-end">@line.AmountExcludingTax.ToString("N0") 円</td>
+                <td class="text-end text-muted">消費税 @line.TaxAmount.ToString("N0") 円</td>
             </tr>
+            if (line.Adjustable && editable)
+            {
+                <tr>
+                    <td colspan="2" class="text-end small">
+                        <label for="taxAdjust@(index)">@line.TaxRate.Label の消費税額（調整）</label>
+                        <div class="form-text m-0">自動計算 @line.CalculatedTax.ToString("N0") 円@(line.EnteredTax is { } e ? $"／差 {e - line.CalculatedTax:+#,##0;-#,##0;0} 円" : "")</div>
+                    </td>
+                    <td>
+                        <input type="hidden" name="TaxAdjustments[@index].TaxCategory" value="@line.TaxRate.Category" />
+                        <input type="number" step="1" min="0" id="taxAdjust@(index)" name="TaxAdjustments[@index].TaxAmount"
+                               value="@line.EnteredTax?.ToString("0.##")" placeholder="自動"
+                               class="form-control form-control-sm text-end js-tax-adjust @(line.Error is null ? "" : "is-invalid")" />
+                    </td>
+                </tr>
+                index++;
+            }
+            if (line.Error is not null)
+            {
+                <tr><td colspan="3" class="text-danger small">@line.Error</td></tr>
+            }
+            else if (line.Warning is not null)
+            {
+                <tr><td colspan="3" class="small text-warning-emphasis">@line.Warning</td></tr>
+            }
         }
         <tr>
             <th scope="row" class="fw-normal">税抜合計</th>
@@ -16,15 +45,25 @@
             <td></td>
         </tr>
         <tr>
-            <th scope="row" class="fw-normal">消費税（見込）</th>
+            <th scope="row" class="fw-normal">消費税</th>
             <td class="text-end" data-total="tax">@Model.TaxAmount.ToString("N0") 円</td>
             <td></td>
         </tr>
         <tr class="table-light">
-            <th scope="row">税込合計（見込）</th>
+            <th scope="row">税込合計</th>
             <td class="text-end fw-bold" data-total="including">@Model.AmountIncludingTax.ToString("N0") 円</td>
             <td></td>
         </tr>
     </tbody>
 </table>
-<p class="form-text mb-0">消費税は、請求書を作るときに税率ごとに1回だけ端数処理して確定します。</p>
+<p class="form-text mb-0">
+    消費税は@(unit.DisplayName())・@(Model.Settings.TaxRounding.DisplayName())、金額の円未満は@(Model.Settings.AmountRounding.DisplayName())で計算しています。
+    @if (unit == TaxCalculationUnit.Invoice)
+    {
+        <span>消費税は見込額で、請求書を作るときに税率ごとに1回だけ端数処理して確定します。</span>
+    }
+    else if (unit == TaxCalculationUnit.Line)
+    {
+        <span class="text-warning-emphasis">明細単位はインボイス制度の端数処理の要件を満たしません。</span>
+    }
+</p>
