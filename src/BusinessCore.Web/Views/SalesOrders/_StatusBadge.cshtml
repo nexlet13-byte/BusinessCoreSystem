@@ -1,0 +1,12 @@
+@using BusinessCore.Domain.Sales
+@model SalesOrderStatus
+@{
+    var color = Model switch
+    {
+        SalesOrderStatus.Ordered => "text-bg-primary",
+        SalesOrderStatus.PartiallyShipped => "text-bg-warning",
+        SalesOrderStatus.Shipped => "text-bg-success",
+        _ => "text-bg-secondary",
+    };
+}
+<span class="badge @color">@Model.DisplayName()</span>

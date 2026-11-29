@@ -1,0 +1,23 @@
+@using BusinessCore.Domain.Sales
+@model BusinessCore.Application.Sales.SalesOrderInput
+@{
+    ViewData["Title"] = "受注の登録";
+}
+
+<h1 class="h3 mb-3">受注の登録</h1>
+
+<form id="salesOrderForm" asp-action="Create" method="post"
+      data-lookup-url="@Url.Action("ProductLookup")" data-preview-url="@Url.Action("PreviewTotals")" data-max-lines="@SalesOrder.MaxLines">
+    <partial name="_Form" model="Model" />
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+@section Scripts {
+    <script src="~/js/sales-order-form.js" asp-append-version="true"></script>
+}

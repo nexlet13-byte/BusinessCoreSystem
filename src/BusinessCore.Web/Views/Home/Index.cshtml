@@ -29,10 +29,12 @@
         </div>
     </div>
     <div class="col-md-4">
-        <div class="card h-100 border-secondary-subtle">
+        <div class="card h-100">
             <div class="card-body">
-                <h2 class="h6 card-title text-muted">販売（準備中）</h2>
+                <h2 class="h6 card-title">販売</h2>
                 <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a>
+                <span class="small text-muted ms-2">出荷以降は準備中</span>
             </div>
         </div>
     </div>

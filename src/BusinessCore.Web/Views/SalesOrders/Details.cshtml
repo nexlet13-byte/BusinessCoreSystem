@@ -1,0 +1,81 @@
+@using BusinessCore.Application.Sales
+@model SalesOrderDetail
+@{
+    ViewData["Title"] = $"受注 {Model.OrderNumber}";
+    var canEdit = (User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin)) && Model.CanModify;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">
+        受注 <span class="font-monospace">@Model.OrderNumber</span>
+        <span class="fs-6 align-middle"><partial name="_StatusBadge" model="Model.Status" /></span>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (canEdit)
+        {
+            <a class="btn btn-primary" asp-action="Edit" asp-route-id="@Model.Id">変更</a>
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-danger" data-confirm="受注 @Model.OrderNumber を取り消します。元に戻せません。よろしいですか？">取消</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">得意先</dt>
+            <dd class="col-sm-10">@Model.CustomerCode　@Model.CustomerName</dd>
+            <dt class="col-sm-2">受注日</dt>
+            <dd class="col-sm-4">@Model.OrderDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">希望納期</dt>
+            <dd class="col-sm-4">@(Model.RequestedDeliveryDate?.ToString("yyyy/MM/dd") ?? "指定なし")</dd>
+            <dt class="col-sm-2">備考</dt>
+            <dd class="col-sm-10">@Model.Note</dd>
+            <dt class="col-sm-2">登録</dt>
+            <dd class="col-sm-10 mb-0 text-muted small">@Model.CreatedAt.ToString("yyyy/MM/dd HH:mm")　@Model.CreatedBy</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>行</th>
+                <th>商品</th>
+                <th class="text-end">数量</th>
+                <th>単位</th>
+                <th class="text-end">単価</th>
+                <th>税区分</th>
+                <th class="text-end">金額（税抜）</th>
+                <th class="text-end">出荷済</th>
+                <th class="text-end">受注残</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td>@l.LineNo</td>
+                    <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
+                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
+                    <td>@l.Unit</td>
+                    <td class="text-end">@l.UnitPrice.ToString("#,##0.##")</td>
+                    <td>@l.TaxCategory.DisplayName()</td>
+                    <td class="text-end">@l.Amount.ToString("N0")</td>
+                    <td class="text-end">@l.ShippedQuantity.ToString("#,##0.##")</td>
+                    <td class="text-end">@l.RemainingQuantity.ToString("#,##0.##")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="row justify-content-end">
+    <div class="col-md-7 col-lg-5">
+        <partial name="_Totals" model="Model.Totals" />
+    </div>
+</div>

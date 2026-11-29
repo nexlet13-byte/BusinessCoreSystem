@@ -1,0 +1,76 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@model BusinessCore.Application.Sales.SalesOrderInput
+@{
+    const string templatePrefix = "Lines[__index__]";
+    var customers = (IReadOnlyList<BusinessCore.Application.Sales.CustomerOption>)ViewBag.Customers;
+    var customerItems = customers.Select(c => new SelectListItem($"{c.Code}　{c.Name}", c.Id.ToString()));
+
+    ViewDataDictionary LineViewData(string prefix)
+        => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
+}
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<div class="card mb-3">
+    <div class="card-body row g-3">
+        <div class="col-md-6">
+            <label asp-for="CustomerId" class="form-label required"></label>
+            <select asp-for="CustomerId" asp-items="customerItems" class="form-select">
+                <option value="">（選択してください）</option>
+            </select>
+            <span asp-validation-for="CustomerId" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="OrderDate" class="form-label required"></label>
+            <input asp-for="OrderDate" class="form-control js-order-date" />
+            <span asp-validation-for="OrderDate" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="RequestedDeliveryDate" class="form-label"></label>
+            <input asp-for="RequestedDeliveryDate" class="form-control" />
+            <span asp-validation-for="RequestedDeliveryDate" class="text-danger small"></span>
+        </div>
+        <div class="col-12">
+            <label asp-for="Note" class="form-label"></label>
+            <input asp-for="Note" class="form-control" />
+            <span asp-validation-for="Note" class="text-danger small"></span>
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm align-top" id="orderLines" style="min-width: 760px">
+        <thead class="table-light">
+            <tr>
+                <th>商品</th>
+                <th style="width: 8rem">数量</th>
+                <th style="width: 4rem">単位</th>
+                <th style="width: 10rem">単価（税抜）</th>
+                <th style="width: 6rem">税率</th>
+                <th style="width: 3rem"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (var i = 0; i < Model.Lines.Count; i++)
+            {
+                var prefix = $"Lines[{i}]";
+                <partial name="_LineRow" model="Model.Lines[i]" view-data="LineViewData(prefix)" />
+            }
+        </tbody>
+    </table>
+</div>
+<button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addLine">＋ 行を追加</button>
+
+<template id="lineTemplate">
+    <partial name="_LineRow" model="new BusinessCore.Application.Sales.SalesOrderLineInput()" view-data="LineViewData(templatePrefix)" />
+</template>
+
+<div class="row justify-content-end">
+    <div class="col-md-7 col-lg-5">
+        <div id="totals" aria-live="polite">
+            <partial name="_Totals" model="(BusinessCore.Application.Sales.SalesOrderTotals)ViewBag.Totals" />
+        </div>
+    </div>
+</div>

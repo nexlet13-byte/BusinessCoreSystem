@@ -1,0 +1,125 @@
+using BusinessCore.Application.Common;
+using BusinessCore.Application.Sales;
+using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Sales;
+using BusinessCore.Web.Infrastructure;
+using BusinessCore.Web.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BusinessCore.Web.Controllers;
+
+/// <summary>受注。照会は全員、登録・変更・取消は営業と管理者。</summary>
+public sealed class SalesOrdersController(SalesOrderService service) : AppController
+{
+    public async Task<IActionResult> Index(
+        string? keyword, SalesOrderStatus? status, DateOnly? from, DateOnly? to, int page = 1, CancellationToken ct = default)
+    {
+        var search = new SalesOrderSearch(keyword, status, from, to, page);
+        var result = await service.SearchAsync(search, ct);
+        ViewBag.Search = search;
+        ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
+        {
+            ["keyword"] = keyword,
+            ["status"] = status?.ToString(),
+            ["from"] = from?.ToString("yyyy-MM-dd"),
+            ["to"] = to?.ToString("yyyy-MM-dd"),
+        });
+        return View(result);
+    }
+
+    public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpGet]
+    public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", service.NewInput(), ct);
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> Create(SalesOrderInput input, CancellationToken ct)
+    {
+        var id = 0;
+        if (!await TryExecuteAsync(async () => id = await service.CreateAsync(input, ct)))
+        {
+            return await FormViewAsync("Create", input, ct);
+        }
+
+        SetSuccessMessage("受注を登録しました。");
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpGet]
+    public async Task<IActionResult> Edit(int id, CancellationToken ct)
+    {
+        try
+        {
+            var (orderNumber, input) = await service.GetForEditAsync(id, ct);
+            ViewBag.Id = id;
+            ViewBag.OrderNumber = orderNumber;
+            return await FormViewAsync("Edit", input, ct);
+        }
+        catch (DomainException ex)
+        {
+            TempData["Error"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> Edit(int id, SalesOrderInput input, CancellationToken ct)
+    {
+        if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
+        {
+            ViewBag.Id = id;
+            ViewBag.OrderNumber = (await service.GetDetailAsync(id, ct)).OrderNumber;
+            return await FormViewAsync("Edit", input, ct);
+        }
+
+        SetSuccessMessage("受注を更新しました。");
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> Cancel(int id, string rowVersion, CancellationToken ct)
+    {
+        if (await TryExecuteAsync(() => service.CancelAsync(id, rowVersion, ct)))
+        {
+            SetSuccessMessage("受注を取り消しました。");
+        }
+        else
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>商品を選んだときの単価・単位・税率（Ajax）。</summary>
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpGet]
+    public async Task<IActionResult> ProductLookup(int productId, CancellationToken ct)
+        => Json(await service.LookupProductAsync(productId, ct));
+
+    /// <summary>入力中の明細の合計と消費税（Ajax）。税計算はサーバー側だけで行う。</summary>
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> PreviewTotals(SalesOrderInput input, CancellationToken ct)
+        => PartialView("_Totals", await service.PreviewTotalsAsync(input, ct));
+
+    private async Task<IActionResult> FormViewAsync(string viewName, SalesOrderInput input, CancellationToken ct)
+    {
+        if (input.Lines.Count == 0)
+        {
+            input.Lines.Add(new SalesOrderLineInput());
+        }
+
+        var productIds = input.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).ToList();
+        ViewBag.Customers = await service.CustomerOptionsAsync(input.CustomerId, ct);
+        ViewBag.Products = await service.ProductOptionsAsync(productIds, ct);
+        ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
+        return View(viewName, input);
+    }
+}

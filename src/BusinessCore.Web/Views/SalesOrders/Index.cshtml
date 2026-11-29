@@ -1,0 +1,78 @@
+@using BusinessCore.Application.Sales
+@using BusinessCore.Domain.Sales
+@model PagedResult<SalesOrderListItem>
+@{
+    ViewData["Title"] = "受注";
+    var search = (SalesOrderSearch)ViewBag.Search;
+    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">受注</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-primary" asp-action="Create">新規受注</a>
+    }
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-4">
+        <label class="form-label small mb-1" for="keyword">受注番号・得意先</label>
+        <input type="search" id="keyword" name="keyword" value="@search.Keyword" class="form-control" />
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1" for="status">状態</label>
+        <select id="status" name="status" class="form-select">
+            <option value="">すべて</option>
+            @foreach (var s in Enum.GetValues<SalesOrderStatus>())
+            {
+                <option value="@s" selected="@(search.Status == s)">@s.DisplayName()</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1" for="from">受注日（から）</label>
+        <input type="date" id="from" name="from" value="@search.From?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small mb-1" for="to">受注日（まで）</label>
+        <input type="date" id="to" name="to" value="@search.To?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>受注番号</th>
+                <th>受注日</th>
+                <th>希望納期</th>
+                <th>得意先</th>
+                <th class="text-end">金額（税抜）</th>
+                <th>状態</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var o in Model.Items)
+            {
+                <tr>
+                    <td class="font-monospace"><a asp-action="Details" asp-route-id="@o.Id">@o.OrderNumber</a></td>
+                    <td>@o.OrderDate.ToString("yyyy/MM/dd")</td>
+                    <td>@o.RequestedDeliveryDate?.ToString("yyyy/MM/dd")</td>
+                    <td>@o.CustomerName</td>
+                    <td class="text-end">@o.AmountExcludingTax.ToString("N0")</td>
+                    <td><partial name="_StatusBadge" model="o.Status" /></td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="6" class="text-center text-muted py-4">該当する受注はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
