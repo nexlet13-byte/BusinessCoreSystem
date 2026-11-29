@@ -1,0 +1,102 @@
+using System.Net;
+using BusinessCore.Domain.Tax;
+using BusinessCore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BusinessCore.IntegrationTests;
+
+public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+{
+    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
+    }
+
+    private async Task<HttpClient> ClientAsync()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        return client;
+    }
+
+    /// <summary>指定した税設定の得意先を作り、105円の明細3行の受注フォームを返す。</summary>
+    private async Task<Dictionary<string, string>> FormAsync(
+        string code, TaxCalculationUnit? unit, RoundingMode? rounding = null)
+    {
+        var customerId = await QueryAsync(async db =>
+        {
+            var customer = new Domain.Masters.Customer
+            {
+                Code = code, Name = code, TaxCalculationUnit = unit, TaxRounding = rounding,
+            };
+            db.Customers.Add(customer);
+            await db.SaveChangesAsync();
+            return customer.Id;
+        });
+        var filter = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+
+        var form = new Dictionary<string, string> { ["CustomerId"] = $"{customerId}", ["OrderDate"] = "2027-01-20" };
+        for (var i = 0; i < 3; i++)
+        {
+            form[$"Lines[{i}].ProductId"] = $"{filter}";
+            form[$"Lines[{i}].Quantity"] = "1";
+            form[$"Lines[{i}].UnitPrice"] = "105";
+        }
+
+        return form;
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body)> PostAsync(HttpClient client, string url, Dictionary<string, string> form)
+    {
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var response = await client.PostFormAsync(url, token, form);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("U-INV", null, null, "346")]                                           // 指定なし＝会社（請求・切捨）315+31
+    [InlineData("U-LINE", TaxCalculationUnit.Line, null, "345")]                       // 10円×3
+    [InlineData("U-UP", TaxCalculationUnit.Invoice, RoundingMode.Ceiling, "347")]      // 31.5→32
+    public async Task 得意先の設定で消費税が変わる(string code, TaxCalculationUnit? unit, RoundingMode? rounding, string total)
+    {
+        var client = await ClientAsync();
+
+        var (_, html) = await PostAsync(client, "/SalesOrders/PreviewTotals", await FormAsync(code, unit, rounding));
+
+        Assert.Contains($"data-total=\"including\">{total} 円", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 伝票単位の得意先は消費税を手入力して保存できる()
+    {
+        var client = await ClientAsync();
+        var form = await FormAsync("U-SLIP", TaxCalculationUnit.Slip);
+        form["TaxAdjustments[0].TaxCategory"] = "Standard";
+        form["TaxAdjustments[0].TaxAmount"] = "32";
+
+        var (status, _) = await PostAsync(client, "/SalesOrders/Create", form);
+
+        Assert.Equal(HttpStatusCode.Redirect, status);
+        Assert.Equal(32m, await QueryAsync(db => db.SalesOrders.SelectMany(o => o.TaxAdjustments).Select(a => a.TaxAmount).SingleAsync()));
+        var id = await QueryAsync(db => db.SalesOrders.Where(o => o.TaxAdjustments.Count > 0).Select(o => o.Id).SingleAsync());
+        var details = await client.GetStringAsync(new Uri($"/SalesOrders/Details/{id}", UriKind.Relative));
+        Assert.Contains("data-total=\"including\">347 円", details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 差が大きすぎる消費税は登録できない()
+    {
+        var client = await ClientAsync();
+        var form = await FormAsync("U-SLIP2", TaxCalculationUnit.Slip);
+        form["TaxAdjustments[0].TaxCategory"] = "Standard";
+        form["TaxAdjustments[0].TaxAmount"] = "100";
+
+        var (status, html) = await PostAsync(client, "/SalesOrders/Create", form);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("差を3円以内にしてください。", html, StringComparison.Ordinal);
+    }
+}
