@@ -57,7 +57,7 @@ flowchart LR
 | 納品書（伝票単位は適格請求書：登録番号と税率ごとの消費税） | [DeliveryNoteService.cs](src/BusinessCore.Application/Reports/DeliveryNoteService.cs) | [DeliveryNoteTests.cs](tests/BusinessCore.IntegrationTests/DeliveryNoteTests.cs) |
 | 入金の複数明細（相殺・売上割引・値引き・入金差額）と消費税の戻し | [Receipt.cs](src/BusinessCore.Domain/Billing/Receipt.cs) | [InvoiceTests.cs](tests/BusinessCore.Domain.Tests/Billing/InvoiceTests.cs) |
 | 明細の区分（返品・値引き・割戻し・サンプル）、受注残と失注、直接売上 | [LineCategory.cs](src/BusinessCore.Domain/Masters/LineCategory.cs) | [LineCategoryTests.cs](tests/BusinessCore.Domain.Tests/Sales/LineCategoryTests.cs) |
-| 売上計上基準（出荷基準・検収基準）と分割出荷 | [SalesSlip.cs](src/BusinessCore.Domain/Sales/SalesSlip.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
+| 売上計上基準（出荷日・売上日・納品日・検収）と請求日、分割出荷 | [SalesSlip.cs](src/BusinessCore.Domain/Sales/SalesSlip.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
 | 仕訳の自動生成（貸借の一致）、赤伝と赤仕訳 | [JournalEntry.cs](src/BusinessCore.Domain/Accounting/JournalEntry.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
 
 例：105円（10%）の明細が3行ある請求書では、明細ごとに切り捨てると消費税は 10円×3 = **30円** ですが、

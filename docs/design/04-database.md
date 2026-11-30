@@ -155,7 +155,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Phone | nvarchar(20) | ○ |  | 電話番号 |
 | PaymentMonthOffset | int |  |  | 入金月（0=当月、1=翌月…） |
 | PaymentDayValue | int |  |  | 入金日（1-28、99=末日） |
-| RevenueRecognitionBasis | int |  |  | 売上計上基準（1=出荷基準、2=検収基準） |
+| RevenueRecognitionBasis | int |  |  | 売上計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日） |
 | IsActive | bit |  |  | 有効（false は新規に選べない） |
 | SealLayout | int | ○ |  | 帳票の印影（null=会社の設定） |
 | AmountRounding | int | ○ |  | 金額の端数処理（null=会社の設定） |
@@ -282,7 +282,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | BillingCustomerId | int |  | FK → Customers | 請求先（出荷時点） |
 | ShipmentDate | date |  |  | 出荷日（赤伝は赤伝の日付） |
 | SalesDate | date | ○ |  | 売上計上日（null=未計上） |
-| RecognitionBasis | int |  |  | 計上基準（1=出荷基準、2=検収基準） |
+| RecognitionBasis | int |  |  | 計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日） |
 | Status | int |  |  | 状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消） |
 | ReversalOfId | int | ○ | FK → SalesSlips | 赤伝の場合の元の伝票 |
 | TaxUnit | int |  |  | 消費税の計算単位（受注時点） |
@@ -299,6 +299,9 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxAmount | decimal(18,0) |  |  | 消費税（円） |
 | JournalEntryId | int | ○ | FK → JournalEntries | 売上の仕訳 |
 | InvoiceId | int | ○ | FK → Invoices | 請求した請求書（null=未請求） |
+| BillingDate | date | ○ |  | 請求日（締めの対象を決める） |
+| DeliveryDate | date |  |  | 納品日 |
+| IssueDate | date |  |  | 起票日 |
 
 一意制約：(JournalEntryId)、(ReversalOfId)、(SlipNumber)
 
