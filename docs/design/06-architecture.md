@@ -77,6 +77,7 @@ flowchart TD
 | `enter-navigation.js` | Enter キーでの項目移動（`data-` 属性で指定） |
 | `sales-order-form.js` | 受注の明細行、納入先、合計の再計算 |
 | `sales-slip-form.js` | 出荷の合計の再計算 |
+| `entry-assist.js` | 区分のコード入力、取引状況の表示 |
 | `receipt-form.js` | 入金の明細行と合計 |
 | `postal-address.js` | 郵便番号から住所 |
 | `customer-form.js` | 締め方などに応じた欄の表示切り替え |
