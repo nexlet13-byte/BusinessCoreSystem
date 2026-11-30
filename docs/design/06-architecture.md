@@ -50,6 +50,11 @@ flowchart TD
 - DB は参照切れを止めないので、手でデータを直した後は [check-references.sql](../sql/check-references.sql) を実行する。
 - 関係を増やしたら確認 SQL にも足す（結合テストで一致を確認する）。
 
+## 同梱データとデモデータ
+
+- 郵便番号は日本郵便の公開データを変換して同梱し、メモリ上で引く（`tools/build-postal-data.js` で更新）。
+- 受注が1件もない開発環境では、受注から請求締めまでのデモ用の取引を業務処理を通して作る（`Database:SeedDemoData`）。
+
 ## 入力チェックとエラー
 
 | 段階 | 内容 |
@@ -72,6 +77,8 @@ flowchart TD
 | `enter-navigation.js` | Enter キーでの項目移動（`data-` 属性で指定） |
 | `sales-order-form.js` | 受注の明細行、納入先、合計の再計算 |
 | `sales-slip-form.js` | 出荷の合計の再計算 |
+| `receipt-form.js` | 入金の明細行と合計 |
+| `postal-address.js` | 郵便番号から住所 |
 | `customer-form.js` | 締め方などに応じた欄の表示切り替え |
 | `site.js` | 確認ダイアログ、二重送信の防止などの共通処理 |
 
@@ -79,8 +86,8 @@ flowchart TD
 
 | 種類 | 対象 | 方法 |
 |---|---|---|
-| 単体テスト（136件） | ドメインの業務ルール | xUnit |
-| 結合テスト（68件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 単体テスト（152件） | ドメインの業務ルール | xUnit |
+| 結合テスト（71件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 
 画面の JavaScript の動き（虫眼鏡、Enter 移動）は自動テストに含まれておらず、ブラウザで確認している。
 

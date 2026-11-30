@@ -31,6 +31,8 @@ erDiagram
     Invoices |o--o{ SalesSlips : "請求した伝票"
     Invoices |o--o{ Receipts : "載せた入金"
     Customers ||--o{ Receipts : "入金"
+    Receipts ||--|{ ReceiptLines : "入金明細"
+    LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
     SealImages |o--o| Employees : "担当者印"
     Holidays
@@ -243,7 +245,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Id | int |  | PK | 主キー |
 | SalesOrderId | int |  | FK → SalesOrders | 受注 |
 | LineNo | int |  |  | 行番号 |
-| ProductId | int |  | FK → Products | 商品 |
+| ProductId | int | ○ | FK → Products | 商品 |
 | ProductName | nvarchar(100) |  |  | 受注時点の商品名 |
 | Unit | nvarchar(10) |  |  | 受注時点の単位名 |
 | Quantity | decimal(18,2) |  |  | 数量 |
@@ -251,6 +253,10 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxCategory | int |  |  | 受注時点の税区分 |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |
 | ShippedQuantity | decimal(18,2) |  |  | 出荷済数量 |
+| Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| CategoryName | nvarchar(20) |  |  | 区分名（受注時点） |
+| LostQuantity | decimal(18,2) |  |  | 失注にした数量 |
+| IsAmountOverridden | bit |  |  | 金額を直接変えた |
 
 一意制約：(SalesOrderId, LineNo)
 
@@ -271,7 +277,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
 | SlipNumber | nvarchar(10) |  |  | 伝票番号 |
-| SalesOrderId | int |  | FK → SalesOrders | 受注 |
+| SalesOrderId | int | ○ | FK → SalesOrders | 受注 |
 | CustomerId | int |  | FK → Customers | 得意先 |
 | BillingCustomerId | int |  | FK → Customers | 請求先（出荷時点） |
 | ShipmentDate | date |  |  | 出荷日（赤伝は赤伝の日付） |
@@ -304,13 +310,16 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | SalesSlipId | int |  | FK → SalesSlips | 出荷・売上伝票 |
 | LineNo | int |  |  | 行番号 |
 | OrderLineNo | int |  |  | 出荷元の受注の行番号 |
-| ProductId | int |  | FK → Products | 商品 |
+| ProductId | int | ○ | FK → Products | 商品 |
 | ProductName | nvarchar(100) |  |  | 出荷時点の商品名 |
 | Unit | nvarchar(10) |  |  | 単位名 |
 | Quantity | decimal(18,2) |  |  | 数量（赤伝はマイナス） |
 | UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |
+| Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| CategoryName | nvarchar(20) |  |  | 区分名 |
+| IsAmountOverridden | bit |  |  | 金額を直接変えた |
 
 一意制約：(SalesSlipId, LineNo)
 
@@ -374,16 +383,45 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ReceiptNumber | nvarchar(10) |  |  | 入金番号 |
 | CustomerId | int |  | FK → Customers | 請求先 |
 | ReceiptDate | date |  |  | 入金日 |
-| Method | int |  |  | 回収方法（1=振込、2=現金、3=受取手形、4=電子記録債権） |
-| Amount | decimal(18,0) |  |  | 受取金額（取消はマイナス） |
-| Fee | decimal(18,0) |  |  | 差し引かれた振込手数料 |
 | Note | nvarchar(200) | ○ |  | 備考 |
 | ReversalOfId | int | ○ | FK → Receipts | 取消の場合の元の入金 |
 | IsReversed | bit |  |  | 取り消された |
 | InvoiceId | int | ○ | FK → Invoices | この入金を載せた請求書 |
 | JournalEntryId | int | ○ | FK → JournalEntries | 入金の仕訳 |
+| Total | decimal(18,0) |  |  | 消し込む売掛金の合計（取消はマイナス） |
 
 一意制約：(JournalEntryId)、(ReceiptNumber)、(ReversalOfId)
+
+#### ReceiptLines（入金明細）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ReceiptId | int |  | FK → Receipts | 入金 |
+| LineNo | int |  |  | 行番号 |
+| Behavior | int |  |  | 扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当） |
+| CategoryName | nvarchar(20) |  |  | 区分名 |
+| Amount | decimal(18,0) |  |  | 消し込む金額（取消はマイナス） |
+| TaxCategory | int | ○ |  | 値引き・売上割引の税区分 |
+| TaxAmount | decimal(18,0) |  |  | 金額に含まれる消費税 |
+| Note | nvarchar(100) | ○ |  | 摘要 |
+
+一意制約：(ReceiptId, LineNo)
+
+### 区分
+
+#### LineCategories（明細の区分マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SlipKind | int |  |  | 伝票（1=受注、2=売上） |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(20) |  |  | 区分名 |
+| Behavior | int |  |  | 扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+
+一意制約：(SlipKind, Code)
 
 ### 会計
 
