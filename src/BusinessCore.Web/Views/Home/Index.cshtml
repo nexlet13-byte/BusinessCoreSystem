@@ -9,9 +9,16 @@
         <div class="card h-100">
             <div class="card-body">
                 <h2 class="h6 card-title">マスタ</h2>
-                <p class="card-text small text-muted">得意先（締日・入金条件・売上計上基準）、商品（税区分）、会社（決算月・帳票の発行者・印影）を管理します。</p>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
+                <p class="card-text small text-muted">得意先（請求先・締日・入金条件）、納入先、商品、単位、部署、社員、休日を管理します。</p>
+                <div class="d-flex flex-wrap gap-1">
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Units" asp-action="Index">単位</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Departments" asp-action="Index">部署</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Employees" asp-action="Index">社員</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Holidays" asp-action="Index">休日</a>
+                </div>
             </div>
         </div>
     </div>
@@ -48,11 +55,11 @@
     <tbody>
         <tr>
             <td>Phase 0</td><td>土台（認証・マスタ・CI/CD）</td><td>勘定科目の5要素、税区分、締日</td>
-            <td><span class="badge text-bg-success">実装中</span></td>
+            <td><span class="badge text-bg-success">実装済み</span></td>
         </tr>
         <tr>
             <td>Phase 1</td><td>受注 → 出荷・売上 → 納品書 → 請求書</td><td>売上計上基準、消費税（税抜経理）、適格請求書</td>
-            <td><span class="badge text-bg-secondary">予定</span></td>
+            <td><span class="badge text-bg-primary">受注まで実装済み</span></td>
         </tr>
         <tr>
             <td>Phase 2</td><td>入金・消込・債権管理</td><td>売掛金、電子記録債権、貸倒引当金</td>
