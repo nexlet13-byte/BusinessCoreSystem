@@ -74,8 +74,7 @@ public sealed class SalesOrderService(
             .ToDictionaryAsync(p => p.Id, p => p.Code, ct);
 
         var lines = order.Lines.OrderBy(l => l.LineNo).ToList();
-        var settings = await ResolveSettingsAsync(customer, ct);
-        var totals = new SalesOrderTotals(order.CalculateTax(settings), settings);
+        var totals = new SalesOrderTotals(order.CalculateTax(), order.Settings);
 
         var staffName = await db.Employees.Where(e => e.Id == order.StaffEmployeeId).Select(e => e.Name).FirstOrDefaultAsync(ct);
         var departmentName = await db.Departments.Where(d => d.Id == order.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync(ct);
@@ -124,6 +123,7 @@ public sealed class SalesOrderService(
             OrderDate = order.OrderDate,
             RequestedDeliveryDate = order.RequestedDeliveryDate,
             Note = order.Note,
+            OrderId = order.Id,
             StaffEmployeeId = order.StaffEmployeeId,
             DeliveryDestinationId = order.DeliveryDestinationId,
             DeliveryName = order.DeliveryName,
@@ -185,8 +185,17 @@ public sealed class SalesOrderService(
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
 
+        // 変更中の受注は、保存するときと同じように、受注した時点の税区分と設定で計算する。
+        var existing = input.OrderId is { } orderId
+            ? await db.SalesOrders.AsNoTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId, ct)
+            : null;
+        foreach (var line in existing?.Lines ?? [])
+        {
+            categories[line.ProductId] = line.TaxCategory;
+        }
+
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
-        var settings = await ResolveSettingsAsync(customer, ct);
+        var settings = await SettingsForAsync(existing, customer, ct);
         var date = input.OrderDate ?? timeProvider.Today();
 
         var lines = complete
@@ -245,9 +254,9 @@ public sealed class SalesOrderService(
             throw new DomainException("選択した担当者は使えません。");
         }
 
-        var settings = await ResolveSettingsAsync(customer, ct);
-        order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings.AmountRounding);
-        order.SetTaxAdjustments(EnteredTax(input), settings);
+        var settings = await SettingsForAsync(order, customer, ct);
+        order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings);
+        order.SetTaxAdjustments(EnteredTax(input));
         order.AssignStaff(staff?.Id, staff?.DepartmentId);
         order.SetDelivery(await ResolveDeliveryAsync(order, customerId, input, ct));
     }
@@ -292,6 +301,15 @@ public sealed class SalesOrderService(
         return new DeliveryInfo(
             master?.Id, name, Trimmed(input.DeliveryPostalCode), Trimmed(input.DeliveryAddress), Trimmed(input.DeliveryPhone));
     }
+
+    /// <summary>
+    /// 受注に使う設定。登録済みの受注は、得意先を変えない限り受注した時点の設定のまま。
+    /// 新しい受注と得意先を変えた受注は、現在のマスタから決める。
+    /// </summary>
+    private async Task<TradeSettings> SettingsForAsync(SalesOrder? order, Customer? customer, CancellationToken ct)
+        => order is { Id: > 0 } && order.CustomerId == customer?.Id
+            ? order.Settings
+            : await ResolveSettingsAsync(customer, ct);
 
     /// <summary>得意先に請求先があれば、請求先の設定で税と端数を計算する。</summary>
     private async Task<TradeSettings> ResolveSettingsAsync(Customer? customer, CancellationToken ct)

@@ -25,6 +25,10 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         builder.Property(o => o.DeliveryAddress).HasMaxLength(200);
         builder.Property(o => o.DeliveryPhone).HasMaxLength(20);
         builder.HasOne<DeliveryDestination>().WithMany().HasForeignKey(o => o.DeliveryDestinationId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(o => o.TaxUnit).HasComment("受注時点の消費税の計算単位（1=請求、2=伝票、3=明細）");
+        builder.Property(o => o.TaxRounding).HasComment("受注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(o => o.AmountRounding).HasComment("受注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Ignore(o => o.Settings);
         builder.Property(o => o.Status).HasComment("状態（1=受注、2=一部出荷、3=出荷済、9=取消）");
         builder.Ignore(o => o.AmountExcludingTax);
         builder.Ignore(o => o.CanModify);

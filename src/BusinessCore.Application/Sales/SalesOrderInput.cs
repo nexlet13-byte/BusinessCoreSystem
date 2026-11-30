@@ -6,6 +6,9 @@ namespace BusinessCore.Application.Sales;
 /// <summary>受注の登録・変更の入力。</summary>
 public sealed class SalesOrderInput
 {
+    /// <summary>変更中の受注（合計のプレビューで使う）。保存先は URL の Id で決める。</summary>
+    public int? OrderId { get; set; }
+
     [Display(Name = "得意先")]
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }

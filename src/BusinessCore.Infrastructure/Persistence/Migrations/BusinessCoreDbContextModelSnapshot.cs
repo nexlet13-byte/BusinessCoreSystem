@@ -707,6 +707,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AmountRounding")
+                        .HasColumnType("int")
+                        .HasComment("受注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -771,6 +775,14 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int")
                         .HasComment("状態（1=受注、2=一部出荷、3=出荷済、9=取消）");
+
+                    b.Property<int>("TaxRounding")
+                        .HasColumnType("int")
+                        .HasComment("受注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+
+                    b.Property<int>("TaxUnit")
+                        .HasColumnType("int")
+                        .HasComment("受注時点の消費税の計算単位（1=請求、2=伝票、3=明細）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");

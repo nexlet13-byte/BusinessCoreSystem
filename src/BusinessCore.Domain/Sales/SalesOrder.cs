@@ -61,6 +61,18 @@ public class SalesOrder : AuditableEntity
 
     public string? DeliveryPhone { get; private set; }
 
+    /// <summary>受注した時点の消費税の計算単位。マスタを後で変えても受注の金額が変わらないように保存する。</summary>
+    public TaxCalculationUnit TaxUnit { get; private set; } = TradeSettings.Default.TaxUnit;
+
+    /// <summary>受注した時点の消費税の端数処理。</summary>
+    public RoundingMode TaxRounding { get; private set; } = TradeSettings.Default.TaxRounding;
+
+    /// <summary>受注した時点の金額の端数処理。</summary>
+    public RoundingMode AmountRounding { get; private set; } = TradeSettings.Default.AmountRounding;
+
+    /// <summary>この受注の計算に使う設定。</summary>
+    public TradeSettings Settings => new(TaxUnit, TaxRounding, AmountRounding);
+
     public SalesOrderStatus Status { get; private set; } = SalesOrderStatus.Ordered;
 
     public List<SalesOrderLine> Lines { get; private set; } = [];
@@ -73,14 +85,17 @@ public class SalesOrder : AuditableEntity
     /// <summary>出荷が始まる前だけ、内容の変更と取消ができる。</summary>
     public bool CanModify => Status == SalesOrderStatus.Ordered;
 
-    /// <summary>受注内容を設定する（新規登録と変更で共通）。</summary>
+    /// <summary>
+    /// 受注内容を設定する（新規登録と変更で共通）。
+    /// <paramref name="settings"/> を省略すると、保存している設定のまま計算する。
+    /// </summary>
     public void SetContents(
         int customerId,
         DateOnly orderDate,
         DateOnly? requestedDeliveryDate,
         string? note,
         IReadOnlyList<SalesOrderLineSpec> lines,
-        RoundingMode amountRounding = RoundingMode.Floor)
+        TradeSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         EnsureModifiable("変更");
@@ -109,6 +124,12 @@ public class SalesOrder : AuditableEntity
         OrderDate = orderDate;
         RequestedDeliveryDate = requestedDeliveryDate;
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (settings is not null)
+        {
+            TaxUnit = settings.TaxUnit;
+            TaxRounding = settings.TaxRounding;
+            AmountRounding = settings.AmountRounding;
+        }
 
         // 既存の明細は行番号ごとに上書きし、増減分だけ追加・削除する。
         for (var i = 0; i < lines.Count; i++)
@@ -118,7 +139,7 @@ public class SalesOrder : AuditableEntity
                 Lines.Add(new SalesOrderLine { LineNo = i + 1 });
             }
 
-            Lines[i].Apply(lines[i], amountRounding);
+            Lines[i].Apply(lines[i], AmountRounding);
         }
 
         Lines.RemoveRange(lines.Count, Lines.Count - lines.Count);
@@ -149,23 +170,23 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>受注の税率ごとの消費税（手入力を反映）。</summary>
-    public IReadOnlyList<SalesTaxLine> CalculateTax(TradeSettings settings)
+    public IReadOnlyList<SalesTaxLine> CalculateTax()
         => SalesTax.Calculate(
             Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))),
-            settings,
+            Settings,
             TaxAdjustments.ToDictionary(a => a.TaxCategory, a => a.TaxAmount));
 
     /// <summary>
     /// 手入力の消費税を設定する。指定のない税率は自動計算に戻る。
     /// 計算単位が「伝票」でない場合と、明細にない税率の入力は保存しない。
     /// </summary>
-    public void SetTaxAdjustments(IReadOnlyDictionary<TaxCategory, decimal> entered, TradeSettings settings)
+    public void SetTaxAdjustments(IReadOnlyDictionary<TaxCategory, decimal> entered)
     {
         ArgumentNullException.ThrowIfNull(entered);
         EnsureModifiable("変更");
 
         var results = SalesTax.Calculate(
-            Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))), settings, entered);
+            Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))), Settings, entered);
         var error = results.Select(r => r.Error).FirstOrDefault(e => e is not null);
         if (error is not null)
         {
