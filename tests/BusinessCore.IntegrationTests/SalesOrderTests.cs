@@ -11,6 +11,9 @@ namespace BusinessCore.IntegrationTests;
 
 public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
 {
+    private static readonly decimal[] DebitAmounts = [2592m, 0m, 0m];
+    private static readonly decimal[] CreditAmounts = [0m, 2400m, 192m];
+
     private async Task<HttpClient> ClientAsync(string userName = "sales@demo.local")
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -169,6 +172,142 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         Assert.Contains($">{saved.OrderNumber}</a>", list, StringComparison.Ordinal);
         Assert.DoesNotContain("展示会場", list, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task 分割出荷して計上すると仕訳ができ赤伝で受注残に戻る()
+    {
+        var client = await ClientAsync();
+        var orderId = await CreateOrderAsync(client);
+
+        // 1回目：コーヒー豆だけを1袋出荷（出荷基準なので出荷日に計上）。
+        var first = await ShipAsync(client, orderId, "1", "0");
+        Assert.Equal(SalesOrderStatus.PartiallyShipped, (await LoadAsync(orderId)).Status);
+        var slip = await SlipAsync(first);
+        Assert.Equal(SalesSlipStatus.Posted, slip.Status);
+        Assert.Equal((2400m, 192m), (slip.AmountExcludingTax, slip.TaxAmount));
+        Assert.Equal(DebitAmounts, slip.JournalEntry!.Lines.OrderBy(l => l.LineNo).Select(l => l.Debit));
+        Assert.Equal(CreditAmounts, slip.JournalEntry.Lines.OrderBy(l => l.LineNo).Select(l => l.Credit));
+
+        // 2回目：残りを全部出荷。受注残を超える出荷はできない。
+        var tooMany = await PostShipmentAsync(client, orderId, "2", "3");
+        Assert.Equal(HttpStatusCode.OK, tooMany.StatusCode);
+        await ShipAsync(client, orderId, "1", "3");
+        Assert.Equal(SalesOrderStatus.Shipped, (await LoadAsync(orderId)).Status);
+
+        // 1回目を赤伝で取り消すと、受注残が戻り、仕訳はマイナスで打ち消される。
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{first}");
+        var reversed = await client.PostFormAsync($"/SalesSlips/Reverse/{first}", token, new Dictionary<string, string>
+        {
+            ["date"] = "2027-01-25",
+            ["rowVersion"] = RowVersionValue(html),
+        });
+        Assert.Equal(HttpStatusCode.Redirect, reversed.StatusCode);
+        var location = reversed.Headers.Location!.ToString();
+        var red = await SlipAsync(int.Parse(location[(location.LastIndexOf('/') + 1)..]));
+        Assert.Equal(first, red.ReversalOfId);
+        Assert.Equal(-2592m, red.JournalEntry!.Lines.Sum(l => l.Debit));
+        var order = await LoadAsync(orderId);
+        Assert.Equal(SalesOrderStatus.PartiallyShipped, order.Status);
+        Assert.Equal(1m, order.Lines.Single(l => l.LineNo == 1).ShippedQuantity);
+        Assert.Equal(SalesSlipStatus.Reversed, (await SlipAsync(first)).Status);
+
+        var journals = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/Journals?searched=true&from=&to="));
+        Assert.Contains(red.JournalEntry.EntryNumber, journals, StringComparison.Ordinal);
+        Assert.Contains("仮受消費税", journals, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 検収基準の得意先は検収したときに売上を計上する()
+    {
+        var client = await ClientAsync();
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0003").Select(c => c.Id).SingleAsync());
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["CustomerId"] = $"{customerId}";
+        var created = await client.PostFormAsync("/SalesOrders/Create", token, form);
+        var location = created.Headers.Location!.ToString();
+        var orderId = int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+
+        var slipId = await ShipAsync(client, orderId, "2", "3");
+        var shipped = await SlipAsync(slipId);
+        Assert.Equal(SalesSlipStatus.AwaitingAcceptance, shipped.Status);
+        Assert.Null(shipped.JournalEntry);
+
+        var (html, acceptToken) = await client.GetFormAsync($"/SalesSlips/Details/{slipId}");
+        var accepted = await client.PostFormAsync($"/SalesSlips/Accept/{slipId}", acceptToken, new Dictionary<string, string>
+        {
+            ["date"] = "2027-01-30",
+            ["rowVersion"] = RowVersionValue(html),
+        });
+
+        Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
+        var posted = await SlipAsync(slipId);
+        Assert.Equal((SalesSlipStatus.Posted, new DateOnly(2027, 1, 30)), (posted.Status, posted.SalesDate!.Value));
+        Assert.Equal(new DateOnly(2027, 1, 30), posted.JournalEntry!.EntryDate);
+    }
+
+    [Fact]
+    public async Task 画面を開いた後に受注の出荷が進んでいたら二重に出荷しない()
+    {
+        var client = await ClientAsync();
+        var orderId = await CreateOrderAsync(client);
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Create?orderId={orderId}");
+        var stale = ShipmentForm(orderId, "1", "0", OrderRowVersionOf(html));
+
+        await ShipAsync(client, orderId, "1", "0");
+        var response = await client.PostFormAsync("/SalesSlips/Create", token, stale);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("他のユーザーが先に更新しました。", System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+        Assert.Equal(1m, (await LoadAsync(orderId)).Lines.Single(l => l.LineNo == 1).ShippedQuantity);
+    }
+
+    [Fact]
+    public async Task 経理は出荷の登録ができない()
+    {
+        var client = await ClientAsync("accounting@demo.local");
+
+        var response = await client.GetAsync(new Uri("/SalesSlips/Create", UriKind.Relative));
+
+        Assert.Contains("AccessDenied", response.Headers.Location!.ToString(), StringComparison.Ordinal);
+    }
+
+    private static string RowVersionValue(string html)
+        => System.Net.WebUtility.HtmlDecode(
+            System.Text.RegularExpressions.Regex.Match(html, "name=\"rowVersion\" value=\"([^\"]+)\"").Groups[1].Value);
+
+    private static string OrderRowVersionOf(string html)
+        => System.Net.WebUtility.HtmlDecode(
+            System.Text.RegularExpressions.Regex.Match(html, "name=\"OrderRowVersion\" value=\"([^\"]+)\"").Groups[1].Value);
+
+    private static Dictionary<string, string> ShipmentForm(int orderId, string first, string second, string rowVersion) => new()
+    {
+        ["OrderId"] = $"{orderId}",
+        ["ShipmentDate"] = "2027-01-22",
+        ["OrderRowVersion"] = rowVersion,
+        ["Lines[0].OrderLineNo"] = "1",
+        ["Lines[0].Quantity"] = first,
+        ["Lines[1].OrderLineNo"] = "2",
+        ["Lines[1].Quantity"] = second,
+    };
+
+    private static async Task<HttpResponseMessage> PostShipmentAsync(HttpClient client, int orderId, string first, string second)
+    {
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Create?orderId={orderId}");
+        return await client.PostFormAsync("/SalesSlips/Create", token, ShipmentForm(orderId, first, second, OrderRowVersionOf(html)));
+    }
+
+    private static async Task<int> ShipAsync(HttpClient client, int orderId, string first, string second)
+    {
+        var response = await PostShipmentAsync(client, orderId, first, second);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        return int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+    }
+
+    private Task<SalesSlip> SlipAsync(int id)
+        => QueryAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).Include(s => s.JournalEntry!).ThenInclude(j => j.Lines)
+            .SingleAsync(s => s.Id == id));
 
     [Fact]
     public async Task 受注を登録すると番号が振られ税区分と金額が明細に保存される()
