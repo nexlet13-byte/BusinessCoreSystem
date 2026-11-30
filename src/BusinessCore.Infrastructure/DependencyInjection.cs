@@ -48,6 +48,7 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         services.AddScoped<DataSeeder>();
+        services.AddTransient<DemoDataSeeder>();
         return services;
     }
 }
