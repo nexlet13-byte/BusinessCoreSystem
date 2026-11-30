@@ -313,8 +313,8 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 値引きと諸口の行を登録し受注残を失注にできる()
     {
         var client = await ClientAsync();
-        var discount = await QueryAsync(db => db.LineCategories.Where(c => c.Code == "02").Select(c => c.Id).SingleAsync());
-        var misc = await QueryAsync(db => db.LineCategories.Where(c => c.Code == "05").Select(c => c.Id).SingleAsync());
+        var discount = await QueryAsync(db => db.LineCategories.Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.SalesOrder && c.Code == "02").Select(c => c.Id).SingleAsync());
+        var misc = await QueryAsync(db => db.LineCategories.Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.SalesOrder && c.Code == "05").Select(c => c.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
         var form = await MixedOrderFormAsync();
         form["Lines[2].LineCategoryId"] = $"{discount}";
@@ -347,6 +347,42 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         });
         Assert.Equal(HttpStatusCode.Redirect, lost.StatusCode);
         Assert.Equal(2m, (await LoadAsync(id)).Lines.Single(l => l.LineNo == 1).LostQuantity);
+    }
+
+    [Fact]
+    public async Task 受注なしの直接売上で返品と金額の変更を計上できる()
+    {
+        var client = await ClientAsync();
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var filter = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var returned = await QueryAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.Sales && c.Code == "02")
+            .Select(c => c.Id).SingleAsync());
+        var (_, token) = await client.GetFormAsync("/SalesSlips/Direct");
+
+        var response = await client.PostFormAsync("/SalesSlips/Direct", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}",
+            ["SalesDate"] = "2027-01-25",
+            ["Lines[0].ProductId"] = $"{filter}",
+            ["Lines[0].Quantity"] = "10",
+            ["Lines[0].UnitPrice"] = "105",
+            ["Lines[0].Amount"] = "1000",
+            ["Lines[1].LineCategoryId"] = $"{returned}",
+            ["Lines[1].ProductId"] = $"{filter}",
+            ["Lines[1].Quantity"] = "2",
+            ["Lines[1].UnitPrice"] = "105",
+        });
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        var slip = await SlipAsync(int.Parse(location[(location.LastIndexOf('/') + 1)..]));
+        Assert.Null(slip.SalesOrderId);
+        Assert.Equal((790m, 79m, SalesSlipStatus.Posted), (slip.AmountExcludingTax, slip.TaxAmount, slip.Status));
+        Assert.Equal("返品", slip.Lines.Single(l => l.LineNo == 2).CategoryName);
+        Assert.Equal(869m, slip.JournalEntry!.Lines.Sum(l => l.Debit));
+        var list = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/SalesSlips?searched=true"));
+        Assert.Contains("直接売上", list, StringComparison.Ordinal);
     }
 
     [Fact]
