@@ -61,7 +61,7 @@ public sealed partial class DataSeeder(
             var user = new AppUser { UserName = userName, Email = userName, EmailConfirmed = true, DisplayName = displayName };
 
             // デモユーザーはボタンでログインするため、パスワードは推測できない乱数にしておく。
-            var password = "Demo!" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
+            var password = "Demo!1" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
             var result = await userManager.CreateAsync(user, password);
             if (!result.Succeeded)
             {
