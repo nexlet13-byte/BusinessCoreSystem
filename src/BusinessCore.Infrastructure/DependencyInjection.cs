@@ -1,4 +1,6 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Reports;
+using BusinessCore.Infrastructure.Reports;
 using BusinessCore.Infrastructure.Identity;
 using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Infrastructure.Persistence.Seed;
@@ -31,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<BusinessCoreDbContext>());
         services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
         services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

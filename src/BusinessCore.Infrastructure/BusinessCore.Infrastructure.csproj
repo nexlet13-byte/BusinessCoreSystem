@@ -19,4 +19,9 @@
     <ProjectReference Include="..\BusinessCore.Domain\BusinessCore.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup Label="帳票で使う日本語フォント（SIL Open Font License）">
+    <EmbeddedResource Include="Reports\Fonts\*.otf" />
+    <EmbeddedResource Include="Reports\Fonts\LICENSE.txt" />
+  </ItemGroup>
+
 </Project>

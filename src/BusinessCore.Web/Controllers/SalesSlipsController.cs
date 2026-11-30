@@ -1,5 +1,6 @@
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Sales;
@@ -11,7 +12,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>出荷・売上。照会は全員、出荷・検収・取消は営業と管理者。</summary>
-public sealed class SalesSlipsController(SalesSlipService service, MasterLookupService lookup) : AppController
+public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteService deliveryNotes, MasterLookupService lookup)
+    : AppController
 {
     public async Task<IActionResult> Index(
         string? slipNumber, string? orderNumber, string? customerCode, SalesSlipStatus? status, DateOnly? from, DateOnly? to,
@@ -39,6 +41,23 @@ public sealed class SalesSlipsController(SalesSlipService service, MasterLookupS
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
+
+    /// <summary>納品書（控・受領書つき）の PDF。ブラウザで開いて印刷する。</summary>
+    [HttpGet]
+    public async Task<IActionResult> DeliveryNote(int id, CancellationToken ct)
+    {
+        try
+        {
+            var file = await deliveryNotes.CreateAsync(id, ct);
+            Response.Headers.ContentDisposition = $"inline; filename={file.FileName}";
+            return File(file.Content, "application/pdf");
+        }
+        catch (DomainException ex)
+        {
+            TempData["Error"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
 
     /// <summary>出荷する受注を指定して、出荷の画面を開く。指定がなければ受注番号の入力画面。</summary>
     [Authorize(Roles = Roles.SalesOrAdmin)]

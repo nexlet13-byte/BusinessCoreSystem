@@ -18,6 +18,10 @@
     </h1>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (BusinessCore.Application.Reports.DeliveryNoteService.CanIssue(slip))
+        {
+            <a class="btn btn-primary" asp-action="DeliveryNote" asp-route-id="@slip.Id" target="_blank" rel="noopener">納品書 PDF</a>
+        }
         <a class="btn btn-outline-secondary" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.OrderId">受注 @Model.OrderNumber</a>
     </div>
 </div>
