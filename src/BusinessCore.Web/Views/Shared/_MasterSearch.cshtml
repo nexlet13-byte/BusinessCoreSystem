@@ -1,9 +1,17 @@
+@using BusinessCore.Application.Lookup
+@inject MasterLookupService Lookup
 @model MasterSearchViewModel
+@{
+    // キーワードがコードと一致する場合は、名称を横に表示する。
+    var selected = !string.IsNullOrWhiteSpace(Model.Keyword) && Enum.TryParse<LookupType>(Model.LookupName, true, out var type)
+        ? await Lookup.FindByCodeAsync(type, Model.Keyword, includeInactive: true)
+        : null;
+}
 
 <form method="get" class="row g-2 align-items-center mb-3">
-    <div class="col-sm-6 col-lg-4">
+    <div class="col-lg-7">
         <div class="js-lookup" data-type="@Model.LookupName" data-free data-include-inactive>
-            <partial name="_LookupField" model='new LookupFieldViewModel(Model.Label + "のコード・名称", null, InputName: "keyword", Value: Model.Keyword, ShowName: false)' />
+            <partial name="_LookupField" model='new LookupFieldViewModel(Model.Label, selected, InputName: "keyword", Value: Model.Keyword)' />
         </div>
     </div>
     <div class="col-auto form-check ms-2">

@@ -252,6 +252,8 @@ window.MasterLookup = (function ($) {
   $(document).on("input", ".js-lookup-code", function () {
     var $field = $(this).closest(".js-lookup");
     if (isFree($field)) {
+      // 打ち直したら、前に選んだ名称は消す。
+      $field.find(".js-lookup-name").text("").removeAttr("title");
       return;
     }
     $(this).removeData("resolved");

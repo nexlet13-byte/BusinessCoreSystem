@@ -46,6 +46,8 @@ public class UnitMasterTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Contains("ケース", await client.GetStringAsync("/Products?keyword=T-UNIT"), StringComparison.Ordinal);
+        // 一覧の検索欄は、コードを指定すると名称を表示する。
+        Assert.Contains("title=\"ケース\"", await client.GetStringAsync("/Units?keyword=u-01"), StringComparison.Ordinal);
         Assert.Contains("\"code\":\"U-01\"", await client.GetStringAsync("/Lookup/Search?type=unit&keyword=u-01"), StringComparison.Ordinal);
         Assert.Contains("\"unit\":\"\\u30B1\\u30FC\\u30B9\"", await client.GetStringAsync("/Lookup/ByCode?type=product&code=t-unit"), StringComparison.Ordinal);
     }
