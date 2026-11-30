@@ -43,7 +43,8 @@
                 <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a>
-                <span class="small text-muted ms-2">請求は準備中</span>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Invoices" asp-action="Index">請求書</a>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Receipts" asp-action="Index">入金</a>
             </div>
         </div>
     </div>
@@ -61,7 +62,7 @@
         </tr>
         <tr>
             <td>Phase 1</td><td>受注 → 出荷・売上 → 納品書 → 請求書</td><td>売上計上基準、消費税（税抜経理）、適格請求書</td>
-            <td><span class="badge text-bg-primary">納品書まで実装済み</span></td>
+            <td><span class="badge text-bg-success">実装済み</span></td>
         </tr>
         <tr>
             <td>Phase 2</td><td>入金・消込・債権管理</td><td>売掛金、電子記録債権、貸倒引当金</td>

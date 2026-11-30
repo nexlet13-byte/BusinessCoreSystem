@@ -1,4 +1,5 @@
 using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Application.Masters.Company;
@@ -30,6 +31,9 @@ public static class DependencyInjection
         services.AddScoped<SalesSlipService>();
         services.AddScoped<JournalService>();
         services.AddScoped<DeliveryNoteService>();
+        services.AddScoped<ReceiptService>();
+        services.AddScoped<ClosingService>();
+        services.AddScoped<InvoiceService>();
         services.AddScoped<MasterLookupService>();
         services.AddScoped<SealService>();
         return services;

@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();
+        services.AddSingleton<IInvoiceRenderer, InvoiceRenderer>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

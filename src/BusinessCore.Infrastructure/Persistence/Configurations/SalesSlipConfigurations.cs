@@ -47,6 +47,9 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         // 1枚の伝票を打ち消せる赤伝は1枚だけ。
         builder.HasOne<SalesSlip>().WithOne().HasForeignKey<SalesSlip>(s => s.ReversalOfId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(s => s.JournalEntry).WithOne().HasForeignKey<SalesSlip>(s => s.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(s => s.InvoiceId).HasComment("請求した請求書（null=未請求）");
+        builder.HasOne(s => s.Invoice).WithMany().HasForeignKey(s => s.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(s => new { s.BillingCustomerId, s.InvoiceId });
         builder.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SalesSlipId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(s => s.Taxes).WithOne().HasForeignKey(t => t.SalesSlipId).OnDelete(DeleteBehavior.Cascade);
     }

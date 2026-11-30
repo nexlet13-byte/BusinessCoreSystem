@@ -1,0 +1,93 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Application.Lookup
+@model PagedResult<ReceiptListItem>
+@{
+    ViewData["Title"] = "入金";
+    var customer = (LookupItem?)ViewBag.Customer;
+    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var from = (DateOnly?)ViewBag.From;
+    var to = (DateOnly?)ViewBag.To;
+    var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: (string?)ViewBag.CustomerCode);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">入金</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-primary" asp-action="Create">入金の登録</a>
+    }
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="searched" value="true" />
+    <div class="col-lg-6">
+        <span class="form-label small mb-1 d-block">請求先</span>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@customer?.Id" />
+            <partial name="_LookupField" model="customerField" />
+        </div>
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">入金日（から）</label>
+        <input type="date" id="from" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">入金日（まで）</label>
+        <input type="date" id="to" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>入金番号</th>
+                <th>入金日</th>
+                <th>請求先</th>
+                <th>回収方法</th>
+                <th class="text-end">受取金額</th>
+                <th class="text-end">手数料</th>
+                <th>請求書</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Model.Items)
+            {
+                <tr>
+                    <td class="font-monospace"><a asp-action="Details" asp-route-id="@r.Id">@r.ReceiptNumber</a></td>
+                    <td>@r.ReceiptDate.ToString("yyyy/MM/dd")</td>
+                    <td><span class="font-monospace small text-muted">@r.CustomerCode</span> @r.CustomerName</td>
+                    <td>@r.Method.DisplayName()</td>
+                    <td class="text-end @(r.Amount < 0 ? "text-danger" : "")">@r.Amount.ToString("N0")</td>
+                    <td class="text-end">@r.Fee.ToString("N0")</td>
+                    <td class="font-monospace">@r.InvoiceNumber</td>
+                    <td>
+                        @if (r.IsReversed)
+                        {
+                            <span class="badge text-bg-secondary">取消済</span>
+                        }
+                        @if (r.IsReversal)
+                        {
+                            <span class="badge text-bg-danger">赤</span>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="8" class="text-center text-muted py-4">該当する入金はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

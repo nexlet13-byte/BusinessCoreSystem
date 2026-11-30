@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -25,6 +26,10 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     public DbSet<SalesSlip> SalesSlips => Set<SalesSlip>();
 
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    public DbSet<Receipt> Receipts => Set<Receipt>();
 
     public DbSet<SealImage> SealImages => Set<SealImage>();
 
@@ -64,6 +69,8 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.SalesOrderSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.SalesSlipSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.JournalSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.InvoiceSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.ReceiptSequence);
         builder.ApplyConfigurationsFromAssembly(typeof(BusinessCoreDbContext).Assembly);
     }
 }

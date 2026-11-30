@@ -1,4 +1,5 @@
 using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -25,6 +26,10 @@ public interface IAppDbContext
     DbSet<SalesSlip> SalesSlips { get; }
 
     DbSet<JournalEntry> JournalEntries { get; }
+
+    DbSet<Invoice> Invoices { get; }
+
+    DbSet<Receipt> Receipts { get; }
 
     DbSet<SealImage> SealImages { get; }
 

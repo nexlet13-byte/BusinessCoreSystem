@@ -6,6 +6,8 @@ public enum DocumentType
     SalesOrder,
     SalesSlip,
     Journal,
+    Invoice,
+    Receipt,
 }
 
 /// <summary>

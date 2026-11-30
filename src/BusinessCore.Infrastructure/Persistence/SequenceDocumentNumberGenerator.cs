@@ -12,6 +12,10 @@ public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : 
 
     public const string JournalSequence = "JournalNumbers";
 
+    public const string InvoiceSequence = "InvoiceNumbers";
+
+    public const string ReceiptSequence = "ReceiptNumbers";
+
     public async Task<string> NextAsync(DocumentType type, CancellationToken cancellationToken = default)
     {
         var (sql, prefix) = type switch
@@ -19,6 +23,8 @@ public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : 
             DocumentType.SalesOrder => ($"SELECT NEXT VALUE FOR dbo.{SalesOrderSequence} AS [Value]", "SO"),
             DocumentType.SalesSlip => ($"SELECT NEXT VALUE FOR dbo.{SalesSlipSequence} AS [Value]", "SL"),
             DocumentType.Journal => ($"SELECT NEXT VALUE FOR dbo.{JournalSequence} AS [Value]", "JE"),
+            DocumentType.Invoice => ($"SELECT NEXT VALUE FOR dbo.{InvoiceSequence} AS [Value]", "IV"),
+            DocumentType.Receipt => ($"SELECT NEXT VALUE FOR dbo.{ReceiptSequence} AS [Value]", "RC"),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
 

@@ -56,8 +56,19 @@
             <dd class="col-sm-4">@Model.StaffName</dd>
             <dt class="col-sm-2">部署</dt>
             <dd class="col-sm-4">@Model.DepartmentName</dd>
+            <dt class="col-sm-2">請求</dt>
+            <dd class="col-sm-4">
+                @if (slip.InvoiceId is not null)
+                {
+                    <a asp-controller="Invoices" asp-action="Details" asp-route-id="@slip.InvoiceId">請求済み</a>
+                }
+                else
+                {
+                    <span class="text-muted">未請求</span>
+                }
+            </dd>
             <dt class="col-sm-2">備考</dt>
-            <dd class="col-sm-10 mb-0">@slip.Note</dd>
+            <dd class="col-sm-4 mb-0">@slip.Note</dd>
         </dl>
     </div>
 </div>

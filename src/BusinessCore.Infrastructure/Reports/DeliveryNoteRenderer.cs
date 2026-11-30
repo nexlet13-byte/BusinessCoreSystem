@@ -1,19 +1,13 @@
 using BusinessCore.Application.Reports;
-using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 namespace BusinessCore.Infrastructure.Reports;
 
-/// <summary>
-/// 納品書の PDF（A4縦）。納品書、納品書（控）、受領書の順に出力する。
-/// 日本語フォントはサーバーにないことがあるため、同梱の Noto Sans JP を使う。
-/// </summary>
+/// <summary>納品書の PDF（A4縦）。納品書、納品書（控）、受領書の順に出力する。</summary>
 public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
 {
-    private const string FontName = "Noto Sans JP";
-
     private enum Copy
     {
         DeliveryNote,
@@ -21,21 +15,10 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
         Receipt,
     }
 
-    static DeliveryNoteRenderer()
-    {
-        // 年間売上100万米ドル未満の組織と個人は Community ライセンスで利用できる。
-        QuestPDF.Settings.License = LicenseType.Community;
-        var assembly = typeof(DeliveryNoteRenderer).Assembly;
-        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.EndsWith(".otf", StringComparison.Ordinal)))
-        {
-            using var stream = assembly.GetManifestResourceStream(name)!;
-            FontManager.RegisterFontFromStream(stream);
-        }
-    }
-
     public byte[] Render(DeliveryNoteModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
+        ReportParts.Initialize();
         return Document.Create(document =>
         {
             foreach (var copy in Enum.GetValues<Copy>())
@@ -56,7 +39,7 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
     {
         page.Size(PageSizes.A4);
         page.Margin(32);
-        page.DefaultTextStyle(style => style.FontFamily(FontName).FontSize(9));
+        page.DefaultTextStyle(style => style.FontFamily(ReportParts.FontName).FontSize(9));
 
         page.Header().PaddingBottom(8).Row(row =>
         {
@@ -83,7 +66,7 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
                 }
                 else
                 {
-                    row.ConstantItem(230).Element(c => IssuerBlock(c, model));
+                    row.ConstantItem(230).Element(c => ReportParts.Issuer(c, model.Issuer, model.StaffName, model.Seals));
                 }
             });
             column.Item().Text(copy == Copy.Receipt ? "下記のとおり受領いたしました。" : "下記のとおり納品いたします。");
@@ -151,58 +134,6 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
                 }
             }
         });
-
-    /// <summary>発行者と印影欄（納品書と控）。</summary>
-    private static void IssuerBlock(IContainer container, DeliveryNoteModel model)
-    {
-        var issuer = model.Issuer;
-        container.Column(column =>
-        {
-            column.Spacing(1);
-            column.Item().Row(row =>
-            {
-                row.RelativeItem().Column(info =>
-                {
-                    info.Item().Text(issuer.Name).FontSize(11).Bold();
-                    foreach (var line in new[]
-                    {
-                        issuer.Representative,
-                        issuer.PostalCode is null ? null : $"〒{issuer.PostalCode}",
-                        issuer.Address,
-                        issuer.Address2,
-                        issuer.Phone is null ? null : $"TEL {issuer.Phone}",
-                        issuer.Fax is null ? null : $"FAX {issuer.Fax}",
-                        issuer.RegistrationNumber is null ? null : $"登録番号 {issuer.RegistrationNumber}",
-                        model.StaffName is null ? null : $"担当 {model.StaffName}",
-                    })
-                    {
-                        if (line is not null)
-                        {
-                            info.Item().Text(line);
-                        }
-                    }
-                });
-
-                if (model.Seals.Company is { } companySeal)
-                {
-                    row.ConstantItem(56).Height(56).Image(companySeal).FitArea();
-                }
-            });
-
-            if (model.Seals.StaffBox)
-            {
-                column.Item().PaddingTop(4).AlignRight().Width(48).Column(box =>
-                {
-                    box.Item().Border(0.5f).AlignCenter().Text("担当").FontSize(7);
-                    var cell = box.Item().Border(0.5f).Height(44).Padding(2);
-                    if (model.Seals.Staff is { } staffSeal)
-                    {
-                        cell.Image(staffSeal).FitArea();
-                    }
-                });
-            }
-        });
-    }
 
     private static void Lines(IContainer container, DeliveryNoteModel model)
         => container.Table(table =>

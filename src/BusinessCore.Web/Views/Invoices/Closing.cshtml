@@ -1,0 +1,102 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Application.Lookup
+@model IReadOnlyList<ClosingCandidate>?
+@{
+    ViewData["Title"] = "請求締め";
+    var closingDate = (DateOnly)ViewBag.ClosingDate;
+    var customer = (LookupItem?)ViewBag.Customer;
+    var customerCode = (string?)ViewBag.CustomerCode;
+    var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: customerCode);
+}
+
+<h1 class="h3 mb-1">請求締め</h1>
+<p class="text-muted small mb-3">締日を指定すると、その日が締日の請求先をまとめて表示します。1社だけ締める場合は請求先を指定します。</p>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<form method="get" asp-action="Closing" class="row g-2 align-items-end mb-4">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="closingDate">締日</label>
+        <input type="date" id="closingDate" name="closingDate" value="@closingDate.ToString("yyyy-MM-dd")" class="form-control" required />
+    </div>
+    <div class="col-lg-6">
+        <span class="form-label small mb-1 d-block">請求先（1社だけ締める場合）</span>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@customer?.Id" />
+            <partial name="_LookupField" model="customerField" />
+        </div>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">対象を表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    if (Model.Count == 0)
+    {
+        <p class="text-center text-muted py-4">@closingDate.ToString("yyyy/MM/dd") に締める請求先はありません。</p>
+    }
+    else
+    {
+        <form asp-action="Close" method="post">
+            <input type="hidden" name="closingDate" value="@closingDate.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="customerCode" value="@customerCode" />
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>締める</th>
+                            <th>請求先</th>
+                            <th class="text-end">前回請求額</th>
+                            <th class="text-end">入金額</th>
+                            <th class="text-end">繰越額</th>
+                            <th class="text-end">今回売上額</th>
+                            <th class="text-end">消費税</th>
+                            <th class="text-end">今回請求額</th>
+                            <th>入金予定日</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model)
+                        {
+                            <tr>
+                                <td>
+                                    <input type="checkbox" class="form-check-input" name="customerIds" value="@c.CustomerId"
+                                           aria-label="@c.Name を締める" checked="@(c.Blocked is null)" disabled="@(c.Blocked is not null)" />
+                                </td>
+                                <td>
+                                    <span class="font-monospace small text-muted">@c.Code</span> @c.Name
+                                    <div class="small text-muted">@c.ScheduleLabel・伝票 @(c.SlipCount)枚</div>
+                                    @if (c.Blocked is not null)
+                                    {
+                                        <div class="small text-danger">@c.Blocked</div>
+                                    }
+                                    else if (c.Warning is not null)
+                                    {
+                                        <div class="small text-warning-emphasis">@c.Warning</div>
+                                    }
+                                </td>
+                                <td class="text-end">@c.Summary.PreviousAmount.ToString("N0")</td>
+                                <td class="text-end">@c.Summary.ReceiptAmount.ToString("N0")</td>
+                                <td class="text-end">@c.Summary.CarriedOver.ToString("N0")</td>
+                                <td class="text-end">@c.Summary.SalesAmount.ToString("N0")</td>
+                                <td class="text-end">@c.Summary.TaxAmount.ToString("N0")</td>
+                                <td class="text-end fw-bold" data-billed="@c.Code">@c.Summary.BilledAmount.ToString("N0")</td>
+                                <td>@c.DueDate.ToString("yyyy/MM/dd")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="btn btn-primary" disabled="@Model.All(c => c.Blocked is not null)"
+                    data-confirm="@closingDate.ToString("yyyy/MM/dd") で締めて請求書を作ります。よろしいですか？">選択した請求先を締める</button>
+        </form>
+    }
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

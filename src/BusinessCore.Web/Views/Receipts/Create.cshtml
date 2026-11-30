@@ -1,0 +1,65 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@model ReceiptInput
+@{
+    ViewData["Title"] = "入金の登録";
+    var customerField = new LookupFieldViewModel("請求先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem);
+}
+
+<h1 class="h3 mb-1">入金の登録</h1>
+<p class="text-muted small mb-3">登録すると、売掛金を回収する仕訳を作ります。支店などの入金は、請求先に登録します。</p>
+
+<form asp-action="Create" method="post" data-enter-nav>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="row g-3 mb-4">
+        <div class="col-md-7">
+            <label asp-for="CustomerId" class="form-label required"></label>
+            <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+                <input type="hidden" asp-for="CustomerId" class="js-lookup-id" />
+                <partial name="_LookupField" model="customerField" />
+            </div>
+            <span asp-validation-for="CustomerId" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="ReceiptDate" class="form-label required"></label>
+            <input asp-for="ReceiptDate" class="form-control" />
+            <span asp-validation-for="ReceiptDate" class="text-danger small"></span>
+        </div>
+        <div class="w-100 m-0"></div>
+        <div class="col-md-3">
+            <label asp-for="Method" class="form-label"></label>
+            <select asp-for="Method" asp-items="Html.GetEnumSelectList<ReceiptMethod>()" class="form-select"></select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Amount" class="form-label required"></label>
+            <input asp-for="Amount" type="number" step="1" min="0" class="form-control text-end" />
+            <span asp-validation-for="Amount" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Fee" class="form-label"></label>
+            <input asp-for="Fee" type="number" step="1" min="0" class="form-control text-end" />
+            <span asp-validation-for="Fee" class="text-danger small"></span>
+            <div class="form-text">振込のとき、得意先が差し引いた手数料</div>
+        </div>
+        <div class="col-12">
+            <label asp-for="Note" class="form-label"></label>
+            <input asp-for="Note" class="form-control" />
+            <span asp-validation-for="Note" class="text-danger small"></span>
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+<partial name="_LookupModal" />
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}
