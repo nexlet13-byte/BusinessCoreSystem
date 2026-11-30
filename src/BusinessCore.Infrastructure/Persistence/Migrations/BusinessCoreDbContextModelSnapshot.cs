@@ -22,7 +22,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("JournalNumbers");
+
             modelBuilder.HasSequence("SalesOrderNumbers");
+
+            modelBuilder.HasSequence("SalesSlipNumbers");
 
             modelBuilder.Entity("BusinessCore.Domain.Accounting.Account", b =>
                 {
@@ -84,6 +88,112 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Accounts", null, t =>
                         {
                             t.HasComment("勘定科目マスタ");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.JournalEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("摘要");
+
+                    b.Property<DateOnly>("EntryDate")
+                        .HasColumnType("date")
+                        .HasComment("仕訳の日付");
+
+                    b.Property<string>("EntryNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("仕訳番号");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryDate");
+
+                    b.HasIndex("EntryNumber")
+                        .IsUnique();
+
+                    b.ToTable("JournalEntries", null, t =>
+                        {
+                            t.HasComment("仕訳");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.JournalLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Credit")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("貸方金額（赤仕訳はマイナス）");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int")
+                        .HasComment("補助（得意先）");
+
+                    b.Property<decimal>("Debit")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("借方金額（赤仕訳はマイナス）");
+
+                    b.Property<int>("JournalEntryId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("JournalEntryId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("JournalLines", null, t =>
+                        {
+                            t.HasComment("仕訳明細");
+
+                            t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
                         });
                 });
 
@@ -966,6 +1076,261 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlip", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AmountExcludingTax")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("税抜金額（円）");
+
+                    b.Property<int>("AmountRounding")
+                        .HasColumnType("int")
+                        .HasComment("金額の端数処理（受注時点）");
+
+                    b.Property<int>("BillingCustomerId")
+                        .HasColumnType("int")
+                        .HasComment("請求先（出荷時点）");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int")
+                        .HasComment("得意先");
+
+                    b.Property<string>("DeliveryAddress")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("DeliveryName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("DeliveryPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("DeliveryPostalCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("JournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("売上の仕訳");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("RecognitionBasis")
+                        .HasColumnType("int")
+                        .HasComment("計上基準（1=出荷基準、2=検収基準）");
+
+                    b.Property<int?>("ReversalOfId")
+                        .HasColumnType("int")
+                        .HasComment("赤伝の場合の元の伝票");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly?>("SalesDate")
+                        .HasColumnType("date")
+                        .HasComment("売上計上日（null=未計上）");
+
+                    b.Property<int>("SalesOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("ShipmentDate")
+                        .HasColumnType("date")
+                        .HasComment("出荷日（赤伝は赤伝の日付）");
+
+                    b.Property<string>("SlipNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("伝票番号");
+
+                    b.Property<int?>("StaffEmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消）");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("消費税（円）");
+
+                    b.Property<int>("TaxRounding")
+                        .HasColumnType("int")
+                        .HasComment("消費税の端数処理（受注時点）");
+
+                    b.Property<int>("TaxUnit")
+                        .HasColumnType("int")
+                        .HasComment("消費税の計算単位（受注時点）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BillingCustomerId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("JournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[JournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("ReversalOfId")
+                        .IsUnique()
+                        .HasFilter("[ReversalOfId] IS NOT NULL");
+
+                    b.HasIndex("SalesDate");
+
+                    b.HasIndex("SalesOrderId");
+
+                    b.HasIndex("ShipmentDate");
+
+                    b.HasIndex("SlipNumber")
+                        .IsUnique();
+
+                    b.HasIndex("StaffEmployeeId");
+
+                    b.ToTable("SalesSlips", null, t =>
+                        {
+                            t.HasComment("出荷・売上伝票");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlipLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("税抜金額（円）");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrderLineNo")
+                        .HasColumnType("int")
+                        .HasComment("出荷元の受注の行番号");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasComment("数量（赤伝はマイナス）");
+
+                    b.Property<int>("SalesSlipId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TaxCategory")
+                        .HasColumnType("int")
+                        .HasComment("税区分（1=標準、2=軽減、9=非課税）");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("SalesSlipId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("SalesSlipLines", null, t =>
+                        {
+                            t.HasComment("出荷・売上明細");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlipTax", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AmountExcludingTax")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<bool>("IsAdjusted")
+                        .HasColumnType("bit")
+                        .HasComment("消費税を手入力した");
+
+                    b.Property<int>("SalesSlipId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<int>("TaxCategory")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)")
+                        .HasComment("税率（0.1=10%）");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SalesSlipId", "TaxCategory")
+                        .IsUnique();
+
+                    b.ToTable("SalesSlipTaxes", null, t =>
+                        {
+                            t.HasComment("出荷・売上の税率ごとの消費税");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Infrastructure.Identity.AppUser", b =>
                 {
                     b.Property<string>("Id")
@@ -1168,6 +1533,26 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.JournalLine", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("JournalEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.CompanyProfile", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Masters.SealImage", null)
@@ -1263,6 +1648,73 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlip", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("BillingCustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "JournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Sales.SalesSlip", "JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Sales.SalesSlip", null)
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Sales.SalesSlip", "ReversalOfId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Sales.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("StaffEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("JournalEntry");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlipLine", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Sales.SalesSlip", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("SalesSlipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlipTax", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Sales.SalesSlip", null)
+                        .WithMany("Taxes")
+                        .HasForeignKey("SalesSlipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -1314,11 +1766,23 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.JournalEntry", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>
                 {
                     b.Navigation("Lines");
 
                     b.Navigation("TaxAdjustments");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Sales.SalesSlip", b =>
+                {
+                    b.Navigation("Lines");
+
+                    b.Navigation("Taxes");
                 });
 #pragma warning restore 612, 618
         }

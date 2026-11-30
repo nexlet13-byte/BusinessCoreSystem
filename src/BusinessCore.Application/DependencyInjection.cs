@@ -26,6 +26,8 @@ public static class DependencyInjection
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<AccountService>();
         services.AddScoped<SalesOrderService>();
+        services.AddScoped<SalesSlipService>();
+        services.AddScoped<JournalService>();
         services.AddScoped<MasterLookupService>();
         services.AddScoped<SealService>();
         return services;

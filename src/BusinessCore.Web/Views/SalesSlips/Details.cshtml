@@ -1,0 +1,158 @@
+@using BusinessCore.Application.Abstractions
+@using BusinessCore.Application.Sales
+@using BusinessCore.Domain.Sales
+@using BusinessCore.Domain.Masters
+@inject TimeProvider Clock
+@model SalesSlipDetail
+@{
+    var slip = Model.Slip;
+    ViewData["Title"] = $"出荷・売上 {slip.SlipNumber}";
+    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var today = Clock.Today().ToString("yyyy-MM-dd");
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">
+        @(slip.IsReversal ? "赤伝" : "出荷・売上") <span class="font-monospace">@slip.SlipNumber</span>
+        <span class="fs-6 align-middle"><partial name="_StatusBadge" model="slip.Status" /></span>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        <a class="btn btn-outline-secondary" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.OrderId">受注 @Model.OrderNumber</a>
+    </div>
+</div>
+
+@if (Model.ReversalOf is not null)
+{
+    <div class="alert alert-secondary">
+        <a class="alert-link font-monospace" asp-action="Details" asp-route-id="@Model.ReversalOf.Id">@Model.ReversalOf.SlipNumber</a> を打ち消す赤伝です。
+    </div>
+}
+@if (Model.ReversedBy is not null)
+{
+    <div class="alert alert-secondary">
+        赤伝 <a class="alert-link font-monospace" asp-action="Details" asp-route-id="@Model.ReversedBy.Id">@Model.ReversedBy.SlipNumber</a> で取り消しました。
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">得意先</dt>
+            <dd class="col-sm-4">@Model.CustomerCode　@Model.CustomerName</dd>
+            <dt class="col-sm-2">請求先</dt>
+            <dd class="col-sm-4">@Model.BillingCustomerName</dd>
+            <dt class="col-sm-2">出荷日</dt>
+            <dd class="col-sm-4">@slip.ShipmentDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">売上計上日</dt>
+            <dd class="col-sm-4">@(slip.SalesDate?.ToString("yyyy/MM/dd") ?? "未計上")（@slip.RecognitionBasis.DisplayName()）</dd>
+            <dt class="col-sm-2">納入先</dt>
+            <dd class="col-sm-10">@(slip.DeliveryName ?? "得意先に納入")　<span class="small text-muted">@slip.DeliveryPostalCode @slip.DeliveryAddress @slip.DeliveryPhone</span></dd>
+            <dt class="col-sm-2">担当者</dt>
+            <dd class="col-sm-4">@Model.StaffName</dd>
+            <dt class="col-sm-2">部署</dt>
+            <dd class="col-sm-4">@Model.DepartmentName</dd>
+            <dt class="col-sm-2">備考</dt>
+            <dd class="col-sm-10 mb-0">@slip.Note</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>行</th>
+                <th>商品</th>
+                <th class="text-end">数量</th>
+                <th>単位</th>
+                <th class="text-end">単価</th>
+                <th>税区分</th>
+                <th class="text-end">金額（税抜）</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in slip.Lines.OrderBy(l => l.LineNo))
+            {
+                <tr>
+                    <td>@l.LineNo</td>
+                    <td><span class="font-monospace small text-muted">@Model.ProductCodes[l.ProductId]</span> @l.ProductName</td>
+                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
+                    <td>@l.Unit</td>
+                    <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
+                    <td>@l.TaxCategory.DisplayName()</td>
+                    <td class="text-end">@l.Amount.ToString("N0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="row justify-content-end">
+    <div class="col-md-7 col-lg-5">
+        <table class="table table-sm">
+            <tbody>
+                @foreach (var tax in slip.Taxes.OrderByDescending(t => t.TaxRate))
+                {
+                    <tr>
+                        <th class="fw-normal">@(new BusinessCore.Domain.Tax.TaxRate(tax.TaxCategory, tax.TaxRate).Label) 対象</th>
+                        <td class="text-end">@tax.AmountExcludingTax.ToString("N0") 円</td>
+                        <td class="text-end text-muted">消費税 @tax.TaxAmount.ToString("N0") 円@(tax.IsAdjusted ? "（調整）" : "")</td>
+                    </tr>
+                }
+                <tr class="table-light">
+                    <th>税込合計</th>
+                    <td class="text-end fw-bold" data-total="including">@slip.AmountIncludingTax.ToString("N0") 円</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<h2 class="h5">仕訳</h2>
+@if (Model.Journal is null)
+{
+    <p class="text-muted">売上を計上していないので、仕訳はありません。</p>
+}
+else
+{
+    <partial name="_Journal" model="Model.Journal" />
+}
+
+@if (canEdit && slip.Status == SalesSlipStatus.AwaitingAcceptance)
+{
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+            <form asp-action="Accept" asp-route-id="@slip.Id" method="post" class="d-flex gap-2 align-items-end m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <div>
+                    <label class="form-label small mb-1" for="acceptDate">検収日</label>
+                    <input type="date" id="acceptDate" name="date" value="@today" class="form-control" />
+                </div>
+                <button type="submit" class="btn btn-primary">検収して売上計上</button>
+            </form>
+            <form asp-action="CancelShipment" asp-route-id="@slip.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-danger" data-confirm="出荷 @slip.SlipNumber を取り消して受注残に戻します。よろしいですか？">出荷を取り消す</button>
+            </form>
+        </div>
+    </div>
+}
+
+@if (canEdit && slip.Status == SalesSlipStatus.Posted && !slip.IsReversal)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <form asp-action="Reverse" asp-route-id="@slip.Id" method="post" class="d-flex flex-wrap gap-2 align-items-end m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <div>
+                    <label class="form-label small mb-1" for="reverseDate">赤伝の日付</label>
+                    <input type="date" id="reverseDate" name="date" value="@today" class="form-control" />
+                </div>
+                <button type="submit" class="btn btn-outline-danger" data-confirm="@slip.SlipNumber を赤伝で取り消します。元に戻せません。よろしいですか？">赤伝で取り消す</button>
+                <span class="small text-muted">元の伝票は残し、マイナスの伝票と仕訳を追加して、出荷した数量を受注残に戻します。</span>
+            </form>
+        </div>
+    </div>
+}

@@ -22,6 +22,10 @@ public interface IAppDbContext
 
     DbSet<SalesOrder> SalesOrders { get; }
 
+    DbSet<SalesSlip> SalesSlips { get; }
+
+    DbSet<JournalEntry> JournalEntries { get; }
+
     DbSet<SealImage> SealImages { get; }
 
     DbSet<DeliveryDestination> DeliveryDestinations { get; }

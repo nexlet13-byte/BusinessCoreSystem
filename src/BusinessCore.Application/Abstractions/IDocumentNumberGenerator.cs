@@ -4,6 +4,8 @@ namespace BusinessCore.Application.Abstractions;
 public enum DocumentType
 {
     SalesOrder,
+    SalesSlip,
+    Journal,
 }
 
 /// <summary>

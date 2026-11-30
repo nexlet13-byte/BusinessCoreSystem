@@ -1,0 +1,27 @@
+@{
+    ViewData["Title"] = "出荷する受注の指定";
+    var orderField = new LookupFieldViewModel("受注番号", null, InputName: "orderNumber", ShowName: false);
+}
+
+<h1 class="h3 mb-3">出荷する受注の指定</h1>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<form method="get" asp-action="Create" class="row g-2 align-items-end">
+    <div class="col-md-4">
+        <span class="form-label small mb-1 d-block">受注番号</span>
+        <div class="js-lookup" data-type="salesOrder" data-free data-code-header="受注番号" data-name-header="受注日・得意先">
+            <partial name="_LookupField" model="orderField" />
+        </div>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">出荷へ進む</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

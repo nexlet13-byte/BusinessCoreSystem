@@ -1,0 +1,311 @@
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Sales;
+using BusinessCore.Domain.Tax;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Sales;
+
+/// <summary>
+/// 出荷・売上の登録と取消。1つの操作（受注残の更新、伝票、仕訳）は1回の保存でまとめて反映する。
+/// </summary>
+public sealed class SalesSlipService(
+    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, JournalService journals)
+{
+    public Task<PagedResult<SalesSlipListItem>> SearchAsync(SalesSlipSearch search, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+
+        var query =
+            from s in db.SalesSlips.AsNoTracking()
+            join o in db.SalesOrders on s.SalesOrderId equals o.Id
+            join c in db.Customers on s.CustomerId equals c.Id
+            select new { Slip = s, Order = o, Customer = c };
+
+        var slipNumber = MasterLookupService.NormalizeCode(search.SlipNumber);
+        if (slipNumber.Length > 0)
+        {
+            query = query.Where(x => x.Slip.SlipNumber.Contains(slipNumber));
+        }
+
+        var orderNumber = MasterLookupService.NormalizeCode(search.OrderNumber);
+        if (orderNumber.Length > 0)
+        {
+            query = query.Where(x => x.Order.OrderNumber.Contains(orderNumber));
+        }
+
+        var customerCode = MasterLookupService.NormalizeCode(search.CustomerCode);
+        if (customerCode.Length > 0)
+        {
+            query = query.Where(x => x.Customer.Code == customerCode);
+        }
+
+        if (search.Status is { } status)
+        {
+            query = query.Where(x => x.Slip.Status == status);
+        }
+
+        if (search.From is { } from)
+        {
+            query = query.Where(x => x.Slip.ShipmentDate >= from);
+        }
+
+        if (search.To is { } to)
+        {
+            query = query.Where(x => x.Slip.ShipmentDate <= to);
+        }
+
+        return query
+            .OrderByDescending(x => x.Slip.SlipNumber)
+            .Select(x => new SalesSlipListItem(
+                x.Slip.Id, x.Slip.SlipNumber, x.Order.OrderNumber, x.Slip.ShipmentDate, x.Slip.SalesDate, x.Customer.Name,
+                x.Slip.AmountExcludingTax, x.Slip.TaxAmount, x.Slip.Status, x.Slip.ReversalOfId != null))
+            .ToPagedResultAsync(search.Page, cancellationToken: ct);
+    }
+
+    /// <summary>一覧を開いたときの検索条件。出荷日は1ヵ月前から当日まで。</summary>
+    public SalesSlipSearch DefaultSearch()
+    {
+        var today = timeProvider.Today();
+        return new SalesSlipSearch(From: today.AddMonths(-1), To: today);
+    }
+
+    public async Task<int> FindOrderIdAsync(string orderNumber, CancellationToken ct = default)
+    {
+        var number = MasterLookupService.NormalizeCode(orderNumber);
+        return await db.SalesOrders.Where(o => o.OrderNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct)
+            ?? throw new DomainException($"受注番号「{number}」はありません。");
+    }
+
+    /// <summary>出荷の画面の内容と初期値。受注残のすべてを出荷する状態にする。</summary>
+    public async Task<(ShipSource Source, SalesSlipInput Input)> PrepareAsync(int orderId, CancellationToken ct = default)
+    {
+        var order = await FindOrderAsync(db.SalesOrders.AsNoTracking(), orderId, ct);
+        if (order.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped)
+        {
+            throw new DomainException("取消または出荷済の受注は出荷できません。");
+        }
+
+        var source = await GetSourceAsync(order, ct);
+        var today = timeProvider.Today();
+
+        // 受注をそのまま全部出荷する場合は、受注で調整した消費税を引き継ぐ。
+        var wholeOrder = order.Lines.All(l => l.ShippedQuantity == 0);
+        var input = new SalesSlipInput
+        {
+            OrderId = order.Id,
+            ShipmentDate = today < order.OrderDate ? order.OrderDate : today,
+            OrderRowVersion = Convert.ToBase64String(order.RowVersion),
+            Lines = source.Lines.Select(l => new ShipLineInput { OrderLineNo = l.OrderLineNo, Quantity = l.RemainingQuantity }).ToList(),
+            TaxAdjustments = wholeOrder
+                ? order.TaxAdjustments.Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount }).ToList()
+                : [],
+        };
+        return (source, input);
+    }
+
+    public async Task<ShipSource> GetSourceAsync(int orderId, CancellationToken ct = default)
+        => await GetSourceAsync(await FindOrderAsync(db.SalesOrders.AsNoTracking(), orderId, ct), ct);
+
+    /// <summary>入力中の出荷数量から合計を計算する（画面のプレビュー用）。</summary>
+    public async Task<SalesOrderTotals> PreviewAsync(SalesSlipInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var order = await FindOrderAsync(db.SalesOrders.AsNoTracking(), input.OrderId, ct);
+        var date = input.ShipmentDate ?? timeProvider.Today();
+
+        var lines =
+            from entered in input.Lines
+            join line in order.Lines on entered.OrderLineNo equals line.LineNo
+            where entered.Quantity is > 0 and <= 999999
+            select new TaxableLine(
+                SalesOrderLine.CalculateAmount(entered.Quantity!.Value, line.UnitPrice, order.AmountRounding),
+                TaxRateTable.Get(line.TaxCategory, date));
+
+        return new SalesOrderTotals(SalesTax.Calculate(lines, order.Settings, Entered(input)), order.Settings);
+    }
+
+    public async Task<int> CreateAsync(SalesSlipInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var order = await FindOrderAsync(db.SalesOrders, input.OrderId, ct);
+        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
+        var shipmentDate = input.ShipmentDate ?? throw new DomainException("出荷日を入力してください。");
+
+        var quantities = input.Lines
+            .GroupBy(l => l.OrderLineNo)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity ?? 0));
+
+        var slip = SalesSlip.Ship(
+            await numbers.NextAsync(DocumentType.SalesSlip, ct), order, quantities, shipmentDate,
+            customer.RevenueRecognitionBasis, customer.BillingCustomerId ?? customer.Id, Entered(input), input.Note);
+
+        if (slip.RecognitionBasis == Domain.Masters.RevenueRecognitionBasis.Shipment)
+        {
+            await PostAsync(slip, shipmentDate, ct);
+        }
+
+        db.SalesSlips.Add(slip);
+        // 受注残が変わるので受注も更新し、同じ受注の同時出荷を行バージョンで防ぐ。
+        db.MarkModified(order);
+        if (!string.IsNullOrEmpty(input.OrderRowVersion))
+        {
+            db.SetOriginalRowVersion(order, Convert.FromBase64String(input.OrderRowVersion));
+        }
+
+        await SaveAsync(ct);
+        return slip.Id;
+    }
+
+    /// <summary>検収基準の出荷を、検収日で売上に計上する。</summary>
+    public async Task AcceptAsync(int id, DateOnly acceptanceDate, string rowVersion, CancellationToken ct = default)
+    {
+        var slip = await FindAsync(db.SalesSlips, id, ct);
+        await PostAsync(slip, acceptanceDate, ct);
+        SetRowVersion(slip, rowVersion);
+        await SaveAsync(ct);
+    }
+
+    /// <summary>計上済みの伝票を赤伝で取り消す。戻り値は赤伝の Id。</summary>
+    public async Task<int> ReverseAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
+    {
+        var slip = await FindAsync(db.SalesSlips, id, ct);
+        var order = await FindOrderAsync(db.SalesOrders, slip.SalesOrderId, ct);
+        var slipNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
+        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+
+        var red = slip.Reverse(
+            slipNumber, date, order,
+            original => original.Reverse(journalNumber, date, $"売上の取消 {slipNumber}（元伝票 {slip.SlipNumber}）"));
+
+        db.SalesSlips.Add(red);
+        db.MarkModified(order);
+        SetRowVersion(slip, rowVersion);
+        await SaveAsync(ct);
+        return red.Id;
+    }
+
+    /// <summary>未検収の出荷を取り消して、受注残に戻す。</summary>
+    public async Task CancelShipmentAsync(int id, string rowVersion, CancellationToken ct = default)
+    {
+        var slip = await FindAsync(db.SalesSlips, id, ct);
+        var order = await FindOrderAsync(db.SalesOrders, slip.SalesOrderId, ct);
+        slip.CancelShipment(order);
+        db.MarkModified(order);
+        SetRowVersion(slip, rowVersion);
+        await SaveAsync(ct);
+    }
+
+    public async Task<SalesSlipDetail> GetDetailAsync(int id, CancellationToken ct = default)
+    {
+        var slip = await FindAsync(db.SalesSlips.AsNoTracking(), id, ct);
+        var orderNumber = await db.SalesOrders.Where(o => o.Id == slip.SalesOrderId).Select(o => o.OrderNumber).SingleAsync(ct);
+        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == slip.CustomerId, ct);
+        var billingName = await db.Customers.Where(c => c.Id == slip.BillingCustomerId).Select(c => c.Name).SingleAsync(ct);
+        var staffName = await db.Employees.Where(e => e.Id == slip.StaffEmployeeId).Select(e => e.Name).FirstOrDefaultAsync(ct);
+        var departmentName = await db.Departments.Where(d => d.Id == slip.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync(ct);
+        var productIds = slip.Lines.Select(l => l.ProductId).ToList();
+        var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+
+        var reversalOf = await ReferenceAsync(s => s.Id == slip.ReversalOfId, ct);
+        var reversedBy = await ReferenceAsync(s => s.ReversalOfId == slip.Id, ct);
+        var journal = slip.JournalEntry is null ? null : (await journals.ToViewsAsync([slip.JournalEntry], ct))[0];
+
+        return new SalesSlipDetail(
+            slip, slip.SalesOrderId, orderNumber, customer.Code, customer.Name, billingName, staffName, departmentName,
+            codes, reversalOf, reversedBy, journal, Convert.ToBase64String(slip.RowVersion));
+    }
+
+    /// <summary>受注の画面に出す、その受注の出荷・売上伝票。</summary>
+    public async Task<IReadOnlyList<SalesSlipListItem>> ListByOrderAsync(int orderId, CancellationToken ct = default)
+        => await (
+            from s in db.SalesSlips.AsNoTracking()
+            join o in db.SalesOrders on s.SalesOrderId equals o.Id
+            join c in db.Customers on s.CustomerId equals c.Id
+            where s.SalesOrderId == orderId
+            orderby s.SlipNumber
+            select new SalesSlipListItem(
+                s.Id, s.SlipNumber, o.OrderNumber, s.ShipmentDate, s.SalesDate, c.Name,
+                s.AmountExcludingTax, s.TaxAmount, s.Status, s.ReversalOfId != null))
+            .ToListAsync(ct);
+
+    private Task<SlipReference?> ReferenceAsync(System.Linq.Expressions.Expression<Func<SalesSlip, bool>> predicate, CancellationToken ct)
+        => db.SalesSlips.AsNoTracking().Where(predicate)
+            .Select(s => new SlipReference(s.Id, s.SlipNumber))
+            .FirstOrDefaultAsync(ct);
+
+    private async Task<ShipSource> GetSourceAsync(SalesOrder order, CancellationToken ct)
+    {
+        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
+        var productIds = order.Lines.Select(l => l.ProductId).ToList();
+        var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+
+        return new ShipSource(
+            order.Id, order.OrderNumber, order.OrderDate, customer.Code, customer.Name, order.DeliveryName,
+            customer.RevenueRecognitionBasis,
+            order.Lines.OrderBy(l => l.LineNo)
+                .Select(l => new ShipSourceLine(
+                    l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
+                    l.RemainingQuantity))
+                .ToList());
+    }
+
+    /// <summary>
+    /// 売上を計上して仕訳を作る：借方 売掛金（税込）／貸方 売上（税抜）、仮受消費税。
+    /// </summary>
+    private async Task PostAsync(SalesSlip slip, DateOnly salesDate, CancellationToken ct)
+    {
+        string[] codes = [SystemAccountCodes.AccountsReceivable, SystemAccountCodes.Sales, SystemAccountCodes.ProvisionalTaxReceived];
+        var accounts = await db.Accounts.AsNoTracking()
+            .Where(a => codes.Contains(a.Code))
+            .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+
+        slip.Post(salesDate, posted => JournalEntry.Create(
+            journalNumber, salesDate, $"売上 {posted.SlipNumber}",
+            [
+                JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], posted.AmountIncludingTax, posted.BillingCustomerId),
+                JournalLine.OfCredit(accounts[SystemAccountCodes.Sales], posted.AmountExcludingTax),
+                JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], posted.TaxAmount),
+            ]));
+    }
+
+    private static Dictionary<TaxCategory, decimal> Entered(SalesSlipInput input)
+        => input.TaxAdjustments
+            .Where(a => a.TaxAmount.HasValue)
+            .GroupBy(a => a.TaxCategory)
+            .ToDictionary(g => g.Key, g => g.Last().TaxAmount!.Value);
+
+    private static async Task<SalesOrder> FindOrderAsync(IQueryable<SalesOrder> query, int id, CancellationToken ct)
+        => await query.Include(o => o.Lines).Include(o => o.TaxAdjustments).SingleOrDefaultAsync(o => o.Id == id, ct)
+            ?? throw NotFoundException.For<SalesOrder>(id);
+
+    private static async Task<SalesSlip> FindAsync(IQueryable<SalesSlip> query, int id, CancellationToken ct)
+        => await query.Include(s => s.Lines).Include(s => s.Taxes).Include(s => s.JournalEntry!).ThenInclude(j => j.Lines)
+            .SingleOrDefaultAsync(s => s.Id == id, ct)
+            ?? throw NotFoundException.For<SalesSlip>(id);
+
+    private void SetRowVersion(SalesSlip slip, string? rowVersion)
+    {
+        if (!string.IsNullOrEmpty(rowVersion))
+        {
+            db.SetOriginalRowVersion(slip, Convert.FromBase64String(rowVersion));
+        }
+    }
+
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyException("他のユーザーが先に更新しました。画面を開き直してから、もう一度操作してください。", ex);
+        }
+    }
+}

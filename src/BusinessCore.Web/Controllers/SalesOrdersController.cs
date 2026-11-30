@@ -11,7 +11,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>受注。照会は全員、登録・変更・取消は営業と管理者。</summary>
-public sealed class SalesOrdersController(SalesOrderService service, MasterLookupService lookup) : AppController
+public sealed class SalesOrdersController(SalesOrderService service, SalesSlipService slips, MasterLookupService lookup)
+    : AppController
 {
     public async Task<IActionResult> Index(
         string? orderNumber, string? customerCode, SalesOrderStatus? status, DateOnly? from, DateOnly? to,
@@ -39,7 +40,12 @@ public sealed class SalesOrdersController(SalesOrderService service, MasterLooku
         return View(result);
     }
 
-    public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
+    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    {
+        var detail = await service.GetDetailAsync(id, ct);
+        ViewBag.Slips = await slips.ListByOrderAsync(id, ct);
+        return View(detail);
+    }
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpGet]

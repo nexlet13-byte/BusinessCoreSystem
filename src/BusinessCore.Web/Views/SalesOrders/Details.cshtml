@@ -3,6 +3,9 @@
 @{
     ViewData["Title"] = $"受注 {Model.OrderNumber}";
     var canEdit = (User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin)) && Model.CanModify;
+    var canShip = (User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin))
+        && Model.Status is BusinessCore.Domain.Sales.SalesOrderStatus.Ordered or BusinessCore.Domain.Sales.SalesOrderStatus.PartiallyShipped;
+    var slips = (IReadOnlyList<SalesSlipListItem>)ViewBag.Slips;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -12,6 +15,10 @@
     </h1>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (canShip)
+        {
+            <a class="btn btn-success" asp-controller="SalesSlips" asp-action="Create" asp-route-orderId="@Model.Id">出荷</a>
+        }
         @if (canEdit)
         {
             <a class="btn btn-primary" asp-action="Edit" asp-route-id="@Model.Id">変更</a>
@@ -95,6 +102,37 @@
         </tbody>
     </table>
 </div>
+
+@if (slips.Count > 0)
+{
+    <h2 class="h6">出荷・売上</h2>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr><th>伝票番号</th><th>出荷日</th><th>計上日</th><th class="text-end">金額（税抜）</th><th class="text-end">消費税</th><th>状態</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in slips)
+                {
+                    <tr>
+                        <td class="font-monospace">
+                            <a asp-controller="SalesSlips" asp-action="Details" asp-route-id="@s.Id">@s.SlipNumber</a>
+                            @if (s.IsReversal)
+                            {
+                                <span class="badge text-bg-danger ms-1">赤</span>
+                            }
+                        </td>
+                        <td>@s.ShipmentDate.ToString("yyyy/MM/dd")</td>
+                        <td>@s.SalesDate?.ToString("yyyy/MM/dd")</td>
+                        <td class="text-end">@s.AmountExcludingTax.ToString("N0")</td>
+                        <td class="text-end">@s.TaxAmount.ToString("N0")</td>
+                        <td>@s.Status.DisplayName()</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
 
 <div class="row justify-content-end">
     <div class="col-md-7 col-lg-5">

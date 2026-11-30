@@ -22,6 +22,10 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
 
+    public DbSet<SalesSlip> SalesSlips => Set<SalesSlip>();
+
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+
     public DbSet<SealImage> SealImages => Set<SealImage>();
 
     public DbSet<DeliveryDestination> DeliveryDestinations => Set<DeliveryDestination>();
@@ -58,6 +62,8 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     {
         base.OnModelCreating(builder);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.SalesOrderSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.SalesSlipSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.JournalSequence);
         builder.ApplyConfigurationsFromAssembly(typeof(BusinessCoreDbContext).Assembly);
     }
 }

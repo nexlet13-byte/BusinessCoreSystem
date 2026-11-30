@@ -1,0 +1,111 @@
+@using BusinessCore.Application.Sales
+@using BusinessCore.Domain.Masters
+@model SalesSlipInput
+@{
+    ViewData["Title"] = "出荷の登録";
+    var source = (ShipSource)ViewBag.Source;
+}
+
+<h1 class="h3 mb-1">出荷の登録</h1>
+<p class="text-muted small mb-3"><kbd>Enter</kbd> 次の項目　<kbd>Shift</kbd>+<kbd>Enter</kbd> 前の項目</p>
+
+<form id="salesSlipForm" asp-action="Create" method="post" data-preview-url="@Url.Action("PreviewTotals")" data-enter-nav>
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+    }
+    <input type="hidden" asp-for="OrderId" />
+    <input type="hidden" asp-for="OrderRowVersion" />
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <dl class="row mb-3">
+                <dt class="col-sm-2">受注番号</dt>
+                <dd class="col-sm-4"><a class="font-monospace" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@source.OrderId" tabindex="-1">@source.OrderNumber</a></dd>
+                <dt class="col-sm-2">受注日</dt>
+                <dd class="col-sm-4">@source.OrderDate.ToString("yyyy/MM/dd")</dd>
+                <dt class="col-sm-2">得意先</dt>
+                <dd class="col-sm-4">@source.CustomerCode　@source.CustomerName</dd>
+                <dt class="col-sm-2">納入先</dt>
+                <dd class="col-sm-4">@(source.DeliveryName ?? "得意先に納入")</dd>
+                <dt class="col-sm-2">計上基準</dt>
+                <dd class="col-sm-10 mb-0">
+                    @source.RecognitionBasis.DisplayName()
+                    <span class="text-muted small ms-2">
+                        @(source.RecognitionBasis == RevenueRecognitionBasis.Shipment
+                            ? "登録すると出荷日で売上を計上し、仕訳を作ります。"
+                            : "登録時は計上しません。検収を登録したときに売上を計上します。")
+                    </span>
+                </dd>
+            </dl>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label asp-for="ShipmentDate" class="form-label required"></label>
+                    <input asp-for="ShipmentDate" class="form-control js-recalculate" autofocus />
+                </div>
+                <div class="col-md-9">
+                    <label asp-for="Note" class="form-label"></label>
+                    <input asp-for="Note" class="form-control" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>行</th>
+                    <th>商品</th>
+                    <th class="text-end">単価</th>
+                    <th class="text-end">受注数量</th>
+                    <th class="text-end">出荷済</th>
+                    <th class="text-end">受注残</th>
+                    <th style="width: 10rem">今回の出荷数量</th>
+                    <th>単位</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    var line = source.Lines.Single(l => l.OrderLineNo == Model.Lines[i].OrderLineNo);
+                    <tr>
+                        <td>@line.OrderLineNo</td>
+                        <td><span class="font-monospace small text-muted">@line.ProductCode</span> @line.ProductName</td>
+                        <td class="text-end">@line.UnitPrice.ToString("#,##0.###")</td>
+                        <td class="text-end">@line.OrderedQuantity.ToString("#,##0.##")</td>
+                        <td class="text-end">@line.ShippedQuantity.ToString("#,##0.##")</td>
+                        <td class="text-end">@line.RemainingQuantity.ToString("#,##0.##")</td>
+                        <td>
+                            <input type="hidden" name="Lines[@i].OrderLineNo" value="@line.OrderLineNo" />
+                            <input type="number" step="0.01" min="0" max="@line.RemainingQuantity.ToString("0.##")"
+                                   name="Lines[@i].Quantity" value="@Model.Lines[i].Quantity?.ToString("0.##")"
+                                   aria-label="@(line.OrderLineNo)行目の出荷数量"
+                                   class="form-control form-control-sm text-end js-recalculate"
+                                   readonly="@(line.RemainingQuantity == 0)" />
+                        </td>
+                        <td>@line.Unit</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="row justify-content-end">
+        <div class="col-md-7 col-lg-5">
+            <div id="totals" aria-live="polite">
+                <partial name="_Totals" model="(SalesOrderTotals)ViewBag.Totals" />
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">出荷を登録</button>
+        <a class="btn btn-outline-secondary" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@source.OrderId">戻る</a>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+    <script src="~/js/sales-slip-form.js" asp-append-version="true"></script>
+}
