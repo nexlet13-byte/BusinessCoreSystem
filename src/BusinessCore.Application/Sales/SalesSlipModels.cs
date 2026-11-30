@@ -43,7 +43,7 @@ public sealed record ShipSourceLine(
 /// <summary>出荷の画面に表示する受注の内容。</summary>
 public sealed record ShipSource(
     int OrderId, string OrderNumber, DateOnly OrderDate, string CustomerCode, string CustomerName,
-    string? DeliveryName, RevenueRecognitionBasis RecognitionBasis, IReadOnlyList<ShipSourceLine> Lines);
+    string? DeliveryName, RevenueRecognitionBasis RecognitionBasis, IReadOnlyList<ShipSourceLine> Lines, int CustomerId);
 
 public sealed record SalesSlipSearch(
     string? SlipNumber = null, string? OrderNumber = null, string? CustomerCode = null, SalesSlipStatus? Status = null,

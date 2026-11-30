@@ -11,14 +11,18 @@
 
 <tr class="order-line">
     <td>
-        @* Enter で進むときは区分を飛ばす（変える場合は Shift+Enter で戻る） *@
-        <select asp-for="LineCategoryId" class="form-select form-select-sm js-category" aria-label="区分" data-enter-skip>
-            @foreach (var c in categories)
-            {
-                <option value="@c.Id" data-behavior="@((int)c.Behavior)" data-free="@(c.Behavior.UsesProduct() ? "0" : "1")"
-                        data-name="@c.Name" selected="@(c.Id == category?.Id)">@c.Name</option>
-            }
-        </select>
+        @* コードを打って指定する。Enter で進むときは飛ばす（変える場合は Shift+Enter で戻る） *@
+        <div class="input-group input-group-sm flex-nowrap">
+            <input type="text" class="form-control font-monospace js-category-code" value="@category?.Code" maxlength="10"
+                   autocomplete="off" aria-label="区分コード" style="max-width: 3.2rem" data-enter-skip />
+            <select asp-for="LineCategoryId" class="form-select js-category" aria-label="区分" tabindex="-1">
+                @foreach (var c in categories)
+                {
+                    <option value="@c.Id" data-code="@c.Code" data-behavior="@((int)c.Behavior)" data-free="@(c.Behavior.UsesProduct() ? "0" : "1")"
+                            data-name="@c.Name" selected="@(c.Id == category?.Id)">@c.Name</option>
+                }
+            </select>
+        </div>
     </td>
     <td>
         <div class="js-lookup js-product-part @Hidden(free)" data-type="product">

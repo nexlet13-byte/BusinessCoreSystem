@@ -36,11 +36,13 @@
         </div>
     </div>
 
+    <div id="customerBalance" class="mb-3" data-url="@Url.Action("Balance", "Lookup")" aria-live="polite"></div>
+
     <div class="table-responsive">
         <table class="table table-sm align-top" id="receiptLines">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 14rem">区分</th>
+                    <th style="width: 15rem">区分（コード）</th>
                     <th style="width: 12rem">金額</th>
                     <th style="width: 10rem">税区分（値引き・割引）</th>
                     <th>摘要</th>

@@ -100,5 +100,7 @@
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/postal-address.js" asp-append-version="true" data-address-url="@Url.Action("Address", "Lookup")"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    @* 画面のスクリプト（lookup のイベントを発生させる）より後に読み込む *@
+    <script src="~/js/entry-assist.js" asp-append-version="true"></script>
 </body>
 </html>

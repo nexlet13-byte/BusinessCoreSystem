@@ -7,12 +7,16 @@
 
 <tr>
     <td>
-        <select asp-for="LineCategoryId" class="form-select form-select-sm js-category" aria-label="区分">
-            @foreach (var c in categories)
-            {
-                <option value="@c.Id" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
-            }
-        </select>
+        <div class="input-group input-group-sm flex-nowrap">
+            <input type="text" class="form-control font-monospace js-category-code" value="@category?.Code" maxlength="10"
+                   autocomplete="off" aria-label="区分コード" style="max-width: 3.2rem" />
+            <select asp-for="LineCategoryId" class="form-select js-category" aria-label="区分" tabindex="-1">
+                @foreach (var c in categories)
+                {
+                    <option value="@c.Id" data-code="@c.Code" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
+                }
+            </select>
+        </div>
     </td>
     <td>
         @* 最終行で金額が空のまま Enter を押すと、明細を終える。 *@

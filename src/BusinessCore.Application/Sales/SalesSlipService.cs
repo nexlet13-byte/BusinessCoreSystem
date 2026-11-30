@@ -314,7 +314,8 @@ public sealed class SalesSlipService(
                 .Select(l => new ShipSourceLine(
                     l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
                     l.RemainingQuantity))
-                .ToList());
+                .ToList(),
+            customer.Id);
     }
 
     /// <summary>

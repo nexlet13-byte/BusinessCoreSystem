@@ -38,7 +38,7 @@
     var index = $body.children("tr").length;
     $body.append($.parseHTML($.trim($("#lineTemplate").html().replace(/__index__/g, index))));
     reindex();
-    $body.children("tr").last().find(".js-category").trigger("focus");
+    $body.children("tr").last().find(".js-category-code").trigger("focus").trigger("select");
   });
 
   $body.on("click", ".js-remove-line", function () {

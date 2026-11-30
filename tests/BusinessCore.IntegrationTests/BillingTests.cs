@@ -112,6 +112,12 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
         Assert.Equal((315m, 31m, 1m, 346m), (first.SalesAmount, first.TaxAmount, first.TaxAdjustment, first.BilledAmount));
         Assert.Equal(new DateOnly(2027, 3, 1), first.DueDate);
 
+        // 入力画面の取引状況：売掛残高、直近の請求。支払期限の前なので未回収は請求額の全部。
+        var status = WebUtility.HtmlDecode(await client.GetStringAsync($"/Lookup/Balance?customerId={customer.Id}"));
+        Assert.Contains("data-balance=\"receivable\">461<", status, StringComparison.Ordinal);
+        Assert.Contains("data-balance=\"unpaid\">346<", status, StringComparison.Ordinal);
+        Assert.Contains("2027/01/20", status, StringComparison.Ordinal);
+
         // 入金して次の締め。振込手数料も売掛金から消す。
         var transfer = await CategoryAsync("01");
         var bankFee = await CategoryAsync("07");
