@@ -1,0 +1,50 @@
+using BusinessCore.Domain.Tax;
+
+namespace BusinessCore.Domain.Sales;
+
+/// <summary>出荷・売上伝票の明細。内容は出荷した受注明細の写し。赤伝は数量と金額がマイナス。</summary>
+public class SalesSlipLine
+{
+    public int Id { get; set; }
+
+    public int SalesSlipId { get; set; }
+
+    public int LineNo { get; set; }
+
+    /// <summary>出荷元の受注の行番号。</summary>
+    public int OrderLineNo { get; set; }
+
+    public int ProductId { get; set; }
+
+    public string ProductName { get; set; } = string.Empty;
+
+    public string Unit { get; set; } = string.Empty;
+
+    public decimal Quantity { get; set; }
+
+    public decimal UnitPrice { get; set; }
+
+    public TaxCategory TaxCategory { get; set; }
+
+    /// <summary>税抜金額（円）。</summary>
+    public decimal Amount { get; set; }
+}
+
+/// <summary>伝票の税率ごとの金額と消費税。計上した時点の値を保存し、後から計算し直さない。</summary>
+public class SalesSlipTax
+{
+    public int Id { get; set; }
+
+    public int SalesSlipId { get; set; }
+
+    public TaxCategory TaxCategory { get; set; }
+
+    public decimal TaxRate { get; set; }
+
+    public decimal AmountExcludingTax { get; set; }
+
+    public decimal TaxAmount { get; set; }
+
+    /// <summary>手入力した消費税か（伝票単位のみ）。</summary>
+    public bool IsAdjusted { get; set; }
+}

@@ -240,6 +240,21 @@ public class SalesOrder : AuditableEntity
         Status = Lines.All(l => l.RemainingQuantity == 0) ? SalesOrderStatus.Shipped : SalesOrderStatus.PartiallyShipped;
     }
 
+    /// <summary>出荷の取消や赤伝で、出荷した数量を受注残に戻す。</summary>
+    public void CancelShipment(int lineNo, decimal quantity)
+    {
+        var line = Lines.SingleOrDefault(l => l.LineNo == lineNo)
+            ?? throw new DomainException($"受注に {lineNo} 行目はありません。");
+
+        if (quantity <= 0 || quantity > line.ShippedQuantity)
+        {
+            throw new DomainException($"{lineNo}行目：戻す数量が出荷済の数量と合いません。");
+        }
+
+        line.ShippedQuantity -= quantity;
+        Status = Lines.All(l => l.ShippedQuantity == 0) ? SalesOrderStatus.Ordered : SalesOrderStatus.PartiallyShipped;
+    }
+
     private static void Validate(SalesOrderLineSpec line, int lineNo)
     {
         if (line.Quantity <= 0)
