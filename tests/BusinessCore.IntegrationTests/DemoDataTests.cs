@@ -57,7 +57,7 @@ public class DemoDataTests(BusinessCoreWebFactory factory) : IClassFixture<Busin
             .Sum(g => g.OrderBy(i => i.ClosingDate).ThenBy(i => i.InvoiceNumber).Last().BilledAmount);
         var unbilledSales = await db.SalesSlips.Where(s => s.InvoiceId == null && s.SalesDate != null)
             .SumAsync(s => s.AmountExcludingTax + s.TaxAmount);
-        var unbilledReceipts = await db.Receipts.Where(r => r.InvoiceId == null).SumAsync(r => r.Amount + r.Fee);
+        var unbilledReceipts = await db.Receipts.Where(r => r.InvoiceId == null).SumAsync(r => r.Total);
         Assert.Equal(receivable, billed + unbilledSales - unbilledReceipts);
 
         await seeder.SeedAsync();

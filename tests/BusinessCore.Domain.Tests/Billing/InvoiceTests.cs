@@ -10,6 +10,7 @@ namespace BusinessCore.Domain.Tests.Billing;
 public class InvoiceTests
 {
     private const int Customer = 7;
+    private static readonly decimal[] ExpectedTaxes = [8m, 10m, 0m];
     private static readonly DateOnly Day = new(2027, 1, 10);
     private static readonly DateOnly Closing = new(2027, 1, 31);
 
@@ -29,9 +30,13 @@ public class InvoiceTests
         return slip;
     }
 
+    private static Receipt Register(params ReceiptLineSpec[] lines)
+        => Domain.Billing.Receipt.Register("RC", Customer, Day, lines, null, r => Journal(r.Total));
+
     private static Receipt Receipt(decimal amount, decimal fee = 0)
-        => Domain.Billing.Receipt.Register(
-            "RC", Customer, Day, ReceiptMethod.Transfer, amount, fee, null, r => Journal(r.Total));
+        => Register(fee == 0
+            ? [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount)]
+            : [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount), new ReceiptLineSpec(LineBehavior.BankFee, "手数料", fee)]);
 
     private static Invoice Close(decimal previous, IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts)
         => Invoice.Close(
@@ -100,12 +105,25 @@ public class InvoiceTests
     }
 
     [Theory]
-    [InlineData(ReceiptMethod.Cash, 100, 440)] // 手数料は振込だけ
-    [InlineData(ReceiptMethod.Transfer, 0, 0)]
-    [InlineData(ReceiptMethod.Transfer, 10.5, 0)]
-    public void 入金の金額を確認する(ReceiptMethod method, double amount, double fee)
-        => Assert.Throws<DomainException>(() => Domain.Billing.Receipt.Register(
-            "RC", Customer, Day, method, (decimal)amount, (decimal)fee, null, r => Journal(r.Total)));
+    [InlineData(LineBehavior.BankTransfer, 0)]
+    [InlineData(LineBehavior.BankTransfer, 10.5)]
+    [InlineData(LineBehavior.BankTransfer, -100)] // マイナスは入金差額だけ
+    [InlineData(LineBehavior.Discount, 100)] // 売上の区分は使えない
+    public void 入金の明細を確認する(LineBehavior behavior, double amount)
+        => Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(behavior, "区分", (decimal)amount)));
+
+    [Fact]
+    public void 値引きと売上割引は含まれる消費税を分ける()
+    {
+        var receipt = Register(
+            new ReceiptLineSpec(LineBehavior.ReceiptDiscount, "値引き", 108, TaxCategory.Reduced),
+            new ReceiptLineSpec(LineBehavior.CashDiscount, "売上割引", 110),
+            new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, TaxCategory.Standard));
+
+        Assert.Equal(718m, receipt.Total);
+        Assert.Equal(ExpectedTaxes, receipt.Lines.Select(l => l.TaxAmount));
+        Assert.Null(receipt.Lines[2].TaxCategory); // 相殺は消費税を持たない
+    }
 
     [Fact]
     public void 入金の取消はマイナスの伝票と赤仕訳()

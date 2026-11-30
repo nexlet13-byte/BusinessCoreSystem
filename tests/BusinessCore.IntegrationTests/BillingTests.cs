@@ -113,14 +113,17 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
         Assert.Equal(new DateOnly(2027, 3, 1), first.DueDate);
 
         // 入金して次の締め。振込手数料も売掛金から消す。
+        var transfer = await CategoryAsync("01");
+        var bankFee = await CategoryAsync("07");
         var (_, receiptToken) = await client.GetFormAsync("/Receipts/Create");
         IdFrom(await client.PostFormAsync("/Receipts/Create", receiptToken, new Dictionary<string, string>
         {
             ["CustomerId"] = $"{customer.Id}",
             ["ReceiptDate"] = "2027-02-10",
-            ["Method"] = "1",
-            ["Amount"] = "300",
-            ["Fee"] = "40",
+            ["Lines[0].LineCategoryId"] = $"{transfer}",
+            ["Lines[0].Amount"] = "300",
+            ["Lines[1].LineCategoryId"] = $"{bankFee}",
+            ["Lines[1].Amount"] = "40",
         }));
         await CloseAsync(client, "2027-02-20", customer.Id);
         var second = (await InvoicesAsync(customer.Id))[1];
@@ -148,6 +151,43 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
         var pdf = await client.GetAsync(new Uri($"/Invoices/Pdf/{first.Id}", UriKind.Relative));
         Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
         Assert.Equal("%PDF"u8.ToArray(), (await pdf.Content.ReadAsByteArrayAsync())[..4]);
+    }
+
+    private Task<int> CategoryAsync(string code)
+        => DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt && c.Code == code).Select(c => c.Id).SingleAsync());
+
+    [Fact]
+    public async Task 相殺と値引きと入金差額を1枚の入金で仕訳にする()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-MIX", Name = "複数明細" });
+        var offset = await CategoryAsync("06");
+        var discount = await CategoryAsync("08");
+        var difference = await CategoryAsync("10");
+        var (_, token) = await client.GetFormAsync("/Receipts/Create");
+
+        var response = await client.PostFormAsync("/Receipts/Create", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}",
+            ["ReceiptDate"] = "2027-02-10",
+            ["Lines[0].LineCategoryId"] = $"{offset}",
+            ["Lines[0].Amount"] = "1000",
+            ["Lines[1].LineCategoryId"] = $"{discount}",
+            ["Lines[1].Amount"] = "108",
+            ["Lines[1].TaxCategory"] = "2",
+            ["Lines[2].LineCategoryId"] = $"{difference}",
+            ["Lines[2].Amount"] = "-3",
+        });
+
+        var id = IdFrom(response);
+        var journal = await DbAsync(db => db.Receipts.Where(r => r.Id == id)
+            .SelectMany(r => r.JournalEntry!.Lines)
+            .Join(db.Accounts, l => l.AccountId, a => a.Id, (l, a) => new { a.Name, l.Debit, l.Credit, l.LineNo })
+            .OrderBy(x => x.LineNo)
+            .ToListAsync());
+        Assert.Equal(
+            ["買掛金 1000/0", "売上 100/0", "仮受消費税 8/0", "雑収入 0/3", "売掛金 0/1105"],
+            journal.Select(x => $"{x.Name} {x.Debit:0}/{x.Credit:0}"));
     }
 
     [Fact]
