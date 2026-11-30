@@ -119,6 +119,8 @@ dotnet test
 
 ## 帳票とライセンス
 
+郵便番号からの住所検索は、日本郵便の[郵便番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html)（日本郵便は著作権を主張せず、自由に配布できる）を同梱しています。更新は `tools/build-postal-data.js` で作り直します。
+
 帳票の PDF は [QuestPDF](https://www.questpdf.com/)（Community ライセンス：個人や年間売上100万米ドル未満の組織は無料）で作成しています。日本語フォントは Noto Sans JP（[SIL Open Font License](src/BusinessCore.Infrastructure/Reports/Fonts/LICENSE.txt)）を同梱しています。
 
 ## デプロイ

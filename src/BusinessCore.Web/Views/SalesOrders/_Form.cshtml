@@ -38,12 +38,12 @@
             <input asp-for="DeliveryName" class="form-control js-delivery" placeholder="空欄なら得意先に納入" />
             <span asp-validation-for="DeliveryName" class="text-danger small"></span>
         </div>
-        <div class="col-md-2">
+        <div class="col-md-3">
             <label asp-for="DeliveryPostalCode" class="form-label"></label>
-            <input asp-for="DeliveryPostalCode" class="form-control js-delivery js-delivery-detail" />
+            <input asp-for="DeliveryPostalCode" class="form-control js-delivery js-delivery-detail" data-postal-target="#DeliveryAddress" />
             <span asp-validation-for="DeliveryPostalCode" class="text-danger small"></span>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
             <label asp-for="DeliveryAddress" class="form-label"></label>
             <input asp-for="DeliveryAddress" class="form-control js-delivery js-delivery-detail" />
             <span asp-validation-for="DeliveryAddress" class="text-danger small"></span>

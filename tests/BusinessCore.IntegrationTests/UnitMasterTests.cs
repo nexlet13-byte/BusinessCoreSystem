@@ -53,6 +53,19 @@ public class UnitMasterTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     [Fact]
+    public async Task 郵便番号から住所を引ける()
+    {
+        var client = await ClientAsync();
+
+        var found = await client.GetStringAsync("/Lookup/Address?postalCode=" + Uri.EscapeDataString("１００-0001"));
+        var missing = await client.GetAsync(new Uri("/Lookup/Address?postalCode=000", UriKind.Relative));
+
+        using var json = System.Text.Json.JsonDocument.Parse(found);
+        Assert.Equal("東京都千代田区千代田", json.RootElement.GetProperty("address").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task 同じコードや長すぎる名称は登録できない()
     {
         var client = await ClientAsync();

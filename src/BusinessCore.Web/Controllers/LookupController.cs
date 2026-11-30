@@ -1,3 +1,4 @@
+using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -5,8 +6,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>虫眼鏡の検索（Ajax）。</summary>
-public sealed class LookupController(MasterLookupService service) : AppController
+public sealed class LookupController(MasterLookupService service, IPostalAddressLookup addresses) : AppController
 {
+    [HttpGet]
+    public IActionResult Address(string? postalCode)
+        => addresses.Find(postalCode) is { } address ? Json(new { address }) : NotFound();
+
     [HttpGet]
     public async Task<IActionResult> Search(
         LookupType type, string? keyword, int page = 1, bool includeInactive = false, int? parentId = null,
