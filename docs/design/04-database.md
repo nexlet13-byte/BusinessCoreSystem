@@ -205,6 +205,9 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | DeliveryName | nvarchar(100) | ○ |  | 納入先名（null=得意先に納入） |
 | DeliveryPhone | nvarchar(20) | ○ |  | 納入先電話番号（受注時点） |
 | DeliveryPostalCode | nvarchar(8) | ○ |  | 納入先郵便番号（受注時点） |
+| AmountRounding | int |  |  | 受注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上） |
+| TaxRounding | int |  |  | 受注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上） |
+| TaxUnit | int |  |  | 受注時点の消費税の計算単位（1=請求、2=伝票、3=明細） |
 
 一意制約：(OrderNumber)
 
