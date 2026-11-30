@@ -15,7 +15,8 @@ public sealed record SalesOrderListItem(
 
 public sealed record SalesOrderLineDetail(
     int LineNo, string ProductCode, string ProductName, string Unit, decimal Quantity, decimal UnitPrice,
-    TaxCategory TaxCategory, decimal Amount, decimal ShippedQuantity, decimal RemainingQuantity);
+    TaxCategory TaxCategory, decimal Amount, decimal ShippedQuantity, decimal RemainingQuantity,
+    string CategoryName, decimal LostQuantity);
 
 public sealed record SalesOrderDetail(
     int Id, string OrderNumber, DateOnly OrderDate, DateOnly? RequestedDeliveryDate,

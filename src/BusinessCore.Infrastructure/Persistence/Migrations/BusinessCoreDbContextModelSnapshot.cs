@@ -960,6 +960,67 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Masters.LineCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Behavior")
+                        .HasColumnType("int")
+                        .HasComment("扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SlipKind")
+                        .HasColumnType("int")
+                        .HasComment("伝票（1=受注、2=売上）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SlipKind", "Code")
+                        .IsUnique();
+
+                    b.ToTable("LineCategories", null, t =>
+                        {
+                            t.HasComment("明細の区分マスタ");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -1254,10 +1315,28 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("税抜金額（円）");
 
+                    b.Property<int>("Behavior")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+
+                    b.Property<string>("CategoryName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("受注")
+                        .HasComment("区分名（受注時点）");
+
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
 
-                    b.Property<int>("ProductId")
+                    b.Property<decimal>("LostQuantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasComment("失注にした数量");
+
+                    b.Property<int?>("ProductId")
                         .HasColumnType("int");
 
                     b.Property<string>("ProductName")
@@ -1507,6 +1586,19 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("税抜金額（円）");
 
+                    b.Property<int>("Behavior")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+
+                    b.Property<string>("CategoryName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("受注")
+                        .HasComment("区分名");
+
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
 
@@ -1514,7 +1606,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("出荷元の受注の行番号");
 
-                    b.Property<int>("ProductId")
+                    b.Property<int?>("ProductId")
                         .HasColumnType("int");
 
                     b.Property<string>("ProductName")
@@ -1956,8 +2048,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasOne("BusinessCore.Domain.Masters.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("BusinessCore.Domain.Sales.SalesOrder", null)
                         .WithMany("Lines")
@@ -2030,8 +2121,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasOne("BusinessCore.Domain.Masters.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("BusinessCore.Domain.Sales.SalesSlip", null)
                         .WithMany("Lines")

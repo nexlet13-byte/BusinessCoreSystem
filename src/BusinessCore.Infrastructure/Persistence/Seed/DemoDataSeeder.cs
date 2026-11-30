@@ -178,6 +178,12 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         await ReceiveAsync("C0001", Day(thisMonth, 25), ReceiptMethod.Note, 0.6m, 0, ct);
         await OrderAsync("C0006", Day(thisMonth, 24), null, ct, ("P-3001", 24), ("P-3002", 10));
         await OrderAsync("C0001", Day(thisMonth, 26), "D02", ct, ("P-2002", 3));
+        var lost = await OrderAsync("C0006", Day(thisMonth, 8), null, ct, ("P-2001", 6));
+        await RunAsync<SalesOrderService, bool>(async s =>
+        {
+            await s.SetLostAsync(lost, 1, restore: false, string.Empty, ct);
+            return true;
+        });
         var cancelled = await OrderAsync("C0007", Day(thisMonth, 25), null, ct, ("P-1002", 5));
         await RunAsync<SalesOrderService, bool>(async s =>
         {

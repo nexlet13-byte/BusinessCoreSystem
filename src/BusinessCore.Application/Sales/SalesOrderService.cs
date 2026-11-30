@@ -68,7 +68,7 @@ public sealed class SalesOrderService(
         var order = await FindAsync(db.SalesOrders.AsNoTracking(), id, ct);
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
 
-        var productIds = order.Lines.Select(l => l.ProductId).ToList();
+        var productIds = order.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.AsNoTracking()
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.Code, ct);
@@ -88,8 +88,8 @@ public sealed class SalesOrderService(
                 : new DeliveryInfo(order.DeliveryDestinationId, order.DeliveryName, order.DeliveryPostalCode,
                     order.DeliveryAddress, order.DeliveryPhone),
             lines.Select(l => new SalesOrderLineDetail(
-                l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
-                l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity)).ToList(),
+                l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
+                l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity, l.CategoryName, l.LostQuantity)).ToList(),
             totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion));
     }
 
@@ -114,8 +114,13 @@ public sealed class SalesOrderService(
         var order = await FindAsync(db.SalesOrders.AsNoTracking(), id, ct);
         if (!order.CanModify)
         {
-            throw new DomainException("出荷が始まった受注や取り消した受注は変更できません。");
+            throw new DomainException("出荷が始まった受注や、取消・失注のある受注は変更できません。");
         }
+
+        var categories = await LineCategoriesAsync(ct);
+        int? CategoryIdOf(SalesOrderLine l)
+            => (categories.FirstOrDefault(c => c.Behavior == l.Behavior && c.Name == l.CategoryName)
+                ?? categories.FirstOrDefault(c => c.Behavior == l.Behavior))?.Id;
 
         return (order.OrderNumber, new SalesOrderInput
         {
@@ -134,7 +139,12 @@ public sealed class SalesOrderService(
                 .Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount })
                 .ToList(),
             Lines = order.Lines.OrderBy(l => l.LineNo)
-                .Select(l => new SalesOrderLineInput { ProductId = l.ProductId, Quantity = l.Quantity, UnitPrice = l.UnitPrice })
+                .Select(l => new SalesOrderLineInput
+                {
+                    LineCategoryId = CategoryIdOf(l), ProductId = l.ProductId, Quantity = l.Quantity, UnitPrice = l.UnitPrice,
+                    ProductName = l.ProductId is null ? l.ProductName : null, Unit = l.ProductId is null ? l.Unit : null,
+                    TaxCategory = l.TaxCategory,
+                })
                 .ToList(),
             RowVersion = Convert.ToBase64String(order.RowVersion),
         });
@@ -172,15 +182,48 @@ public sealed class SalesOrderService(
         await SaveWithConcurrencyCheckAsync(order, rowVersion, ct);
     }
 
+    /// <summary>受注の入力で選べる区分（コード順）。</summary>
+    public async Task<IReadOnlyList<LineCategory>> LineCategoriesAsync(CancellationToken ct = default)
+        => await db.LineCategories.AsNoTracking()
+            .Where(c => c.SlipKind == SlipKind.SalesOrder && c.IsActive)
+            .OrderBy(c => c.Code)
+            .ToListAsync(ct);
+
+    /// <summary>明細の受注残を失注にする（<paramref name="restore"/> なら取り消す）。</summary>
+    public async Task SetLostAsync(int id, int lineNo, bool restore, string rowVersion, CancellationToken ct = default)
+    {
+        var order = await FindAsync(db.SalesOrders, id, ct);
+        if (restore)
+        {
+            order.RestoreLost(lineNo);
+        }
+        else
+        {
+            order.MarkLost(lineNo);
+        }
+
+        // 明細だけの変更でも受注の行バージョンを進め、同時の出荷と競合しないようにする。
+        db.MarkModified(order);
+        await SaveWithConcurrencyCheckAsync(order, rowVersion, ct);
+    }
+
+    /// <summary>区分の指定がなければ通常の明細。</summary>
+    private static (LineBehavior Behavior, string Name) CategoryOf(SalesOrderLineInput line, IReadOnlyList<LineCategory> categories)
+        => categories.FirstOrDefault(c => c.Id == line.LineCategoryId) is { } category
+            ? (category.Behavior, category.Name)
+            : (LineBehavior.Normal, "受注");
+
     /// <summary>入力中の明細から合計を計算する（画面のプレビュー用）。入力が済んでいない行は無視する。</summary>
     public async Task<SalesOrderTotals> PreviewTotalsAsync(SalesOrderInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        var lineCategories = await LineCategoriesAsync(ct);
         var complete = input.Lines
-            .Where(l => l is { ProductId: not null, Quantity: > 0 and <= 999999, UnitPrice: >= 0 and <= 999999999 })
+            .Where(l => l is { Quantity: > 0 and <= 999999, UnitPrice: >= 0 and <= 999999999 }
+                && (l.ProductId is not null || !CategoryOf(l, lineCategories).Behavior.UsesProduct()))
             .ToList();
-        var productIds = complete.Select(l => l.ProductId!.Value).ToList();
+        var productIds = complete.Select(l => l.ProductId).OfType<int>().ToList();
         var categories = await db.Products.AsNoTracking()
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
@@ -189,9 +232,9 @@ public sealed class SalesOrderService(
         var existing = input.OrderId is { } orderId
             ? await db.SalesOrders.AsNoTracking().Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId, ct)
             : null;
-        foreach (var line in existing?.Lines ?? [])
+        foreach (var line in existing?.Lines.Where(l => l.ProductId is not null) ?? [])
         {
-            categories[line.ProductId] = line.TaxCategory;
+            categories[line.ProductId!.Value] = line.TaxCategory;
         }
 
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
@@ -199,10 +242,11 @@ public sealed class SalesOrderService(
         var date = input.OrderDate ?? timeProvider.Today();
 
         var lines = complete
-            .Where(l => categories.ContainsKey(l.ProductId!.Value))
-            .Select(l => new TaxableLine(
-                SalesOrderLine.CalculateAmount(l.Quantity!.Value, l.UnitPrice!.Value, settings.AmountRounding),
-                TaxRateTable.Get(categories[l.ProductId!.Value], date)));
+            .Select(l => (Line: l, CategoryOf(l, lineCategories).Behavior))
+            .Where(x => !x.Behavior.UsesProduct() || categories.ContainsKey(x.Line.ProductId!.Value))
+            .Select(x => new TaxableLine(
+                SalesOrderLine.CalculateAmount(x.Line.Quantity!.Value, x.Line.UnitPrice!.Value, settings.AmountRounding, x.Behavior),
+                TaxRateTable.Get(x.Behavior.UsesProduct() ? categories[x.Line.ProductId!.Value] : x.Line.TaxCategory, date)));
 
         return new SalesOrderTotals(SalesTax.Calculate(lines, settings, EnteredTax(input)), settings);
     }
@@ -227,23 +271,44 @@ public sealed class SalesOrderService(
             var unitIds = products.Values.Select(p => p.UnitId).ToList();
             var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
+        var lineCategories = await LineCategoriesAsync(ct);
         var specs = input.Lines.Select((line, index) =>
         {
+            var (behavior, categoryName) = CategoryOf(line, lineCategories);
+            if (!behavior.UsesProduct())
+            {
+                var name = string.IsNullOrWhiteSpace(line.ProductName) ? null : line.ProductName.Trim();
+                if (name is null && behavior == LineBehavior.Misc)
+                {
+                    throw new DomainException($"{index + 1}行目：品名を入力してください。");
+                }
+
+                return new SalesOrderLineSpec(
+                    null, name ?? categoryName, string.IsNullOrWhiteSpace(line.Unit) ? "式" : line.Unit.Trim(),
+                    line.Quantity ?? 0, line.UnitPrice ?? -1, line.TaxCategory, behavior, categoryName);
+            }
+
+            if (line.ProductId is null)
+            {
+                throw new DomainException($"{index + 1}行目：商品を選択してください。");
+            }
+
             // すでに受注にある商品は、受注した時点の商品名・単位・税区分を引き継ぐ。
             var existing = order.Lines.FirstOrDefault(l => l.ProductId == line.ProductId);
-            var product = products.GetValueOrDefault(line.ProductId ?? 0);
+            var product = products.GetValueOrDefault(line.ProductId.Value);
             if (existing is null && product is not { IsActive: true })
             {
                 throw new DomainException($"{index + 1}行目：選択した商品は使えません。");
             }
 
             return new SalesOrderLineSpec(
-                line.ProductId!.Value,
+                line.ProductId,
                 existing?.ProductName ?? product!.Name,
                 existing?.Unit ?? units[product!.UnitId],
                 line.Quantity ?? 0,
                 line.UnitPrice ?? -1,
-                existing?.TaxCategory ?? product!.TaxCategory);
+                existing?.TaxCategory ?? product!.TaxCategory,
+                behavior, categoryName);
         }).ToList();
 
         // 担当者を指定しない場合は、操作しているユーザーの社員にする（紐づけがなければ未設定）。

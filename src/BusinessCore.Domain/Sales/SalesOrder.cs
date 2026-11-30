@@ -19,11 +19,16 @@ public enum SalesOrderStatus
 
     [Display(Name = "取消")]
     Cancelled = 9,
+
+    /// <summary>出荷せずに、受注残のすべてを失注にした。</summary>
+    [Display(Name = "失注")]
+    Lost = 5,
 }
 
 /// <summary>受注明細に指定する内容。商品名・単位・税区分は受注した時点の値を保存する。</summary>
 public sealed record SalesOrderLineSpec(
-    int ProductId, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, TaxCategory TaxCategory);
+    int? ProductId, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, TaxCategory TaxCategory,
+    LineBehavior Behavior = LineBehavior.Normal, string CategoryName = "受注");
 
 /// <summary>
 /// 受注。受注は簿記上の取引ではない（資産・負債が動かない）ので、仕訳は作らない。
@@ -83,7 +88,7 @@ public class SalesOrder : AuditableEntity
     public decimal AmountExcludingTax => Lines.Sum(l => l.Amount);
 
     /// <summary>出荷が始まる前だけ、内容の変更と取消ができる。</summary>
-    public bool CanModify => Status == SalesOrderStatus.Ordered;
+    public bool CanModify => Status == SalesOrderStatus.Ordered && Lines.All(l => l.LostQuantity == 0);
 
     /// <summary>
     /// 受注内容を設定する（新規登録と変更で共通）。
@@ -218,9 +223,9 @@ public class SalesOrder : AuditableEntity
     /// <summary>出荷した数量を記録して、受注の状態を進める。受注残を超える出荷はできない。</summary>
     public void RecordShipment(int lineNo, decimal quantity)
     {
-        if (Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped)
+        if (Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped or SalesOrderStatus.Lost)
         {
-            throw new DomainException("取消または出荷済の受注は出荷できません。");
+            throw new DomainException("取消、出荷済、失注の受注は出荷できません。");
         }
 
         var line = Lines.SingleOrDefault(l => l.LineNo == lineNo)
@@ -237,7 +242,51 @@ public class SalesOrder : AuditableEntity
         }
 
         line.ShippedQuantity += quantity;
-        Status = Lines.All(l => l.RemainingQuantity == 0) ? SalesOrderStatus.Shipped : SalesOrderStatus.PartiallyShipped;
+        RecalculateStatus();
+    }
+
+    /// <summary>明細の受注残を失注にする。出荷しないので、受注残から消える。</summary>
+    public void MarkLost(int lineNo)
+    {
+        var line = FindLine(lineNo);
+        if (Status == SalesOrderStatus.Cancelled || line.RemainingQuantity <= 0)
+        {
+            throw new DomainException($"{lineNo}行目には受注残がありません。");
+        }
+
+        line.LostQuantity += line.RemainingQuantity;
+        RecalculateStatus();
+    }
+
+    /// <summary>失注を取り消して、受注残に戻す。</summary>
+    public void RestoreLost(int lineNo)
+    {
+        var line = FindLine(lineNo);
+        if (Status == SalesOrderStatus.Cancelled || line.LostQuantity <= 0)
+        {
+            throw new DomainException($"{lineNo}行目は失注していません。");
+        }
+
+        line.LostQuantity = 0;
+        RecalculateStatus();
+    }
+
+    private SalesOrderLine FindLine(int lineNo)
+        => Lines.SingleOrDefault(l => l.LineNo == lineNo)
+            ?? throw new DomainException($"受注に {lineNo} 行目はありません。");
+
+    /// <summary>出荷済と失注の数量から状態を決める。</summary>
+    private void RecalculateStatus()
+    {
+        var shipped = Lines.Any(l => l.ShippedQuantity > 0);
+        var remaining = Lines.Any(l => l.RemainingQuantity > 0);
+        Status = (shipped, remaining) switch
+        {
+            (true, true) => SalesOrderStatus.PartiallyShipped,
+            (true, false) => SalesOrderStatus.Shipped,
+            (false, true) => SalesOrderStatus.Ordered,
+            _ => SalesOrderStatus.Lost,
+        };
     }
 
     /// <summary>出荷の取消や赤伝で、出荷した数量を受注残に戻す。</summary>
@@ -252,7 +301,7 @@ public class SalesOrder : AuditableEntity
         }
 
         line.ShippedQuantity -= quantity;
-        Status = Lines.All(l => l.ShippedQuantity == 0) ? SalesOrderStatus.Ordered : SalesOrderStatus.PartiallyShipped;
+        RecalculateStatus();
     }
 
     private static void Validate(SalesOrderLineSpec line, int lineNo)

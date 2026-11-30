@@ -91,7 +91,12 @@
             {
                 <tr>
                     <td>@l.LineNo</td>
-                    <td><span class="font-monospace small text-muted">@Model.ProductCodes[l.ProductId]</span> @l.ProductName</td>
+                    <td><span class="font-monospace small text-muted">@Model.ProductCodes.GetValueOrDefault(l.ProductId ?? 0)</span> @l.ProductName
+                        @if (l.Behavior != LineBehavior.Normal)
+                        {
+                            <span class="badge text-bg-light border ms-1">@l.CategoryName</span>
+                        }
+                    </td>
                     <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
                     <td>@l.Unit</td>
                     <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>

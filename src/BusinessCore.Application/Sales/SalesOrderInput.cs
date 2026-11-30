@@ -64,11 +64,42 @@ public sealed class TaxAdjustmentInput
     public decimal? TaxAmount { get; set; }
 }
 
+/// <summary>商品か品名のどちらかが必要。</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ProductOrNameAttribute : ValidationAttribute
+{
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+    {
+        ArgumentNullException.ThrowIfNull(validationContext);
+        return value is null && validationContext.ObjectInstance is SalesOrderLineInput line && string.IsNullOrWhiteSpace(line.ProductName)
+            ? new ValidationResult("商品を選択してください。", [nameof(SalesOrderLineInput.ProductId)])
+            : ValidationResult.Success;
+    }
+}
+
 public sealed class SalesOrderLineInput
 {
+    [Display(Name = "区分")]
+    public int? LineCategoryId { get; set; }
+
+    /// <summary>
+    /// 商品を選ぶ区分では必須（区分の扱いで決まるので、サービスでも確認する）。
+    /// 品名を入力する区分の画面は、区分名を品名の初期値にする。
+    /// </summary>
     [Display(Name = "商品")]
-    [Required(ErrorMessage = "{0}を選択してください。")]
+    [ProductOrName]
     public int? ProductId { get; set; }
+
+    [Display(Name = "品名")]
+    [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? ProductName { get; set; }
+
+    [Display(Name = "単位")]
+    [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Unit { get; set; }
+
+    [Display(Name = "税区分")]
+    public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
     [Display(Name = "数量")]
     [Required(ErrorMessage = "{0}を入力してください。")]

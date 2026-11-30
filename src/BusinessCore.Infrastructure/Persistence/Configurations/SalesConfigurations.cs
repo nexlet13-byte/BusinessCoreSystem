@@ -67,6 +67,11 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
         builder.Ignore(l => l.RemainingQuantity);
+        builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasDefaultValue("受注")
+            .HasComment("区分名（受注時点）");
+        builder.Property(l => l.Behavior).HasDefaultValue(LineBehavior.Normal).ValueGeneratedNever()
+            .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+        builder.Property(l => l.LostQuantity).HasComment("失注にした数量");
 
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
     }

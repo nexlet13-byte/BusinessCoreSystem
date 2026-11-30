@@ -35,6 +35,7 @@ public sealed partial class DataSeeder(
         await SeedUnitsAsync(ct);
         await SeedEmployeesAsync(ct);
         await SeedHolidaysAsync(ct);
+        await SeedLineCategoriesAsync(ct);
         if (includeSampleData)
         {
             await SeedSampleMastersAsync(ct);
@@ -181,6 +182,28 @@ public sealed partial class DataSeeder(
             });
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private async Task SeedLineCategoriesAsync(CancellationToken ct)
+    {
+        if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.SalesOrder, ct))
+        {
+            return;
+        }
+
+        (string Code, string Name, LineBehavior Behavior)[] categories =
+        [
+            ("01", "受注", LineBehavior.Normal),
+            ("02", "値引き", LineBehavior.Discount),
+            ("03", "サンプル", LineBehavior.Sample),
+            ("04", "送料・手数料", LineBehavior.Fee),
+            ("05", "諸口", LineBehavior.Misc),
+        ];
+        db.LineCategories.AddRange(categories.Select(c => new LineCategory
+        {
+            SlipKind = SlipKind.SalesOrder, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
+        }));
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task SeedHolidaysAsync(CancellationToken ct)

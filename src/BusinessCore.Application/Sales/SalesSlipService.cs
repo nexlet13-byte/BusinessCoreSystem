@@ -85,9 +85,9 @@ public sealed class SalesSlipService(
     public async Task<(ShipSource Source, SalesSlipInput Input)> PrepareAsync(int orderId, CancellationToken ct = default)
     {
         var order = await FindOrderAsync(db.SalesOrders.AsNoTracking(), orderId, ct);
-        if (order.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped)
+        if (order.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped or SalesOrderStatus.Lost)
         {
-            throw new DomainException("取消または出荷済の受注は出荷できません。");
+            throw new DomainException("取消、出荷済、失注の受注は出荷できません。");
         }
 
         var source = await GetSourceAsync(order, ct);
@@ -208,7 +208,7 @@ public sealed class SalesSlipService(
         var billingName = await db.Customers.Where(c => c.Id == slip.BillingCustomerId).Select(c => c.Name).SingleAsync(ct);
         var staffName = await db.Employees.Where(e => e.Id == slip.StaffEmployeeId).Select(e => e.Name).FirstOrDefaultAsync(ct);
         var departmentName = await db.Departments.Where(d => d.Id == slip.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync(ct);
-        var productIds = slip.Lines.Select(l => l.ProductId).ToList();
+        var productIds = slip.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
 
         var reversalOf = await ReferenceAsync(s => s.Id == slip.ReversalOfId, ct);
@@ -241,7 +241,7 @@ public sealed class SalesSlipService(
     private async Task<ShipSource> GetSourceAsync(SalesOrder order, CancellationToken ct)
     {
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
-        var productIds = order.Lines.Select(l => l.ProductId).ToList();
+        var productIds = order.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
 
         return new ShipSource(
@@ -249,7 +249,7 @@ public sealed class SalesSlipService(
             customer.RevenueRecognitionBasis,
             order.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new ShipSourceLine(
-                    l.LineNo, codes[l.ProductId], l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
+                    l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
                     l.RemainingQuantity))
                 .ToList());
     }

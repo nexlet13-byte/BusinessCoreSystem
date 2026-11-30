@@ -39,6 +39,8 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<Holiday> Holidays => Set<Holiday>();
 
+    public DbSet<LineCategory> LineCategories => Set<LineCategory>();
+
     public DbSet<Employee> Employees => Set<Employee>();
 
     public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();

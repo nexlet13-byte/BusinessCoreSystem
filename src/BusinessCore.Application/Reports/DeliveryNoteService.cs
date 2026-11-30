@@ -44,7 +44,7 @@ public sealed class DeliveryNoteService(IAppDbContext db, IDeliveryNoteRenderer 
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == slip.CustomerId, ct);
         var orderNumber = await db.SalesOrders.Where(o => o.Id == slip.SalesOrderId).Select(o => o.OrderNumber).SingleAsync(ct);
         var staff = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == slip.StaffEmployeeId, ct);
-        var productIds = slip.Lines.Select(l => l.ProductId).ToList();
+        var productIds = slip.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
 
         var qualified = slip.TaxUnit == TaxCalculationUnit.Slip;
@@ -63,7 +63,7 @@ public sealed class DeliveryNoteService(IAppDbContext db, IDeliveryNoteRenderer 
             staff?.Name, slip.Note,
             slip.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new DeliveryNoteLine(
-                    l.LineNo, codes[l.ProductId], l.ProductName, l.Quantity, l.Unit, l.UnitPrice, l.Amount,
+                    l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Quantity, l.Unit, l.UnitPrice, l.Amount,
                     l.TaxCategory == TaxCategory.Reduced))
                 .ToList(),
             slip.Taxes.OrderByDescending(t => t.TaxRate)

@@ -39,6 +39,8 @@ public interface IAppDbContext
 
     DbSet<Holiday> Holidays { get; }
 
+    DbSet<LineCategory> LineCategories { get; }
+
     DbSet<Employee> Employees { get; }
 
     DbSet<UnitOfMeasure> Units { get; }

@@ -130,6 +130,20 @@ internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguratio
     }
 }
 
+internal sealed class LineCategoryConfiguration : IEntityTypeConfiguration<LineCategory>
+{
+    public void Configure(EntityTypeBuilder<LineCategory> builder)
+    {
+        builder.ToTable("LineCategories", t => t.HasComment("明細の区分マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(c => new { c.SlipKind, c.Code }).IsUnique();
+        builder.Property(c => c.SlipKind).HasComment("伝票（1=受注、2=売上）");
+        builder.Property(c => c.Code).HasMaxLength(10).IsRequired();
+        builder.Property(c => c.Name).HasMaxLength(LineCategory.NameMaxLength).IsRequired();
+        builder.Property(c => c.Behavior).HasComment("扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+    }
+}
+
 internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
 {
     public void Configure(EntityTypeBuilder<Holiday> builder)

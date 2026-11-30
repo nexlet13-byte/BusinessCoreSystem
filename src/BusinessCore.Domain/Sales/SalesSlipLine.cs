@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Sales;
@@ -14,7 +15,11 @@ public class SalesSlipLine
     /// <summary>出荷元の受注の行番号。</summary>
     public int OrderLineNo { get; set; }
 
-    public int ProductId { get; set; }
+    public int? ProductId { get; set; }
+
+    public string CategoryName { get; set; } = "受注";
+
+    public LineBehavior Behavior { get; set; } = LineBehavior.Normal;
 
     public string ProductName { get; set; } = string.Empty;
 

@@ -81,7 +81,7 @@
     var removed = false;
     $body.children("tr").each(function () {
       var $row = $(this);
-      var blank = $row.find(".js-lookup-code, input[name$='.Quantity'], input[name$='.UnitPrice']")
+      var blank = $row.find(".js-lookup-code, input[name$='.ProductName'], input[name$='.Quantity'], input[name$='.UnitPrice']")
         .filter(function () { return this.value.trim() !== ""; }).length === 0;
       if (blank && $body.children("tr").length > 1) {
         $row.remove();
@@ -141,12 +141,43 @@
     schedulePreview();
   });
 
+  // 区分によって、商品を選ぶ行と品名を入力する行を切り替える。
+  $body.on("change", ".js-category", function () {
+    var $row = $(this).closest("tr");
+    var $option = $(this).find("option:selected");
+    var free = String($option.data("free")) === "1";
+    $row.find(".js-product-part").toggleClass("d-none", free);
+    $row.find(".js-free-part").toggleClass("d-none", !free);
+    // 品名の初期値は区分名。打ち直した品名は残す。
+    var $name = $row.find("input[name$='.ProductName']");
+    var isDefault = !$name.val() || $(this).find("option").filter(function () { return $(this).data("name") === $name.val(); }).length > 0;
+    if (isDefault) {
+      $name.val(free ? $option.data("name") : "");
+    }
+    if (free) {
+      var $lookup = $row.find(".js-lookup");
+      $lookup.find(".js-lookup-id").val("");
+      $lookup.find(".js-lookup-code").val("").removeData("resolved");
+      $lookup.find(".js-lookup-name").text("").removeAttr("title");
+      var $quantity = $row.find("input[name$='.Quantity']");
+      if (!$quantity.val()) {
+        $quantity.val(1);
+      }
+    }
+    // サンプルは無償。
+    if (String($option.data("behavior")) === "3") {
+      $row.find("input[name$='.UnitPrice']").val(0);
+    }
+    schedulePreview();
+  });
+
   // 商品を選んだら、単位・税率・標準単価を反映する。
   $body.on("lookup:selected", ".js-lookup", function (event, product) {
     var $row = $(this).closest("tr");
     $row.find(".js-unit").text(product.unit);
     $row.find(".js-tax").text(product.taxLabel);
-    $row.find("input[name$='.UnitPrice']").val(product.unitPrice);
+    var sample = String($row.find(".js-category option:selected").data("behavior")) === "3";
+    $row.find("input[name$='.UnitPrice']").val(sample ? 0 : product.unitPrice);
     schedulePreview();
   });
 

@@ -160,12 +160,14 @@ public class SalesSlip : AuditableEntity
                 LineNo = slip.Lines.Count + 1,
                 OrderLineNo = orderLineNo,
                 ProductId = source.ProductId,
+                CategoryName = source.CategoryName,
+                Behavior = source.Behavior,
                 ProductName = source.ProductName,
                 Unit = source.Unit,
                 Quantity = quantity,
                 UnitPrice = source.UnitPrice,
                 TaxCategory = source.TaxCategory,
-                Amount = SalesOrderLine.CalculateAmount(quantity, source.UnitPrice, slip.AmountRounding),
+                Amount = SalesOrderLine.CalculateAmount(quantity, source.UnitPrice, slip.AmountRounding, source.Behavior),
             });
         }
 
@@ -261,7 +263,7 @@ public class SalesSlip : AuditableEntity
             Lines = Lines.Select(l => new SalesSlipLine
             {
                 LineNo = l.LineNo, OrderLineNo = l.OrderLineNo, ProductId = l.ProductId, ProductName = l.ProductName,
-                Unit = l.Unit, Quantity = -l.Quantity, UnitPrice = l.UnitPrice, TaxCategory = l.TaxCategory, Amount = -l.Amount,
+                Unit = l.Unit, CategoryName = l.CategoryName, Behavior = l.Behavior, Quantity = -l.Quantity, UnitPrice = l.UnitPrice, TaxCategory = l.TaxCategory, Amount = -l.Amount,
             }).ToList(),
             Taxes = Taxes.Select(t => new SalesSlipTax
             {

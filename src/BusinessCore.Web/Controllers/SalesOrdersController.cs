@@ -117,6 +117,23 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     }
 
 
+    /// <summary>明細の受注残を失注にする、または取り消す。</summary>
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> Lose(int id, int lineNo, bool restore, string rowVersion, CancellationToken ct)
+    {
+        if (await TryExecuteAsync(() => service.SetLostAsync(id, lineNo, restore, rowVersion, ct)))
+        {
+            SetSuccessMessage(restore ? $"{lineNo}行目の失注を取り消しました。" : $"{lineNo}行目の受注残を失注にしました。");
+        }
+        else
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     /// <summary>入力中の明細の合計と消費税（Ajax）。税計算はサーバー側だけで行う。</summary>
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpPost]
@@ -129,7 +146,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     /// <summary>何も入力していない明細行を取り除いて、入力チェックをやり直す。</summary>
     private void RemoveBlankLines(SalesOrderInput input)
     {
-        if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null }) > 0)
+        if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName)) > 0)
         {
             ModelState.Clear();
             TryValidateModel(input);
@@ -154,6 +171,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         var customers = await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct);
         ViewBag.CustomerItem = customers.Values.FirstOrDefault();
         ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
+        ViewBag.LineCategories = await service.LineCategoriesAsync(ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
         ViewBag.TotalsEditable = true;
         return View(viewName, input);

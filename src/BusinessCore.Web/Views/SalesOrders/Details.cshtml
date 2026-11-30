@@ -5,6 +5,8 @@
     var canEdit = (User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin)) && Model.CanModify;
     var canShip = (User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin))
         && Model.Status is BusinessCore.Domain.Sales.SalesOrderStatus.Ordered or BusinessCore.Domain.Sales.SalesOrderStatus.PartiallyShipped;
+    var canLose = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var notCancelled = Model.Status != BusinessCore.Domain.Sales.SalesOrderStatus.Cancelled;
     var slips = (IReadOnlyList<SalesSlipListItem>)ViewBag.Slips;
 }
 
@@ -74,6 +76,7 @@
         <thead class="table-light">
             <tr>
                 <th>行</th>
+                <th>区分</th>
                 <th>商品</th>
                 <th class="text-end">数量</th>
                 <th>単位</th>
@@ -82,6 +85,7 @@
                 <th class="text-end">金額（税抜）</th>
                 <th class="text-end">出荷済</th>
                 <th class="text-end">受注残</th>
+                <th class="text-end">失注</th>
             </tr>
         </thead>
         <tbody>
@@ -89,6 +93,7 @@
             {
                 <tr>
                     <td>@l.LineNo</td>
+                    <td>@l.CategoryName</td>
                     <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
                     <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
                     <td>@l.Unit</td>
@@ -97,6 +102,20 @@
                     <td class="text-end">@l.Amount.ToString("N0")</td>
                     <td class="text-end">@l.ShippedQuantity.ToString("#,##0.##")</td>
                     <td class="text-end">@l.RemainingQuantity.ToString("#,##0.##")</td>
+                    <td class="text-end text-nowrap">
+                        @(l.LostQuantity > 0 ? l.LostQuantity.ToString("#,##0.##") : "")
+                        @if (canLose && notCancelled && (l.RemainingQuantity > 0 || l.LostQuantity > 0))
+                        {
+                            var restore = l.LostQuantity > 0;
+                            <form asp-action="Lose" asp-route-id="@Model.Id" method="post" class="d-inline">
+                                <input type="hidden" name="lineNo" value="@l.LineNo" />
+                                <input type="hidden" name="restore" value="@(restore ? "true" : "false")" />
+                                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary py-0 ms-1"
+                                        data-confirm="@(restore ? $"{l.LineNo}行目の失注を取り消して受注残に戻します。" : $"{l.LineNo}行目の受注残を失注にします。")よろしいですか？">@(restore ? "戻す" : "失注にする")</button>
+                            </form>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
