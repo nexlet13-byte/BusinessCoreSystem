@@ -48,7 +48,10 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
             {
                 column.Item().AlignRight().Text($"伝票番号　{model.SlipNumber}");
                 column.Item().AlignRight().Text($"納品日　{model.ShipmentDate:yyyy年M月d日}");
-                column.Item().AlignRight().Text($"受注番号　{model.OrderNumber}");
+                if (model.OrderNumber.Length > 0)
+                {
+                    column.Item().AlignRight().Text($"受注番号　{model.OrderNumber}");
+                }
             });
         });
 

@@ -22,7 +22,14 @@
         {
             <a class="btn btn-primary" asp-action="DeliveryNote" asp-route-id="@slip.Id" target="_blank" rel="noopener">納品書 PDF</a>
         }
-        <a class="btn btn-outline-secondary" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.OrderId">受注 @Model.OrderNumber</a>
+        @if (Model.OrderId is not null)
+        {
+            <a class="btn btn-outline-secondary" asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.OrderId">受注 @Model.OrderNumber</a>
+        }
+        else
+        {
+            <span class="badge text-bg-info align-self-center">直接売上</span>
+        }
     </div>
 </div>
 
@@ -101,7 +108,13 @@
                     <td>@l.Unit</td>
                     <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
                     <td>@l.TaxCategory.DisplayName()</td>
-                    <td class="text-end">@l.Amount.ToString("N0")</td>
+                    <td class="text-end">
+                        @if (l.IsAmountOverridden)
+                        {
+                            <span class="badge text-bg-warning me-1">金額調整</span>
+                        }
+                        @l.Amount.ToString("N0")
+                    </td>
                 </tr>
             }
         </tbody>

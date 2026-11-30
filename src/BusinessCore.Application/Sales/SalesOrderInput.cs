@@ -101,6 +101,11 @@ public sealed class SalesOrderLineInput
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
+    /// <summary>金額を数量×単価から変える場合だけ入力する（値引きなどもプラスで入力）。</summary>
+    [Display(Name = "金額")]
+    [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Amount { get; set; }
+
     [Display(Name = "数量")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [Range(typeof(decimal), "0.01", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]

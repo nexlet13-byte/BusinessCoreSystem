@@ -14,15 +14,18 @@ namespace BusinessCore.Application.Sales;
 /// 出荷・売上の登録と取消。1つの操作（受注残の更新、伝票、仕訳）は1回の保存でまとめて反映する。
 /// </summary>
 public sealed class SalesSlipService(
-    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, JournalService journals)
+    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, JournalService journals,
+    LineSpecBuilder lineSpecs, ICurrentUser currentUser)
 {
     public Task<PagedResult<SalesSlipListItem>> SearchAsync(SalesSlipSearch search, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(search);
 
+        // 直接売上には受注がないので、受注は外部結合にする。
         var query =
             from s in db.SalesSlips.AsNoTracking()
-            join o in db.SalesOrders on s.SalesOrderId equals o.Id
+            join o in db.SalesOrders on s.SalesOrderId equals (int?)o.Id into orders
+            from o in orders.DefaultIfEmpty()
             join c in db.Customers on s.CustomerId equals c.Id
             select new { Slip = s, Order = o, Customer = c };
 
@@ -35,7 +38,7 @@ public sealed class SalesSlipService(
         var orderNumber = MasterLookupService.NormalizeCode(search.OrderNumber);
         if (orderNumber.Length > 0)
         {
-            query = query.Where(x => x.Order.OrderNumber.Contains(orderNumber));
+            query = query.Where(x => x.Order != null && x.Order.OrderNumber.Contains(orderNumber));
         }
 
         var customerCode = MasterLookupService.NormalizeCode(search.CustomerCode);
@@ -62,7 +65,8 @@ public sealed class SalesSlipService(
         return query
             .OrderByDescending(x => x.Slip.SlipNumber)
             .Select(x => new SalesSlipListItem(
-                x.Slip.Id, x.Slip.SlipNumber, x.Order.OrderNumber, x.Slip.ShipmentDate, x.Slip.SalesDate, x.Customer.Name,
+                x.Slip.Id, x.Slip.SlipNumber, x.Order == null ? null : x.Order.OrderNumber, x.Slip.ShipmentDate, x.Slip.SalesDate,
+                x.Customer.Name,
                 x.Slip.AmountExcludingTax, x.Slip.TaxAmount, x.Slip.Status, x.Slip.ReversalOfId != null))
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
@@ -123,7 +127,7 @@ public sealed class SalesSlipService(
             join line in order.Lines on entered.OrderLineNo equals line.LineNo
             where entered.Quantity is > 0 and <= 999999
             select new TaxableLine(
-                SalesOrderLine.CalculateAmount(entered.Quantity!.Value, line.UnitPrice, order.AmountRounding),
+                SalesSlip.ShipmentAmount(line, entered.Quantity!.Value, order.AmountRounding),
                 TaxRateTable.Get(line.TaxCategory, date));
 
         return new SalesOrderTotals(SalesTax.Calculate(lines, order.Settings, Entered(input)), order.Settings);
@@ -161,6 +165,57 @@ public sealed class SalesSlipService(
         return slip.Id;
     }
 
+    public Task<IReadOnlyList<Domain.Masters.LineCategory>> LineCategoriesAsync(CancellationToken ct = default)
+        => lineSpecs.CategoriesAsync(Domain.Masters.SlipKind.Sales, ct);
+
+    public DirectSaleInput NewDirectInput()
+        => new() { SalesDate = timeProvider.Today(), Lines = [new SalesOrderLineInput()] };
+
+    /// <summary>直接売上の入力中の合計（画面のプレビュー用）。</summary>
+    public async Task<SalesOrderTotals> PreviewDirectAsync(DirectSaleInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var settings = await SettingsForAsync(await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct), ct);
+        var lines = await lineSpecs.PreviewAsync(
+            input.Lines, Domain.Masters.SlipKind.Sales, [], settings.AmountRounding, input.SalesDate ?? timeProvider.Today(), ct);
+        return new SalesOrderTotals(SalesTax.Calculate(lines, settings, Entered(input.TaxAdjustments)), settings);
+    }
+
+    /// <summary>直接売上を登録して、売上日で計上する。</summary>
+    public async Task<int> CreateDirectAsync(DirectSaleInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
+        if (customer is not { IsActive: true })
+        {
+            throw new DomainException("選択した得意先は使えません。");
+        }
+
+        var date = input.SalesDate ?? throw new DomainException("売上日を入力してください。");
+        var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], ct);
+        var staff = await db.Employees.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
+
+        var slip = SalesSlip.Direct(
+            await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, customer.BillingCustomerId ?? customer.Id, date,
+            await SettingsForAsync(customer, ct), specs, staff?.Id, staff?.DepartmentId, Entered(input.TaxAdjustments), input.Note);
+        await PostAsync(slip, date, ct);
+
+        db.SalesSlips.Add(slip);
+        await db.SaveChangesAsync(ct);
+        return slip.Id;
+    }
+
+    /// <summary>得意先に請求先があれば請求先の設定、なければ得意先と会社の設定。</summary>
+    private async Task<Domain.Masters.TradeSettings> SettingsForAsync(Domain.Masters.Customer? customer, CancellationToken ct)
+    {
+        var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
+        var billing = customer?.BillingCustomerId is { } billingId
+            ? await db.Customers.AsNoTracking().SingleAsync(c => c.Id == billingId, ct)
+            : customer;
+        return Domain.Masters.TradeSettings.Resolve(company, billing);
+    }
+
     /// <summary>検収基準の出荷を、検収日で売上に計上する。</summary>
     public async Task AcceptAsync(int id, DateOnly acceptanceDate, string rowVersion, CancellationToken ct = default)
     {
@@ -174,7 +229,7 @@ public sealed class SalesSlipService(
     public async Task<int> ReverseAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips, id, ct);
-        var order = await FindOrderAsync(db.SalesOrders, slip.SalesOrderId, ct);
+        var order = slip.SalesOrderId is { } orderId ? await FindOrderAsync(db.SalesOrders, orderId, ct) : null;
         var slipNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
@@ -183,7 +238,11 @@ public sealed class SalesSlipService(
             original => original.Reverse(journalNumber, date, $"売上の取消 {slipNumber}（元伝票 {slip.SlipNumber}）"));
 
         db.SalesSlips.Add(red);
-        db.MarkModified(order);
+        if (order is not null)
+        {
+            db.MarkModified(order);
+        }
+
         SetRowVersion(slip, rowVersion);
         await SaveAsync(ct);
         return red.Id;
@@ -193,9 +252,13 @@ public sealed class SalesSlipService(
     public async Task CancelShipmentAsync(int id, string rowVersion, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips, id, ct);
-        var order = await FindOrderAsync(db.SalesOrders, slip.SalesOrderId, ct);
+        var order = slip.SalesOrderId is { } orderId ? await FindOrderAsync(db.SalesOrders, orderId, ct) : null;
         slip.CancelShipment(order);
-        db.MarkModified(order);
+        if (order is not null)
+        {
+            db.MarkModified(order);
+        }
+
         SetRowVersion(slip, rowVersion);
         await SaveAsync(ct);
     }
@@ -203,7 +266,7 @@ public sealed class SalesSlipService(
     public async Task<SalesSlipDetail> GetDetailAsync(int id, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips.AsNoTracking(), id, ct);
-        var orderNumber = await db.SalesOrders.Where(o => o.Id == slip.SalesOrderId).Select(o => o.OrderNumber).SingleAsync(ct);
+        var orderNumber = await db.SalesOrders.Where(o => o.Id == slip.SalesOrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync(ct);
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == slip.CustomerId, ct);
         var billingName = await db.Customers.Where(c => c.Id == slip.BillingCustomerId).Select(c => c.Name).SingleAsync(ct);
         var staffName = await db.Employees.Where(e => e.Id == slip.StaffEmployeeId).Select(e => e.Name).FirstOrDefaultAsync(ct);
@@ -274,8 +337,10 @@ public sealed class SalesSlipService(
             ]));
     }
 
-    private static Dictionary<TaxCategory, decimal> Entered(SalesSlipInput input)
-        => input.TaxAdjustments
+    private static Dictionary<TaxCategory, decimal> Entered(SalesSlipInput input) => Entered(input.TaxAdjustments);
+
+    private static Dictionary<TaxCategory, decimal> Entered(IEnumerable<TaxAdjustmentInput> adjustments)
+        => adjustments
             .Where(a => a.TaxAmount.HasValue)
             .GroupBy(a => a.TaxCategory)
             .ToDictionary(g => g.Key, g => g.Last().TaxAmount!.Value);

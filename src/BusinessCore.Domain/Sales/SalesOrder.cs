@@ -28,7 +28,7 @@ public enum SalesOrderStatus
 /// <summary>受注明細に指定する内容。商品名・単位・税区分は受注した時点の値を保存する。</summary>
 public sealed record SalesOrderLineSpec(
     int? ProductId, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, TaxCategory TaxCategory,
-    LineBehavior Behavior = LineBehavior.Normal, string CategoryName = "受注");
+    LineBehavior Behavior = LineBehavior.Normal, string CategoryName = "受注", decimal? Amount = null);
 
 /// <summary>
 /// 受注。受注は簿記上の取引ではない（資産・負債が動かない）ので、仕訳は作らない。

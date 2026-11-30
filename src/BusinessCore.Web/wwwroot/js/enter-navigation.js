@@ -73,7 +73,10 @@
       return;
     }
 
-    if (isLastRow && fields($form).filter(function () { return $.contains($row[0], this); }).last().is(element)) {
+    // 行の最後の項目（飛ばす欄は除く）で Enter を押したら、行を追加する。
+    if (isLastRow && fields($form).filter(function () {
+      return $.contains($row[0], this) && !$(this).is("[data-enter-skip]");
+    }).last().is(element)) {
       var $add = $($form.data("enterAdd"));
       if ($add.length && !$add.prop("disabled")) {
         $add.trigger("click"); // 追加した行のコードにカーソルが移る

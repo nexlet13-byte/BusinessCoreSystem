@@ -33,7 +33,8 @@ public class SalesSlip : AuditableEntity
 {
     public string SlipNumber { get; private set; } = string.Empty;
 
-    public int SalesOrderId { get; private set; }
+    /// <summary>出荷元の受注。直接売上は null。</summary>
+    public int? SalesOrderId { get; private set; }
 
     public int CustomerId { get; private set; }
 
@@ -160,19 +161,103 @@ public class SalesSlip : AuditableEntity
                 LineNo = slip.Lines.Count + 1,
                 OrderLineNo = orderLineNo,
                 ProductId = source.ProductId,
-                CategoryName = source.CategoryName,
+                CategoryName = source.Behavior == LineBehavior.Normal ? "売上" : source.CategoryName,
                 Behavior = source.Behavior,
+                IsAmountOverridden = source.IsAmountOverridden && quantity == source.Quantity,
                 ProductName = source.ProductName,
                 Unit = source.Unit,
                 Quantity = quantity,
                 UnitPrice = source.UnitPrice,
                 TaxCategory = source.TaxCategory,
-                Amount = SalesOrderLine.CalculateAmount(quantity, source.UnitPrice, slip.AmountRounding, source.Behavior),
+                Amount = ShipmentAmount(source, quantity, slip.AmountRounding),
             });
         }
 
         // 未計上の間も、納品する金額として税額を持つ。税率は出荷日で決める。
         var taxes = slip.CalculateTax(shipmentDate, enteredTax);
+        var error = taxes.Select(t => t.Error).FirstOrDefault(e => e is not null);
+        if (error is not null)
+        {
+            throw new DomainException(error);
+        }
+
+        slip.ApplyTax(taxes);
+        return slip;
+    }
+
+    /// <summary>
+    /// 出荷する分の金額。受注の明細を一度で全部出荷する場合は受注の金額（直接変えた金額を含む）、
+    /// 分割する場合は出荷数量×単価。
+    /// </summary>
+    public static decimal ShipmentAmount(SalesOrderLine source, decimal quantity, RoundingMode rounding)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return quantity == source.Quantity
+            ? source.Amount
+            : SalesOrderLine.CalculateAmount(quantity, source.UnitPrice, rounding, source.Behavior);
+    }
+
+    /// <summary>受注を通さない直接売上。登録したら <see cref="Post"/> で計上する。</summary>
+    public static SalesSlip Direct(
+        string number,
+        int customerId,
+        int billingCustomerId,
+        DateOnly salesDate,
+        TradeSettings settings,
+        IReadOnlyList<SalesOrderLineSpec> lines,
+        int? staffEmployeeId = null,
+        int? departmentId = null,
+        IReadOnlyDictionary<TaxCategory, decimal>? enteredTax = null,
+        string? note = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count is 0 or > SalesOrder.MaxLines)
+        {
+            throw new DomainException($"明細は1〜{SalesOrder.MaxLines}行で入力してください。");
+        }
+
+        var slip = new SalesSlip
+        {
+            SlipNumber = number,
+            CustomerId = customerId,
+            BillingCustomerId = billingCustomerId,
+            ShipmentDate = salesDate,
+            RecognitionBasis = RevenueRecognitionBasis.Shipment,
+            Status = SalesSlipStatus.AwaitingAcceptance,
+            TaxUnit = settings.TaxUnit,
+            TaxRounding = settings.TaxRounding,
+            AmountRounding = settings.AmountRounding,
+            StaffEmployeeId = staffEmployeeId,
+            DepartmentId = departmentId,
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+        };
+
+        foreach (var (line, index) in lines.Select((l, i) => (l, i)))
+        {
+            if (line.Quantity <= 0 || line.UnitPrice < 0)
+            {
+                throw new DomainException($"{index + 1}行目：数量は0より大きく、単価は0以上にしてください。");
+            }
+
+            var amount = SalesOrderLine.AmountOf(line.Quantity, line.UnitPrice, slip.AmountRounding, line.Behavior, line.Amount);
+            slip.Lines.Add(new SalesSlipLine
+            {
+                LineNo = index + 1,
+                ProductId = line.ProductId,
+                ProductName = line.ProductName,
+                Unit = line.Unit,
+                CategoryName = line.CategoryName,
+                Behavior = line.Behavior,
+                Quantity = line.Quantity,
+                UnitPrice = line.UnitPrice,
+                TaxCategory = line.TaxCategory,
+                Amount = amount,
+                IsAmountOverridden = amount != SalesOrderLine.CalculateAmount(line.Quantity, line.UnitPrice, slip.AmountRounding, line.Behavior),
+            });
+        }
+
+        var taxes = slip.CalculateTax(salesDate, enteredTax);
         var error = taxes.Select(t => t.Error).FirstOrDefault(e => e is not null);
         if (error is not null)
         {
@@ -209,14 +294,18 @@ public class SalesSlip : AuditableEntity
         ApplyTax(CalculateTax(salesDate, entered));
         SalesDate = salesDate;
         Status = SalesSlipStatus.Posted;
-        JournalEntry = createJournal(this);
+        // サンプルだけの伝票など、金額が動かない場合は仕訳を作らない。
+        if (AmountExcludingTax != 0 || TaxAmount != 0)
+        {
+            JournalEntry = createJournal(this);
+        }
     }
 
     /// <summary>
     /// 計上した売上を赤伝で取り消す。この伝票は変更せずに状態だけを変え、金額をマイナスにした赤伝と赤仕訳を返す。
     /// 出荷した数量は受注残に戻す。
     /// </summary>
-    public SalesSlip Reverse(string number, DateOnly date, SalesOrder order, Func<JournalEntry, JournalEntry> reverseJournal)
+    public SalesSlip Reverse(string number, DateOnly date, SalesOrder? order, Func<JournalEntry, JournalEntry> reverseJournal)
     {
         ArgumentNullException.ThrowIfNull(reverseJournal);
         if (Status != SalesSlipStatus.Posted || IsReversal)
@@ -229,7 +318,7 @@ public class SalesSlip : AuditableEntity
             throw new DomainException("赤伝の日付は、元の伝票の計上日以降にしてください。");
         }
 
-        if (JournalEntry is null)
+        if (JournalEntry is null && (AmountExcludingTax != 0 || TaxAmount != 0))
         {
             throw new InvalidOperationException("仕訳を読み込んでから取り消してください。");
         }
@@ -263,19 +352,20 @@ public class SalesSlip : AuditableEntity
             Lines = Lines.Select(l => new SalesSlipLine
             {
                 LineNo = l.LineNo, OrderLineNo = l.OrderLineNo, ProductId = l.ProductId, ProductName = l.ProductName,
-                Unit = l.Unit, CategoryName = l.CategoryName, Behavior = l.Behavior, Quantity = -l.Quantity, UnitPrice = l.UnitPrice, TaxCategory = l.TaxCategory, Amount = -l.Amount,
+                Unit = l.Unit, CategoryName = l.CategoryName, Behavior = l.Behavior, IsAmountOverridden = l.IsAmountOverridden,
+                Quantity = -l.Quantity, UnitPrice = l.UnitPrice, TaxCategory = l.TaxCategory, Amount = -l.Amount,
             }).ToList(),
             Taxes = Taxes.Select(t => new SalesSlipTax
             {
                 TaxCategory = t.TaxCategory, TaxRate = t.TaxRate, AmountExcludingTax = -t.AmountExcludingTax,
                 TaxAmount = -t.TaxAmount, IsAdjusted = t.IsAdjusted,
             }).ToList(),
-            JournalEntry = reverseJournal(JournalEntry),
+            JournalEntry = JournalEntry is null ? null : reverseJournal(JournalEntry),
         };
     }
 
     /// <summary>計上前（未検収）の出荷を取り消す。仕訳はないので赤伝は作らない。</summary>
-    public void CancelShipment(SalesOrder order)
+    public void CancelShipment(SalesOrder? order)
     {
         if (Status != SalesSlipStatus.AwaitingAcceptance)
         {
@@ -286,8 +376,13 @@ public class SalesSlip : AuditableEntity
         Status = SalesSlipStatus.Cancelled;
     }
 
-    private void ReturnToOrder(SalesOrder order)
+    private void ReturnToOrder(SalesOrder? order)
     {
+        if (SalesOrderId is null)
+        {
+            return;
+        }
+
         ArgumentNullException.ThrowIfNull(order);
         foreach (var line in Lines)
         {

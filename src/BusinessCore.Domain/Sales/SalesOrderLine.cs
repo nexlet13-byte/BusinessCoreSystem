@@ -36,6 +36,9 @@ public class SalesOrderLine
     /// <summary>税抜金額（円）。</summary>
     public decimal Amount { get; private set; }
 
+    /// <summary>金額を数量×単価から直接変えた。</summary>
+    public bool IsAmountOverridden { get; private set; }
+
     public decimal ShippedQuantity { get; set; }
 
     /// <summary>受注残。</summary>
@@ -44,13 +47,23 @@ public class SalesOrderLine
     /// <summary>明細の金額。数量×単価の1円未満は、得意先または会社の設定で端数処理する。</summary>
     public static decimal CalculateAmount(
         decimal quantity, decimal unitPrice, RoundingMode rounding, LineBehavior behavior = LineBehavior.Normal)
-        => behavior switch
+        => AmountOf(quantity, unitPrice, rounding, behavior, overridden: null);
+
+    /// <summary>
+    /// 明細の金額。<paramref name="overridden"/> を指定すると、数量×単価の代わりにその金額にする。
+    /// 値引き・返品・割戻しは、プラスで指定した値をマイナスにする。サンプルは常に0円。
+    /// </summary>
+    public static decimal AmountOf(
+        decimal quantity, decimal unitPrice, RoundingMode rounding, LineBehavior behavior, decimal? overridden)
+    {
+        if (behavior == LineBehavior.Sample)
         {
-            // サンプルは無償。値引きは数量と単価をプラスで入力し、金額をマイナスにする。
-            LineBehavior.Sample => 0,
-            LineBehavior.Discount => -Rounding.ToYen(quantity * unitPrice, rounding),
-            _ => Rounding.ToYen(quantity * unitPrice, rounding),
-        };
+            return 0;
+        }
+
+        var amount = overridden ?? Rounding.ToYen(quantity * unitPrice, rounding);
+        return behavior.IsNegative() ? -amount : amount;
+    }
 
     internal void Apply(SalesOrderLineSpec spec, RoundingMode rounding)
     {
@@ -62,6 +75,7 @@ public class SalesOrderLine
         TaxCategory = spec.TaxCategory;
         Behavior = spec.Behavior;
         CategoryName = spec.CategoryName;
-        Amount = CalculateAmount(spec.Quantity, spec.UnitPrice, rounding, spec.Behavior);
+        Amount = AmountOf(spec.Quantity, spec.UnitPrice, rounding, spec.Behavior, spec.Amount);
+        IsAmountOverridden = Amount != CalculateAmount(spec.Quantity, spec.UnitPrice, rounding, spec.Behavior);
     }
 }

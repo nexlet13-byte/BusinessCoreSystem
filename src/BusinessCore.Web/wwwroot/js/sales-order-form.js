@@ -98,7 +98,7 @@
   // Enter 移動では、入力の要らない欄を飛ばす（data-enter-skip）。
   function updateDeliverySkip() {
     var selected = $form.find("[name='DeliveryDestinationId']").val() !== "";
-    var named = $form.find("[name='DeliveryName']").val().trim() !== "";
+    var named = ($form.find("[name='DeliveryName']").val() || "").trim() !== "";
     $form.find("[name='DeliveryName']").attr("data-enter-skip", selected ? "" : null);
     $form.find(".js-delivery-detail").attr("data-enter-skip", selected || !named ? "" : null);
   }

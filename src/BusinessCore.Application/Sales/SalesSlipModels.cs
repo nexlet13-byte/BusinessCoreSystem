@@ -50,7 +50,7 @@ public sealed record SalesSlipSearch(
     DateOnly? From = null, DateOnly? To = null, int Page = 1);
 
 public sealed record SalesSlipListItem(
-    int Id, string SlipNumber, string OrderNumber, DateOnly ShipmentDate, DateOnly? SalesDate, string CustomerName,
+    int Id, string SlipNumber, string? OrderNumber, DateOnly ShipmentDate, DateOnly? SalesDate, string CustomerName,
     decimal AmountExcludingTax, decimal TaxAmount, SalesSlipStatus Status, bool IsReversal);
 
 public sealed record JournalLineView(string AccountCode, string AccountName, string? CustomerName, decimal Debit, decimal Credit);
@@ -61,6 +61,6 @@ public sealed record JournalView(
 public sealed record SlipReference(int Id, string SlipNumber);
 
 public sealed record SalesSlipDetail(
-    SalesSlip Slip, int OrderId, string OrderNumber, string CustomerCode, string CustomerName, string BillingCustomerName,
+    SalesSlip Slip, int? OrderId, string? OrderNumber, string CustomerCode, string CustomerName, string BillingCustomerName,
     string? StaffName, string? DepartmentName, IReadOnlyDictionary<int, string> ProductCodes,
     SlipReference? ReversalOf, SlipReference? ReversedBy, JournalView? Journal, string RowVersion);

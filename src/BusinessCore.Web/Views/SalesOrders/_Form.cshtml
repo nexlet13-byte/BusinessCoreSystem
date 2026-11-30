@@ -80,17 +80,7 @@
 
 <div class="table-responsive">
     <table class="table table-sm align-top" id="orderLines" style="min-width: 760px">
-        <thead class="table-light">
-            <tr>
-                <th style="width: 8rem">区分</th>
-                <th>商品（コード）／品名</th>
-                <th style="width: 8rem">数量</th>
-                <th style="width: 4rem">単位</th>
-                <th style="width: 10rem">単価（税抜）</th>
-                <th style="width: 9rem">税率</th>
-                <th style="width: 3rem"></th>
-            </tr>
-        </thead>
+        <partial name="_LineHeader" />
         <tbody>
             @for (var i = 0; i < Model.Lines.Count; i++)
             {

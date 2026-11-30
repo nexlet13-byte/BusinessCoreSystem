@@ -16,7 +16,10 @@
     <h1 class="h3 m-0">出荷・売上</h1>
     @if (canEdit)
     {
-        <a class="btn btn-primary" asp-action="Create">新規出荷</a>
+        <div class="d-flex gap-2">
+            <a class="btn btn-primary" asp-action="Create">受注から出荷</a>
+            <a class="btn btn-outline-primary" asp-action="Direct">直接売上</a>
+        </div>
     }
 </div>
 
@@ -90,7 +93,7 @@
                     </td>
                     <td>@s.ShipmentDate.ToString("yyyy/MM/dd")</td>
                     <td>@s.SalesDate?.ToString("yyyy/MM/dd")</td>
-                    <td class="font-monospace">@s.OrderNumber</td>
+                    <td class="font-monospace">@(s.OrderNumber ?? "直接売上")</td>
                     <td>@s.CustomerName</td>
                     <td class="text-end @(s.AmountExcludingTax < 0 ? "text-danger" : "")">@s.AmountExcludingTax.ToString("N0")</td>
                     <td class="text-end @(s.TaxAmount < 0 ? "text-danger" : "")">@s.TaxAmount.ToString("N0")</td>

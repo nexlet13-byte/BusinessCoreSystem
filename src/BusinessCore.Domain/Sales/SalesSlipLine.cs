@@ -17,7 +17,10 @@ public class SalesSlipLine
 
     public int? ProductId { get; set; }
 
-    public string CategoryName { get; set; } = "受注";
+    public string CategoryName { get; set; } = "売上";
+
+    /// <summary>金額を数量×単価から直接変えた。</summary>
+    public bool IsAmountOverridden { get; set; }
 
     public LineBehavior Behavior { get; set; } = LineBehavior.Normal;
 

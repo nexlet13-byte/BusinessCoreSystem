@@ -1328,6 +1328,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("受注")
                         .HasComment("区分名（受注時点）");
 
+                    b.Property<bool>("IsAmountOverridden")
+                        .HasColumnType("bit")
+                        .HasComment("金額を直接変えた");
+
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
 
@@ -1498,7 +1502,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasComment("売上計上日（null=未計上）");
 
-                    b.Property<int>("SalesOrderId")
+                    b.Property<int?>("SalesOrderId")
                         .HasColumnType("int");
 
                     b.Property<DateOnly>("ShipmentDate")
@@ -1596,8 +1600,12 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)")
-                        .HasDefaultValue("受注")
+                        .HasDefaultValue("売上")
                         .HasComment("区分名");
+
+                    b.Property<bool>("IsAmountOverridden")
+                        .HasColumnType("bit")
+                        .HasComment("金額を直接変えた");
 
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
@@ -2103,8 +2111,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasOne("BusinessCore.Domain.Sales.SalesOrder", null)
                         .WithMany()
                         .HasForeignKey("SalesOrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("BusinessCore.Domain.Masters.Employee", null)
                         .WithMany()

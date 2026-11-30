@@ -178,6 +178,29 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         await ReceiveAsync("C0001", Day(thisMonth, 25), ReceiptMethod.Note, 0.6m, 0, ct);
         await OrderAsync("C0006", Day(thisMonth, 24), null, ct, ("P-3001", 24), ("P-3002", 10));
         await OrderAsync("C0001", Day(thisMonth, 26), "D02", ct, ("P-2002", 3));
+        // 受注を通さない直接売上（返品を含む）
+        await RunAsync<SalesSlipService, int>(async s =>
+        {
+            var categories = await s.LineCategoriesAsync(ct);
+            return await s.CreateDirectAsync(
+                new DirectSaleInput
+                {
+                    CustomerId = _customers["C0007"],
+                    SalesDate = Day(thisMonth, 7),
+                    Note = "店頭で販売",
+                    Lines =
+                    [
+                        new SalesOrderLineInput { ProductId = _products["P-1002"].Id, Quantity = 4, UnitPrice = _products["P-1002"].Price },
+                        new SalesOrderLineInput
+                        {
+                            LineCategoryId = categories.First(c => c.Behavior == LineBehavior.Return).Id,
+                            ProductId = _products["P-1002"].Id, Quantity = 1, UnitPrice = _products["P-1002"].Price,
+                        },
+                    ],
+                },
+                ct);
+        });
+
         var lost = await OrderAsync("C0006", Day(thisMonth, 8), null, ct, ("P-2001", 6));
         await RunAsync<SalesOrderService, bool>(async s =>
         {

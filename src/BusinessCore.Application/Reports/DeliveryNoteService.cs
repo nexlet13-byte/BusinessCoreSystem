@@ -42,7 +42,8 @@ public sealed class DeliveryNoteService(IAppDbContext db, IDeliveryNoteRenderer 
         var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct)
             ?? throw new DomainException("先に会社の情報を登録してください。");
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == slip.CustomerId, ct);
-        var orderNumber = await db.SalesOrders.Where(o => o.Id == slip.SalesOrderId).Select(o => o.OrderNumber).SingleAsync(ct);
+        var orderNumber = await db.SalesOrders.Where(o => o.Id == slip.SalesOrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync(ct)
+            ?? string.Empty;
         var staff = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == slip.StaffEmployeeId, ct);
         var productIds = slip.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);

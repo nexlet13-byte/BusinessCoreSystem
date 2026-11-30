@@ -42,6 +42,62 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
 
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
+    /// <summary>受注を通さない直接売上。</summary>
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpGet]
+    public Task<IActionResult> Direct(CancellationToken ct) => DirectViewAsync(service.NewDirectInput(), ct);
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> Direct(DirectSaleInput input, CancellationToken ct)
+    {
+        if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName)) > 0)
+        {
+            ModelState.Clear();
+            TryValidateModel(input);
+        }
+
+        var id = 0;
+        if (!await TryExecuteAsync(async () => id = await service.CreateDirectAsync(input, ct)))
+        {
+            return await DirectViewAsync(input, ct);
+        }
+
+        SetSuccessMessage("直接売上を登録しました。");
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> PreviewDirect(DirectSaleInput input, CancellationToken ct)
+    {
+        SetDirectViewData();
+        return PartialView("_Totals", await service.PreviewDirectAsync(input, ct));
+    }
+
+    private void SetDirectViewData()
+    {
+        ViewBag.TotalsEditable = true;
+        ViewBag.TotalsNote = "得意先の現在の設定で計算し、登録した時点の金額で固定します。";
+    }
+
+    private async Task<IActionResult> DirectViewAsync(DirectSaleInput input, CancellationToken ct)
+    {
+        if (input.Lines.Count == 0)
+        {
+            input.Lines.Add(new SalesOrderLineInput());
+        }
+
+        var productIds = input.Lines.Select(l => l.ProductId).OfType<int>().ToList();
+        int[] customerIds = input.CustomerId is { } customerId ? [customerId] : [];
+        ViewBag.CustomerItem = (await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct)).Values.FirstOrDefault();
+        ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
+        ViewBag.LineCategories = await service.LineCategoriesAsync(ct);
+        ViewBag.Totals = await service.PreviewDirectAsync(input, ct);
+        SetDirectViewData();
+        return View("Direct", input);
+    }
+
     /// <summary>納品書（控・受領書つき）の PDF。ブラウザで開いて印刷する。</summary>
     [HttpGet]
     public async Task<IActionResult> DeliveryNote(int id, CancellationToken ct)

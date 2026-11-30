@@ -62,7 +62,8 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.ToTable("SalesSlipLines", t => t.HasComment("出荷・売上明細"));
         builder.HasIndex(l => new { l.SalesSlipId, l.LineNo }).IsUnique();
         builder.Property(l => l.OrderLineNo).HasComment("出荷元の受注の行番号");
-        builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasDefaultValue("受注")
+        builder.Property(l => l.IsAmountOverridden).HasComment("金額を直接変えた");
+        builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasDefaultValue("売上")
             .HasComment("区分名");
         builder.Property(l => l.Behavior).HasDefaultValue(LineBehavior.Normal).ValueGeneratedNever()
             .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
