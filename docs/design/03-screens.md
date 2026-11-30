@@ -21,6 +21,9 @@
 | 受注 一覧 | `/SalesOrders` | 全員 |
 | 受注 詳細 | `/SalesOrders/Details/{id}` | 全員 |
 | 受注 登録／変更 | `/SalesOrders/Create`、`/SalesOrders/Edit/{id}` | 管理者・営業 |
+| 出荷・売上 一覧／詳細 | `/SalesSlips`、`/SalesSlips/Details/{id}` | 全員 |
+| 出荷の登録 | `/SalesSlips/Create?orderId={id}`（指定がなければ受注番号を入力） | 管理者・営業 |
+| 仕訳帳 | `/Journals` | 全員 |
 
 画面から Ajax で呼ぶもの：
 
@@ -29,6 +32,7 @@
 | `GET /Lookup/Search` | 虫眼鏡の検索（`type`、`keyword`、`page`、`includeInactive`、`parentId`） |
 | `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404） |
 | `POST /SalesOrders/PreviewTotals` | 入力中の受注の合計欄（HTML） |
+| `POST /SalesSlips/PreviewTotals` | 入力中の出荷の合計欄（HTML） |
 | `GET /Seals/Image/{id}` | 印影の画像 |
 
 ## 画面遷移（受注）
@@ -42,6 +46,18 @@ flowchart LR
     edit -->|更新| detail
     detail -->|取消（確認あり）| detail
     detail -->|一覧へ| list
+```
+
+## 画面遷移（出荷・売上）
+
+```mermaid
+flowchart LR
+    order["受注の詳細"] -->|出荷| ship["出荷の登録"]
+    list["出荷・売上一覧"] -->|新規出荷| select["受注の指定"] --> ship
+    ship -->|出荷を登録| slip["伝票の詳細<br/>（仕訳を表示）"]
+    list -->|伝票番号| slip
+    slip -->|検収・出荷取消| slip
+    slip -->|赤伝で取消（確認あり）| red["赤伝の詳細"]
 ```
 
 ## 共通の操作
@@ -124,3 +140,14 @@ flowchart LR
 | 状態 | 有効 |
 
 締め方が「都度締め」のときは締日の欄を、入金予定の決め方に応じて使わない欄を隠す。
+
+### 出荷の登録
+
+| 項目 | 内容 |
+|---|---|
+| 受注の内容 | 受注番号、得意先、納入先、計上基準（変更不可） |
+| 出荷日 | 初期値は当日。受注日以降 |
+| 今回の出荷数量 | 行ごと。初期値は受注残。0 の行は出荷しない。受注残を超えられない |
+| 合計 | 入力に合わせてサーバーで計算。伝票単位の得意先は消費税額を調整できる |
+
+受注を一度で全部出荷する場合は、受注で調整した消費税を初期値にする。

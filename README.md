@@ -31,7 +31,7 @@ flowchart LR
 | フェーズ | 内容 | 状態 |
 |---|---|---|
 | Phase 0 | 認証（ロール別）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
-| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 受注まで実装済み |
+| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 受注・出荷・売上（仕訳）まで実装済み |
 | Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 予定 |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
 | Phase 4 | 個別原価計算、総合原価計算、標準原価計算と差異分析 | 予定 |
@@ -52,7 +52,8 @@ flowchart LR
 | 受注残と出荷状態（受注は簿記上の取引ではないので仕訳なし） | [SalesOrder.cs](src/BusinessCore.Domain/Sales/SalesOrder.cs) | [SalesOrderTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesOrderTests.cs) |
 | 決算月と会計年度 | [FiscalYear.cs](src/BusinessCore.Domain/Accounting/FiscalYear.cs) | [FiscalYearTests.cs](tests/BusinessCore.Domain.Tests/Accounting/FiscalYearTests.cs) |
 | 勘定科目の5要素と通常残高（評価勘定を含む） | [Account.cs](src/BusinessCore.Domain/Accounting/Account.cs) | [AccountTests.cs](tests/BusinessCore.Domain.Tests/Accounting/AccountTests.cs) |
-| 売上計上基準（出荷基準・検収基準） | [RevenueRecognitionBasis.cs](src/BusinessCore.Domain/Masters/RevenueRecognitionBasis.cs) | Phase 1 |
+| 売上計上基準（出荷基準・検収基準）と分割出荷 | [SalesSlip.cs](src/BusinessCore.Domain/Sales/SalesSlip.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
+| 仕訳の自動生成（貸借の一致）、赤伝と赤仕訳 | [JournalEntry.cs](src/BusinessCore.Domain/Accounting/JournalEntry.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
 
 例：105円（10%）の明細が3行ある請求書では、明細ごとに切り捨てると消費税は 10円×3 = **30円** ですが、
 インボイス制度のルールどおり税率ごとに合計してから1回だけ端数処理すると 315円×10% = 31.5 → **31円** になります。
