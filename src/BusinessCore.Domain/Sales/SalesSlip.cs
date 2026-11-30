@@ -83,6 +83,11 @@ public class SalesSlip : AuditableEntity
 
     public decimal AmountIncludingTax => AmountExcludingTax + TaxAmount;
 
+    /// <summary>この伝票を請求した請求書。未請求は null。</summary>
+    public Billing.Invoice? Invoice { get; internal set; }
+
+    public int? InvoiceId { get; internal set; }
+
     /// <summary>売上の仕訳。未計上は null。</summary>
     public JournalEntry? JournalEntry { get; private set; }
 
