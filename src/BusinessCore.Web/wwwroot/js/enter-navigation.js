@@ -73,6 +73,12 @@
       return;
     }
 
+    // data-enter-end の欄が最終行で空なら、明細を終える。
+    if (isLastRow && $element.is("[data-enter-end]") && !$element.val().trim()) {
+      leaveLines($form, $lines);
+      return;
+    }
+
     // 行の最後の項目（飛ばす欄は除く）で Enter を押したら、行を追加する。
     if (isLastRow && fields($form).filter(function () {
       return $.contains($row[0], this) && !$(this).is("[data-enter-skip]");

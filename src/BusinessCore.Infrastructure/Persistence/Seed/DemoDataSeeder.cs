@@ -141,7 +141,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         await CloseAsync(Day(twoMonthsAgo, 31), ct, "C0001", "C0007");
 
         // 前月：入金、分割出荷、検収基準、都度締め、赤伝
-        await ReceiveAsync("C0002", Day(lastMonth, 10), ReceiptMethod.ElectronicRecord, 1.0m, 0, ct);
+        await ReceiveAsync("C0002", Day(lastMonth, 10), LineBehavior.ElectronicRecord, 1.0m, 0, ct);
         var split = await OrderAsync("C0001", Day(lastMonth, 4), "D01", ct, ("P-1001", 15), ("P-2003", 20));
         await ShipAsync(split, Day(lastMonth, 6), ct, 8, 20);
         await SellAsync("C0006", Day(lastMonth, 7), ct, ("P-3002", 12));
@@ -161,21 +161,21 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
             await s.AcceptAsync(accepted, Day(lastMonth, 24), string.Empty, ct);
             return true;
         });
-        await ReceiveAsync("C0001", Day(lastMonth, 28), ReceiptMethod.Transfer, 1.0m, 440, ct);
-        await ReceiveAsync("C0007", Day(lastMonth, 28), ReceiptMethod.Cash, 0.5m, 0, ct);
+        await ReceiveAsync("C0001", Day(lastMonth, 28), LineBehavior.BankTransfer, 1.0m, 440, ct);
+        await ReceiveAsync("C0007", Day(lastMonth, 28), LineBehavior.Cash, 0.5m, 0, ct);
         await CloseAsync(Day(lastMonth, 31), ct, "C0001", "C0007");
 
         // 当月：まだ締めていない取引と、受注残・未検収・取消
-        await ReceiveAsync("C0005", Day(thisMonth, 2), ReceiptMethod.Cash, 1.0m, 0, ct);
+        await ReceiveAsync("C0005", Day(thisMonth, 2), LineBehavior.Cash, 1.0m, 0, ct);
         var backorder = await OrderAsync("C0001", Day(thisMonth, 3), "D01", ct, ("P-1001", 20), ("P-2001", 10));
         await ShipAsync(backorder, Day(thisMonth, 5), ct, 12, 10);
-        await ReceiveAsync("C0002", Day(thisMonth, 10), ReceiptMethod.Transfer, 1.0m, 440, ct);
+        await ReceiveAsync("C0002", Day(thisMonth, 10), LineBehavior.BankTransfer, 1.0m, 440, ct);
         await SellAsync("C0002", Day(thisMonth, 12), ct, ("P-2003", 30), ("P-1002", 12));
         await CloseAsync(Day(thisMonth, 15), ct, "C0003");
         await SellAsync("C0004", Day(thisMonth, 18), ct, ("P-1003", 6), ("P-3002", 3));
         var waiting = await OrderAsync("C0003", Day(thisMonth, 20), null, ct, ("P-1001", 5));
         await ShipAsync(waiting, Day(thisMonth, 22), ct, 5);
-        await ReceiveAsync("C0001", Day(thisMonth, 25), ReceiptMethod.Note, 0.6m, 0, ct);
+        await ReceiveAsync("C0001", Day(thisMonth, 25), LineBehavior.PromissoryNote, 0.6m, 0, ct);
         await OrderAsync("C0006", Day(thisMonth, 24), null, ct, ("P-3001", 24), ("P-3002", 10));
         await OrderAsync("C0001", Day(thisMonth, 26), "D02", ct, ("P-2002", 3));
         // 受注を通さない直接売上（返品を含む）
@@ -271,7 +271,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
 
     /// <summary>直近の請求額の <paramref name="ratio"/> 倍を入金する。手数料はその中から差し引く。</summary>
     private async Task ReceiveAsync(
-        string customer, DateOnly date, ReceiptMethod method, decimal ratio, decimal fee, CancellationToken ct)
+        string customer, DateOnly date, LineBehavior method, decimal ratio, decimal fee, CancellationToken ct)
     {
         var customerId = _customers[customer];
         var billed = await DbAsync(async db =>
@@ -288,8 +288,20 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
             return;
         }
 
-        await RunAsync<ReceiptService, int>(service => service.CreateAsync(
-            new ReceiptInput { CustomerId = customerId, ReceiptDate = date, Method = method, Amount = total - fee, Fee = fee }, ct));
+        await RunAsync<ReceiptService, int>(async service =>
+        {
+            var categories = await service.CategoriesAsync(ct);
+            ReceiptLineInput Line(LineBehavior behavior, decimal amount)
+                => new() { LineCategoryId = categories.First(c => c.Behavior == behavior).Id, Amount = amount };
+
+            List<ReceiptLineInput> lines = [Line(method, total - fee)];
+            if (fee > 0)
+            {
+                lines.Add(Line(LineBehavior.BankFee, fee));
+            }
+
+            return await service.CreateAsync(new ReceiptInput { CustomerId = customerId, ReceiptDate = date, Lines = lines }, ct);
+        });
     }
 
     // 画面の1回の操作と同じように、操作ごとに新しいスコープ（DbContext）を使う。

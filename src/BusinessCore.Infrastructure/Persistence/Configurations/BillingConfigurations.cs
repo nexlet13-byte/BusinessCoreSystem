@@ -17,20 +17,33 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         builder.Property(r => r.ReceiptNumber).HasMaxLength(10).IsRequired().HasComment("入金番号");
         builder.Property(r => r.CustomerId).HasComment("請求先");
         builder.Property(r => r.ReceiptDate).HasComment("入金日");
-        builder.Property(r => r.Method).HasComment("回収方法（1=振込、2=現金、3=受取手形、4=電子記録債権）");
-        builder.Property(r => r.Amount).HasPrecision(18, 0).HasComment("受取金額（取消はマイナス）");
-        builder.Property(r => r.Fee).HasPrecision(18, 0).HasComment("差し引かれた振込手数料");
+        builder.Property(r => r.Total).HasPrecision(18, 0).HasComment("消し込む売掛金の合計（取消はマイナス）");
+        builder.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.ReceiptId).OnDelete(DeleteBehavior.Cascade);
         builder.Property(r => r.Note).HasMaxLength(200);
         builder.Property(r => r.ReversalOfId).HasComment("取消の場合の元の入金");
         builder.Property(r => r.IsReversed).HasComment("取り消された");
         builder.Property(r => r.InvoiceId).HasComment("この入金を載せた請求書");
         builder.Property(r => r.JournalEntryId).HasComment("入金の仕訳");
-        builder.Ignore(r => r.Total);
 
         builder.HasOne<Customer>().WithMany().HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Receipt>().WithOne().HasForeignKey<Receipt>(r => r.ReversalOfId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.Invoice).WithMany().HasForeignKey(r => r.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.JournalEntry).WithOne().HasForeignKey<Receipt>(r => r.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<ReceiptLine>
+{
+    public void Configure(EntityTypeBuilder<ReceiptLine> builder)
+    {
+        builder.ToTable("ReceiptLines", t => t.HasComment("入金明細"));
+        builder.HasIndex(l => new { l.ReceiptId, l.LineNo }).IsUnique();
+        builder.Property(l => l.Behavior).HasComment("扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当）");
+        builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasComment("区分名");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("消し込む金額（取消はマイナス）");
+        builder.Property(l => l.TaxCategory).HasComment("値引き・売上割引の税区分");
+        builder.Property(l => l.TaxAmount).HasPrecision(18, 0).HasComment("金額に含まれる消費税");
+        builder.Property(l => l.Note).HasMaxLength(100);
     }
 }
 

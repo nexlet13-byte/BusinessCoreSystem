@@ -7,6 +7,8 @@ using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
@@ -22,27 +24,33 @@ public sealed class ReceiptInput
     [DataType(DataType.Date)]
     public DateOnly? ReceiptDate { get; set; }
 
-    [Display(Name = "回収方法")]
-    [EnumDataType(typeof(ReceiptMethod))]
-    public ReceiptMethod Method { get; set; } = ReceiptMethod.Transfer;
-
-    [Display(Name = "受取金額")]
-    [Required(ErrorMessage = "{0}を入力してください。")]
-    [Range(typeof(decimal), "0", "999999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
-    public decimal? Amount { get; set; }
-
-    [Display(Name = "振込手数料（当社負担）")]
-    [Range(typeof(decimal), "0", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
-    public decimal? Fee { get; set; }
-
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Note { get; set; }
+
+    public List<ReceiptLineInput> Lines { get; set; } = [];
+}
+
+public sealed class ReceiptLineInput
+{
+    [Display(Name = "区分")]
+    public int? LineCategoryId { get; set; }
+
+    [Display(Name = "金額")]
+    [Range(typeof(decimal), "-999999999999", "999999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Amount { get; set; }
+
+    [Display(Name = "税区分")]
+    public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
+
+    [Display(Name = "摘要")]
+    [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 }
 
 public sealed record ReceiptListItem(
-    int Id, string ReceiptNumber, DateOnly ReceiptDate, string CustomerCode, string CustomerName, ReceiptMethod Method,
-    decimal Amount, decimal Fee, string? InvoiceNumber, bool IsReversed, bool IsReversal);
+    int Id, string ReceiptNumber, DateOnly ReceiptDate, string CustomerCode, string CustomerName, string Categories,
+    decimal Total, string? InvoiceNumber, bool IsReversed, bool IsReversal);
 
 public sealed record ReceiptDetail(
     Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion);
@@ -50,7 +58,7 @@ public sealed record ReceiptDetail(
 /// <summary>入金の登録と取消。仕訳を自動で作る。</summary>
 public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator numbers, JournalService journals)
 {
-    public Task<PagedResult<ReceiptListItem>> SearchAsync(
+    public async Task<PagedResult<ReceiptListItem>> SearchAsync(
         string? customerCode, DateOnly? from, DateOnly? to, int page, CancellationToken ct = default)
     {
         var query =
@@ -74,15 +82,33 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             query = query.Where(x => x.Receipt.ReceiptDate <= t);
         }
 
-        return query
+        var result = await query
             .OrderByDescending(x => x.Receipt.ReceiptNumber)
-            .Select(x => new ReceiptListItem(
-                x.Receipt.Id, x.Receipt.ReceiptNumber, x.Receipt.ReceiptDate, x.Customer.Code, x.Customer.Name, x.Receipt.Method,
-                x.Receipt.Amount, x.Receipt.Fee,
-                db.Invoices.Where(i => i.Id == x.Receipt.InvoiceId).Select(i => i.InvoiceNumber).FirstOrDefault(),
-                x.Receipt.IsReversed, x.Receipt.ReversalOfId != null))
+            .Select(x => new
+            {
+                x.Receipt.Id, x.Receipt.ReceiptNumber, x.Receipt.ReceiptDate, x.Customer.Code, x.Customer.Name,
+                Categories = x.Receipt.Lines.OrderBy(l => l.LineNo).Select(l => l.CategoryName).ToList(),
+                x.Receipt.Total,
+                InvoiceNumber = db.Invoices.Where(i => i.Id == x.Receipt.InvoiceId).Select(i => i.InvoiceNumber).FirstOrDefault(),
+                x.Receipt.IsReversed,
+                IsReversal = x.Receipt.ReversalOfId != null,
+            })
             .ToPagedResultAsync(page, cancellationToken: ct);
+
+        var items = result.Items
+            .Select(x => new ReceiptListItem(
+                x.Id, x.ReceiptNumber, x.ReceiptDate, x.Code, x.Name, string.Join("・", x.Categories.Distinct()), x.Total,
+                x.InvoiceNumber, x.IsReversed, x.IsReversal))
+            .ToList();
+        return new PagedResult<ReceiptListItem>(items, result.Page, result.PageSize, result.TotalCount);
     }
+
+    /// <summary>入金で選べる区分（コード順）。</summary>
+    public async Task<IReadOnlyList<LineCategory>> CategoriesAsync(CancellationToken ct = default)
+        => await db.LineCategories.AsNoTracking()
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.IsActive)
+            .OrderBy(c => c.Code)
+            .ToListAsync(ct);
 
     public async Task<int> CreateAsync(ReceiptInput input, CancellationToken ct = default)
     {
@@ -95,24 +121,22 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         }
 
         var date = input.ReceiptDate ?? throw new DomainException("入金日を入力してください。");
-        string[] codes =
-        [
-            SystemAccountCodes.Cash, SystemAccountCodes.OrdinaryDeposit, SystemAccountCodes.NotesReceivable,
-            SystemAccountCodes.ElectronicallyRecordedReceivables, SystemAccountCodes.BankCharges, SystemAccountCodes.AccountsReceivable,
-        ];
-        var accounts = await db.Accounts.AsNoTracking().Where(a => codes.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+        var categories = await CategoriesAsync(ct);
+        var specs = input.Lines
+            .Select((line, index) =>
+            {
+                var category = categories.FirstOrDefault(c => c.Id == line.LineCategoryId)
+                    ?? throw new DomainException($"{index + 1}行目：区分を選択してください。");
+                return new ReceiptLineSpec(category.Behavior, category.Name, line.Amount ?? 0, line.TaxCategory, line.Note);
+            })
+            .ToList();
+
+        var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Code, a => a.Id, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
         var receipt = Receipt.Register(
-            await numbers.NextAsync(DocumentType.Receipt, ct), customer.Id, date, input.Method,
-            input.Amount ?? 0, input.Fee ?? 0, input.Note,
-            r => JournalEntry.Create(
-                journalNumber, date, $"入金 {r.ReceiptNumber}",
-                [
-                    JournalLine.OfDebit(accounts[DebitAccount(r.Method)], r.Amount),
-                    JournalLine.OfDebit(accounts[SystemAccountCodes.BankCharges], r.Fee),
-                    JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], r.Total, r.CustomerId),
-                ]));
+            await numbers.NextAsync(DocumentType.Receipt, ct), customer.Id, date, specs, input.Note,
+            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts)));
 
         db.Receipts.Add(receipt);
         await db.SaveChangesAsync(ct);
@@ -155,15 +179,47 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         return new ReceiptDetail(receipt, customer.Code, customer.Name, invoiceNumber, journal, Convert.ToBase64String(receipt.RowVersion));
     }
 
-    private static string DebitAccount(ReceiptMethod method) => method switch
+    /// <summary>
+    /// 入金の仕訳。借方は明細の区分ごとの科目、貸方は売掛金。
+    /// 値引きと売上割引は、含まれる消費税を仮受消費税の戻しに分ける。多く受け取った入金差額は雑収入にする。
+    /// </summary>
+    private static List<JournalLine> JournalLines(Receipt receipt, Dictionary<string, int> accounts)
     {
-        ReceiptMethod.Cash => SystemAccountCodes.Cash,
-        ReceiptMethod.Note => SystemAccountCodes.NotesReceivable,
-        ReceiptMethod.ElectronicRecord => SystemAccountCodes.ElectronicallyRecordedReceivables,
-        _ => SystemAccountCodes.OrdinaryDeposit,
+        var lines = new List<JournalLine>();
+        foreach (var line in receipt.Lines.OrderBy(l => l.LineNo))
+        {
+            if (line.Behavior == LineBehavior.Difference && line.Amount < 0)
+            {
+                lines.Add(JournalLine.OfCredit(accounts[SystemAccountCodes.MiscellaneousIncome], -line.Amount));
+                continue;
+            }
+
+            lines.Add(JournalLine.OfDebit(accounts[DebitAccount(line.Behavior)], line.Amount - line.TaxAmount));
+            lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.ProvisionalTaxReceived], line.TaxAmount));
+        }
+
+        lines.Add(JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], receipt.Total, receipt.CustomerId));
+        return lines;
+    }
+
+    private static string DebitAccount(LineBehavior behavior) => behavior switch
+    {
+        // 他人が振り出した小切手は現金。
+        LineBehavior.Cash or LineBehavior.Check => SystemAccountCodes.Cash,
+        LineBehavior.BankTransfer => SystemAccountCodes.OrdinaryDeposit,
+        LineBehavior.PromissoryNote => SystemAccountCodes.NotesReceivable,
+        LineBehavior.ElectronicRecord => SystemAccountCodes.ElectronicallyRecordedReceivables,
+        LineBehavior.Offset => SystemAccountCodes.AccountsPayable,
+        LineBehavior.BankFee => SystemAccountCodes.BankCharges,
+        LineBehavior.ReceiptDiscount => SystemAccountCodes.Sales,
+        LineBehavior.CashDiscount => SystemAccountCodes.SalesCashDiscount,
+        LineBehavior.Difference => SystemAccountCodes.MiscellaneousLoss,
+        LineBehavior.AdvanceApplied => SystemAccountCodes.AdvancesReceived,
+        _ => throw new ArgumentOutOfRangeException(nameof(behavior), behavior, null),
     };
 
     private static async Task<Receipt> FindAsync(IQueryable<Receipt> query, int id, CancellationToken ct)
-        => await query.Include(r => r.JournalEntry!).ThenInclude(j => j.Lines).SingleOrDefaultAsync(r => r.Id == id, ct)
+        => await query.Include(r => r.Lines).Include(r => r.JournalEntry!).ThenInclude(j => j.Lines)
+            .SingleOrDefaultAsync(r => r.Id == id, ct)
             ?? throw NotFoundException.For<Receipt>(id);
 }

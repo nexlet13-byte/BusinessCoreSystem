@@ -47,9 +47,8 @@
                 <th>入金番号</th>
                 <th>入金日</th>
                 <th>請求先</th>
-                <th>回収方法</th>
-                <th class="text-end">受取金額</th>
-                <th class="text-end">手数料</th>
+                <th>区分</th>
+                <th class="text-end">消込金額</th>
                 <th>請求書</th>
                 <th></th>
             </tr>
@@ -61,9 +60,8 @@
                     <td class="font-monospace"><a asp-action="Details" asp-route-id="@r.Id">@r.ReceiptNumber</a></td>
                     <td>@r.ReceiptDate.ToString("yyyy/MM/dd")</td>
                     <td><span class="font-monospace small text-muted">@r.CustomerCode</span> @r.CustomerName</td>
-                    <td>@r.Method.DisplayName()</td>
-                    <td class="text-end @(r.Amount < 0 ? "text-danger" : "")">@r.Amount.ToString("N0")</td>
-                    <td class="text-end">@r.Fee.ToString("N0")</td>
+                    <td>@r.Categories</td>
+                    <td class="text-end @(r.Total < 0 ? "text-danger" : "")">@r.Total.ToString("N0")</td>
                     <td class="font-monospace">@r.InvoiceNumber</td>
                     <td>
                         @if (r.IsReversed)
@@ -79,7 +77,7 @@
             }
             @if (Model.Items.Count == 0)
             {
-                <tr><td colspan="8" class="text-center text-muted py-4">該当する入金はありません。</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">該当する入金はありません。</td></tr>
             }
         </tbody>
     </table>

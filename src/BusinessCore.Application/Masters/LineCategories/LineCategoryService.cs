@@ -90,6 +90,11 @@ public sealed class LineCategoryService(IAppDbContext db)
             throw new DomainException($"コード「{code}」はすでに使われています。");
         }
 
+        if (input.Behavior.IsReceipt() != (input.SlipKind == SlipKind.Receipt))
+        {
+            throw new DomainException("伝票に合う扱いを選んでください（入金の区分は「入金：」で始まる扱い）。");
+        }
+
         category.SlipKind = input.SlipKind;
         category.Code = code;
         category.Name = input.Name.Trim();

@@ -366,11 +366,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)")
-                        .HasComment("受取金額（取消はマイナス）");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -383,11 +378,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("請求先");
 
-                    b.Property<decimal>("Fee")
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)")
-                        .HasComment("差し引かれた振込手数料");
-
                     b.Property<int?>("InvoiceId")
                         .HasColumnType("int")
                         .HasComment("この入金を載せた請求書");
@@ -399,10 +389,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int?>("JournalEntryId")
                         .HasColumnType("int")
                         .HasComment("入金の仕訳");
-
-                    b.Property<int>("Method")
-                        .HasColumnType("int")
-                        .HasComment("回収方法（1=振込、2=現金、3=受取手形、4=電子記録債権）");
 
                     b.Property<string>("Note")
                         .HasMaxLength(200)
@@ -427,6 +413,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("消し込む売掛金の合計（取消はマイナス）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -455,6 +446,59 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Receipts", null, t =>
                         {
                             t.HasComment("入金");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.ReceiptLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("消し込む金額（取消はマイナス）");
+
+                    b.Property<int>("Behavior")
+                        .HasColumnType("int")
+                        .HasComment("扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当）");
+
+                    b.Property<string>("CategoryName")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasComment("区分名");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ReceiptId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("金額に含まれる消費税");
+
+                    b.Property<int?>("TaxCategory")
+                        .HasColumnType("int")
+                        .HasComment("値引き・売上割引の税区分");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("ReceiptLines", null, t =>
+                        {
+                            t.HasComment("入金明細");
                         });
                 });
 
@@ -1980,6 +2024,15 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Navigation("JournalEntry");
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Billing.ReceiptLine", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Billing.Receipt", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.CompanyProfile", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Masters.SealImage", null)
@@ -2205,6 +2258,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BusinessCore.Domain.Billing.Invoice", b =>
                 {
                     b.Navigation("Taxes");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.Receipt", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>

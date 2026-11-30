@@ -5,7 +5,7 @@ namespace BusinessCore.Application.Reports;
 /// <summary>請求明細の伝票。<paramref name="CustomerName"/> は請求先と違う得意先（支店など）の場合だけ。</summary>
 public sealed record InvoiceModelSlip(string SlipNumber, DateOnly SalesDate, string? CustomerName, IReadOnlyList<DeliveryNoteLine> Lines);
 
-public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, ReceiptMethod Method, decimal Amount);
+public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, string Description, decimal Amount);
 
 /// <summary>請求書（繰越方式）に印字する内容。</summary>
 public sealed record InvoiceModel(

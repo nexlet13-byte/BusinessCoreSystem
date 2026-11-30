@@ -17,4 +17,8 @@ public static class SystemAccountCodes
     public const string CostOfSales = "5110";
     public const string Purchases = "5120";
     public const string BankCharges = "5410";
+    public const string SalesCashDiscount = "5420";
+    public const string MiscellaneousLoss = "5990";
+    public const string MiscellaneousIncome = "4910";
+    public const string AdvancesReceived = "2230";
 }

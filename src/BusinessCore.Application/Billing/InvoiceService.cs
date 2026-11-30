@@ -21,7 +21,7 @@ public sealed record InvoiceListItem(
 
 public sealed record InvoiceSlip(int Id, string SlipNumber, DateOnly SalesDate, string CustomerName, decimal AmountExcludingTax, decimal TaxAmount);
 
-public sealed record InvoiceReceipt(int Id, string ReceiptNumber, DateOnly ReceiptDate, ReceiptMethod Method, decimal Total);
+public sealed record InvoiceReceipt(int Id, string ReceiptNumber, DateOnly ReceiptDate, string Categories, decimal Total);
 
 public sealed record InvoiceDetail(
     Invoice Invoice, string CustomerCode, string CustomerName, IReadOnlyList<InvoiceSlip> Slips,
@@ -80,11 +80,14 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
             orderby s.SalesDate, s.SlipNumber
             select new InvoiceSlip(s.Id, s.SlipNumber, s.SalesDate!.Value, c.Name, s.AmountExcludingTax, s.TaxAmount))
             .ToListAsync(ct);
-        var receipts = await db.Receipts.AsNoTracking()
+        var receipts = (await db.Receipts.AsNoTracking().Include(r => r.Lines)
             .Where(r => r.InvoiceId == id)
             .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
-            .Select(r => new InvoiceReceipt(r.Id, r.ReceiptNumber, r.ReceiptDate, r.Method, r.Amount + r.Fee))
-            .ToListAsync(ct);
+            .ToListAsync(ct))
+            .Select(r => new InvoiceReceipt(
+                r.Id, r.ReceiptNumber, r.ReceiptDate,
+                string.Join("・", r.Lines.OrderBy(l => l.LineNo).Select(l => l.CategoryName).Distinct()), r.Total))
+            .ToList();
 
         var entries = new[] { invoice.JournalEntry, invoice.CancelJournalEntry }.OfType<Domain.Accounting.JournalEntry>().ToList();
         var newer = await db.Invoices.AnyAsync(
@@ -123,7 +126,7 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
             .ToListAsync(ct);
         var customerIds = slips.Select(s => s.CustomerId).Distinct().ToList();
         var customerNames = await db.Customers.Where(c => customerIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
-        var receipts = await db.Receipts.AsNoTracking()
+        var receipts = await db.Receipts.AsNoTracking().Include(r => r.Lines)
             .Where(r => r.InvoiceId == id)
             .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
             .ToListAsync(ct);
@@ -150,7 +153,11 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
                         l.LineNo, string.Empty, l.ProductName, l.Quantity, l.Unit, l.UnitPrice, l.Amount,
                         l.TaxCategory == TaxCategory.Reduced))
                     .ToList())).ToList(),
-            receipts.Select(r => new InvoiceModelReceipt(r.ReceiptDate, r.Method, r.Total)).ToList(),
+            receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
+                r.ReceiptDate,
+                (l.TaxCategory is { } category ? $"{l.CategoryName}（{TaxRateTable.Get(category, r.ReceiptDate).Label}）" : l.CategoryName)
+                    + (l.Amount < 0 && r.ReversalOfId is not null ? "の取消" : string.Empty),
+                l.Amount))).ToList(),
             invoice.Taxes.OrderByDescending(t => t.TaxRate)
                 .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount))
                 .ToList(),

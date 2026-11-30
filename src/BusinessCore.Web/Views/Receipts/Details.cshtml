@@ -26,12 +26,8 @@
             <dd class="col-sm-10">@Model.CustomerCode　@Model.CustomerName</dd>
             <dt class="col-sm-2">入金日</dt>
             <dd class="col-sm-4">@receipt.ReceiptDate.ToString("yyyy/MM/dd")</dd>
-            <dt class="col-sm-2">回収方法</dt>
-            <dd class="col-sm-4">@receipt.Method.DisplayName()</dd>
-            <dt class="col-sm-2">受取金額</dt>
-            <dd class="col-sm-4">@receipt.Amount.ToString("N0") 円</dd>
-            <dt class="col-sm-2">振込手数料</dt>
-            <dd class="col-sm-4">@receipt.Fee.ToString("N0") 円</dd>
+            <dt class="col-sm-2">消込金額</dt>
+            <dd class="col-sm-4 fw-bold">@receipt.Total.ToString("N0") 円</dd>
             <dt class="col-sm-2">請求書</dt>
             <dd class="col-sm-4">
                 @if (receipt.InvoiceId is null)
@@ -48,6 +44,22 @@
         </dl>
     </div>
 </div>
+
+<table class="table table-sm align-middle">
+    <thead class="table-light"><tr><th>行</th><th>区分</th><th class="text-end">金額</th><th>消費税</th><th>摘要</th></tr></thead>
+    <tbody>
+        @foreach (var line in receipt.Lines.OrderBy(l => l.LineNo))
+        {
+            <tr>
+                <td>@line.LineNo</td>
+                <td>@line.CategoryName</td>
+                <td class="text-end @(line.Amount < 0 ? "text-danger" : "")">@line.Amount.ToString("N0")</td>
+                <td>@(line.TaxCategory is { } category ? $"{category.DisplayName()}（うち {line.TaxAmount:N0} 円）" : "")</td>
+                <td>@line.Note</td>
+            </tr>
+        }
+    </tbody>
+</table>
 
 <h2 class="h5">仕訳</h2>
 @if (Model.Journal is not null)

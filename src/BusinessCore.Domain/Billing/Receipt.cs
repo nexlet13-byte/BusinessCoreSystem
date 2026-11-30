@@ -1,31 +1,47 @@
-using System.ComponentModel.DataAnnotations;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Billing;
 
-/// <summary>回収の方法。借方の勘定科目が変わる。</summary>
-public enum ReceiptMethod
+/// <summary>入金明細の入力。値引きと売上割引は税区分を指定する。</summary>
+public sealed record ReceiptLineSpec(
+    LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null);
+
+/// <summary>入金明細。金額は売掛金を消し込む額（取消はマイナス）。</summary>
+public class ReceiptLine
 {
-    [Display(Name = "振込（普通預金）")]
-    Transfer = 1,
+    public int Id { get; set; }
 
-    [Display(Name = "現金")]
-    Cash = 2,
+    public int ReceiptId { get; set; }
 
-    [Display(Name = "受取手形")]
-    Note = 3,
+    public int LineNo { get; set; }
 
-    [Display(Name = "電子記録債権")]
-    ElectronicRecord = 4,
+    public LineBehavior Behavior { get; set; }
+
+    public string CategoryName { get; set; } = string.Empty;
+
+    public decimal Amount { get; set; }
+
+    /// <summary>値引き・売上割引の税区分。それ以外は null。</summary>
+    public TaxCategory? TaxCategory { get; set; }
+
+    /// <summary>金額に含まれる消費税（値引き・売上割引は仮受消費税を戻す）。</summary>
+    public decimal TaxAmount { get; set; }
+
+    public string? Note { get; set; }
 }
 
 /// <summary>
-/// 入金（売掛金の回収）。繰越方式の請求では、請求書ごとの消込をせず、締め期間の入金を差し引く。
+/// 入金（売掛金の回収と消込）。1枚に、振込・手数料・相殺などの複数の明細を持つ。
+/// 繰越方式の請求では、請求書ごとの消込をせず、締め期間の入金を差し引く。
 /// 登録した入金は変更せず、取消はマイナスの伝票と赤仕訳を追加する。
 /// </summary>
 public class Receipt : AuditableEntity
 {
+    public const int MaxLines = 20;
+
     private Receipt()
     {
     }
@@ -37,16 +53,8 @@ public class Receipt : AuditableEntity
 
     public DateOnly ReceiptDate { get; private set; }
 
-    public ReceiptMethod Method { get; private set; }
-
-    /// <summary>実際に受け取った金額。</summary>
-    public decimal Amount { get; private set; }
-
-    /// <summary>得意先が差し引いた振込手数料（当社負担）。</summary>
-    public decimal Fee { get; private set; }
-
-    /// <summary>消し込む売掛金の金額。</summary>
-    public decimal Total => Amount + Fee;
+    /// <summary>消し込む売掛金の合計（明細の合計）。</summary>
+    public decimal Total { get; private set; }
 
     public string? Note { get; private set; }
 
@@ -65,24 +73,17 @@ public class Receipt : AuditableEntity
 
     public int? JournalEntryId { get; private set; }
 
+    public List<ReceiptLine> Lines { get; private set; } = [];
+
     public static Receipt Register(
-        string number, int customerId, DateOnly date, ReceiptMethod method, decimal amount, decimal fee, string? note,
+        string number, int customerId, DateOnly date, IReadOnlyList<ReceiptLineSpec> lines, string? note,
         Func<Receipt, JournalEntry> createJournal)
     {
+        ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(createJournal);
-        if (amount < 0 || fee < 0 || amount + fee <= 0)
+        if (lines.Count is 0 or > MaxLines)
         {
-            throw new DomainException("入金額は0より大きい金額にしてください。");
-        }
-
-        if (amount != decimal.Truncate(amount) || fee != decimal.Truncate(fee))
-        {
-            throw new DomainException("金額は円単位で入力してください。");
-        }
-
-        if (fee > 0 && method != ReceiptMethod.Transfer)
-        {
-            throw new DomainException("振込手数料は、振込の場合だけ入力できます。");
+            throw new DomainException($"入金の明細は1〜{MaxLines}行で入力してください。");
         }
 
         var receipt = new Receipt
@@ -90,11 +91,15 @@ public class Receipt : AuditableEntity
             ReceiptNumber = number,
             CustomerId = customerId,
             ReceiptDate = date,
-            Method = method,
-            Amount = amount,
-            Fee = fee,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
         };
+
+        foreach (var (spec, index) in lines.Select((l, i) => (l, i)))
+        {
+            receipt.Lines.Add(CreateLine(spec, index + 1, date));
+        }
+
+        receipt.Total = receipt.Lines.Sum(l => l.Amount);
         receipt.JournalEntry = createJournal(receipt);
         return receipt;
     }
@@ -123,12 +128,48 @@ public class Receipt : AuditableEntity
             ReceiptNumber = number,
             CustomerId = CustomerId,
             ReceiptDate = date,
-            Method = Method,
-            Amount = -Amount,
-            Fee = -Fee,
+            Total = -Total,
             Note = $"{ReceiptNumber} の取消",
             ReversalOfId = Id,
+            Lines = Lines.Select(l => new ReceiptLine
+            {
+                LineNo = l.LineNo, Behavior = l.Behavior, CategoryName = l.CategoryName, Amount = -l.Amount,
+                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, Note = l.Note,
+            }).ToList(),
             JournalEntry = reverseJournal(JournalEntry),
+        };
+    }
+
+    private static ReceiptLine CreateLine(ReceiptLineSpec spec, int lineNo, DateOnly date)
+    {
+        if (!spec.Behavior.IsReceipt())
+        {
+            throw new DomainException($"{lineNo}行目：入金の区分を指定してください。");
+        }
+
+        if (spec.Amount == 0 || spec.Amount != decimal.Truncate(spec.Amount))
+        {
+            throw new DomainException($"{lineNo}行目：金額は0以外の円単位で入力してください。");
+        }
+
+        // 入金差額（端数）だけは、多く受け取った場合にマイナスで入力する。
+        if (spec.Amount < 0 && spec.Behavior != LineBehavior.Difference)
+        {
+            throw new DomainException($"{lineNo}行目：{spec.CategoryName}の金額はプラスで入力してください。");
+        }
+
+        var taxed = spec.Behavior.HasTax();
+        var category = taxed ? spec.TaxCategory ?? Tax.TaxCategory.Standard : (TaxCategory?)null;
+        var rate = category is { } c ? TaxRateTable.Get(c, date).Rate : 0m;
+        return new ReceiptLine
+        {
+            LineNo = lineNo,
+            Behavior = spec.Behavior,
+            CategoryName = spec.CategoryName,
+            Amount = spec.Amount,
+            TaxCategory = category,
+            TaxAmount = Rounding.ToYen(spec.Amount * rate / (1 + rate), RoundingMode.Floor),
+            Note = string.IsNullOrWhiteSpace(spec.Note) ? null : spec.Note.Trim(),
         };
     }
 }

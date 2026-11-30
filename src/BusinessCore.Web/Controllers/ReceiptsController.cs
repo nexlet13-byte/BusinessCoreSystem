@@ -43,12 +43,14 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
     [Authorize(Roles = Roles.AccountingOrAdmin)]
     [HttpGet]
     public Task<IActionResult> Create(CancellationToken ct)
-        => FormViewAsync(new ReceiptInput { ReceiptDate = timeProvider.Today() }, ct);
+        => FormViewAsync(new ReceiptInput { ReceiptDate = timeProvider.Today(), Lines = [new ReceiptLineInput()] }, ct);
 
     [Authorize(Roles = Roles.AccountingOrAdmin)]
     [HttpPost]
     public async Task<IActionResult> Create(ReceiptInput input, CancellationToken ct)
     {
+        // 金額を入力していない行は取り除く。
+        input.Lines.RemoveAll(l => l.Amount is null);
         var id = 0;
         if (!await TryExecuteAsync(async () => id = await service.CreateAsync(input, ct)))
         {
@@ -85,6 +87,12 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
         ViewBag.CustomerItem = input.CustomerId is { } id
             ? (await lookup.GetByIdsAsync(LookupType.Customer, [id], ct)).GetValueOrDefault(id)
             : null;
+        if (input.Lines.Count == 0)
+        {
+            input.Lines.Add(new ReceiptLineInput());
+        }
+
+        ViewBag.LineCategories = await service.CategoriesAsync(ct);
         return View("Create", input);
     }
 }

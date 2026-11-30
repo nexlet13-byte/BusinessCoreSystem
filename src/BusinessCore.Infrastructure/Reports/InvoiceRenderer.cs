@@ -151,8 +151,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             {
                 table.Cell().Element(Cell).Text($"{receipt.ReceiptDate:yy/MM/dd}");
                 table.Cell().Element(Cell).Text(string.Empty);
-                table.Cell().Element(Cell).Text(
-                    receipt.Amount < 0 ? $"入金の取消（{MethodName(receipt.Method)}）" : $"御入金（{MethodName(receipt.Method)}）");
+                table.Cell().Element(Cell).Text($"御入金　{receipt.Description}");
                 table.Cell().Element(Cell).Text(string.Empty);
                 table.Cell().Element(Cell).Text(string.Empty);
                 table.Cell().Element(Cell).Text(string.Empty);
@@ -181,13 +180,6 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             }
         });
 
-    private static string MethodName(ReceiptMethod method) => method switch
-    {
-        ReceiptMethod.Cash => "現金",
-        ReceiptMethod.Note => "手形",
-        ReceiptMethod.ElectronicRecord => "電子記録債権",
-        _ => "振込",
-    };
 
     private static void Summary(IContainer container, InvoiceModel model)
         => container.Row(row =>

@@ -37,6 +37,7 @@ public sealed partial class DataSeeder(
         await SeedHolidaysAsync(ct);
         await SeedLineCategoriesAsync(ct);
         await SeedSalesCategoriesAsync(ct);
+        await SeedReceiptCategoriesAsync(ct);
         if (includeSampleData)
         {
             await SeedSampleMastersAsync(ct);
@@ -108,6 +109,10 @@ public sealed partial class DataSeeder(
             ("5330", "棚卸減耗損", AccountCategory.Expense, false, false),
             ("5340", "商品評価損", AccountCategory.Expense, false, false),
             (SystemAccountCodes.BankCharges, "支払手数料", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.SalesCashDiscount, "売上割引", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.MiscellaneousLoss, "雑損失", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.MiscellaneousIncome, "雑収入", AccountCategory.Revenue, false, true),
+            (SystemAccountCodes.AdvancesReceived, "前受金", AccountCategory.Liability, false, true),
         ];
 
         var existing = await db.Accounts.Select(a => a.Code).ToListAsync(ct);
@@ -227,6 +232,34 @@ public sealed partial class DataSeeder(
         db.LineCategories.AddRange(categories.Select(c => new LineCategory
         {
             SlipKind = SlipKind.Sales, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
+        }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedReceiptCategoriesAsync(CancellationToken ct)
+    {
+        if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt, ct))
+        {
+            return;
+        }
+
+        (string Code, string Name, LineBehavior Behavior)[] categories =
+        [
+            ("01", "振込", LineBehavior.BankTransfer),
+            ("02", "現金", LineBehavior.Cash),
+            ("03", "小切手", LineBehavior.Check),
+            ("04", "手形", LineBehavior.PromissoryNote),
+            ("05", "電子記録債権", LineBehavior.ElectronicRecord),
+            ("06", "相殺", LineBehavior.Offset),
+            ("07", "手数料", LineBehavior.BankFee),
+            ("08", "値引き", LineBehavior.ReceiptDiscount),
+            ("09", "売上割引", LineBehavior.CashDiscount),
+            ("10", "入金差額（端数）", LineBehavior.Difference),
+            ("11", "前受金充当", LineBehavior.AdvanceApplied),
+        ];
+        db.LineCategories.AddRange(categories.Select(c => new LineCategory
+        {
+            SlipKind = SlipKind.Receipt, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
         }));
         await db.SaveChangesAsync(ct);
     }
