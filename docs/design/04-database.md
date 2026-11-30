@@ -26,6 +26,11 @@ erDiagram
     SalesSlips |o--o| JournalEntries : "売上の仕訳"
     JournalEntries ||--|{ JournalLines : "仕訳明細"
     Accounts ||--o{ JournalLines : "勘定科目"
+    Customers ||--o{ Invoices : "請求先"
+    Invoices ||--o{ InvoiceTaxes : "税率ごとの消費税"
+    Invoices |o--o{ SalesSlips : "請求した伝票"
+    Invoices |o--o{ Receipts : "載せた入金"
+    Customers ||--o{ Receipts : "入金"
     SealImages |o--o| CompanyProfiles : "社印"
     SealImages |o--o| Employees : "担当者印"
     Holidays
@@ -43,7 +48,7 @@ erDiagram
 | 金額と数量 | 金額（円）は `decimal(18,0)`、数量は `decimal(18,2)`、単価は `decimal(18,3)` |
 | 日付と時刻 | 業務日付は `date`（日本時間で決める）。作成・更新日時は UTC |
 | 列挙値 | `int` で保存し、列のコメントに値の意味を書く |
-| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE` ＋6桁）。欠番はありうる |
+| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC` ＋6桁）。欠番はありうる |
 | DB の制約 | 得意先の入金日（1〜28 または 99）、受注明細の数量（0より大きい）と出荷済数量（0〜数量）は CHECK 制約でも守る |
 
 ### 監査項目（明細と税の内訳のテーブルを除く、すべての業務テーブル）
@@ -286,6 +291,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | AmountExcludingTax | decimal(18,0) |  |  | 税抜金額（円） |
 | TaxAmount | decimal(18,0) |  |  | 消費税（円） |
 | JournalEntryId | int | ○ | FK → JournalEntries | 売上の仕訳 |
+| InvoiceId | int | ○ | FK → Invoices | 請求した請求書（null=未請求） |
 
 一意制約：(JournalEntryId)、(ReversalOfId)、(SlipNumber)
 
@@ -320,6 +326,63 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | IsAdjusted | bit |  |  | 消費税を手入力した |
 
 一意制約：(SalesSlipId, TaxCategory)
+
+### 請求・入金
+
+#### Invoices（請求書）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| InvoiceNumber | nvarchar(10) |  |  | 請求番号 |
+| CustomerId | int |  | FK → Customers | 請求先 |
+| ClosingDate | date |  |  | 締日 |
+| PeriodFrom | date | ○ |  | 締め期間の開始日（null=初回） |
+| DueDate | date |  |  | 入金予定日 |
+| IsPerTransaction | bit |  |  | 都度締め |
+| Status | int |  |  | 状態（1=発行、9=締め取消） |
+| PreviousAmount | decimal(18,0) |  |  | 前回請求額 |
+| ReceiptAmount | decimal(18,0) |  |  | 入金額 |
+| SalesAmount | decimal(18,0) |  |  | 今回売上額（税抜） |
+| TaxAmount | decimal(18,0) |  |  | 今回の消費税 |
+| TaxAdjustment | decimal(18,0) |  |  | 消費税の調整額 |
+| TaxBasis | int |  |  | 消費税の根拠（1=請求単位、2=伝票単位、3=その他） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 消費税の調整仕訳 |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 締め取消の赤仕訳 |
+
+一意制約：(CancelJournalEntryId)、(CustomerId, ClosingDate)、(InvoiceNumber)、(JournalEntryId)
+
+#### InvoiceTaxes（請求書の税率ごとの消費税）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| InvoiceId | int |  | FK → Invoices | 請求書 |
+| TaxCategory | int |  |  | 税区分 |
+| TaxRate | decimal(5,4) |  |  | 税率（0.1=10%） |
+| AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円） |
+| TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
+
+一意制約：(InvoiceId, TaxCategory, TaxRate)
+
+#### Receipts（入金）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ReceiptNumber | nvarchar(10) |  |  | 入金番号 |
+| CustomerId | int |  | FK → Customers | 請求先 |
+| ReceiptDate | date |  |  | 入金日 |
+| Method | int |  |  | 回収方法（1=振込、2=現金、3=受取手形、4=電子記録債権） |
+| Amount | decimal(18,0) |  |  | 受取金額（取消はマイナス） |
+| Fee | decimal(18,0) |  |  | 差し引かれた振込手数料 |
+| Note | nvarchar(200) | ○ |  | 備考 |
+| ReversalOfId | int | ○ | FK → Receipts | 取消の場合の元の入金 |
+| IsReversed | bit |  |  | 取り消された |
+| InvoiceId | int | ○ | FK → Invoices | この入金を載せた請求書 |
+| JournalEntryId | int | ○ | FK → JournalEntries | 入金の仕訳 |
+
+一意制約：(JournalEntryId)、(ReceiptNumber)、(ReversalOfId)
 
 ### 会計
 
