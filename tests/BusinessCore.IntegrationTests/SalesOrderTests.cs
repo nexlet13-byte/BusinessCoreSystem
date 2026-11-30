@@ -310,6 +310,46 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
             .SingleAsync(s => s.Id == id));
 
     [Fact]
+    public async Task 値引きと諸口の行を登録し受注残を失注にできる()
+    {
+        var client = await ClientAsync();
+        var discount = await QueryAsync(db => db.LineCategories.Where(c => c.Code == "02").Select(c => c.Id).SingleAsync());
+        var misc = await QueryAsync(db => db.LineCategories.Where(c => c.Code == "05").Select(c => c.Id).SingleAsync());
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var form = await MixedOrderFormAsync();
+        form["Lines[2].LineCategoryId"] = $"{discount}";
+        form["Lines[2].ProductName"] = "値引き";
+        form["Lines[2].Quantity"] = "1";
+        form["Lines[2].UnitPrice"] = "100";
+        form["Lines[2].TaxCategory"] = "1";
+        form["Lines[3].LineCategoryId"] = $"{misc}";
+        form["Lines[3].ProductName"] = "特注の箱";
+        form["Lines[3].Unit"] = "個";
+        form["Lines[3].Quantity"] = "2";
+        form["Lines[3].UnitPrice"] = "500";
+        form["Lines[3].TaxCategory"] = "1";
+
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        var id = int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+        var saved = await LoadAsync(id);
+        Assert.Equal(new[] { 4800m, 315m, -100m, 1000m }, saved.Lines.OrderBy(l => l.LineNo).Select(l => l.Amount).ToArray());
+        Assert.Equal("特注の箱", saved.Lines.Single(l => l.LineNo == 4).ProductName);
+
+        var (html, detailToken) = await client.GetFormAsync($"/SalesOrders/Details/{id}");
+        var lost = await client.PostFormAsync($"/SalesOrders/Lose/{id}", detailToken, new Dictionary<string, string>
+        {
+            ["lineNo"] = "1",
+            ["restore"] = "false",
+            ["rowVersion"] = RowVersionValue(html),
+        });
+        Assert.Equal(HttpStatusCode.Redirect, lost.StatusCode);
+        Assert.Equal(2m, (await LoadAsync(id)).Lines.Single(l => l.LineNo == 1).LostQuantity);
+    }
+
+    [Fact]
     public async Task 受注を登録すると番号が振られ税区分と金額が明細に保存される()
     {
         var client = await ClientAsync();
