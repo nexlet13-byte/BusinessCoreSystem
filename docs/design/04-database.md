@@ -22,6 +22,7 @@ erDiagram
     SealImages |o--o| CompanyProfiles : "社印"
     SealImages |o--o| Employees : "担当者印"
     Accounts
+    Holidays
 ```
 
 このほかに、ASP.NET Core Identity の `AspNet*` テーブル（ユーザー・ロール）がある。社員とログインユーザーは `Employees.UserName` で対応づける。
@@ -78,6 +79,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | SealLayout | int |  |  | 帳票の印影（1=社印のみ、2=社印と担当者印） |
 | AmountRounding | int |  |  | 金額の端数処理 |
 | TaxCalculationUnit | int |  |  | 消費税の計算単位（1=請求、2=伝票、3=明細） |
+| HolidayAdjustment | int |  |  | 入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない） |
 
 #### Departments（部署マスタ）
 
@@ -113,6 +115,16 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ContentType | nvarchar(20) |  |  | 画像の種類（image/png, image/jpeg） |
 | Content | varbinary(max) |  |  | 画像データ |
 
+#### Holidays（休日マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Date | date |  |  | 休日の日付 |
+| Name | nvarchar(50) |  |  | 名称 |
+
+一意制約：(Date)
+
 ### 取引先
 
 #### Customers（得意先マスタ）
@@ -140,6 +152,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ClosingType | int |  |  | 締め方（1=日付締め、2=都度締め） |
 | PaymentDaysAfter | int |  |  | 締日からの日数 |
 | PaymentTerm | int |  |  | 入金予定の決め方（1=月と日、2=締日からの日数） |
+| HolidayAdjustment | int | ○ |  | 入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定） |
 
 一意制約：(Code)
 

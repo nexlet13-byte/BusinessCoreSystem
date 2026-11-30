@@ -30,7 +30,7 @@ flowchart LR
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| Phase 0 | 認証（ロール別）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
+| Phase 0 | 認証（ロール別）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
 | Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 受注まで実装済み |
 | Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 予定 |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
@@ -45,6 +45,7 @@ flowchart LR
 | 適格請求書発行事業者の登録番号 | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
 | 締日と締め期間（20日締め・末日締め・うるう年） | [ClosingDay.cs](src/BusinessCore.Domain/Masters/ClosingDay.cs) | [ClosingDayTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingDayTests.cs) |
 | 複数回の締日（最大6回）と都度締め | [ClosingSchedule.cs](src/BusinessCore.Domain/Masters/ClosingSchedule.cs) | [ClosingScheduleTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingScheduleTests.cs) |
+| 入金予定日の休日調整（前営業日・翌営業日） | [WorkingDayCalendar.cs](src/BusinessCore.Domain/Masters/WorkingDayCalendar.cs) | [WorkingDayCalendarTests.cs](tests/BusinessCore.Domain.Tests/Masters/WorkingDayCalendarTests.cs) |
 | 支払条件（末日締め翌月末払い など） | [Customer.cs](src/BusinessCore.Domain/Masters/Customer.cs) | [CustomerTests.cs](tests/BusinessCore.Domain.Tests/Masters/CustomerTests.cs) |
 | 消費税の計算単位（請求・伝票・明細）と丸め、得意先の指定なし | [TradeSettings.cs](src/BusinessCore.Domain/Masters/TradeSettings.cs) | [TaxCalculationUnitTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculationUnitTests.cs) |
 | 伝票単位の消費税の手入力（相手との端数差の調整） | [SalesTax.cs](src/BusinessCore.Domain/Sales/SalesTax.cs) | [SalesTaxAdjustmentTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesTaxAdjustmentTests.cs) |
