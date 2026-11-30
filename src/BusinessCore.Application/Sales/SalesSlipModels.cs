@@ -9,10 +9,25 @@ public sealed class SalesSlipInput
 {
     public int OrderId { get; set; }
 
+    /// <summary>空欄なら当日（受注日より前なら受注日）。</summary>
+    [Display(Name = "起票日")]
+    [DataType(DataType.Date)]
+    public DateOnly? IssueDate { get; set; }
+
     [Display(Name = "出荷日")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [DataType(DataType.Date)]
     public DateOnly? ShipmentDate { get; set; }
+
+    /// <summary>空欄なら出荷日。</summary>
+    [Display(Name = "納品日")]
+    [DataType(DataType.Date)]
+    public DateOnly? DeliveryDate { get; set; }
+
+    /// <summary>空欄なら計上日。</summary>
+    [Display(Name = "請求日")]
+    [DataType(DataType.Date)]
+    public DateOnly? BillingDate { get; set; }
 
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
@@ -43,7 +58,8 @@ public sealed record ShipSourceLine(
 /// <summary>出荷の画面に表示する受注の内容。</summary>
 public sealed record ShipSource(
     int OrderId, string OrderNumber, DateOnly OrderDate, string CustomerCode, string CustomerName,
-    string? DeliveryName, RevenueRecognitionBasis RecognitionBasis, IReadOnlyList<ShipSourceLine> Lines, int CustomerId);
+    string? DeliveryName, RevenueRecognitionBasis RecognitionBasis, IReadOnlyList<ShipSourceLine> Lines, int CustomerId,
+    DateOnly? RequestedDeliveryDate);
 
 public sealed record SalesSlipSearch(
     string? SlipNumber = null, string? OrderNumber = null, string? CustomerCode = null, SalesSlipStatus? Status = null,

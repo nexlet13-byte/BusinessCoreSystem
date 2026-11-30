@@ -716,7 +716,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("RevenueRecognitionBasis")
                         .HasColumnType("int")
-                        .HasComment("売上計上基準（1=出荷基準、2=検収基準）");
+                        .HasComment("売上計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -1485,6 +1485,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("請求先（出荷時点）");
 
+                    b.Property<DateOnly?>("BillingDate")
+                        .HasColumnType("date")
+                        .HasComment("請求日（締めの対象を決める）");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1500,6 +1504,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("DeliveryAddress")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly>("DeliveryDate")
+                        .HasColumnType("date")
+                        .HasComment("納品日");
 
                     b.Property<string>("DeliveryName")
                         .HasMaxLength(100)
@@ -1520,6 +1528,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("請求した請求書（null=未請求）");
 
+                    b.Property<DateOnly>("IssueDate")
+                        .HasColumnType("date")
+                        .HasComment("起票日");
+
                     b.Property<int?>("JournalEntryId")
                         .HasColumnType("int")
                         .HasComment("売上の仕訳");
@@ -1530,7 +1542,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("RecognitionBasis")
                         .HasColumnType("int")
-                        .HasComment("計上基準（1=出荷基準、2=検収基準）");
+                        .HasComment("計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
 
                     b.Property<int?>("ReversalOfId")
                         .HasColumnType("int")
@@ -1587,6 +1599,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingDate");
 
                     b.HasIndex("CustomerId");
 

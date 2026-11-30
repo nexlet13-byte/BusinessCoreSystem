@@ -197,6 +197,29 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
     }
 
     [Fact]
+    public async Task 請求日を後ろにした伝票は次の締めに回る()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-DATE", Name = "請求日", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        var slip = await DbAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.CustomerId == customer.Id));
+        Assert.Equal(new DateOnly(2027, 1, 10), slip.BillingDate);
+
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{slip.Id}");
+        var changed = await client.PostFormAsync($"/SalesSlips/BillingDate/{slip.Id}", token, new Dictionary<string, string>
+        {
+            ["date"] = "2027-01-21",
+            ["rowVersion"] = ValueOf(html, "rowVersion"),
+        });
+        Assert.Equal(HttpStatusCode.Redirect, changed.StatusCode);
+
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Empty(await InvoicesAsync(customer.Id)); // 締める対象がない
+        await CloseAsync(client, "2027-02-20", customer.Id);
+        Assert.Equal(115m, Assert.Single(await InvoicesAsync(customer.Id)).BilledAmount);
+    }
+
+    [Fact]
     public async Task 都度締めは伝票ごとに請求書を作り請求先の下の得意先もまとめる()
     {
         var client = await ClientAsync();

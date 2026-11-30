@@ -183,6 +183,11 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpPost]
+    public Task<IActionResult> BillingDate(int id, DateOnly? date, string rowVersion, CancellationToken ct)
+        => ActAsync(id, date, d => service.ChangeBillingDateAsync(id, d, rowVersion, ct), "請求日を変更しました。");
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
     public async Task<IActionResult> CancelShipment(int id, string rowVersion, CancellationToken ct)
     {
         if (await TryExecuteAsync(() => service.CancelShipmentAsync(id, rowVersion, ct)))

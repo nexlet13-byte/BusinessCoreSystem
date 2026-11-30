@@ -32,6 +32,14 @@
     timer = setTimeout(preview, 300);
   }
 
+  // 納品日は出荷日より前にしない。
+  $form.on("change", ".js-shipment-date", function () {
+    var $delivery = $form.find(".js-delivery-date");
+    if (this.value && $delivery.val() < this.value) {
+      $delivery.val(this.value);
+    }
+  });
+
   $form.on("input change", ".js-recalculate", schedule);
   $form.on("change", ".js-tax-adjust", schedule);
 })(jQuery);

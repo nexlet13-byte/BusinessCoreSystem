@@ -21,7 +21,12 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.BillingCustomerId).HasComment("請求先（出荷時点）");
         builder.Property(s => s.ShipmentDate).HasComment("出荷日（赤伝は赤伝の日付）");
         builder.Property(s => s.SalesDate).HasComment("売上計上日（null=未計上）");
-        builder.Property(s => s.RecognitionBasis).HasComment("計上基準（1=出荷基準、2=検収基準）");
+        builder.Property(s => s.IssueDate).HasComment("起票日");
+        builder.Property(s => s.DeliveryDate).HasComment("納品日");
+        builder.Property(s => s.BillingDate).HasComment("請求日（締めの対象を決める）");
+        builder.HasIndex(s => s.BillingDate);
+        builder.Ignore(s => s.PlannedSalesDate);
+        builder.Property(s => s.RecognitionBasis).HasComment("計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
         builder.Property(s => s.Status).HasComment("状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消）");
         builder.Property(s => s.ReversalOfId).HasComment("赤伝の場合の元の伝票");
         builder.Property(s => s.TaxUnit).HasComment("消費税の計算単位（受注時点）");

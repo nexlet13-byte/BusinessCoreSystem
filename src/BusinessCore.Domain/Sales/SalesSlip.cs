@@ -43,6 +43,44 @@ public class SalesSlip : AuditableEntity
 
     public DateOnly ShipmentDate { get; private set; }
 
+    /// <summary>起票日（伝票を起こした日）。</summary>
+    public DateOnly IssueDate { get; private set; }
+
+    /// <summary>納品日。</summary>
+    public DateOnly DeliveryDate { get; private set; }
+
+    /// <summary>請求日。締日以前の請求日の伝票が、その締めの対象になる。未計上で指定がなければ null。</summary>
+    public DateOnly? BillingDate { get; private set; }
+
+    /// <summary>計上基準で決まる売上の日付（検収基準は検収の登録で決まるので、出荷日を使う）。</summary>
+    public DateOnly PlannedSalesDate => RecognitionBasis switch
+    {
+        RevenueRecognitionBasis.SalesDate => IssueDate,
+        RevenueRecognitionBasis.Delivery => DeliveryDate,
+        _ => ShipmentDate,
+    };
+
+    /// <summary>未請求の伝票の請求日を変える（次の締めに回すなど）。</summary>
+    public void ChangeBillingDate(DateOnly date)
+    {
+        if (InvoiceId is not null || Invoice is not null)
+        {
+            throw new DomainException("請求済みの伝票の請求日は変えられません。先に締めを取り消してください。");
+        }
+
+        if (Status is not (SalesSlipStatus.Posted or SalesSlipStatus.Reversed) || SalesDate is not { } salesDate)
+        {
+            throw new DomainException("請求日を変えられるのは、計上済みの伝票だけです。");
+        }
+
+        if (date < salesDate)
+        {
+            throw new DomainException("請求日は計上日以降にしてください。");
+        }
+
+        BillingDate = date;
+    }
+
     /// <summary>売上の計上日。未計上は null。</summary>
     public DateOnly? SalesDate { get; private set; }
 
@@ -110,7 +148,10 @@ public class SalesSlip : AuditableEntity
         RevenueRecognitionBasis basis,
         int billingCustomerId,
         IReadOnlyDictionary<TaxCategory, decimal>? enteredTax = null,
-        string? note = null)
+        string? note = null,
+        DateOnly? issueDate = null,
+        DateOnly? deliveryDate = null,
+        DateOnly? billingDate = null)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(quantities);
@@ -118,6 +159,16 @@ public class SalesSlip : AuditableEntity
         if (shipmentDate < order.OrderDate)
         {
             throw new DomainException("出荷日は受注日以降の日付にしてください。");
+        }
+
+        if (deliveryDate < shipmentDate)
+        {
+            throw new DomainException("納品日は出荷日以降の日付にしてください。");
+        }
+
+        if (issueDate < order.OrderDate)
+        {
+            throw new DomainException("起票日は受注日以降の日付にしてください。");
         }
 
         var shipped = quantities.Where(q => q.Value != 0).OrderBy(q => q.Key).ToList();
@@ -133,6 +184,9 @@ public class SalesSlip : AuditableEntity
             CustomerId = order.CustomerId,
             BillingCustomerId = billingCustomerId,
             ShipmentDate = shipmentDate,
+            IssueDate = issueDate ?? shipmentDate,
+            DeliveryDate = deliveryDate ?? shipmentDate,
+            BillingDate = billingDate,
             RecognitionBasis = basis,
             Status = SalesSlipStatus.AwaitingAcceptance,
             TaxUnit = order.TaxUnit,
@@ -173,8 +227,8 @@ public class SalesSlip : AuditableEntity
             });
         }
 
-        // 未計上の間も、納品する金額として税額を持つ。税率は出荷日で決める。
-        var taxes = slip.CalculateTax(shipmentDate, enteredTax);
+        // 未計上の間も、納品する金額として税額を持つ。税率は計上する日付で決める。
+        var taxes = slip.CalculateTax(slip.PlannedSalesDate, enteredTax);
         var error = taxes.Select(t => t.Error).FirstOrDefault(e => e is not null);
         if (error is not null)
         {
@@ -208,7 +262,8 @@ public class SalesSlip : AuditableEntity
         int? staffEmployeeId = null,
         int? departmentId = null,
         IReadOnlyDictionary<TaxCategory, decimal>? enteredTax = null,
-        string? note = null)
+        string? note = null,
+        DateOnly? billingDate = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(lines);
@@ -223,7 +278,10 @@ public class SalesSlip : AuditableEntity
             CustomerId = customerId,
             BillingCustomerId = billingCustomerId,
             ShipmentDate = salesDate,
-            RecognitionBasis = RevenueRecognitionBasis.Shipment,
+            IssueDate = salesDate,
+            DeliveryDate = salesDate,
+            BillingDate = billingDate,
+            RecognitionBasis = RevenueRecognitionBasis.SalesDate,
             Status = SalesSlipStatus.AwaitingAcceptance,
             TaxUnit = settings.TaxUnit,
             TaxRounding = settings.TaxRounding,
@@ -285,14 +343,22 @@ public class SalesSlip : AuditableEntity
             throw new DomainException("この伝票はすでに計上または取り消されています。");
         }
 
-        if (salesDate < ShipmentDate)
+        // 検収は出荷の後。ほかの基準は、基準で決まる日付の売上にする。
+        if (RecognitionBasis == RevenueRecognitionBasis.Acceptance && salesDate < ShipmentDate)
         {
             throw new DomainException("検収日は出荷日以降の日付にしてください。");
+        }
+
+        if (RecognitionBasis != RevenueRecognitionBasis.Acceptance && salesDate != PlannedSalesDate)
+        {
+            throw new DomainException($"計上日は {PlannedSalesDate:yyyy/MM/dd} です。");
         }
 
         var entered = Taxes.Where(t => t.IsAdjusted).ToDictionary(t => t.TaxCategory, t => t.TaxAmount);
         ApplyTax(CalculateTax(salesDate, entered));
         SalesDate = salesDate;
+        // 請求日の指定がない場合や、計上日より前の指定（検収が後になった場合など）は、計上日にする。
+        BillingDate = BillingDate is { } billing && billing > salesDate ? billing : salesDate;
         Status = SalesSlipStatus.Posted;
         // サンプルだけの伝票など、金額が動かない場合は仕訳を作らない。
         if (AmountExcludingTax != 0 || TaxAmount != 0)
@@ -333,6 +399,9 @@ public class SalesSlip : AuditableEntity
             CustomerId = CustomerId,
             BillingCustomerId = BillingCustomerId,
             ShipmentDate = date,
+            IssueDate = date,
+            DeliveryDate = date,
+            BillingDate = date,
             SalesDate = date,
             RecognitionBasis = RecognitionBasis,
             Status = SalesSlipStatus.Posted,

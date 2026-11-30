@@ -53,8 +53,14 @@
             <dd class="col-sm-4">@Model.CustomerCode　@Model.CustomerName</dd>
             <dt class="col-sm-2">請求先</dt>
             <dd class="col-sm-4">@Model.BillingCustomerName</dd>
+            <dt class="col-sm-2">起票日</dt>
+            <dd class="col-sm-4">@slip.IssueDate.ToString("yyyy/MM/dd")</dd>
             <dt class="col-sm-2">出荷日</dt>
             <dd class="col-sm-4">@slip.ShipmentDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">納品日</dt>
+            <dd class="col-sm-4">@slip.DeliveryDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">請求日</dt>
+            <dd class="col-sm-4">@(slip.BillingDate?.ToString("yyyy/MM/dd") ?? "計上日")</dd>
             <dt class="col-sm-2">売上計上日</dt>
             <dd class="col-sm-4">@(slip.SalesDate?.ToString("yyyy/MM/dd") ?? "未計上")（@slip.RecognitionBasis.DisplayName()）</dd>
             <dt class="col-sm-2">納入先</dt>
@@ -142,6 +148,19 @@
         </table>
     </div>
 </div>
+
+@if (canEdit && slip.InvoiceId is null && slip.SalesDate is not null)
+{
+    <form asp-action="BillingDate" asp-route-id="@slip.Id" method="post" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+        <div>
+            <label class="form-label small mb-1" for="billingDate">請求日の変更</label>
+            <input type="date" id="billingDate" name="date" value="@slip.BillingDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-secondary">変更</button>
+        <span class="small text-muted">次の締めに回す場合は、締日より後の日付にします。</span>
+    </form>
+}
 
 <h2 class="h5">仕訳</h2>
 @if (Model.Journal is null)

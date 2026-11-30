@@ -114,7 +114,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
 
             // 都度締めは伝票ごとに請求書を作る（入金は最初の請求書に載せる）。日付締めは1枚にまとめる。
             var groups = perTransaction && target.Slips.Count > 0
-                ? target.Slips.Select(s => (Date: s.SalesDate!.Value, Slips: new List<SalesSlip> { s })).ToList()
+                ? target.Slips.Select(s => (Date: s.BillingDate!.Value, Slips: new List<SalesSlip> { s })).ToList()
                 : [(Date: closingDate, Slips: target.Slips)];
             var receipts = target.Receipts;
             var lastDate = last?.ClosingDate;
@@ -192,13 +192,13 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
             await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct),
             new WorkingDayCalendar(await db.Holidays.AsNoTracking().Select(h => h.Date).ToListAsync(ct)));
 
-    /// <summary>締日までの、まだ請求していない売上（赤伝を含む）と入金（取消を含む）。</summary>
+    /// <summary>締日までの、まだ請求していない売上（請求日で判定。赤伝を含む）と入金（取消を含む）。</summary>
     private static async Task<(List<SalesSlip> Slips, List<Receipt> Receipts)> TargetAsync(
         IQueryable<SalesSlip> slips, IQueryable<Receipt> receipts, int customerId, DateOnly closingDate, CancellationToken ct)
         => (
             await slips.Include(s => s.Taxes)
-                .Where(s => s.BillingCustomerId == customerId && s.InvoiceId == null && s.SalesDate != null && s.SalesDate <= closingDate)
-                .OrderBy(s => s.SalesDate).ThenBy(s => s.SlipNumber)
+                .Where(s => s.BillingCustomerId == customerId && s.InvoiceId == null && s.BillingDate != null && s.BillingDate <= closingDate)
+                .OrderBy(s => s.BillingDate).ThenBy(s => s.SlipNumber)
                 .ToListAsync(ct),
             await receipts
                 .Where(r => r.CustomerId == customerId && r.InvoiceId == null && r.ReceiptDate <= closingDate)

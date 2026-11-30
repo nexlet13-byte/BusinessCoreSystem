@@ -31,7 +31,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PaymentDaysAfter).HasComment("締日からの日数");
         builder.Property(c => c.PaymentMonthOffset).HasComment("入金月（0=当月、1=翌月…）");
         builder.Property(c => c.PaymentDayValue).HasComment("入金日（1-28、99=末日）");
-        builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷基準、2=検収基準）");
+        builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
         builder.Property(c => c.SealLayout).HasComment("帳票の印影（null=会社の設定）");
         builder.Property(c => c.TaxCalculationUnit).HasComment("消費税の計算単位（null=会社の設定）");
         builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");

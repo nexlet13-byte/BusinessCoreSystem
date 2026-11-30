@@ -54,7 +54,7 @@ public sealed class DeliveryNoteService(IAppDbContext db, IDeliveryNoteRenderer 
             .Where(v => !string.IsNullOrWhiteSpace(v)));
 
         return new DeliveryNoteModel(
-            slip.SlipNumber, orderNumber, slip.ShipmentDate,
+            slip.SlipNumber, orderNumber, slip.DeliveryDate,
             customer.Code, customer.Name, customer.Honorific, customer.PostalCode, customer.Address,
             slip.DeliveryName, slip.DeliveryPostalCode, slip.DeliveryAddress, slip.DeliveryPhone,
             new DeliveryNoteIssuer(

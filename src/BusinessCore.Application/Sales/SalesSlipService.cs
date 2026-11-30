@@ -99,10 +99,14 @@ public sealed class SalesSlipService(
 
         // 受注をそのまま全部出荷する場合は、受注で調整した消費税を引き継ぐ。
         var wholeOrder = order.Lines.All(l => l.ShippedQuantity == 0);
+        var shipment = today < order.OrderDate ? order.OrderDate : today;
         var input = new SalesSlipInput
         {
             OrderId = order.Id,
-            ShipmentDate = today < order.OrderDate ? order.OrderDate : today,
+            IssueDate = shipment,
+            ShipmentDate = shipment,
+            // 納品日の初期値は希望納期（過ぎていれば出荷日）。
+            DeliveryDate = order.RequestedDeliveryDate is { } requested && requested > shipment ? requested : shipment,
             OrderRowVersion = Convert.ToBase64String(order.RowVersion),
             Lines = source.Lines.Select(l => new ShipLineInput { OrderLineNo = l.OrderLineNo, Quantity = l.RemainingQuantity }).ToList(),
             TaxAdjustments = wholeOrder
@@ -120,7 +124,15 @@ public sealed class SalesSlipService(
     {
         ArgumentNullException.ThrowIfNull(input);
         var order = await FindOrderAsync(db.SalesOrders.AsNoTracking(), input.OrderId, ct);
-        var date = input.ShipmentDate ?? timeProvider.Today();
+        // 税率は計上する日付で決める。
+        var basis = await db.Customers.Where(c => c.Id == order.CustomerId).Select(c => c.RevenueRecognitionBasis).SingleAsync(ct);
+        var shipmentDate = input.ShipmentDate ?? timeProvider.Today();
+        var date = basis switch
+        {
+            Domain.Masters.RevenueRecognitionBasis.SalesDate => input.IssueDate ?? shipmentDate,
+            Domain.Masters.RevenueRecognitionBasis.Delivery => input.DeliveryDate ?? shipmentDate,
+            _ => shipmentDate,
+        };
 
         var lines =
             from entered in input.Lines
@@ -146,11 +158,16 @@ public sealed class SalesSlipService(
 
         var slip = SalesSlip.Ship(
             await numbers.NextAsync(DocumentType.SalesSlip, ct), order, quantities, shipmentDate,
-            customer.RevenueRecognitionBasis, customer.BillingCustomerId ?? customer.Id, Entered(input), input.Note);
+            customer.RevenueRecognitionBasis, customer.BillingCustomerId ?? customer.Id, Entered(input), input.Note,
+            issueDate: input.IssueDate ?? (timeProvider.Today() < order.OrderDate ? order.OrderDate : timeProvider.Today()),
+            deliveryDate: input.DeliveryDate,
+            billingDate: input.BillingDate);
 
-        if (slip.RecognitionBasis == Domain.Masters.RevenueRecognitionBasis.Shipment)
+        // 検収基準以外は、登録した時点で基準の日付の売上にする（納品日が先の日付でも）。
+        if (slip.RecognitionBasis != Domain.Masters.RevenueRecognitionBasis.Acceptance)
         {
-            await PostAsync(slip, shipmentDate, ct);
+            CheckBillingDate(input.BillingDate, slip.PlannedSalesDate);
+            await PostAsync(slip, slip.PlannedSalesDate, ct);
         }
 
         db.SalesSlips.Add(slip);
@@ -198,12 +215,31 @@ public sealed class SalesSlipService(
 
         var slip = SalesSlip.Direct(
             await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, customer.BillingCustomerId ?? customer.Id, date,
-            await SettingsForAsync(customer, ct), specs, staff?.Id, staff?.DepartmentId, Entered(input.TaxAdjustments), input.Note);
+            await SettingsForAsync(customer, ct), specs, staff?.Id, staff?.DepartmentId, Entered(input.TaxAdjustments), input.Note,
+            input.BillingDate);
+        CheckBillingDate(input.BillingDate, date);
         await PostAsync(slip, date, ct);
 
         db.SalesSlips.Add(slip);
         await db.SaveChangesAsync(ct);
         return slip.Id;
+    }
+
+    private static void CheckBillingDate(DateOnly? billingDate, DateOnly salesDate)
+    {
+        if (billingDate < salesDate)
+        {
+            throw new DomainException($"請求日は計上日（{salesDate:yyyy/MM/dd}）以降にしてください。");
+        }
+    }
+
+    /// <summary>未請求の伝票の請求日を変える。</summary>
+    public async Task ChangeBillingDateAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
+    {
+        var slip = await FindAsync(db.SalesSlips, id, ct);
+        slip.ChangeBillingDate(date);
+        SetRowVersion(slip, rowVersion);
+        await SaveAsync(ct);
     }
 
     /// <summary>得意先に請求先があれば請求先の設定、なければ得意先と会社の設定。</summary>
@@ -315,7 +351,8 @@ public sealed class SalesSlipService(
                     l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
                     l.RemainingQuantity))
                 .ToList(),
-            customer.Id);
+            customer.Id,
+            order.RequestedDeliveryDate);
     }
 
     /// <summary>

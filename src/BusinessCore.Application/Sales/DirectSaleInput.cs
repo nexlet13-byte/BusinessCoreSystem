@@ -14,6 +14,11 @@ public sealed class DirectSaleInput
     [DataType(DataType.Date)]
     public DateOnly? SalesDate { get; set; }
 
+    /// <summary>空欄なら売上日。</summary>
+    [Display(Name = "請求日")]
+    [DataType(DataType.Date)]
+    public DateOnly? BillingDate { get; set; }
+
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
