@@ -27,6 +27,7 @@
             <div class="card-body">
                 <h2 class="h6 card-title">経理</h2>
                 <p class="card-text small text-muted">勘定科目と、適格請求書に印字する会社情報（登録番号・端数処理）を管理します。</p>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Journals" asp-action="Index">仕訳帳</a>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a>
                 @if (User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin))
                 {
@@ -41,7 +42,8 @@
                 <h2 class="h6 card-title">販売</h2>
                 <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a>
-                <span class="small text-muted ms-2">出荷以降は準備中</span>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a>
+                <span class="small text-muted ms-2">帳票と請求は準備中</span>
             </div>
         </div>
     </div>
@@ -59,7 +61,7 @@
         </tr>
         <tr>
             <td>Phase 1</td><td>受注 → 出荷・売上 → 納品書 → 請求書</td><td>売上計上基準、消費税（税抜経理）、適格請求書</td>
-            <td><span class="badge text-bg-primary">受注まで実装済み</span></td>
+            <td><span class="badge text-bg-primary">出荷・売上まで実装済み</span></td>
         </tr>
         <tr>
             <td>Phase 2</td><td>入金・消込・債権管理</td><td>売掛金、電子記録債権、貸倒引当金</td>
