@@ -15,8 +15,8 @@ flowchart TD
 | 層 | 責務 | 依存 |
 |---|---|---|
 | Domain | 税計算、締日、受注などの業務ルール。例外は `DomainException` | なし |
-| Application | 画面の入力の受け取り、ユースケース、検索。DB は `IAppDbContext` を通して使う | Domain、EF Core の抽象 |
-| Infrastructure | DbContext とマイグレーション、Identity、監査、採番、初期データ | Application |
+| Application | 画面の入力の受け取り、ユースケース、検索、帳票の内容。DB は `IAppDbContext`、PDF の描画は `IDeliveryNoteRenderer` を通して使う | Domain、EF Core の抽象 |
+| Infrastructure | DbContext とマイグレーション、Identity、監査、採番、初期データ、帳票の描画（QuestPDF） | Application |
 | Web | コントローラー、Razor、静的ファイル、認可 | Application、Infrastructure（組み立て） |
 
 ## 認証と認可
@@ -71,7 +71,7 @@ flowchart TD
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（127件） | ドメインの業務ルール | xUnit |
-| 結合テスト（56件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（60件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 
 画面の JavaScript の動き（虫眼鏡、Enter 移動）は自動テストに含まれておらず、ブラウザで確認している。
 
@@ -87,7 +87,8 @@ flowchart TD
 - 受注の得意先名・担当者名は、現在のマスタの名称を表示する（金額と、商品名・部署・納入先は受注した時点の値）。
 - 土曜・日曜が営業日の会社には対応していない。
 - 祝日は初期データの 2027年末まで。以降は手で登録する。
-- 帳票（納品書・請求書）は未実装。
+- 請求書は未実装。
+- 帳票は保存せず、表示のたびに作る（発行の履歴や再発行の管理はしない）。会社と得意先の住所を変えると、過去の伝票の納品書にも反映される。
 - 会計期間の締め（締めた期間への登録を禁止する仕組み）は未対応。
 - 受注残の打ち切り（出荷しない残りを完了にする操作）は未対応。
 - 公開環境は無料枠のため、しばらく使わないと最初の表示に時間がかかる想定。
