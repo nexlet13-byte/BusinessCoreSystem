@@ -11,18 +11,29 @@ public class SalesTaxAdjustmentTests
     private static readonly TradeSettings Slip = new(TaxCalculationUnit.Slip, RoundingMode.Floor, RoundingMode.Floor);
 
     /// <summary>105円×1個が3行（税抜315円、自動計算の消費税31円）。</summary>
-    private static SalesOrder Order()
+    private static SalesOrder Order(TradeSettings? settings = null)
     {
         var order = new SalesOrder();
         var line = new SalesOrderLineSpec(1, "商品", "個", 1, 105, TaxCategory.Standard);
-        order.SetContents(1, OrderDate, null, null, [line, line, line]);
+        order.SetContents(1, OrderDate, null, null, [line, line, line], settings ?? Slip);
         return order;
     }
 
     private static Dictionary<TaxCategory, decimal> Entered(decimal tax) => new() { [TaxCategory.Standard] = tax };
 
-    private static decimal TaxOf(SalesOrder order, TradeSettings settings)
-        => order.CalculateTax(settings).Sum(t => t.TaxAmount);
+    private static decimal TaxOf(SalesOrder order)
+        => order.CalculateTax().Sum(t => t.TaxAmount);
+
+    [Fact]
+    public void 設定を指定せずに明細を変えても受注した時点の設定を使う()
+    {
+        var order = Order(new TradeSettings(TaxCalculationUnit.Line, RoundingMode.Ceiling, RoundingMode.Floor));
+
+        order.SetContents(1, OrderDate, null, null, [new SalesOrderLineSpec(1, "商品", "個", 1, 105, TaxCategory.Standard)]);
+
+        Assert.Equal(TaxCalculationUnit.Line, order.TaxUnit);
+        Assert.Equal(11m, TaxOf(order));
+    }
 
     [Theory]
     [InlineData(28)]
@@ -32,9 +43,9 @@ public class SalesTaxAdjustmentTests
     {
         var order = Order();
 
-        order.SetTaxAdjustments(Entered(tax), Slip);
+        order.SetTaxAdjustments(Entered(tax));
 
-        Assert.Equal(tax, TaxOf(order, Slip));
+        Assert.Equal(tax, TaxOf(order));
     }
 
     [Theory]
@@ -43,52 +54,52 @@ public class SalesTaxAdjustmentTests
     [InlineData(31.5)]
     [InlineData(-1)]
     public void 差が大きすぎる値や円未満は入力できない(double tax)
-        => Assert.Throws<DomainException>(() => Order().SetTaxAdjustments(Entered((decimal)tax), Slip));
+        => Assert.Throws<DomainException>(() => Order().SetTaxAdjustments(Entered((decimal)tax)));
 
     [Fact]
     public void 端数処理の範囲を外れる値には注意を出す()
     {
         var order = Order();
 
-        order.SetTaxAdjustments(Entered(32), Slip);
-        Assert.Null(order.CalculateTax(Slip).Single().Warning); // 31.5 の切り上げは範囲内
+        order.SetTaxAdjustments(Entered(32));
+        Assert.Null(order.CalculateTax().Single().Warning); // 31.5 の切り上げは範囲内
 
-        order.SetTaxAdjustments(Entered(33), Slip);
-        Assert.NotNull(order.CalculateTax(Slip).Single().Warning);
+        order.SetTaxAdjustments(Entered(33));
+        Assert.NotNull(order.CalculateTax().Single().Warning);
     }
 
     [Fact]
     public void 伝票単位でない得意先では保存しない()
     {
-        var order = Order();
+        var order = Order(TradeSettings.Default);
 
-        order.SetTaxAdjustments(Entered(32), TradeSettings.Default);
+        order.SetTaxAdjustments(Entered(32));
 
         Assert.Empty(order.TaxAdjustments);
-        Assert.Equal(31m, TaxOf(order, TradeSettings.Default));
+        Assert.Equal(31m, TaxOf(order));
     }
 
     [Fact]
     public void 明細を変えて範囲外になったら入力し直しになる()
     {
         var order = Order();
-        order.SetTaxAdjustments(Entered(32), Slip);
+        order.SetTaxAdjustments(Entered(32));
 
         order.SetContents(1, OrderDate, null, null, [new SalesOrderLineSpec(1, "商品", "個", 10, 105, TaxCategory.Standard)]);
 
-        Assert.Throws<DomainException>(() => order.SetTaxAdjustments(Entered(32), Slip));
+        Assert.Throws<DomainException>(() => order.SetTaxAdjustments(Entered(32)));
     }
 
     [Fact]
     public void 入力を空にすると自動計算に戻る()
     {
         var order = Order();
-        order.SetTaxAdjustments(Entered(32), Slip);
+        order.SetTaxAdjustments(Entered(32));
 
-        order.SetTaxAdjustments(new Dictionary<TaxCategory, decimal>(), Slip);
+        order.SetTaxAdjustments(new Dictionary<TaxCategory, decimal>());
 
         Assert.Empty(order.TaxAdjustments);
-        Assert.Equal(31m, TaxOf(order, Slip));
+        Assert.Equal(31m, TaxOf(order));
     }
 
     [Theory]

@@ -71,6 +71,57 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
     }
 
     [Fact]
+    public async Task 受注の金額は後でマスタを変えても変わらない()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+        var customer = new Customer { Code = "T-SNAP", Name = "固定の確認", TaxRounding = RoundingMode.Floor };
+        db.Customers.Add(customer);
+        await db.SaveChangesAsync();
+        var product = await db.Products.SingleAsync(p => p.Code == "P-2003");
+
+        // 105円 → 消費税 10.5円（切り捨てで10円、税込115円）
+        var form = new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}",
+            ["OrderDate"] = "2027-01-20",
+            ["Lines[0].ProductId"] = $"{product.Id}",
+            ["Lines[0].Quantity"] = "1",
+            ["Lines[0].UnitPrice"] = "105",
+        };
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var created = await client.PostFormAsync("/SalesOrders/Create", token, form);
+        var location = created.Headers.Location!.ToString();
+        var id = int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+
+        customer.TaxRounding = RoundingMode.Ceiling;
+        await db.SaveChangesAsync();
+
+        Assert.Contains("data-total=\"including\">115 円<", await client.GetStringAsync($"/SalesOrders/Details/{id}"), StringComparison.Ordinal);
+
+        // 変更画面のプレビューも、受注した時点の設定を使う。新規の受注には新しい設定を使う。
+        var preview = new Dictionary<string, string>(form) { ["OrderId"] = $"{id}" };
+        Assert.Contains(
+            "data-total=\"including\">115 円<",
+            await (await client.PostFormAsync("/SalesOrders/PreviewTotals", token, preview)).Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "data-total=\"including\">116 円<",
+            await (await client.PostFormAsync("/SalesOrders/PreviewTotals", token, form)).Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+
+        // 更新しても、得意先を変えなければ設定は変わらない。
+        var (html, editToken) = await client.GetFormAsync($"/SalesOrders/Edit/{id}");
+        form["RowVersion"] = WebClientExtensions.RowVersionOf(html);
+        form["Lines[0].Quantity"] = "3";
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync($"/SalesOrders/Edit/{id}", editToken, form)).StatusCode);
+        var saved = await db.SalesOrders.AsNoTracking().SingleAsync(o => o.Id == id);
+        Assert.Equal(RoundingMode.Floor, saved.TaxRounding);
+    }
+
+    [Fact]
     public async Task 請求先がある得意先の受注は請求先の設定で計算する()
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
