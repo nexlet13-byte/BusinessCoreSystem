@@ -43,6 +43,9 @@ public class CompanyProfile : AuditableEntity
     /// <summary>金額（数量×単価）の円未満の端数処理。</summary>
     public RoundingMode AmountRounding { get; set; } = RoundingMode.Floor;
 
+    /// <summary>入金予定日が休日の場合の扱い（得意先が指定しない場合に使う）。</summary>
+    public HolidayAdjustment HolidayAdjustment { get; set; } = HolidayAdjustment.Next;
+
     /// <summary>決算月（1〜12）。</summary>
     public int FiscalClosingMonth { get; set; } = 3;
 

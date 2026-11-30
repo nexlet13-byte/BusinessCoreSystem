@@ -133,6 +133,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(3)
                         .HasComment("決算月");
 
+                    b.Property<int>("HolidayAdjustment")
+                        .HasColumnType("int")
+                        .HasDefaultValue(2)
+                        .HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない）");
+
                     b.Property<string>("InvoiceRegistrationNumber")
                         .IsRequired()
                         .HasMaxLength(14)
@@ -247,6 +252,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("HolidayAdjustment")
+                        .HasColumnType("int")
+                        .HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定）");
 
                     b.Property<string>("Honorific")
                         .IsRequired()
@@ -528,6 +537,55 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Employees", null, t =>
                         {
                             t.HasComment("社員マスタ");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Masters.Holiday", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasComment("休日の日付");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("Holidays", null, t =>
+                        {
+                            t.HasComment("休日マスタ");
                         });
                 });
 

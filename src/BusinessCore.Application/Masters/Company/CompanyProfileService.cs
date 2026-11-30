@@ -54,6 +54,10 @@ public sealed class CompanyProfileInput
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Email { get; set; }
 
+    [Display(Name = "入金日が休日の場合")]
+    [EnumDataType(typeof(HolidayAdjustment))]
+    public HolidayAdjustment HolidayAdjustment { get; set; } = HolidayAdjustment.Next;
+
     [Display(Name = "決算月")]
     [Range(1, 12, ErrorMessage = "{0}を選択してください。")]
     public int FiscalClosingMonth { get; set; } = 3;
@@ -107,6 +111,7 @@ public sealed class CompanyProfileService(IAppDbContext db)
             Address2 = p.Address2,
             Fax = p.Fax,
             Email = p.Email,
+            HolidayAdjustment = p.HolidayAdjustment,
             FiscalClosingMonth = p.FiscalClosingMonth,
             SealLayout = p.SealLayout,
             SealImageId = p.SealImageId,
@@ -150,6 +155,7 @@ public sealed class CompanyProfileService(IAppDbContext db)
         profile.Address2 = input.Address2?.Trim();
         profile.Fax = input.Fax?.Trim();
         profile.Email = input.Email?.Trim();
+        profile.HolidayAdjustment = input.HolidayAdjustment;
         profile.FiscalClosingMonth = input.FiscalClosingMonth;
         profile.SealLayout = input.SealLayout;
         profile.InvoiceRegistrationNumber = registrationNumber;

@@ -28,6 +28,8 @@ public interface IAppDbContext
 
     DbSet<Department> Departments { get; }
 
+    DbSet<Holiday> Holidays { get; }
+
     DbSet<Employee> Employees { get; }
 
     DbSet<UnitOfMeasure> Units { get; }

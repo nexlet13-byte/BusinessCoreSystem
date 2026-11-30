@@ -111,6 +111,11 @@
                 <select asp-for="SealLayout" asp-items="Html.GetEnumSelectList<ReportSealLayout>()" class="form-select"></select>
                 <div class="form-text">得意先ごとに変えることもできます。</div>
             </div>
+            <div class="col-md-3">
+                <label asp-for="HolidayAdjustment" class="form-label"></label>
+                <select asp-for="HolidayAdjustment" asp-items="Html.GetEnumSelectList<HolidayAdjustment>()" class="form-select"></select>
+                <div class="form-text">入金予定日の調整。得意先ごとに変えることもできます。</div>
+            </div>
         </div>
     </fieldset>
 

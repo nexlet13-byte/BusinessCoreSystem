@@ -34,6 +34,7 @@ public sealed partial class DataSeeder(
         await SeedCompanyProfileAsync(ct);
         await SeedUnitsAsync(ct);
         await SeedEmployeesAsync(ct);
+        await SeedHolidaysAsync(ct);
         if (includeSampleData)
         {
             await SeedSampleMastersAsync(ct);
@@ -180,6 +181,17 @@ public sealed partial class DataSeeder(
             });
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private async Task SeedHolidaysAsync(CancellationToken ct)
+    {
+        if (await db.Holidays.AnyAsync(ct))
+        {
+            return;
+        }
+
+        db.Holidays.AddRange(NationalHolidays.All.Select(h => new Holiday { Date = h.Date, Name = h.Name }));
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task SeedUnitsAsync(CancellationToken ct)

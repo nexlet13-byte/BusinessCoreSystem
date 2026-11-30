@@ -37,6 +37,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
         builder.Property(c => c.AmountRounding).HasComment("金額の端数処理（null=会社の設定）");
         builder.Ignore(c => c.ClosingSchedule);
+        builder.Property(c => c.HolidayAdjustment).HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定）");
         builder.Property(c => c.BillingCustomerId).HasComment("請求先（null=この得意先に請求）");
         builder.HasOne<Customer>().WithMany().HasForeignKey(c => c.BillingCustomerId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -85,6 +86,8 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(p => p.TaxCalculationUnit).HasDefaultValue(TaxCalculationUnit.Invoice).ValueGeneratedNever()
             .HasComment("消費税の計算単位（1=請求、2=伝票、3=明細）");
         builder.Property(p => p.AmountRounding).HasDefaultValue(RoundingMode.Floor).ValueGeneratedNever().HasComment("金額の端数処理");
+        builder.Property(p => p.HolidayAdjustment).HasDefaultValue(HolidayAdjustment.Next).ValueGeneratedNever()
+            .HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない）");
     }
 }
 
@@ -124,6 +127,18 @@ internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguratio
         builder.Property(d => d.Address).HasMaxLength(200);
         builder.Property(d => d.Phone).HasMaxLength(20);
         builder.HasOne<Customer>().WithMany().HasForeignKey(d => d.CustomerId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
+{
+    public void Configure(EntityTypeBuilder<Holiday> builder)
+    {
+        builder.ToTable("Holidays", t => t.HasComment("休日マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(h => h.Date).IsUnique();
+        builder.Property(h => h.Date).HasComment("休日の日付");
+        builder.Property(h => h.Name).HasMaxLength(Holiday.NameMaxLength).IsRequired();
     }
 }
 

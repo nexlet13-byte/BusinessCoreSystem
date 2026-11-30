@@ -103,6 +103,12 @@
             <span asp-validation-for="PaymentDaysAfter" class="text-danger small"></span>
         </div>
         <div class="col-md-3">
+            <label asp-for="HolidayAdjustment" class="form-label"></label>
+            <select asp-for="HolidayAdjustment" asp-items="Html.GetEnumSelectList<HolidayAdjustment>()" class="form-select">
+                <option value="">指定なし（会社：@(company.HolidayAdjustment.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
             <label asp-for="RevenueRecognitionBasis" class="form-label"></label>
             <select asp-for="RevenueRecognitionBasis" asp-items="Html.GetEnumSelectList<RevenueRecognitionBasis>()" class="form-select"></select>
             <div class="form-text">売上を計上するタイミング</div>

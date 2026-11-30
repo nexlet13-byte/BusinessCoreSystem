@@ -70,6 +70,10 @@ public sealed class CustomerInput
     [EnumDataType(typeof(RevenueRecognitionBasis))]
     public RevenueRecognitionBasis RevenueRecognitionBasis { get; set; } = RevenueRecognitionBasis.Shipment;
 
+    [Display(Name = "入金日が休日の場合")]
+    [EnumDataType(typeof(HolidayAdjustment))]
+    public HolidayAdjustment? HolidayAdjustment { get; set; }
+
     [Display(Name = "帳票の印影")]
     [EnumDataType(typeof(ReportSealLayout))]
     public ReportSealLayout? SealLayout { get; set; }
@@ -109,6 +113,7 @@ public sealed class CustomerInput
         customer.PaymentMonthOffset = PaymentMonthOffset;
         customer.PaymentDayValue = PaymentDayValue;
         customer.RevenueRecognitionBasis = RevenueRecognitionBasis;
+        customer.HolidayAdjustment = HolidayAdjustment;
         customer.SealLayout = SealLayout;
         customer.TaxCalculationUnit = TaxCalculationUnit;
         customer.TaxRounding = TaxRounding;
@@ -134,6 +139,7 @@ public sealed class CustomerInput
         PaymentMonthOffset = c.PaymentMonthOffset,
         PaymentDayValue = c.PaymentDayValue,
         RevenueRecognitionBasis = c.RevenueRecognitionBasis,
+        HolidayAdjustment = c.HolidayAdjustment,
         SealLayout = c.SealLayout,
         TaxCalculationUnit = c.TaxCalculationUnit,
         TaxRounding = c.TaxRounding,

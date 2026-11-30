@@ -59,6 +59,9 @@ public class Customer : AuditableEntity
     /// </summary>
     public int? BillingCustomerId { get; set; }
 
+    /// <summary>入金予定日が休日の場合の扱い。null は指定なし（会社の設定）。</summary>
+    public HolidayAdjustment? HolidayAdjustment { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>締日から入金予定日（請求書の支払期限）を求める。例：末日締め翌月末払い。</summary>
@@ -71,6 +74,13 @@ public class Customer : AuditableEntity
 
         var month = closingDate.AddMonths(PaymentMonthOffset);
         return new ClosingDay(PaymentDayValue).ClosingDateOf(month.Year, month.Month);
+    }
+
+    /// <summary>入金予定日が休日なら、得意先（指定なしは会社）の設定で営業日にする。</summary>
+    public DateOnly PaymentDueDateFor(DateOnly closingDate, WorkingDayCalendar calendar, HolidayAdjustment companyDefault)
+    {
+        ArgumentNullException.ThrowIfNull(calendar);
+        return calendar.Adjust(PaymentDueDateFor(closingDate), HolidayAdjustment ?? companyDefault, notBefore: closingDate);
     }
 
     /// <summary>締日をそろえ、支払条件に矛盾がないことを確認する。保存の前に呼ぶ。</summary>

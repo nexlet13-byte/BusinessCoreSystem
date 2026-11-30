@@ -28,6 +28,8 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<Department> Departments => Set<Department>();
 
+    public DbSet<Holiday> Holidays => Set<Holiday>();
+
     public DbSet<Employee> Employees => Set<Employee>();
 
     public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();

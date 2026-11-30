@@ -5,6 +5,7 @@ using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
 using BusinessCore.Application.Masters.DeliveryDestinations;
 using BusinessCore.Application.Masters.Employees;
+using BusinessCore.Application.Masters.Holidays;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Application.Sales;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<CustomerService>();
         services.AddScoped<ProductService>();
         services.AddScoped<EmployeeService>();
+        services.AddScoped<HolidayService>();
         services.AddScoped<DeliveryDestinationService>();
         services.AddScoped(typeof(CodeMasterService<>));
         services.AddScoped<CompanyProfileService>();
