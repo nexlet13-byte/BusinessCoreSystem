@@ -1,0 +1,73 @@
+@using BusinessCore.Application.Accounting
+@model TrialBalanceView?
+@{
+    ViewData["Title"] = "試算表";
+    var from = (DateOnly?)ViewBag.From;
+    var to = (DateOnly?)ViewBag.To;
+    string Amount(decimal value) => value == 0 ? "" : value.ToString("N0");
+}
+
+<h1 class="h3 mb-1">合計残高試算表</h1>
+<p class="text-muted small">合計と残高には、期間より前からの繰越を含みます。勘定科目を押すと総勘定元帳を表示します。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-sm-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">日付（から）</label>
+        <input type="date" id="from" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-sm-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">日付（まで）</label>
+        <input type="date" id="to" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle">
+            <thead class="table-light text-center">
+                <tr>
+                    <th>借方残高</th>
+                    <th>借方合計</th>
+                    <th>勘定科目</th>
+                    <th>貸方合計</th>
+                    <th>貸方残高</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr data-account="@row.Account.Code">
+                        <td class="text-end">@Amount(row.DebitBalance)</td>
+                        <td class="text-end">@Amount(row.DebitTotal)</td>
+                        <td class="text-center">
+                            <a asp-controller="GeneralLedger" asp-action="Index" asp-route-accountCode="@row.Account.Code"
+                               asp-route-from="@Model.Period.From.ToString("yyyy-MM-dd")"
+                               asp-route-to="@Model.Period.To.ToString("yyyy-MM-dd")">@row.Account.Name</a>
+                        </td>
+                        <td class="text-end">@Amount(row.CreditTotal)</td>
+                        <td class="text-end">@Amount(row.CreditBalance)</td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-4">この期間までの仕訳はありません。</td></tr>
+                }
+            </tbody>
+            <tfoot class="table-light fw-bold">
+                <tr data-account="total">
+                    <td class="text-end">@Model.Rows.Sum(r => r.DebitBalance).ToString("N0")</td>
+                    <td class="text-end">@Model.Rows.Sum(r => r.DebitTotal).ToString("N0")</td>
+                    <td class="text-center">合計</td>
+                    <td class="text-end">@Model.Rows.Sum(r => r.CreditTotal).ToString("N0")</td>
+                    <td class="text-end">@Model.Rows.Sum(r => r.CreditBalance).ToString("N0")</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+}

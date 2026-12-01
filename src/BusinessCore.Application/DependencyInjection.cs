@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<SalesOrderService>();
         services.AddScoped<SalesSlipService>();
         services.AddScoped<JournalService>();
+        services.AddScoped<LedgerService>();
         services.AddScoped<DeliveryNoteService>();
         services.AddScoped<ReceiptService>();
         services.AddScoped<ClosingService>();

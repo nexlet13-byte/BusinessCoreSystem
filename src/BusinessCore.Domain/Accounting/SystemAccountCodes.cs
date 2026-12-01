@@ -21,4 +21,5 @@ public static class SystemAccountCodes
     public const string MiscellaneousLoss = "5990";
     public const string MiscellaneousIncome = "4910";
     public const string AdvancesReceived = "2230";
+    public const string RetainedEarnings = "3120";
 }
