@@ -69,6 +69,14 @@ public class LedgerTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
         Assert.Contains("諸口", ledger, StringComparison.Ordinal);
         Assert.Equal("期間の合計|5,500|1,100|", Cells(ledger, "data-row=\"total\""));
 
+        // 仕訳番号から仕訳の内容を取り出せる。
+        Assert.Contains("href=\"/Journals/Entry?number=T-2\"", ledger, StringComparison.Ordinal);
+        var entry = await GetAsync("/Journals/Entry?number=T-2");
+        Assert.Contains(names["4110"], entry, StringComparison.Ordinal);
+        Assert.Contains(names["2210"], entry, StringComparison.Ordinal);
+        var missing = await client.GetAsync(new Uri("/Journals/Entry?number=NONE", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
         var byCustomer = await GetAsync("/GeneralLedger?accountCode=1210&customerCode=T-LDG&from=2031-04-01&to=2031-04-30");
         Assert.Equal("期間の合計|2,200|1,100|", Cells(byCustomer, "data-row=\"total\""));
 

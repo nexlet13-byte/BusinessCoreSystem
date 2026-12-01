@@ -29,6 +29,13 @@ public sealed class JournalService(IAppDbContext db)
         return new PagedResult<JournalView>(views, result.Page, result.PageSize, result.TotalCount);
     }
 
+    public async Task<JournalView?> FindByNumberAsync(string number, CancellationToken ct = default)
+    {
+        var entry = await db.JournalEntries.AsNoTracking().Include(j => j.Lines)
+            .FirstOrDefaultAsync(j => j.EntryNumber == number, ct);
+        return entry is null ? null : (await ToViewsAsync([entry], ct))[0];
+    }
+
     /// <summary>仕訳の明細に、勘定科目と補助（得意先）の名称を付ける。</summary>
     public async Task<IReadOnlyList<JournalView>> ToViewsAsync(IReadOnlyList<JournalEntry> entries, CancellationToken ct = default)
     {

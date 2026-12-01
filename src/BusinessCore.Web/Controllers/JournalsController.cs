@@ -29,4 +29,11 @@ public sealed class JournalsController(JournalService service, TimeProvider time
         });
         return View(result);
     }
+
+    /// <summary>仕訳1件の内容。元帳の画面に重ねて表示する部品を返す。</summary>
+    public async Task<IActionResult> Entry(string number, CancellationToken ct)
+    {
+        var entry = await service.FindByNumberAsync(number, ct);
+        return entry is null ? NotFound() : PartialView("_Journal", entry);
+    }
 }

@@ -1,0 +1,30 @@
+// 仕訳番号を押すと、画面を移らずに仕訳の内容を表示する。
+(function () {
+    'use strict';
+    const modalElement = document.getElementById('journalModal');
+    if (!modalElement) {
+        return;
+    }
+    const body = modalElement.querySelector('.modal-body');
+
+    document.addEventListener('click', async function (event) {
+        const link = event.target.closest('a.js-journal');
+        // Ctrl などを押した場合は、ブラウザーの通常の動き（別のタブで開くなど）にする。
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey) {
+            return;
+        }
+        event.preventDefault();
+        body.textContent = '読み込み中…';
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        try {
+            const response = await fetch(link.href);
+            if (!response.ok) {
+                throw new Error(response.statusText);
+            }
+            // サーバーの Razor がエスケープした部分ビューを差し込む。
+            body.innerHTML = await response.text();
+        } catch {
+            body.textContent = '仕訳を読み込めませんでした。';
+        }
+    });
+})();
