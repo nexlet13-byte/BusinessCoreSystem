@@ -1,0 +1,17 @@
+@model BusinessCore.Application.Masters.Company.MySeal
+@{
+    ViewData["Title"] = "自分の担当者印";
+}
+
+<h1 class="h3 mb-1">自分の担当者印</h1>
+<p class="text-muted small mb-4">任意です。「社印と担当者印」の形式の帳票で、あなたが担当者の伝票に印字します。</p>
+
+@if (Model.EmployeeName is null)
+{
+    <div class="alert alert-info">ログインユーザーが社員に紐づいていません。管理者が社員マスタで紐づけると登録できます。</div>
+}
+else
+{
+    <p>社員：@Model.EmployeeName</p>
+    <partial name="_SealPanel" model='new SealPanelViewModel("担当者印", Model.ImageId, "UploadMine", "DeleteMine")' />
+}

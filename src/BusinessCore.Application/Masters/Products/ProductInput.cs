@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using BusinessCore.Application.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 
@@ -19,12 +20,12 @@ public sealed class ProductInput
     public string Name { get; set; } = string.Empty;
 
     [Display(Name = "単位")]
-    [Required(ErrorMessage = "{0}を入力してください。")]
-    [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
-    public string Unit { get; set; } = "個";
+    [Required(ErrorMessage = "{0}を選択してください。")]
+    public int? UnitId { get; set; }
 
     [Display(Name = "標準単価（税抜）")]
     [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    [MaxDecimalPlaces(3)]
     public decimal UnitPrice { get; set; }
 
     [Display(Name = "税区分")]
@@ -40,7 +41,7 @@ public sealed class ProductInput
     {
         product.Code = Code.Trim().ToUpperInvariant();
         product.Name = Name.Trim();
-        product.Unit = Unit.Trim();
+        product.UnitId = UnitId!.Value;
         product.UnitPrice = UnitPrice;
         product.TaxCategory = TaxCategory;
         product.IsActive = IsActive;
@@ -50,7 +51,7 @@ public sealed class ProductInput
     {
         Code = p.Code,
         Name = p.Name,
-        Unit = p.Unit,
+        UnitId = p.UnitId,
         UnitPrice = p.UnitPrice,
         TaxCategory = p.TaxCategory,
         IsActive = p.IsActive,

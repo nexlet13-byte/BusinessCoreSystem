@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\src\BusinessCore.Web\BusinessCore.Web.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\sql\check-references.sql" LogicalName="check-references.sql" />
+  </ItemGroup>
+
 </Project>

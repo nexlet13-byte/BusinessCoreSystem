@@ -19,4 +19,13 @@
     <ProjectReference Include="..\BusinessCore.Domain\BusinessCore.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup Label="郵便番号データ（日本郵便。tools/build-postal-data.js で作る）">
+    <EmbeddedResource Include="Addresses\postal-codes.tsv.gz" />
+  </ItemGroup>
+
+  <ItemGroup Label="帳票で使う日本語フォント（SIL Open Font License）">
+    <EmbeddedResource Include="Reports\Fonts\*.otf" />
+    <EmbeddedResource Include="Reports\Fonts\LICENSE.txt" />
+  </ItemGroup>
+
 </Project>

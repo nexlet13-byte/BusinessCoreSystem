@@ -1,0 +1,82 @@
+using System.ComponentModel.DataAnnotations;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
+
+namespace BusinessCore.Application.Sales;
+
+/// <summary>出荷の登録の入力。</summary>
+public sealed class SalesSlipInput
+{
+    public int OrderId { get; set; }
+
+    /// <summary>空欄なら当日（受注日より前なら受注日）。</summary>
+    [Display(Name = "起票日")]
+    [DataType(DataType.Date)]
+    public DateOnly? IssueDate { get; set; }
+
+    [Display(Name = "出荷日")]
+    [Required(ErrorMessage = "{0}を入力してください。")]
+    [DataType(DataType.Date)]
+    public DateOnly? ShipmentDate { get; set; }
+
+    /// <summary>空欄なら出荷日。</summary>
+    [Display(Name = "納品日")]
+    [DataType(DataType.Date)]
+    public DateOnly? DeliveryDate { get; set; }
+
+    /// <summary>空欄なら計上日。</summary>
+    [Display(Name = "請求日")]
+    [DataType(DataType.Date)]
+    public DateOnly? BillingDate { get; set; }
+
+    [Display(Name = "備考")]
+    [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Note { get; set; }
+
+    public List<ShipLineInput> Lines { get; set; } = [];
+
+    /// <summary>手入力の消費税（計算単位が「伝票」の場合のみ）。</summary>
+    public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
+
+    /// <summary>受注の行バージョン。画面を開いた後に受注が変わっていたら登録しない。</summary>
+    public string? OrderRowVersion { get; set; }
+}
+
+public sealed class ShipLineInput
+{
+    public int OrderLineNo { get; set; }
+
+    [Display(Name = "出荷数量")]
+    [Range(typeof(decimal), "0", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Quantity { get; set; }
+}
+
+public sealed record ShipSourceLine(
+    int OrderLineNo, string ProductCode, string ProductName, string Unit, decimal UnitPrice,
+    decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity);
+
+/// <summary>出荷の画面に表示する受注の内容。</summary>
+public sealed record ShipSource(
+    int OrderId, string OrderNumber, DateOnly OrderDate, string CustomerCode, string CustomerName,
+    string? DeliveryName, RevenueRecognitionBasis RecognitionBasis, IReadOnlyList<ShipSourceLine> Lines, int CustomerId,
+    DateOnly? RequestedDeliveryDate);
+
+public sealed record SalesSlipSearch(
+    string? SlipNumber = null, string? OrderNumber = null, string? CustomerCode = null, SalesSlipStatus? Status = null,
+    DateOnly? From = null, DateOnly? To = null, int Page = 1);
+
+public sealed record SalesSlipListItem(
+    int Id, string SlipNumber, string? OrderNumber, DateOnly ShipmentDate, DateOnly? SalesDate, string CustomerName,
+    decimal AmountExcludingTax, decimal TaxAmount, SalesSlipStatus Status, bool IsReversal);
+
+public sealed record JournalLineView(string AccountCode, string AccountName, string? CustomerName, decimal Debit, decimal Credit);
+
+public sealed record JournalView(
+    string EntryNumber, DateOnly EntryDate, string Description, IReadOnlyList<JournalLineView> Lines);
+
+public sealed record SlipReference(int Id, string SlipNumber);
+
+public sealed record SalesSlipDetail(
+    SalesSlip Slip, int? OrderId, string? OrderNumber, string CustomerCode, string CustomerName, string BillingCustomerName,
+    string? StaffName, string? DepartmentName, IReadOnlyDictionary<int, string> ProductCodes,
+    SlipReference? ReversalOf, SlipReference? ReversedBy, JournalView? Journal, string RowVersion);

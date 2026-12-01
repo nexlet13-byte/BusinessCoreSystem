@@ -1,0 +1,285 @@
+// コード入力＋虫眼鏡のマスタ検索。
+// 画面側は .js-lookup[data-type] の中に、hidden の .js-lookup-id と _LookupField を置く。
+// 選択・解除は、コンテナの "lookup:selected" / "lookup:cleared" イベントで受け取る。
+// コンテナの data 属性:
+//   data-include-inactive … 無効なマスタも対象にする（過去の伝票を探す検索条件）
+//   data-free             … 自由入力。コードの確定はせず、検索画面から値を入れるだけ（受注番号）
+//   data-code-header / data-name-header … 検索画面の列見出し
+//   data-parent           … 親の Id を持つ要素のセレクター（納入先は得意先で絞る）
+//   data-value="name"     … 自由入力の欄で、コードではなく名称を入れる
+window.MasterLookup = (function ($) {
+  "use strict";
+
+  var $modal = $("#lookupModal");
+  var $keyword = $("#lookupKeyword");
+  var $results = $("#lookupResults");
+  var current = null; // 検索画面を開いた欄
+  var page = 1;
+  var items = [];
+  var cursor = 0;
+  var request = null;
+  var timer = null;
+  var shownKeyword = null; // 表示中の一覧を検索したキーワード
+  var chooseWhenShown = false;
+
+  // hidden の Id も入力チェックの対象にする（jQuery Validation は既定で hidden を無視する）。
+  if ($.validator) {
+    $.validator.setDefaults({ ignore: ":hidden:not(.js-lookup-id)" });
+  }
+
+  function includeInactive($field) {
+    return $field.is("[data-include-inactive]");
+  }
+
+  function isFree($field) {
+    return $field.is("[data-free]");
+  }
+
+  function parentId($field) {
+    var selector = $field.data("parent");
+    return selector ? $(selector).val() : "";
+  }
+
+  function normalize(code) {
+    return (code || "").normalize("NFKC").trim().toUpperCase();
+  }
+
+  function message($field, text) {
+    $field.find(".js-lookup-message").text(text || "").toggleClass("d-none", !text);
+  }
+
+  function revalidate($field) {
+    var $id = $field.find(".js-lookup-id");
+    var $form = $id.closest("form");
+    if ($form.data("validator") && $form.find("[data-valmsg-for='" + $id.attr("name") + "']").hasClass("field-validation-error")) {
+      $form.validate().element($id);
+    }
+  }
+
+  function clear($field) {
+    var had = $field.find(".js-lookup-id").val() !== "";
+    $field.find(".js-lookup-id").val("");
+    $field.find(".js-lookup-name").text("").removeAttr("title");
+    if (had) {
+      $field.trigger("lookup:cleared");
+    }
+  }
+
+  function select($field, item) {
+    $field.find(".js-lookup-id").val(item.id);
+    var value = $field.data("value") === "name" ? item.name : item.code;
+    $field.find(".js-lookup-code").val(value).data("resolved", item.code);
+    $field.find(".js-lookup-name").text(item.name).attr("title", item.name);
+    message($field, "");
+    revalidate($field);
+    $field.trigger("lookup:selected", [item]);
+  }
+
+  // 入力されたコードのマスタを取得する。完了を待てるように Promise を返す。
+  function resolve($field) {
+    var $code = $field.find(".js-lookup-code");
+    var code = normalize($code.val());
+    var pending = $field.data("pending");
+    if (pending && pending.code === code) {
+      return pending.promise;
+    }
+    if (!code) {
+      $code.val("").removeData("resolved");
+      message($field, "");
+      clear($field);
+      return $.Deferred().resolve(false).promise();
+    }
+    if ($code.data("resolved") === code && $field.find(".js-lookup-id").val()) {
+      $code.val(code);
+      return $.Deferred().resolve(true).promise();
+    }
+
+    var deferred = $.Deferred();
+    $field.data("pending", { code: code, promise: deferred.promise() });
+    var request = { type: $field.data("type"), code: code, includeInactive: includeInactive($field), parentId: parentId($field) };
+    $.getJSON($modal.data("codeUrl"), request)
+      .done(function (item) {
+        // 応答を待つ間に入力が変わっていたら、古い応答は捨てる。
+        if (normalize($code.val()) === code) {
+          select($field, item);
+          deferred.resolve(true);
+        } else {
+          deferred.resolve(false);
+        }
+      })
+      .fail(function (xhr) {
+        if (normalize($code.val()) === code) {
+          clear($field);
+          message($field, xhr.status === 404 ? "該当するコードがありません。" : "取得できませんでした。");
+        }
+        deferred.resolve(false);
+      })
+      .always(function () {
+        $field.removeData("pending");
+      });
+    return deferred.promise();
+  }
+
+  function render() {
+    $results.empty();
+    items.forEach(function (item, index) {
+      $("<tr>", { "class": index === cursor ? "table-primary" : "", "data-index": index, role: "button" })
+        .append($("<td>", { "class": "font-monospace", text: item.code }))
+        .append($("<td>", { text: item.name }))
+        .appendTo($results);
+    });
+    if (items.length === 0) {
+      $results.append($("<tr>").append($("<td>", { colspan: 2, "class": "text-muted text-center", text: "該当するデータはありません。" })));
+    }
+  }
+
+  function search() {
+    if (request) {
+      request.abort();
+    }
+    clearTimeout(timer);
+    var keyword = $keyword.val();
+    var query = {
+      type: current.data("type"), keyword: keyword, page: page,
+      includeInactive: includeInactive(current), parentId: parentId(current)
+    };
+    request = $.getJSON($modal.data("searchUrl"), query)
+      .done(function (result) {
+        items = result.items;
+        shownKeyword = keyword;
+        cursor = 0;
+        render();
+        // Enter が先に押されていた場合：候補が1件に絞れたときだけ決定する。
+        if (chooseWhenShown && items.length === 1) {
+          choose(0);
+        }
+        chooseWhenShown = false;
+        $("#lookupCount").text("全 " + result.totalCount + " 件（" + result.page + " / " + result.totalPages + "）");
+        $("#lookupPrev").prop("disabled", !result.hasPrevious);
+        $("#lookupNext").prop("disabled", !result.hasNext);
+      });
+  }
+
+  function open($field) {
+    // 親（得意先）が決まっていない納入先は検索しない。
+    if ($field.data("parent") && !parentId($field)) {
+      message($field, "先に得意先を選んでください。");
+      return;
+    }
+    current = $field;
+    page = 1;
+    items = [];
+    shownKeyword = null;
+    chooseWhenShown = false;
+    $results.empty();
+    $keyword.val("");
+    $("#lookupModalTitle").text($field.find(".js-lookup-open").attr("aria-label").replace("を検索", "の検索"));
+    var codeHeader = $field.data("codeHeader") || "コード";
+    var nameHeader = $field.data("nameHeader") || "名称";
+    $("#lookupCodeHeader").text(codeHeader);
+    $("#lookupNameHeader").text(nameHeader);
+    $keyword.attr("placeholder", codeHeader + "・" + nameHeader + "で検索");
+    bootstrap.Modal.getOrCreateInstance($modal[0]).show();
+    search();
+  }
+
+  function choose(index) {
+    var item = items[index];
+    if (!item) {
+      return;
+    }
+    var $field = current;
+    $modal.one("hidden.bs.modal", function () {
+      select($field, item);
+      $field.trigger("lookup:chosen");
+    });
+    bootstrap.Modal.getOrCreateInstance($modal[0]).hide();
+  }
+
+  $modal.on("shown.bs.modal", function () {
+    $keyword.trigger("focus");
+  });
+
+  $keyword.on("input", function () {
+    chooseWhenShown = false;
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      page = 1;
+      search();
+    }, 250);
+  });
+
+  $keyword.on("keydown", function (event) {
+    if (event.originalEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      cursor = Math.max(0, Math.min(items.length - 1, cursor + (event.key === "ArrowDown" ? 1 : -1)));
+      render();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if ($keyword.val() === shownKeyword) {
+        choose(cursor);
+      } else {
+        // 一覧が入力に追いついていないので、古い候補は選ばずに検索し直す。
+        chooseWhenShown = true;
+        page = 1;
+        search();
+      }
+    }
+  });
+
+  $results.on("click", "tr[data-index]", function () {
+    choose(Number(this.dataset.index));
+  });
+  $("#lookupPrev").on("click", function () { page--; search(); });
+  $("#lookupNext").on("click", function () { page++; search(); });
+
+  // 明細の追加行でも動くように、イベントは document に委譲する。
+  $(document).on("click", ".js-lookup-open", function () {
+    open($(this).closest(".js-lookup"));
+  });
+
+  $(document).on("keydown", ".js-lookup-code", function (event) {
+    if (event.key === "F2") {
+      event.preventDefault();
+      open($(this).closest(".js-lookup"));
+    }
+  });
+
+  // 打ち直し中は、前に選んだ Id が残ったまま送信されないようにする。
+  $(document).on("input", ".js-lookup-code", function () {
+    var $field = $(this).closest(".js-lookup");
+    if (isFree($field)) {
+      // 打ち直したら、前に選んだ名称は消す。
+      $field.find(".js-lookup-name").text("").removeAttr("title");
+      return;
+    }
+    $(this).removeData("resolved");
+    message($field, "");
+    clear($field);
+  });
+
+  $(document).on("change", ".js-lookup-code", function () {
+    var $field = $(this).closest(".js-lookup");
+    if (!isFree($field)) {
+      resolve($field);
+    }
+  });
+
+  // コードを打ってすぐ登録ボタンを押した場合は、取得の完了を待ってから送信する。
+  $(document).on("click", "form [type='submit']", function (event) {
+    var button = this;
+    var waiting = $(button.form).find(".js-lookup").map(function () {
+      var pending = $(this).data("pending");
+      return pending ? pending.promise : null;
+    }).get();
+    if (waiting.length) {
+      event.preventDefault();
+      $.when.apply($, waiting).always(function () { button.click(); });
+    }
+  });
+
+  return { resolve: resolve };
+})(jQuery);

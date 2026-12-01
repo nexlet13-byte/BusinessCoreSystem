@@ -1,0 +1,82 @@
+@using BusinessCore.Application.Lookup
+@model PagedResult<BusinessCore.Application.Masters.DeliveryDestinations.DeliveryDestinationListItem>
+@{
+    ViewData["Title"] = "納入先";
+    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var customer = (LookupItem?)ViewBag.Customer;
+    var keywordField = new LookupFieldViewModel("納入先", null, InputName: "keyword", Value: (string?)ViewBag.Keyword);
+    var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: (string?)ViewBag.CustomerCode);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">納入先</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-primary" asp-action="Create">新規登録</a>
+    }
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-lg-5">
+        <span class="form-label small mb-1 d-block">得意先</span>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@customer?.Id" />
+            <partial name="_LookupField" model="customerField" />
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <span class="form-label small mb-1 d-block">納入先</span>
+        <div class="js-lookup" data-type="destination" data-free data-include-inactive>
+            <partial name="_LookupField" model="keywordField" />
+        </div>
+    </div>
+    <div class="col-auto form-check ms-2">
+        <input type="checkbox" name="includeInactive" value="true" class="form-check-input" id="includeInactive" checked="@((bool)ViewBag.IncludeInactive)" />
+        <label class="form-check-label" for="includeInactive">無効も表示</label>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>得意先</th>
+                <th>コード</th>
+                <th>納入先名</th>
+                <th>住所</th>
+                <th>状態</th>
+                @if (canEdit) { <th></th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var d in Model.Items)
+            {
+                <tr class="@(d.IsActive ? "" : "text-muted")">
+                    <td><span class="font-monospace small text-muted">@d.CustomerCode</span> @d.CustomerName</td>
+                    <td class="font-monospace">@d.Code</td>
+                    <td>@d.Name</td>
+                    <td>@d.Address</td>
+                    <td>@(d.IsActive ? "有効" : "無効")</td>
+                    @if (canEdit)
+                    {
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@d.Id">編集</a></td>
+                    }
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="6" class="text-center text-muted py-4">該当する納入先はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

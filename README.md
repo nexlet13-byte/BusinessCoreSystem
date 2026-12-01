@@ -30,9 +30,9 @@ flowchart LR
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| Phase 0 | 認証（ロール別）、マスタ（得意先・商品・自社情報・勘定科目）、CI/CD | ✅ 実装済み |
-| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | 🚧 次に実装 |
-| Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 予定 |
+| Phase 0 | 認証（ロール別）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
+| Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | ✅ 実装済み |
+| Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 🚧 入金登録まで実装済み（繰越方式の請求で使用） |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
 | Phase 4 | 個別原価計算、総合原価計算、標準原価計算と差異分析 | 予定 |
 
@@ -44,9 +44,21 @@ flowchart LR
 | 標準税率・軽減税率と税率の改定履歴 | [TaxRate.cs](src/BusinessCore.Domain/Tax/TaxRate.cs) | [TaxRateTableTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxRateTableTests.cs) |
 | 適格請求書発行事業者の登録番号 | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
 | 締日と締め期間（20日締め・末日締め・うるう年） | [ClosingDay.cs](src/BusinessCore.Domain/Masters/ClosingDay.cs) | [ClosingDayTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingDayTests.cs) |
+| 複数回の締日（最大6回）と都度締め | [ClosingSchedule.cs](src/BusinessCore.Domain/Masters/ClosingSchedule.cs) | [ClosingScheduleTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingScheduleTests.cs) |
+| 入金予定日の休日調整（前営業日・翌営業日） | [WorkingDayCalendar.cs](src/BusinessCore.Domain/Masters/WorkingDayCalendar.cs) | [WorkingDayCalendarTests.cs](tests/BusinessCore.Domain.Tests/Masters/WorkingDayCalendarTests.cs) |
 | 支払条件（末日締め翌月末払い など） | [Customer.cs](src/BusinessCore.Domain/Masters/Customer.cs) | [CustomerTests.cs](tests/BusinessCore.Domain.Tests/Masters/CustomerTests.cs) |
+| 消費税の計算単位（請求・伝票・明細）と丸め、得意先の指定なし | [TradeSettings.cs](src/BusinessCore.Domain/Masters/TradeSettings.cs) | [TaxCalculationUnitTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculationUnitTests.cs) |
+| 伝票単位の消費税の手入力（相手との端数差の調整） | [SalesTax.cs](src/BusinessCore.Domain/Sales/SalesTax.cs) | [SalesTaxAdjustmentTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesTaxAdjustmentTests.cs) |
+| 受注残と出荷状態（受注は簿記上の取引ではないので仕訳なし） | [SalesOrder.cs](src/BusinessCore.Domain/Sales/SalesOrder.cs) | [SalesOrderTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesOrderTests.cs) |
+| 決算月と会計年度 | [FiscalYear.cs](src/BusinessCore.Domain/Accounting/FiscalYear.cs) | [FiscalYearTests.cs](tests/BusinessCore.Domain.Tests/Accounting/FiscalYearTests.cs) |
 | 勘定科目の5要素と通常残高（評価勘定を含む） | [Account.cs](src/BusinessCore.Domain/Accounting/Account.cs) | [AccountTests.cs](tests/BusinessCore.Domain.Tests/Accounting/AccountTests.cs) |
-| 売上計上基準（出荷基準・検収基準） | [RevenueRecognitionBasis.cs](src/BusinessCore.Domain/Masters/RevenueRecognitionBasis.cs) | Phase 1 |
+| 繰越方式の請求締め、請求単位の消費税の確定と差額の調整仕訳 | [Invoice.cs](src/BusinessCore.Domain/Billing/Invoice.cs) | [InvoiceTests.cs](tests/BusinessCore.Domain.Tests/Billing/InvoiceTests.cs) |
+| 入金の回収方法（振込・現金・手形・電子記録債権）と支払手数料の仕訳 | [Receipt.cs](src/BusinessCore.Domain/Billing/Receipt.cs) | [BillingTests.cs](tests/BusinessCore.IntegrationTests/BillingTests.cs) |
+| 納品書（伝票単位は適格請求書：登録番号と税率ごとの消費税） | [DeliveryNoteService.cs](src/BusinessCore.Application/Reports/DeliveryNoteService.cs) | [DeliveryNoteTests.cs](tests/BusinessCore.IntegrationTests/DeliveryNoteTests.cs) |
+| 入金の複数明細（相殺・売上割引・値引き・入金差額）と消費税の戻し | [Receipt.cs](src/BusinessCore.Domain/Billing/Receipt.cs) | [InvoiceTests.cs](tests/BusinessCore.Domain.Tests/Billing/InvoiceTests.cs) |
+| 明細の区分（返品・値引き・割戻し・サンプル）、受注残と失注、直接売上 | [LineCategory.cs](src/BusinessCore.Domain/Masters/LineCategory.cs) | [LineCategoryTests.cs](tests/BusinessCore.Domain.Tests/Sales/LineCategoryTests.cs) |
+| 売上計上基準（出荷日・売上日・納品日・検収）と請求日、分割出荷 | [SalesSlip.cs](src/BusinessCore.Domain/Sales/SalesSlip.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
+| 仕訳の自動生成（貸借の一致）、赤伝と赤仕訳 | [JournalEntry.cs](src/BusinessCore.Domain/Accounting/JournalEntry.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
 
 例：105円（10%）の明細が3行ある請求書では、明細ごとに切り捨てると消費税は 10円×3 = **30円** ですが、
 インボイス制度のルールどおり税率ごとに合計してから1回だけ端数処理すると 315円×10% = 31.5 → **31円** になります。
@@ -67,13 +79,21 @@ tests/
 ### 設計で決めたこと
 
 - **確定した伝票は削除しない**：訂正は赤黒処理（マイナス伝票で取り消して作り直す）にして、監査証跡を残す。マスタも物理削除せず「無効」にする。
+- **伝票は当時の内容を保つ**：商品名・単位、担当者の部署、納入先の名称と住所は、受注した時点の値を保存する。後でマスタを変えても過去の伝票は変わらない。
 - **楽観ロック**：全テーブルに `rowversion` を持たせ、他の人が先に更新していたら上書きしない。
 - **監査項目**：作成者・更新者・日時を、保存時に EF Core のインターセプターで自動で記録する。
 - **業務日付は日本時間**：Azure は UTC で動くため、日付は `Asia/Tokyo` に変換して求める（UTC のままだと 0〜9時の取引が前日になる）。
 - **税率はマスタではなくコード**：税率は法令で決まる値なので、改定履歴つきでドメイン層に持ち、テストで固定する。
-- **職務分掌**：ロール（営業・経理・管理者）ごとに使える画面を分ける。営業は自社情報を、経理は得意先を変更できない。
+- **職務分掌**：ロール（営業・経理・管理者）ごとに使える画面を分ける。営業は会社情報を、経理は得意先を変更できない。
+- **伝票を見ながら打てる入力**：Enter で項目移動と行追加、コードの直接入力と虫眼鏡検索（F2）。画面は Bootstrap と jQuery。
+- **税計算はサーバーだけ**：画面のプレビューも保存も同じドメインのコードで計算し、JavaScript に計算式を持たない。
+- **印影の登録は公開デモでは無効**：誰でもログインできる環境に画像を置けないようにする。
 - **Azure 無料構成**：App Service F1 と Azure SQL Database の無料オファーで、期限なしに 0円で公開する。DB 接続はマネージド ID（パスワードなし）、デプロイは OIDC（シークレットキーなし）。
 - **マイグレーションは起動時に適用**：単一インスタンスのデモ環境なので、CI から DB にファイアウォールを開けるより安全で簡単な方法を選んだ。
+
+## 設計書
+
+業務フロー、画面、データベース（ER 図とテーブル定義）、業務ルール、方式の設計は [docs/design/](docs/design/README.md) にまとめています。
 
 ## ローカルで動かす
 
@@ -85,6 +105,7 @@ dotnet run --project src/BusinessCore.Web
 ```
 
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。
+- 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。
 - LocalDB がない場合は `docker compose up -d` で SQL Server を起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
 
 ## テスト
@@ -97,6 +118,12 @@ dotnet test
 $env:BUSINESSCORE_TEST_CONNECTION = "Server=(localdb)\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True"
 dotnet test
 ```
+
+## 帳票とライセンス
+
+郵便番号からの住所検索は、日本郵便の[郵便番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html)（日本郵便は著作権を主張せず、自由に配布できる）を同梱しています。更新は `tools/build-postal-data.js` で作り直します。
+
+帳票の PDF は [QuestPDF](https://www.questpdf.com/)（Community ライセンス：個人や年間売上100万米ドル未満の組織は無料）で作成しています。日本語フォントは Noto Sans JP（[SIL Open Font License](src/BusinessCore.Infrastructure/Reports/Fonts/LICENSE.txt)）を同梱しています。
 
 ## デプロイ
 

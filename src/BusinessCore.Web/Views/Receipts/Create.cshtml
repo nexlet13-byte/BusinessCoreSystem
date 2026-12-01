@@ -1,0 +1,92 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@model ReceiptInput
+@{
+    ViewData["Title"] = "入金の登録";
+    const string templatePrefix = "Lines[__index__]";
+    var customerField = new LookupFieldViewModel("請求先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem);
+
+    ViewDataDictionary LineViewData(string prefix)
+        => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
+}
+
+<h1 class="h3 mb-1">入金の登録</h1>
+<p class="text-muted small mb-3">
+    登録すると、売掛金を回収する仕訳を作ります。支店などの入金は、請求先に登録します。
+    振込手数料を差し引かれた場合は、振込と手数料の2行にします。多く受け取った入金差額は、マイナスで入力します。
+</p>
+
+<form id="receiptForm" asp-action="Create" method="post" data-enter-nav data-enter-lines="#receiptLines tbody"
+      data-enter-add="#addLine" data-max-lines="@Receipt.MaxLines">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-7">
+            <label asp-for="CustomerId" class="form-label required"></label>
+            <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+                <input type="hidden" asp-for="CustomerId" class="js-lookup-id" />
+                <partial name="_LookupField" model="customerField" />
+            </div>
+            <span asp-validation-for="CustomerId" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="ReceiptDate" class="form-label required"></label>
+            <input asp-for="ReceiptDate" class="form-control" />
+            <span asp-validation-for="ReceiptDate" class="text-danger small"></span>
+        </div>
+    </div>
+
+    <div id="customerBalance" class="mb-3" data-url="@Url.Action("Balance", "Lookup")" aria-live="polite"></div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-top" id="receiptLines">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 15rem">区分（コード）</th>
+                    <th style="width: 12rem">金額</th>
+                    <th style="width: 10rem">税区分（値引き・割引）</th>
+                    <th>摘要</th>
+                    <th style="width: 3rem"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    var prefix = $"Lines[{i}]";
+                    <partial name="_LineRow" model="Model.Lines[i]" view-data="LineViewData(prefix)" />
+                }
+            </tbody>
+            <tfoot>
+                <tr><th class="text-end">合計</th><th class="text-end" data-total="receipt">0 円</th><th colspan="3"></th></tr>
+            </tfoot>
+        </table>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addLine">＋ 行を追加</button>
+
+    <template id="lineTemplate">
+        <partial name="_LineRow" model="new ReceiptLineInput()" view-data="LineViewData(templatePrefix)" />
+    </template>
+
+    <div class="mb-3">
+        <label asp-for="Note" class="form-label"></label>
+        <input asp-for="Note" class="form-control" />
+        <span asp-validation-for="Note" class="text-danger small"></span>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+<partial name="_LookupModal" />
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/receipt-form.js" asp-append-version="true"></script>
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}

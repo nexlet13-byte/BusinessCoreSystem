@@ -13,6 +13,12 @@
     </div>
 </form>
 
-@section Scripts {
+<partial name="_LookupModal" />
+
+@section Validation {
     <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
 }

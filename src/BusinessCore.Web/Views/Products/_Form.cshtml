@@ -15,13 +15,16 @@
         <span asp-validation-for="Name" class="text-danger small"></span>
     </div>
     <div class="col-md-3">
-        <label asp-for="Unit" class="form-label required"></label>
-        <input asp-for="Unit" class="form-control" />
-        <span asp-validation-for="Unit" class="text-danger small"></span>
+        <label asp-for="UnitId" class="form-label required"></label>
+        <div class="js-lookup js-unit-field" data-type="unit">
+            <input type="hidden" asp-for="UnitId" class="js-lookup-id" />
+            <partial name="_LookupField" model='new LookupFieldViewModel("単位", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.UnitItem)' />
+        </div>
+        <span asp-validation-for="UnitId" class="text-danger small"></span>
     </div>
     <div class="col-md-3">
         <label asp-for="UnitPrice" class="form-label"></label>
-        <input asp-for="UnitPrice" class="form-control text-end" step="0.01" />
+        <input asp-for="UnitPrice" type="number" step="0.001" min="0" asp-format="{0:0.###}" class="form-control text-end" />
         <span asp-validation-for="UnitPrice" class="text-danger small"></span>
     </div>
     <div class="col-md-3">

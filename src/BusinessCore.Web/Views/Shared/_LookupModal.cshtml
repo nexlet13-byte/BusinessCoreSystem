@@ -1,0 +1,26 @@
+<div class="modal fade" id="lookupModal" tabindex="-1" aria-labelledby="lookupModalTitle" aria-hidden="true"
+     data-search-url="@Url.Action("Search", "Lookup")" data-code-url="@Url.Action("ByCode", "Lookup")">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="lookupModalTitle">検索</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+            </div>
+            <div class="modal-body">
+                <input type="search" class="form-control mb-2" id="lookupKeyword" placeholder="コード・名称で検索" autocomplete="off" aria-label="キーワード" />
+                <div class="form-text mb-2">↑↓で選んで Enter で決定します。</div>
+                <table class="table table-hover table-sm align-middle">
+                    <thead class="table-light"><tr><th style="width: 9rem" id="lookupCodeHeader">コード</th><th id="lookupNameHeader">名称</th></tr></thead>
+                    <tbody id="lookupResults"></tbody>
+                </table>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <span class="small text-muted" id="lookupCount"></span>
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-secondary" id="lookupPrev">前へ</button>
+                    <button type="button" class="btn btn-outline-secondary" id="lookupNext">次へ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

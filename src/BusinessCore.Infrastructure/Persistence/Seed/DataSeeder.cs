@@ -32,6 +32,12 @@ public sealed partial class DataSeeder(
         await SeedRolesAndUsersAsync();
         await SeedAccountsAsync(ct);
         await SeedCompanyProfileAsync(ct);
+        await SeedUnitsAsync(ct);
+        await SeedEmployeesAsync(ct);
+        await SeedHolidaysAsync(ct);
+        await SeedLineCategoriesAsync(ct);
+        await SeedSalesCategoriesAsync(ct);
+        await SeedReceiptCategoriesAsync(ct);
         if (includeSampleData)
         {
             await SeedSampleMastersAsync(ct);
@@ -58,7 +64,7 @@ public sealed partial class DataSeeder(
             var user = new AppUser { UserName = userName, Email = userName, EmailConfirmed = true, DisplayName = displayName };
 
             // デモユーザーはボタンでログインするため、パスワードは推測できない乱数にしておく。
-            var password = "Demo!" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
+            var password = "Demo!1" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
             var result = await userManager.CreateAsync(user, password);
             if (!result.Succeeded)
             {
@@ -103,6 +109,10 @@ public sealed partial class DataSeeder(
             ("5330", "棚卸減耗損", AccountCategory.Expense, false, false),
             ("5340", "商品評価損", AccountCategory.Expense, false, false),
             (SystemAccountCodes.BankCharges, "支払手数料", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.SalesCashDiscount, "売上割引", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.MiscellaneousLoss, "雑損失", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.MiscellaneousIncome, "雑収入", AccountCategory.Revenue, false, true),
+            (SystemAccountCodes.AdvancesReceived, "前受金", AccountCategory.Liability, false, true),
         ];
 
         var existing = await db.Accounts.Select(a => a.Code).ToListAsync(ct);
@@ -144,24 +154,158 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>デモユーザーに紐づく社員と部署。社員に紐づいていないデモユーザーの分だけ追加する。</summary>
+    private async Task SeedEmployeesAsync(CancellationToken ct)
+    {
+        (string UserName, string Code, string DepartmentCode, string DepartmentName)[] employees =
+        [
+            ("admin@demo.local", "E001", "900", "管理部"),
+            ("sales@demo.local", "E002", "100", "営業部"),
+            ("accounting@demo.local", "E003", "200", "経理部"),
+        ];
+
+        foreach (var (userName, code, departmentCode, departmentName) in employees)
+        {
+            if (await db.Employees.AnyAsync(e => e.UserName == userName || e.Code == code, ct))
+            {
+                continue;
+            }
+
+            var department = await db.Departments.FirstOrDefaultAsync(d => d.Code == departmentCode, ct);
+            if (department is null)
+            {
+                department = new Department { Code = departmentCode, Name = departmentName };
+                db.Departments.Add(department);
+                await db.SaveChangesAsync(ct);
+            }
+
+            db.Employees.Add(new Employee
+            {
+                Code = code,
+                Name = DemoUsers.Single(u => u.UserName == userName).DisplayName,
+                DepartmentId = department.Id,
+                UserName = userName,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private async Task SeedLineCategoriesAsync(CancellationToken ct)
+    {
+        if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.SalesOrder, ct))
+        {
+            return;
+        }
+
+        (string Code, string Name, LineBehavior Behavior)[] categories =
+        [
+            ("01", "受注", LineBehavior.Normal),
+            ("02", "値引き", LineBehavior.Discount),
+            ("03", "サンプル", LineBehavior.Sample),
+            ("04", "送料・手数料", LineBehavior.Fee),
+            ("05", "諸口", LineBehavior.Misc),
+        ];
+        db.LineCategories.AddRange(categories.Select(c => new LineCategory
+        {
+            SlipKind = SlipKind.SalesOrder, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
+        }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedSalesCategoriesAsync(CancellationToken ct)
+    {
+        if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Sales, ct))
+        {
+            return;
+        }
+
+        (string Code, string Name, LineBehavior Behavior)[] categories =
+        [
+            ("01", "売上", LineBehavior.Normal),
+            ("02", "返品", LineBehavior.Return),
+            ("03", "値引き", LineBehavior.Discount),
+            ("04", "割戻し", LineBehavior.Rebate),
+            ("05", "サンプル", LineBehavior.Sample),
+            ("06", "送料・手数料", LineBehavior.Fee),
+            ("07", "諸口", LineBehavior.Misc),
+        ];
+        db.LineCategories.AddRange(categories.Select(c => new LineCategory
+        {
+            SlipKind = SlipKind.Sales, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
+        }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedReceiptCategoriesAsync(CancellationToken ct)
+    {
+        if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt, ct))
+        {
+            return;
+        }
+
+        (string Code, string Name, LineBehavior Behavior)[] categories =
+        [
+            ("01", "振込", LineBehavior.BankTransfer),
+            ("02", "現金", LineBehavior.Cash),
+            ("03", "小切手", LineBehavior.Check),
+            ("04", "手形", LineBehavior.PromissoryNote),
+            ("05", "電子記録債権", LineBehavior.ElectronicRecord),
+            ("06", "相殺", LineBehavior.Offset),
+            ("07", "手数料", LineBehavior.BankFee),
+            ("08", "値引き", LineBehavior.ReceiptDiscount),
+            ("09", "売上割引", LineBehavior.CashDiscount),
+            ("10", "入金差額（端数）", LineBehavior.Difference),
+            ("11", "前受金充当", LineBehavior.AdvanceApplied),
+        ];
+        db.LineCategories.AddRange(categories.Select(c => new LineCategory
+        {
+            SlipKind = SlipKind.Receipt, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
+        }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedHolidaysAsync(CancellationToken ct)
+    {
+        if (await db.Holidays.AnyAsync(ct))
+        {
+            return;
+        }
+
+        db.Holidays.AddRange(NationalHolidays.All.Select(h => new Holiday { Date = h.Date, Name = h.Name }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedUnitsAsync(CancellationToken ct)
+    {
+        if (await db.Units.AnyAsync(ct))
+        {
+            return;
+        }
+
+        string[] names = ["個", "袋", "箱", "台", "本", "枚", "kg", "式"];
+        db.Units.AddRange(names.Select((name, i) => new UnitOfMeasure { Code = $"{i + 1:D2}", Name = name }));
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task SeedSampleMastersAsync(CancellationToken ct)
     {
         if (!await db.Customers.AnyAsync(ct))
         {
             db.Customers.AddRange(
-                new Customer { Code = "C0001", Name = "株式会社みなと食品（架空）", NameKana = "ミナトショクヒン", ClosingDayValue = ClosingDay.EndOfMonthValue, PaymentMonthOffset = 1, PaymentDayValue = ClosingDay.EndOfMonthValue },
-                new Customer { Code = "C0002", Name = "さくら物産株式会社（架空）", NameKana = "サクラブッサン", ClosingDayValue = 20, PaymentMonthOffset = 1, PaymentDayValue = 10 },
-                new Customer { Code = "C0003", Name = "有限会社あおば商店（架空）", NameKana = "アオバショウテン", ClosingDayValue = 15, PaymentMonthOffset = 1, PaymentDayValue = 15, RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance });
+                new Customer { Code = "C0001", Name = "株式会社みなと食品（架空）", NameKana = "ミナトショクヒン", ClosingDayValues = [ClosingDay.EndOfMonthValue], PaymentMonthOffset = 1, PaymentDayValue = ClosingDay.EndOfMonthValue },
+                new Customer { Code = "C0002", Name = "さくら物産株式会社（架空）", NameKana = "サクラブッサン", ClosingDayValues = [20], PaymentMonthOffset = 1, PaymentDayValue = 10 },
+                new Customer { Code = "C0003", Name = "有限会社あおば商店（架空）", NameKana = "アオバショウテン", ClosingDayValues = [15], PaymentMonthOffset = 1, PaymentDayValue = 15, RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance });
         }
 
         if (!await db.Products.AnyAsync(ct))
         {
+            var units = await db.Units.ToDictionaryAsync(u => u.Name, u => u.Id, ct);
             db.Products.AddRange(
-                new Product { Code = "P-1001", Name = "業務用コーヒー豆 1kg", Unit = "袋", UnitPrice = 2_400m, TaxCategory = TaxCategory.Reduced },
-                new Product { Code = "P-1002", Name = "緑茶ティーバッグ 100包", Unit = "箱", UnitPrice = 1_280m, TaxCategory = TaxCategory.Reduced },
-                new Product { Code = "P-2001", Name = "紙コップ 7オンス 1000個", Unit = "箱", UnitPrice = 3_150m, TaxCategory = TaxCategory.Standard },
-                new Product { Code = "P-2002", Name = "コーヒーメーカー 業務用", Unit = "台", UnitPrice = 48_000m, TaxCategory = TaxCategory.Standard },
-                new Product { Code = "P-2003", Name = "ペーパーフィルター 500枚", Unit = "箱", UnitPrice = 105m, TaxCategory = TaxCategory.Standard });
+                new Product { Code = "P-1001", Name = "業務用コーヒー豆 1kg", UnitId = units["袋"], UnitPrice = 2_400m, TaxCategory = TaxCategory.Reduced },
+                new Product { Code = "P-1002", Name = "緑茶ティーバッグ 100包", UnitId = units["箱"], UnitPrice = 1_280m, TaxCategory = TaxCategory.Reduced },
+                new Product { Code = "P-2001", Name = "紙コップ 7オンス 1000個", UnitId = units["箱"], UnitPrice = 3_150m, TaxCategory = TaxCategory.Standard },
+                new Product { Code = "P-2002", Name = "コーヒーメーカー 業務用", UnitId = units["台"], UnitPrice = 48_000m, TaxCategory = TaxCategory.Standard },
+                new Product { Code = "P-2003", Name = "ペーパーフィルター 500枚", UnitId = units["箱"], UnitPrice = 105m, TaxCategory = TaxCategory.Standard });
         }
 
         await db.SaveChangesAsync(ct);

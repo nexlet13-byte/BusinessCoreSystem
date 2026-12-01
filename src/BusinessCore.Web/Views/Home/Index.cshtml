@@ -9,9 +9,16 @@
         <div class="card h-100">
             <div class="card-body">
                 <h2 class="h6 card-title">マスタ</h2>
-                <p class="card-text small text-muted">得意先（締日・入金条件・売上計上基準）と商品（税区分）を管理します。</p>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
+                <p class="card-text small text-muted">得意先（請求先・締日・入金条件）、納入先、商品、単位、部署、社員、休日を管理します。</p>
+                <div class="d-flex flex-wrap gap-1">
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Units" asp-action="Index">単位</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Departments" asp-action="Index">部署</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Employees" asp-action="Index">社員</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Holidays" asp-action="Index">休日</a>
+                </div>
             </div>
         </div>
     </div>
@@ -19,20 +26,25 @@
         <div class="card h-100">
             <div class="card-body">
                 <h2 class="h6 card-title">経理</h2>
-                <p class="card-text small text-muted">勘定科目と、適格請求書に印字する自社情報（登録番号・端数処理）を管理します。</p>
+                <p class="card-text small text-muted">勘定科目と、適格請求書に印字する会社情報（登録番号・端数処理）を管理します。</p>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Journals" asp-action="Index">仕訳帳</a>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a>
                 @if (User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin))
                 {
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">自社情報</a>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">会社マスタ</a>
                 }
             </div>
         </div>
     </div>
     <div class="col-md-4">
-        <div class="card h-100 border-secondary-subtle">
+        <div class="card h-100">
             <div class="card-body">
-                <h2 class="h6 card-title text-muted">販売（準備中）</h2>
+                <h2 class="h6 card-title">販売</h2>
                 <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Invoices" asp-action="Index">請求書</a>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Receipts" asp-action="Index">入金</a>
             </div>
         </div>
     </div>
@@ -46,11 +58,11 @@
     <tbody>
         <tr>
             <td>Phase 0</td><td>土台（認証・マスタ・CI/CD）</td><td>勘定科目の5要素、税区分、締日</td>
-            <td><span class="badge text-bg-success">実装中</span></td>
+            <td><span class="badge text-bg-success">実装済み</span></td>
         </tr>
         <tr>
             <td>Phase 1</td><td>受注 → 出荷・売上 → 納品書 → 請求書</td><td>売上計上基準、消費税（税抜経理）、適格請求書</td>
-            <td><span class="badge text-bg-secondary">予定</span></td>
+            <td><span class="badge text-bg-success">実装済み</span></td>
         </tr>
         <tr>
             <td>Phase 2</td><td>入金・消込・債権管理</td><td>売掛金、電子記録債権、貸倒引当金</td>

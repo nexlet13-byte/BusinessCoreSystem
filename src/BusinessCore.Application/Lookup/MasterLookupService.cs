@@ -1,0 +1,286 @@
+using System.Linq.Expressions;
+using System.Text;
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Common;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Lookup;
+
+public enum LookupType
+{
+    Customer,
+    Product,
+
+    /// <summary>受注番号の検索（一覧の検索条件で使う）。</summary>
+    SalesOrder,
+
+    Unit,
+
+    Department,
+
+    Employee,
+
+    /// <summary>納入先。parentId で得意先を絞る。</summary>
+    Destination,
+}
+
+/// <summary>検索画面とコード入力で使うマスタの1件。単位・単価・税率は商品のときだけ入る。</summary>
+public sealed record LookupItem(int Id, string Code, string Name, string? Unit = null, decimal? UnitPrice = null, string? TaxLabel = null)
+{
+    /// <summary>納入先の郵便番号・住所・電話番号。</summary>
+    public string? PostalCode { get; init; }
+
+    public string? Address { get; init; }
+
+    public string? Phone { get; init; }
+}
+
+/// <summary>
+/// 虫眼鏡の検索。伝票に新しく選べるのは有効なマスタだけ。
+/// 過去の伝票を探す画面では、無効なマスタも対象にする（includeInactive）。
+/// </summary>
+public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvider)
+{
+    private const int PageSize = 10;
+
+    /// <summary>入力されたコードを、全角英数字や小文字でも一致するようにそろえる。</summary>
+    public static string NormalizeCode(string? code)
+        => (code ?? string.Empty).Normalize(NormalizationForm.FormKC).Trim().ToUpperInvariant();
+
+    public async Task<PagedResult<LookupItem>> SearchAsync(
+        LookupType type, string? keyword, int page, bool includeInactive = false, int? parentId = null,
+        CancellationToken ct = default)
+    {
+        var k = keyword?.Trim();
+        var code = NormalizeCode(keyword);
+
+        if (type == LookupType.Destination)
+        {
+            var destinations = Destinations(parentId, includeInactive);
+            if (!string.IsNullOrEmpty(k))
+            {
+                destinations = destinations.Where(d => d.Code.Contains(code) || d.Name.Contains(k));
+            }
+
+            return await destinations.OrderBy(d => d.CustomerId).ThenBy(d => d.Code)
+                .Select(d => new LookupItem(d.Id, d.Code, d.Name, null, null, null)
+                {
+                    PostalCode = d.PostalCode, Address = d.Address, Phone = d.Phone,
+                })
+                .ToPagedResultAsync(page, PageSize, ct);
+        }
+
+        if (type == LookupType.SalesOrder)
+        {
+            return await SearchSalesOrdersAsync(k, code, page, ct);
+        }
+
+        if (type == LookupType.Unit)
+        {
+            return await SearchCodeMasterAsync<UnitOfMeasure>(k, code, page, includeInactive, ct);
+        }
+
+        if (type == LookupType.Department)
+        {
+            return await SearchCodeMasterAsync<Department>(k, code, page, includeInactive, ct);
+        }
+
+        if (type == LookupType.Employee)
+        {
+            var employees = db.Employees.AsNoTracking().Where(e => includeInactive || e.IsActive);
+            if (!string.IsNullOrEmpty(k))
+            {
+                employees = employees.Where(e => e.Code.Contains(code) || e.Name.Contains(k) || (e.NameKana != null && e.NameKana.Contains(k)));
+            }
+
+            return await employees.OrderBy(e => e.Code)
+                .Select(e => new LookupItem(e.Id, e.Code, e.Name, null, null, null))
+                .ToPagedResultAsync(page, PageSize, ct);
+        }
+
+        if (type == LookupType.Customer)
+        {
+            var customers = db.Customers.AsNoTracking().Where(c => includeInactive || c.IsActive);
+            if (!string.IsNullOrEmpty(k))
+            {
+                customers = customers.Where(c => c.Code.Contains(code) || c.Name.Contains(k) || (c.NameKana != null && c.NameKana.Contains(k)));
+            }
+
+            return await customers.OrderBy(c => c.Code)
+                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
+                .ToPagedResultAsync(page, PageSize, ct);
+        }
+
+        var products = db.Products.AsNoTracking().Where(p => includeInactive || p.IsActive);
+        if (!string.IsNullOrEmpty(k))
+        {
+            products = products.Where(p => p.Code.Contains(code) || p.Name.Contains(k));
+        }
+
+        var result = await products.OrderBy(p => p.Code).ToPagedResultAsync(page, PageSize, ct);
+        var units = await UnitNamesAsync(result.Items, ct);
+        return new PagedResult<LookupItem>(
+            result.Items.Select(p => ToItem(p, units)).ToList(), result.Page, result.PageSize, result.TotalCount);
+    }
+
+    public async Task<LookupItem?> FindByCodeAsync(
+        LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
+    {
+        if (type == LookupType.Destination)
+        {
+            // 納入先コードは得意先ごとの番号なので、得意先が決まらないと確定できない。
+            var destinationCode = NormalizeCode(code);
+            return parentId is null
+                ? null
+                : await Destinations(parentId, includeInactive)
+                    .Where(d => d.Code == destinationCode)
+                    .Select(d => new LookupItem(d.Id, d.Code, d.Name, null, null, null)
+                    {
+                        PostalCode = d.PostalCode, Address = d.Address, Phone = d.Phone,
+                    })
+                    .FirstOrDefaultAsync(ct);
+        }
+
+        if (type == LookupType.SalesOrder)
+        {
+            return null; // 受注番号は部分一致で検索するので、コードの確定はしない。
+        }
+
+        var normalized = NormalizeCode(code);
+        if (type == LookupType.Unit)
+        {
+            return await FindCodeMasterAsync<UnitOfMeasure>(x => x.Code == normalized && (includeInactive || x.IsActive), ct);
+        }
+
+        if (type == LookupType.Department)
+        {
+            return await FindCodeMasterAsync<Department>(x => x.Code == normalized && (includeInactive || x.IsActive), ct);
+        }
+
+        if (type == LookupType.Employee)
+        {
+            return await db.Employees.AsNoTracking()
+                .Where(e => e.Code == normalized && (includeInactive || e.IsActive))
+                .Select(e => new LookupItem(e.Id, e.Code, e.Name, null, null, null))
+                .FirstOrDefaultAsync(ct);
+        }
+
+        if (type == LookupType.Customer)
+        {
+            return await db.Customers.AsNoTracking()
+                .Where(c => (includeInactive || c.IsActive) && c.Code == normalized)
+                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
+                .FirstOrDefaultAsync(ct);
+        }
+
+        var product = await db.Products.AsNoTracking()
+            .FirstOrDefaultAsync(p => (includeInactive || p.IsActive) && p.Code == normalized, ct);
+        return product is null ? null : ToItem(product, await UnitNamesAsync([product], ct));
+    }
+
+    /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>
+    public async Task<IReadOnlyDictionary<int, LookupItem>> GetByIdsAsync(
+        LookupType type, IReadOnlyCollection<int> ids, CancellationToken ct = default)
+    {
+        if (type == LookupType.Destination)
+        {
+            return await db.DeliveryDestinations.AsNoTracking()
+                .Where(d => ids.Contains(d.Id))
+                .Select(d => new LookupItem(d.Id, d.Code, d.Name, null, null, null))
+                .ToDictionaryAsync(d => d.Id, ct);
+        }
+
+        if (type == LookupType.Department)
+        {
+            return await db.Departments.AsNoTracking()
+                .Where(d => ids.Contains(d.Id))
+                .Select(d => new LookupItem(d.Id, d.Code, d.Name, null, null, null))
+                .ToDictionaryAsync(d => d.Id, ct);
+        }
+
+        if (type == LookupType.Employee)
+        {
+            return await db.Employees.AsNoTracking()
+                .Where(e => ids.Contains(e.Id))
+                .Select(e => new LookupItem(e.Id, e.Code, e.Name, null, null, null))
+                .ToDictionaryAsync(e => e.Id, ct);
+        }
+
+        if (type == LookupType.Unit)
+        {
+            return await db.Units.AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .Select(u => new LookupItem(u.Id, u.Code, u.Name, null, null, null))
+                .ToDictionaryAsync(u => u.Id, ct);
+        }
+
+        if (type == LookupType.Customer)
+        {
+            return await db.Customers.AsNoTracking()
+                .Where(c => ids.Contains(c.Id))
+                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
+                .ToDictionaryAsync(c => c.Id, ct);
+        }
+
+        var products = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
+        var units = await UnitNamesAsync(products, ct);
+        return products.Select(p => ToItem(p, units)).ToDictionary(p => p.Id);
+    }
+
+    /// <summary>受注番号か得意先名で検索する。受注番号の降順。名称欄には受注日と得意先名を出す。</summary>
+    private async Task<PagedResult<LookupItem>> SearchSalesOrdersAsync(string? keyword, string code, int page, CancellationToken ct)
+    {
+        var query =
+            from o in db.SalesOrders.AsNoTracking()
+            join c in db.Customers on o.CustomerId equals c.Id
+            select new { o.Id, o.OrderNumber, o.OrderDate, CustomerName = c.Name };
+
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            query = query.Where(x => x.OrderNumber.Contains(code) || x.CustomerName.Contains(keyword));
+        }
+
+        var result = await query.OrderByDescending(x => x.OrderNumber).ToPagedResultAsync(page, PageSize, ct);
+        var items = result.Items
+            .Select(x => new LookupItem(x.Id, x.OrderNumber, $"{x.OrderDate:yyyy/MM/dd}　{x.CustomerName}"))
+            .ToList();
+        return new PagedResult<LookupItem>(items, result.Page, result.PageSize, result.TotalCount);
+    }
+
+    private IQueryable<DeliveryDestination> Destinations(int? customerId, bool includeInactive)
+        => db.DeliveryDestinations.AsNoTracking()
+            .Where(d => (includeInactive || d.IsActive) && (customerId == null || d.CustomerId == customerId));
+
+    private Task<PagedResult<LookupItem>> SearchCodeMasterAsync<T>(
+        string? keyword, string code, int page, bool includeInactive, CancellationToken ct)
+        where T : CodeMaster
+    {
+        var query = db.CodeMasters<T>().AsNoTracking().Where(x => includeInactive || x.IsActive);
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            query = query.Where(x => x.Code.Contains(code) || x.Name.Contains(keyword));
+        }
+
+        return query.OrderBy(x => x.Code)
+            .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
+            .ToPagedResultAsync(page, PageSize, ct);
+    }
+
+    private Task<LookupItem?> FindCodeMasterAsync<T>(Expression<Func<T, bool>> predicate, CancellationToken ct)
+        where T : CodeMaster
+        => db.CodeMasters<T>().AsNoTracking()
+            .Where(predicate)
+            .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
+            .FirstOrDefaultAsync(ct);
+
+    private async Task<IReadOnlyDictionary<int, string>> UnitNamesAsync(IEnumerable<Product> products, CancellationToken ct)
+    {
+        var ids = products.Select(p => p.UnitId).Distinct().ToList();
+        return await db.Units.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+    }
+
+    private LookupItem ToItem(Product p, IReadOnlyDictionary<int, string> units)
+        => new(p.Id, p.Code, p.Name, units[p.UnitId], p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label);
+}

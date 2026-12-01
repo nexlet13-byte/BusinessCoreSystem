@@ -1,0 +1,17 @@
+@model BusinessCore.Application.Billing.CustomerBalance
+
+<div class="border rounded bg-body-tertiary px-3 py-2 small">
+    <div class="text-muted">請求先：<span class="font-monospace">@Model.BillingCode</span> @Model.BillingName（@Model.ScheduleLabel）</div>
+    <div class="d-flex flex-wrap column-gap-4">
+        <span>売掛残高 <strong data-balance="receivable">@Model.Receivable.ToString("N0")</strong> 円</span>
+        <span>直近締日 <strong>@(Model.LastClosingDate?.ToString("yyyy/MM/dd") ?? "なし")</strong></span>
+        @if (Model.LastBilled is { } billed)
+        {
+            <span>直近請求額 <strong>@billed.ToString("N0")</strong> 円（入金予定 @Model.LastDueDate?.ToString("yyyy/MM/dd")）</span>
+            <span>締め後の入金 <strong>@Model.ReceivedSince.ToString("N0")</strong> 円</span>
+            <span>請求の未回収 <strong data-balance="unpaid">@Model.UnpaidBilled?.ToString("N0")</strong> 円</span>
+        }
+        <span>未請求の売上（税込） <strong>@Model.UnbilledSales.ToString("N0")</strong> 円</span>
+        <span>次の締日 <strong>@(Model.NextClosingDate?.ToString("yyyy/MM/dd") ?? "都度")</strong></span>
+    </div>
+</div>

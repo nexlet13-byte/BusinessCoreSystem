@@ -1,5 +1,6 @@
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -12,7 +13,6 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.ToTable("Customers", t =>
         {
             t.HasComment("得意先マスタ");
-            t.HasCheckConstraint("CK_Customers_ClosingDay", "[ClosingDayValue] BETWEEN 1 AND 28 OR [ClosingDayValue] = 99");
             t.HasCheckConstraint("CK_Customers_PaymentDay", "[PaymentDayValue] BETWEEN 1 AND 28 OR [PaymentDayValue] = 99");
         });
         builder.ConfigureAudit();
@@ -25,11 +25,21 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PostalCode).HasMaxLength(8);
         builder.Property(c => c.Address).HasMaxLength(200);
         builder.Property(c => c.Phone).HasMaxLength(20);
-        builder.Property(c => c.ClosingDayValue).HasComment("締日（1-28、99=末日）");
+        builder.Property(c => c.ClosingType).HasComment("締め方（1=日付締め、2=都度締め）");
+        builder.Property(c => c.ClosingDayValues).HasMaxLength(50).HasComment("締日の一覧（1-28、99=末日）");
+        builder.Property(c => c.PaymentTerm).HasComment("入金予定の決め方（1=月と日、2=締日からの日数）");
+        builder.Property(c => c.PaymentDaysAfter).HasComment("締日からの日数");
         builder.Property(c => c.PaymentMonthOffset).HasComment("入金月（0=当月、1=翌月…）");
         builder.Property(c => c.PaymentDayValue).HasComment("入金日（1-28、99=末日）");
-        builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷基準、2=検収基準）");
-        builder.Ignore(c => c.ClosingDay);
+        builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
+        builder.Property(c => c.SealLayout).HasComment("帳票の印影（null=会社の設定）");
+        builder.Property(c => c.TaxCalculationUnit).HasComment("消費税の計算単位（null=会社の設定）");
+        builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
+        builder.Property(c => c.AmountRounding).HasComment("金額の端数処理（null=会社の設定）");
+        builder.Ignore(c => c.ClosingSchedule);
+        builder.Property(c => c.HolidayAdjustment).HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定）");
+        builder.Property(c => c.BillingCustomerId).HasComment("請求先（null=この得意先に請求）");
+        builder.HasOne<Customer>().WithMany().HasForeignKey(c => c.BillingCustomerId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -43,8 +53,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(p => p.Code).IsUnique();
         builder.Property(p => p.Code).HasMaxLength(20).IsRequired().HasComment("商品コード");
         builder.Property(p => p.Name).HasMaxLength(100).IsRequired().HasComment("商品名");
-        builder.Property(p => p.Unit).HasMaxLength(10).IsRequired();
-        builder.Property(p => p.UnitPrice).HasComment("標準販売単価（税抜）");
+        builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(p => p.UnitId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（税抜）");
         builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
     }
 }
@@ -62,7 +72,116 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(p => p.Address).HasMaxLength(200);
         builder.Property(p => p.Phone).HasMaxLength(20);
         builder.Property(p => p.BankAccount).HasMaxLength(200);
+        builder.Property(p => p.NameKana).HasMaxLength(100);
+        builder.Property(p => p.RepresentativeTitle).HasMaxLength(30);
+        builder.Property(p => p.RepresentativeName).HasMaxLength(50);
+        builder.Property(p => p.Address2).HasMaxLength(100);
+        builder.Property(p => p.Fax).HasMaxLength(20);
+        builder.Property(p => p.Email).HasMaxLength(100);
+        builder.Property(p => p.FiscalClosingMonth).HasDefaultValue(3).ValueGeneratedNever().HasComment("決算月");
+        builder.Property(p => p.SealLayout).HasDefaultValue(ReportSealLayout.CompanySealOnly).ValueGeneratedNever()
+            .HasComment("帳票の印影（1=社印のみ、2=社印と担当者印）");
+        builder.HasOne<SealImage>().WithMany().HasForeignKey(p => p.SealImageId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.TaxRounding).HasComment("消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(p => p.TaxCalculationUnit).HasDefaultValue(TaxCalculationUnit.Invoice).ValueGeneratedNever()
+            .HasComment("消費税の計算単位（1=請求、2=伝票、3=明細）");
+        builder.Property(p => p.AmountRounding).HasDefaultValue(RoundingMode.Floor).ValueGeneratedNever().HasComment("金額の端数処理");
+        builder.Property(p => p.HolidayAdjustment).HasDefaultValue(HolidayAdjustment.Next).ValueGeneratedNever()
+            .HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない）");
+    }
+}
+
+internal sealed class UnitOfMeasureConfiguration : IEntityTypeConfiguration<UnitOfMeasure>
+{
+    public void Configure(EntityTypeBuilder<UnitOfMeasure> builder)
+    {
+        builder.ToTable("Units", t => t.HasComment("単位マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(u => u.Code).IsUnique();
+        builder.Property(u => u.Code).HasMaxLength(10).IsRequired();
+        builder.Property(u => u.Name).HasMaxLength(UnitOfMeasure.NameMaxLength).IsRequired();
+    }
+}
+
+internal sealed class SealImageConfiguration : IEntityTypeConfiguration<SealImage>
+{
+    public void Configure(EntityTypeBuilder<SealImage> builder)
+    {
+        builder.ToTable("SealImages", t => t.HasComment("電子印の画像"));
+        builder.ConfigureAudit();
+        builder.Property(i => i.ContentType).HasMaxLength(20).IsRequired();
+        builder.Property(i => i.Content).IsRequired();
+    }
+}
+
+internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguration<DeliveryDestination>
+{
+    public void Configure(EntityTypeBuilder<DeliveryDestination> builder)
+    {
+        builder.ToTable("DeliveryDestinations", t => t.HasComment("納入先マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(d => new { d.CustomerId, d.Code }).IsUnique();
+        builder.Property(d => d.Code).HasMaxLength(10).IsRequired();
+        builder.Property(d => d.Name).HasMaxLength(100).IsRequired();
+        builder.Property(d => d.PostalCode).HasMaxLength(8);
+        builder.Property(d => d.Address).HasMaxLength(200);
+        builder.Property(d => d.Phone).HasMaxLength(20);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(d => d.CustomerId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class LineCategoryConfiguration : IEntityTypeConfiguration<LineCategory>
+{
+    public void Configure(EntityTypeBuilder<LineCategory> builder)
+    {
+        builder.ToTable("LineCategories", t => t.HasComment("明細の区分マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(c => new { c.SlipKind, c.Code }).IsUnique();
+        builder.Property(c => c.SlipKind).HasComment("伝票（1=受注、2=売上）");
+        builder.Property(c => c.Code).HasMaxLength(10).IsRequired();
+        builder.Property(c => c.Name).HasMaxLength(LineCategory.NameMaxLength).IsRequired();
+        builder.Property(c => c.Behavior).HasComment("扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+    }
+}
+
+internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
+{
+    public void Configure(EntityTypeBuilder<Holiday> builder)
+    {
+        builder.ToTable("Holidays", t => t.HasComment("休日マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(h => h.Date).IsUnique();
+        builder.Property(h => h.Date).HasComment("休日の日付");
+        builder.Property(h => h.Name).HasMaxLength(Holiday.NameMaxLength).IsRequired();
+    }
+}
+
+internal sealed class DepartmentConfiguration : IEntityTypeConfiguration<Department>
+{
+    public void Configure(EntityTypeBuilder<Department> builder)
+    {
+        builder.ToTable("Departments", t => t.HasComment("部署マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(d => d.Code).IsUnique();
+        builder.Property(d => d.Code).HasMaxLength(10).IsRequired();
+        builder.Property(d => d.Name).HasMaxLength(Department.NameMaxLength).IsRequired();
+    }
+}
+
+internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
+{
+    public void Configure(EntityTypeBuilder<Employee> builder)
+    {
+        builder.ToTable("Employees", t => t.HasComment("社員マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(e => e.Code).IsUnique();
+        builder.HasIndex(e => e.UserName).IsUnique().HasFilter("[UserName] IS NOT NULL");
+        builder.Property(e => e.Code).HasMaxLength(10).IsRequired();
+        builder.Property(e => e.Name).HasMaxLength(50).IsRequired();
+        builder.Property(e => e.NameKana).HasMaxLength(50);
+        builder.Property(e => e.UserName).HasMaxLength(256).HasComment("ログインユーザー名");
+        builder.HasOne<Department>().WithMany().HasForeignKey(e => e.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SealImage>().WithMany().HasForeignKey(e => e.SealImageId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

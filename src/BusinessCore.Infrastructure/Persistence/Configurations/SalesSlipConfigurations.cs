@@ -1,0 +1,131 @@
+using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace BusinessCore.Infrastructure.Persistence.Configurations;
+
+internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSlip>
+{
+    public void Configure(EntityTypeBuilder<SalesSlip> builder)
+    {
+        builder.ToTable("SalesSlips", t => t.HasComment("出荷・売上伝票"));
+        builder.ConfigureAudit();
+
+        builder.HasIndex(s => s.SlipNumber).IsUnique();
+        builder.HasIndex(s => s.SalesDate);
+        builder.HasIndex(s => s.ShipmentDate);
+        builder.Property(s => s.SlipNumber).HasMaxLength(10).IsRequired().HasComment("伝票番号");
+        builder.Property(s => s.CustomerId).HasComment("得意先");
+        builder.Property(s => s.BillingCustomerId).HasComment("請求先（出荷時点）");
+        builder.Property(s => s.ShipmentDate).HasComment("出荷日（赤伝は赤伝の日付）");
+        builder.Property(s => s.SalesDate).HasComment("売上計上日（null=未計上）");
+        builder.Property(s => s.IssueDate).HasComment("起票日");
+        builder.Property(s => s.DeliveryDate).HasComment("納品日");
+        builder.Property(s => s.BillingDate).HasComment("請求日（締めの対象を決める）");
+        builder.HasIndex(s => s.BillingDate);
+        builder.Ignore(s => s.PlannedSalesDate);
+        builder.Property(s => s.RecognitionBasis).HasComment("計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
+        builder.Property(s => s.Status).HasComment("状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消）");
+        builder.Property(s => s.ReversalOfId).HasComment("赤伝の場合の元の伝票");
+        builder.Property(s => s.TaxUnit).HasComment("消費税の計算単位（受注時点）");
+        builder.Property(s => s.TaxRounding).HasComment("消費税の端数処理（受注時点）");
+        builder.Property(s => s.AmountRounding).HasComment("金額の端数処理（受注時点）");
+        builder.Property(s => s.AmountExcludingTax).HasPrecision(18, 0).HasComment("税抜金額（円）");
+        builder.Property(s => s.TaxAmount).HasPrecision(18, 0).HasComment("消費税（円）");
+        builder.Property(s => s.JournalEntryId).HasComment("売上の仕訳");
+        builder.Property(s => s.DeliveryName).HasMaxLength(100);
+        builder.Property(s => s.DeliveryPostalCode).HasMaxLength(8);
+        builder.Property(s => s.DeliveryAddress).HasMaxLength(200);
+        builder.Property(s => s.DeliveryPhone).HasMaxLength(20);
+        builder.Property(s => s.Note).HasMaxLength(200);
+        builder.Ignore(s => s.Settings);
+        builder.Ignore(s => s.IsReversal);
+        builder.Ignore(s => s.AmountIncludingTax);
+
+        builder.HasOne<SalesOrder>().WithMany().HasForeignKey(s => s.SalesOrderId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(s => s.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(s => s.BillingCustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Employee>().WithMany().HasForeignKey(s => s.StaffEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Department>().WithMany().HasForeignKey(s => s.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        // 1枚の伝票を打ち消せる赤伝は1枚だけ。
+        builder.HasOne<SalesSlip>().WithOne().HasForeignKey<SalesSlip>(s => s.ReversalOfId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(s => s.JournalEntry).WithOne().HasForeignKey<SalesSlip>(s => s.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(s => s.InvoiceId).HasComment("請求した請求書（null=未請求）");
+        builder.HasOne(s => s.Invoice).WithMany().HasForeignKey(s => s.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(s => new { s.BillingCustomerId, s.InvoiceId });
+        builder.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SalesSlipId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(s => s.Taxes).WithOne().HasForeignKey(t => t.SalesSlipId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<SalesSlipLine>
+{
+    public void Configure(EntityTypeBuilder<SalesSlipLine> builder)
+    {
+        builder.ToTable("SalesSlipLines", t => t.HasComment("出荷・売上明細"));
+        builder.HasIndex(l => new { l.SalesSlipId, l.LineNo }).IsUnique();
+        builder.Property(l => l.OrderLineNo).HasComment("出荷元の受注の行番号");
+        builder.Property(l => l.IsAmountOverridden).HasComment("金額を直接変えた");
+        builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasDefaultValue("売上")
+            .HasComment("区分名");
+        builder.Property(l => l.Behavior).HasDefaultValue(LineBehavior.Normal).ValueGeneratedNever()
+            .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+        builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired();
+        builder.Property(l => l.Unit).HasMaxLength(10).IsRequired();
+        builder.Property(l => l.Quantity).HasComment("数量（赤伝はマイナス）");
+        builder.Property(l => l.UnitPrice).HasPrecision(18, 3);
+        builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
+        builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class SalesSlipTaxConfiguration : IEntityTypeConfiguration<SalesSlipTax>
+{
+    public void Configure(EntityTypeBuilder<SalesSlipTax> builder)
+    {
+        builder.ToTable("SalesSlipTaxes", t => t.HasComment("出荷・売上の税率ごとの消費税"));
+        builder.HasIndex(t => new { t.SalesSlipId, t.TaxCategory }).IsUnique();
+        builder.Property(t => t.TaxRate).HasPrecision(5, 4).HasComment("税率（0.1=10%）");
+        builder.Property(t => t.AmountExcludingTax).HasPrecision(18, 0);
+        builder.Property(t => t.TaxAmount).HasPrecision(18, 0);
+        builder.Property(t => t.IsAdjusted).HasComment("消費税を手入力した");
+    }
+}
+
+internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<JournalEntry>
+{
+    public void Configure(EntityTypeBuilder<JournalEntry> builder)
+    {
+        builder.ToTable("JournalEntries", t => t.HasComment("仕訳"));
+        builder.ConfigureAudit();
+        builder.HasIndex(j => j.EntryNumber).IsUnique();
+        builder.HasIndex(j => j.EntryDate);
+        builder.Property(j => j.EntryNumber).HasMaxLength(10).IsRequired().HasComment("仕訳番号");
+        builder.Property(j => j.EntryDate).HasComment("仕訳の日付");
+        builder.Property(j => j.Description).HasMaxLength(200).IsRequired().HasComment("摘要");
+        builder.Ignore(j => j.TotalDebit);
+        builder.Ignore(j => j.TotalCredit);
+        builder.HasMany(j => j.Lines).WithOne().HasForeignKey(l => l.JournalEntryId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class JournalLineConfiguration : IEntityTypeConfiguration<JournalLine>
+{
+    public void Configure(EntityTypeBuilder<JournalLine> builder)
+    {
+        builder.ToTable("JournalLines", t =>
+        {
+            t.HasComment("仕訳明細");
+            t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
+        });
+        builder.HasIndex(l => new { l.JournalEntryId, l.LineNo }).IsUnique();
+        builder.Property(l => l.Debit).HasPrecision(18, 0).HasComment("借方金額（赤仕訳はマイナス）");
+        builder.Property(l => l.Credit).HasPrecision(18, 0).HasComment("貸方金額（赤仕訳はマイナス）");
+        builder.Property(l => l.CustomerId).HasComment("補助（得意先）");
+        builder.HasOne<Account>().WithMany().HasForeignKey(l => l.AccountId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(l => l.CustomerId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

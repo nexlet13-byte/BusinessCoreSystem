@@ -2,15 +2,20 @@ using BusinessCore.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace BusinessCore.Infrastructure.Persistence;
 
-public static class DatabaseInitializer
+public static partial class DatabaseInitializer
 {
+    [LoggerMessage(Level = LogLevel.Error, Message = "デモ用の取引データを作成できませんでした。")]
+    private static partial void LogDemoDataFailed(ILogger logger, Exception exception);
+
     /// <summary>
     /// 起動時のデータベース準備。
     /// Database:MigrateOnStartup … マイグレーションを適用する（ローカル開発用。本番は CI/CD で適用する）。
     /// Database:SeedSampleData … サンプルの得意先・商品を入れる（デモ環境用）。
+    /// Database:SeedDemoData … 受注から請求までのデモ用の取引を入れる（受注が1件もない場合だけ）。
     /// </summary>
     public static async Task InitializeDatabaseAsync(this IServiceProvider services, IConfiguration configuration, CancellationToken ct = default)
     {
@@ -26,5 +31,18 @@ public static class DatabaseInitializer
 
         var seeder = scope.ServiceProvider.GetRequiredService<DataSeeder>();
         await seeder.SeedAsync(includeSampleData: configuration.GetValue<bool>("Database:SeedSampleData"), ct);
+
+        if (configuration.GetValue<bool>("Database:SeedDemoData"))
+        {
+            // デモ用の取引は無くても使えるので、作成に失敗しても起動は続ける。
+            try
+            {
+                await services.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogDemoDataFailed(services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DatabaseInitializer)), ex);
+            }
+        }
     }
 }

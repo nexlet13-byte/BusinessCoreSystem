@@ -1,7 +1,16 @@
 using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Billing;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
+using BusinessCore.Application.Masters.DeliveryDestinations;
+using BusinessCore.Application.Masters.Employees;
+using BusinessCore.Application.Masters.Holidays;
+using BusinessCore.Application.Masters.LineCategories;
 using BusinessCore.Application.Masters.Products;
+using BusinessCore.Application.Reports;
+using BusinessCore.Application.Sales;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.Application;
@@ -13,8 +22,24 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<CustomerService>();
         services.AddScoped<ProductService>();
+        services.AddScoped<EmployeeService>();
+        services.AddScoped<HolidayService>();
+        services.AddScoped<LineCategoryService>();
+        services.AddScoped<DeliveryDestinationService>();
+        services.AddScoped(typeof(CodeMasterService<>));
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<LineSpecBuilder>();
+        services.AddScoped<SalesOrderService>();
+        services.AddScoped<SalesSlipService>();
+        services.AddScoped<JournalService>();
+        services.AddScoped<DeliveryNoteService>();
+        services.AddScoped<ReceiptService>();
+        services.AddScoped<ClosingService>();
+        services.AddScoped<InvoiceService>();
+        services.AddScoped<CustomerBalanceService>();
+        services.AddScoped<MasterLookupService>();
+        services.AddScoped<SealService>();
         return services;
     }
 }

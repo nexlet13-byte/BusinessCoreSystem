@@ -1,4 +1,8 @@
 @model BusinessCore.Application.Masters.Customers.CustomerInput
+@{
+    var company = (BusinessCore.Application.Masters.Company.CompanyProfileInput)ViewBag.Company;
+    var billing = new LookupFieldViewModel("請求先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.BillingItem);
+}
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 <input type="hidden" asp-for="RowVersion" />
@@ -32,7 +36,7 @@
         </div>
         <div class="col-md-3">
             <label asp-for="PostalCode" class="form-label"></label>
-            <input asp-for="PostalCode" class="form-control" placeholder="123-4567" />
+            <input asp-for="PostalCode" class="form-control" placeholder="123-4567" data-postal-target="#Address" />
             <span asp-validation-for="PostalCode" class="text-danger small"></span>
         </div>
         <div class="col-12">
@@ -46,24 +50,97 @@
 <fieldset class="mb-4">
     <legend class="h6 border-bottom pb-1">取引条件</legend>
     <div class="row g-3">
-        <div class="col-md-3">
-            <label asp-for="ClosingDayValue" class="form-label"></label>
-            <select asp-for="ClosingDayValue" asp-items="SelectLists.ClosingDays()" class="form-select"></select>
-            <span asp-validation-for="ClosingDayValue" class="text-danger small"></span>
+        <div class="col-md-7">
+            <label asp-for="BillingCustomerId" class="form-label"></label>
+            <div class="js-lookup js-billing" data-type="customer">
+                <input type="hidden" asp-for="BillingCustomerId" class="js-lookup-id" />
+                <partial name="_LookupField" model="billing" />
+            </div>
+            <div class="form-text">この得意先に請求する場合は空欄。指定すると、締日・支払条件・消費税と端数処理は請求先の設定を使います。</div>
         </div>
+        <div class="w-100 m-0"></div>
         <div class="col-md-3">
+            <label asp-for="ClosingType" class="form-label"></label>
+            <select asp-for="ClosingType" asp-items="Html.GetEnumSelectList<ClosingType>()" class="form-select js-closing-type"></select>
+        </div>
+        <div class="col-md-9 js-closing-days">
+            <span class="form-label d-block">締日（最大@(ClosingSchedule.MaxDays)つ）</span>
+            <div class="row g-1">
+                @for (var i = 0; i < ClosingSchedule.MaxDays; i++)
+                {
+                    var selected = i < Model.ClosingDays.Count ? Model.ClosingDays[i]
+                        : Model.ClosingDays.Count == 0 && i == 0 ? ClosingDay.EndOfMonthValue : null;
+                    <div class="col-4 col-lg-2">
+                        <select name="ClosingDays[@i]" class="form-select" aria-label="締日@(i + 1)">
+                            <option value="">-</option>
+                            @foreach (var day in SelectLists.ClosingDays())
+                            {
+                                <option value="@day.Value" selected="@(day.Value == selected?.ToString())">@day.Text</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+            <div class="form-text">29日以降の締めは末日締めを選びます。</div>
+        </div>
+        <div class="w-100 m-0"></div>
+        <div class="col-md-3">
+            <label asp-for="PaymentTerm" class="form-label"></label>
+            <select asp-for="PaymentTerm" asp-items="Html.GetEnumSelectList<PaymentTermType>()" class="form-select js-payment-term"></select>
+        </div>
+        <div class="col-md-3 js-payment-month">
             <label asp-for="PaymentMonthOffset" class="form-label"></label>
             <select asp-for="PaymentMonthOffset" asp-items="SelectLists.PaymentMonths()" class="form-select"></select>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-3 js-payment-month">
             <label asp-for="PaymentDayValue" class="form-label"></label>
             <select asp-for="PaymentDayValue" asp-items="SelectLists.PaymentDays()" class="form-select"></select>
             <span asp-validation-for="PaymentDayValue" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3 js-payment-days">
+            <label asp-for="PaymentDaysAfter" class="form-label"></label>
+            <input asp-for="PaymentDaysAfter" class="form-control text-end" />
+            <span asp-validation-for="PaymentDaysAfter" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="HolidayAdjustment" class="form-label"></label>
+            <select asp-for="HolidayAdjustment" asp-items="Html.GetEnumSelectList<HolidayAdjustment>()" class="form-select">
+                <option value="">指定なし（会社：@(company.HolidayAdjustment.DisplayName())）</option>
+            </select>
         </div>
         <div class="col-md-3">
             <label asp-for="RevenueRecognitionBasis" class="form-label"></label>
             <select asp-for="RevenueRecognitionBasis" asp-items="Html.GetEnumSelectList<RevenueRecognitionBasis>()" class="form-select"></select>
             <div class="form-text">売上を計上するタイミング</div>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="TaxCalculationUnit" class="form-label"></label>
+            <select asp-for="TaxCalculationUnit" asp-items="Html.GetEnumSelectList<TaxCalculationUnit>()" class="form-select js-tax-unit"
+                    data-company-unit="@((int)company.TaxCalculationUnit)">
+                <option value="">指定なし（会社：@(company.TaxCalculationUnit.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="TaxRounding" class="form-label"></label>
+            <select asp-for="TaxRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select">
+                <option value="">指定なし（会社：@(company.TaxRounding.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="AmountRounding" class="form-label"></label>
+            <select asp-for="AmountRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select">
+                <option value="">指定なし（会社：@(company.AmountRounding.DisplayName())）</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="SealLayout" class="form-label"></label>
+            <select asp-for="SealLayout" asp-items="Html.GetEnumSelectList<ReportSealLayout>()" class="form-select">
+                <option value="">指定なし（会社の設定）</option>
+            </select>
+            <div class="form-text">納品書・請求書の印影欄</div>
+        </div>
+        <div class="col-12">
+            <partial name="_TaxUnitWarning" />
         </div>
         <div class="col-12 form-check ms-1">
             <input asp-for="IsActive" class="form-check-input" />

@@ -1,0 +1,34 @@
+@model BusinessCore.Application.Sales.JournalView
+
+<div class="table-responsive">
+    <table class="table table-sm table-bordered mb-3 align-middle">
+        <caption class="caption-top py-1">
+            <span class="font-monospace">@Model.EntryNumber</span>　@Model.EntryDate.ToString("yyyy/MM/dd")　@Model.Description
+        </caption>
+        <thead class="table-light">
+            <tr>
+                <th style="width: 34%">借方科目</th>
+                <th class="text-end" style="width: 16%">借方金額</th>
+                <th style="width: 34%">貸方科目</th>
+                <th class="text-end" style="width: 16%">貸方金額</th>
+            </tr>
+        </thead>
+        <tbody>
+            @{
+                var debits = Model.Lines.Where(l => l.Debit != 0).ToList();
+                var credits = Model.Lines.Where(l => l.Credit != 0).ToList();
+            }
+            @for (var i = 0; i < Math.Max(debits.Count, credits.Count); i++)
+            {
+                var debit = i < debits.Count ? debits[i] : null;
+                var credit = i < credits.Count ? credits[i] : null;
+                <tr>
+                    <td>@debit?.AccountName <span class="small text-muted">@debit?.CustomerName</span></td>
+                    <td class="text-end">@debit?.Debit.ToString("N0")</td>
+                    <td>@credit?.AccountName <span class="small text-muted">@credit?.CustomerName</span></td>
+                    <td class="text-end">@credit?.Credit.ToString("N0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

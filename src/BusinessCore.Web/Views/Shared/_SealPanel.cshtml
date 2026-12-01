@@ -1,0 +1,39 @@
+@using Microsoft.Extensions.Options
+@inject IOptions<DemoOptions> Demo
+@model SealPanelViewModel
+
+<div class="card" style="max-width: 32rem">
+    <div class="card-body">
+        <h2 class="h6">@Model.Title</h2>
+        <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="seal-preview">
+                @if (Model.ImageId is { } id)
+                {
+                    <img src="@Url.Action("Image", "Seals", new { id })" alt="@Model.Title" />
+                }
+                else
+                {
+                    <span class="text-muted small">未登録</span>
+                }
+            </div>
+            @if (Model.ImageId is not null && Demo.Value.AllowImageUpload)
+            {
+                <form asp-controller="Seals" asp-action="@Model.DeleteAction" method="post" class="m-0">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="@(Model.Title)の画像を削除します。よろしいですか？">削除</button>
+                </form>
+            }
+        </div>
+        @if (Demo.Value.AllowImageUpload)
+        {
+            <form asp-controller="Seals" asp-action="@Model.UploadAction" method="post" enctype="multipart/form-data" class="d-flex gap-2">
+                <input type="file" name="file" accept="image/png,image/jpeg" class="form-control form-control-sm" aria-label="@(Model.Title)の画像ファイル" required />
+                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">登録</button>
+            </form>
+            <div class="form-text">PNG または JPEG、200KBまで。背景が透明な PNG がおすすめです。</div>
+        }
+        else
+        {
+            <p class="text-muted small mb-0">この環境（公開デモ）では、画像の登録はできません。</p>
+        }
+    </div>
+</div>

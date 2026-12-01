@@ -1,0 +1,35 @@
+@model BusinessCore.Application.Billing.ReceiptLineInput
+@{
+    var categories = (IReadOnlyList<LineCategory>)ViewBag.LineCategories;
+    var category = categories.FirstOrDefault(c => c.Id == Model.LineCategoryId) ?? categories.FirstOrDefault();
+    var taxed = category is not null && category.Behavior.HasTax();
+}
+
+<tr>
+    <td>
+        <div class="input-group input-group-sm flex-nowrap">
+            <input type="text" class="form-control font-monospace js-category-code" value="@category?.Code" maxlength="10"
+                   autocomplete="off" aria-label="区分コード" style="max-width: 3.2rem" />
+            <select asp-for="LineCategoryId" class="form-select js-category" aria-label="区分" tabindex="-1">
+                @foreach (var c in categories)
+                {
+                    <option value="@c.Id" data-code="@c.Code" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
+                }
+            </select>
+        </div>
+    </td>
+    <td>
+        @* 最終行で金額が空のまま Enter を押すと、明細を終える。 *@
+        <input asp-for="Amount" type="number" step="1" asp-format="{0:0.##}" class="form-control form-control-sm text-end js-amount" aria-label="金額" data-enter-end />
+        <span asp-validation-for="Amount" class="text-danger small"></span>
+    </td>
+    <td>
+        <select asp-for="TaxCategory" asp-items="Html.GetEnumSelectList<TaxCategory>()" class="form-select form-select-sm js-tax-select @(taxed ? "" : "invisible")" aria-label="税区分" data-enter-skip></select>
+    </td>
+    <td>
+        <input asp-for="Note" class="form-control form-control-sm" aria-label="摘要" data-enter-skip />
+    </td>
+    <td class="text-end">
+        <button type="button" class="btn btn-sm btn-outline-danger js-remove-line" tabindex="-1" aria-label="この行を削除">×</button>
+    </td>
+</tr>

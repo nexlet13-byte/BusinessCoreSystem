@@ -1,0 +1,35 @@
+@model PagedResult<BusinessCore.Application.Sales.JournalView>
+@{
+    ViewData["Title"] = "仕訳帳";
+    var from = (DateOnly?)ViewBag.From;
+    var to = (DateOnly?)ViewBag.To;
+}
+
+<h1 class="h3 mb-1">仕訳帳</h1>
+<p class="text-muted small">仕訳は売上の計上や赤伝の登録で自動的に作ります。訂正はマイナスの赤仕訳で行います。</p>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="searched" value="true" />
+    <div class="col-sm-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">日付（から）</label>
+        <input type="date" id="from" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-sm-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">日付（まで）</label>
+        <input type="date" id="to" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+@foreach (var entry in Model.Items)
+{
+    <partial name="_Journal" model="entry" />
+}
+@if (Model.Items.Count == 0)
+{
+    <p class="text-center text-muted py-4">該当する仕訳はありません。</p>
+}
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

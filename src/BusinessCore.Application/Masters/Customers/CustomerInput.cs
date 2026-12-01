@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Application.Masters.Customers;
 
@@ -38,9 +39,24 @@ public sealed class CustomerInput
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Phone { get; set; }
 
+    [Display(Name = "請求先")]
+    public int? BillingCustomerId { get; set; }
+
+    [Display(Name = "締め方")]
+    [EnumDataType(typeof(ClosingType))]
+    public ClosingType ClosingType { get; set; } = ClosingType.Monthly;
+
+    /// <summary>締日の入力欄。空欄は使わない。</summary>
     [Display(Name = "締日")]
-    [ClosingDayValue]
-    public int ClosingDayValue { get; set; } = ClosingDay.EndOfMonthValue;
+    public List<int?> ClosingDays { get; set; } = [];
+
+    [Display(Name = "入金予定の決め方")]
+    [EnumDataType(typeof(PaymentTermType))]
+    public PaymentTermType PaymentTerm { get; set; } = PaymentTermType.MonthAndDay;
+
+    [Display(Name = "締日からの日数")]
+    [Range(0, 365, ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public int PaymentDaysAfter { get; set; } = 30;
 
     [Display(Name = "入金月")]
     [Range(0, 3, ErrorMessage = "{0}は当月〜3か月後で選択してください。")]
@@ -53,6 +69,26 @@ public sealed class CustomerInput
     [Display(Name = "売上計上基準")]
     [EnumDataType(typeof(RevenueRecognitionBasis))]
     public RevenueRecognitionBasis RevenueRecognitionBasis { get; set; } = RevenueRecognitionBasis.Shipment;
+
+    [Display(Name = "入金日が休日の場合")]
+    [EnumDataType(typeof(HolidayAdjustment))]
+    public HolidayAdjustment? HolidayAdjustment { get; set; }
+
+    [Display(Name = "帳票の印影")]
+    [EnumDataType(typeof(ReportSealLayout))]
+    public ReportSealLayout? SealLayout { get; set; }
+
+    [Display(Name = "消費税の計算単位")]
+    [EnumDataType(typeof(TaxCalculationUnit))]
+    public TaxCalculationUnit? TaxCalculationUnit { get; set; }
+
+    [Display(Name = "消費税の端数処理")]
+    [EnumDataType(typeof(RoundingMode))]
+    public RoundingMode? TaxRounding { get; set; }
+
+    [Display(Name = "金額の端数処理")]
+    [EnumDataType(typeof(RoundingMode))]
+    public RoundingMode? AmountRounding { get; set; }
 
     [Display(Name = "有効")]
     public bool IsActive { get; set; } = true;
@@ -69,11 +105,21 @@ public sealed class CustomerInput
         customer.PostalCode = PostalCode;
         customer.Address = Address?.Trim();
         customer.Phone = Phone?.Trim();
-        customer.ClosingDayValue = ClosingDayValue;
+        customer.BillingCustomerId = BillingCustomerId;
+        customer.ClosingType = ClosingType;
+        customer.ClosingDayValues = ClosingDays.OfType<int>().ToList();
+        customer.PaymentTerm = PaymentTerm;
+        customer.PaymentDaysAfter = PaymentDaysAfter;
         customer.PaymentMonthOffset = PaymentMonthOffset;
         customer.PaymentDayValue = PaymentDayValue;
         customer.RevenueRecognitionBasis = RevenueRecognitionBasis;
+        customer.HolidayAdjustment = HolidayAdjustment;
+        customer.SealLayout = SealLayout;
+        customer.TaxCalculationUnit = TaxCalculationUnit;
+        customer.TaxRounding = TaxRounding;
+        customer.AmountRounding = AmountRounding;
         customer.IsActive = IsActive;
+        customer.NormalizeTerms();
     }
 
     internal static CustomerInput From(Customer c) => new()
@@ -85,16 +131,25 @@ public sealed class CustomerInput
         PostalCode = c.PostalCode,
         Address = c.Address,
         Phone = c.Phone,
-        ClosingDayValue = c.ClosingDayValue,
+        BillingCustomerId = c.BillingCustomerId,
+        ClosingType = c.ClosingType,
+        ClosingDays = c.ClosingDayValues.Select(v => (int?)v).ToList(),
+        PaymentTerm = c.PaymentTerm,
+        PaymentDaysAfter = c.PaymentDaysAfter,
         PaymentMonthOffset = c.PaymentMonthOffset,
         PaymentDayValue = c.PaymentDayValue,
         RevenueRecognitionBasis = c.RevenueRecognitionBasis,
+        HolidayAdjustment = c.HolidayAdjustment,
+        SealLayout = c.SealLayout,
+        TaxCalculationUnit = c.TaxCalculationUnit,
+        TaxRounding = c.TaxRounding,
+        AmountRounding = c.AmountRounding,
         IsActive = c.IsActive,
         RowVersion = Convert.ToBase64String(c.RowVersion),
     };
 }
 
-/// <summary>締日・入金日の値（1〜28、99=末日）を検証する。</summary>
+/// <summary>入金日の値（1〜28、99=末日）を検証する。</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class ClosingDayValueAttribute : ValidationAttribute
 {

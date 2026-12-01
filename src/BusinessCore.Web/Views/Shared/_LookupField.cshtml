@@ -1,0 +1,18 @@
+@model LookupFieldViewModel
+
+<div class="input-group @(Model.Small ? "input-group-sm" : "") flex-nowrap">
+    <input type="text" class="form-control font-monospace js-lookup-code" name="@Model.InputName" value="@(Model.Value ?? Model.Selected?.Code)" maxlength="20"
+           autocomplete="off" placeholder="@(Model.ShowName ? "コード" : "")" aria-label="@(Model.ShowName ? Model.Label + "コード" : Model.Label)"
+           style="@(Model.ShowName ? "max-width: 9rem" : null)" />
+    <button type="button" class="btn btn-outline-secondary js-lookup-open" tabindex="-1"
+            title="@(Model.Label)を検索（F2）" aria-label="@(Model.Label)を検索">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+        </svg>
+    </button>
+    @if (Model.ShowName)
+    {
+        <span class="form-control bg-body-tertiary text-truncate js-lookup-name" title="@Model.Selected?.Name">@Model.Selected?.Name</span>
+    }
+</div>
+<div class="text-danger small d-none js-lookup-message" role="alert"></div>

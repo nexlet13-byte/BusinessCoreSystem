@@ -1,0 +1,48 @@
+@using BusinessCore.Application.Masters.LineCategories
+@model LineCategoryInput
+@{
+    var id = (int?)ViewBag.Id;
+    var action = id is null ? "Create" : "Edit";
+    ViewData["Title"] = id is null ? "区分の登録" : "区分の編集";
+}
+
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+
+<form asp-action="@action" asp-route-id="@id" method="post">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <input type="hidden" asp-for="RowVersion" />
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-2">
+            <label asp-for="SlipKind" class="form-label"></label>
+            <select asp-for="SlipKind" asp-items="Html.GetEnumSelectList<SlipKind>()" class="form-select"></select>
+        </div>
+        <div class="col-md-2">
+            <label asp-for="Code" class="form-label required"></label>
+            <input asp-for="Code" class="form-control font-monospace" />
+            <span asp-validation-for="Code" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="Name" class="form-label required"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="Behavior" class="form-label"></label>
+            <select asp-for="Behavior" asp-items="Html.GetEnumSelectList<LineBehavior>()" class="form-select"></select>
+        </div>
+        <div class="col-12 form-check ms-1">
+            <input asp-for="IsActive" class="form-check-input" />
+            <label asp-for="IsActive" class="form-check-label"></label>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">@(id is null ? "登録" : "更新")</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}

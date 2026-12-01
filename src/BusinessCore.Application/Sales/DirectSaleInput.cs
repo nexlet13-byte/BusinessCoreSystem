@@ -1,0 +1,29 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace BusinessCore.Application.Sales;
+
+/// <summary>受注を通さない直接売上の入力。明細は受注と同じ形。</summary>
+public sealed class DirectSaleInput
+{
+    [Display(Name = "得意先")]
+    [Required(ErrorMessage = "{0}を選択してください。")]
+    public int? CustomerId { get; set; }
+
+    [Display(Name = "売上日")]
+    [Required(ErrorMessage = "{0}を入力してください。")]
+    [DataType(DataType.Date)]
+    public DateOnly? SalesDate { get; set; }
+
+    /// <summary>空欄なら売上日。</summary>
+    [Display(Name = "請求日")]
+    [DataType(DataType.Date)]
+    public DateOnly? BillingDate { get; set; }
+
+    [Display(Name = "備考")]
+    [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Note { get; set; }
+
+    public List<SalesOrderLineInput> Lines { get; set; } = [];
+
+    public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
+}

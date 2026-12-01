@@ -1,0 +1,115 @@
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
+using BusinessCore.Domain.Tax;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Sales;
+
+/// <summary>入力した明細を、区分に応じて伝票の明細にする（受注と直接売上で共通）。</summary>
+public sealed class LineSpecBuilder(IAppDbContext db)
+{
+    /// <summary>入力で選べる区分（コード順）。</summary>
+    public async Task<IReadOnlyList<LineCategory>> CategoriesAsync(SlipKind kind, CancellationToken ct = default)
+        => await db.LineCategories.AsNoTracking()
+            .Where(c => c.SlipKind == kind && c.IsActive)
+            .OrderBy(c => c.Code)
+            .ToListAsync(ct);
+
+    /// <param name="existing">変更前の明細。同じ商品は、当時の商品名・単位・税区分を引き継ぐ。</param>
+    public async Task<List<SalesOrderLineSpec>> BuildAsync(
+        IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(existing);
+
+        var categories = await CategoriesAsync(kind, ct);
+        var productIds = input.Select(l => l.ProductId).OfType<int>().Distinct().ToList();
+        var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var unitIds = products.Values.Select(p => p.UnitId).ToList();
+        var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+
+        return input.Select((line, index) =>
+        {
+            var (behavior, categoryName) = CategoryOf(line, categories, kind);
+            if (line.Amount is { } amount && amount != decimal.Truncate(amount))
+            {
+                throw new DomainException($"{index + 1}行目：金額は円単位で入力してください。");
+            }
+
+            if (!behavior.UsesProduct())
+            {
+                var name = string.IsNullOrWhiteSpace(line.ProductName) ? null : line.ProductName.Trim();
+                if (name is null && behavior == LineBehavior.Misc)
+                {
+                    throw new DomainException($"{index + 1}行目：品名を入力してください。");
+                }
+
+                return new SalesOrderLineSpec(
+                    null, name ?? categoryName, string.IsNullOrWhiteSpace(line.Unit) ? "式" : line.Unit.Trim(),
+                    line.Quantity ?? 0, line.UnitPrice ?? -1, line.TaxCategory, behavior, categoryName, line.Amount);
+            }
+
+            if (line.ProductId is not { } productId)
+            {
+                throw new DomainException($"{index + 1}行目：商品を選択してください。");
+            }
+
+            var before = existing.FirstOrDefault(l => l.ProductId == productId);
+            var product = products.GetValueOrDefault(productId);
+            if (before is null && product is not { IsActive: true })
+            {
+                throw new DomainException($"{index + 1}行目：選択した商品は使えません。");
+            }
+
+            return new SalesOrderLineSpec(
+                productId,
+                before?.ProductName ?? product!.Name,
+                before?.Unit ?? units[product!.UnitId],
+                line.Quantity ?? 0,
+                line.UnitPrice ?? -1,
+                before?.TaxCategory ?? product!.TaxCategory,
+                behavior, categoryName, line.Amount);
+        }).ToList();
+    }
+
+    /// <summary>入力中の明細の金額と税率（合計のプレビュー用）。入力が済んでいない行は無視する。</summary>
+    public async Task<IReadOnlyList<TaxableLine>> PreviewAsync(
+        IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing,
+        RoundingMode rounding, DateOnly date, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(existing);
+
+        var categories = await CategoriesAsync(kind, ct);
+        var complete = input
+            .Select(l => (Line: l, CategoryOf(l, categories, kind).Behavior))
+            .Where(x => x.Line is { Quantity: > 0 and <= 999999, UnitPrice: >= 0 and <= 999999999 }
+                && x.Line.Amount is null or (>= 0 and <= 999999999)
+                && (x.Line.ProductId is not null || !x.Behavior.UsesProduct()))
+            .ToList();
+        var productIds = complete.Select(x => x.Line.ProductId).OfType<int>().ToList();
+        var taxes = await db.Products.AsNoTracking()
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
+        foreach (var line in existing.Where(l => l.ProductId is not null))
+        {
+            taxes[line.ProductId!.Value] = line.TaxCategory;
+        }
+
+        return complete
+            .Where(x => !x.Behavior.UsesProduct() || taxes.ContainsKey(x.Line.ProductId!.Value))
+            .Select(x => new TaxableLine(
+                SalesOrderLine.AmountOf(x.Line.Quantity!.Value, x.Line.UnitPrice!.Value, rounding, x.Behavior, x.Line.Amount),
+                TaxRateTable.Get(x.Behavior.UsesProduct() ? taxes[x.Line.ProductId!.Value] : x.Line.TaxCategory, date)))
+            .ToList();
+    }
+
+    /// <summary>区分の指定がなければ通常の明細。</summary>
+    private static (LineBehavior Behavior, string Name) CategoryOf(
+        SalesOrderLineInput line, IReadOnlyList<LineCategory> categories, SlipKind kind)
+        => categories.FirstOrDefault(c => c.Id == line.LineCategoryId) is { } category
+            ? (category.Behavior, category.Name)
+            : (LineBehavior.Normal, kind == SlipKind.Sales ? "売上" : "受注");
+}

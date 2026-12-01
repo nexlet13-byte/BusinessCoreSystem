@@ -1,0 +1,90 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Domain.Billing
+@model PagedResult<InvoiceListItem>
+@{
+    ViewData["Title"] = "請求書";
+    var customer = (LookupItem?)ViewBag.Customer;
+    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var from = (DateOnly?)ViewBag.From;
+    var to = (DateOnly?)ViewBag.To;
+    var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: (string?)ViewBag.CustomerCode);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">請求書</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-primary" asp-action="Closing">請求締め</a>
+    }
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="invoiceNumber">請求番号</label>
+        <input type="search" id="invoiceNumber" name="invoiceNumber" value="@ViewBag.InvoiceNumber" class="form-control font-monospace" />
+    </div>
+    <div class="col-lg-5">
+        <span class="form-label small mb-1 d-block">請求先</span>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@customer?.Id" />
+            <partial name="_LookupField" model="customerField" />
+        </div>
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">締日（から）</label>
+        <input type="date" id="from" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">締日（まで）</label>
+        <input type="date" id="to" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>請求番号</th>
+                <th>締日</th>
+                <th>請求先</th>
+                <th class="text-end">繰越額</th>
+                <th class="text-end">今回売上額</th>
+                <th class="text-end">消費税</th>
+                <th class="text-end">今回請求額</th>
+                <th>入金予定日</th>
+                <th>状態</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var i in Model.Items)
+            {
+                <tr class="@(i.Status == InvoiceStatus.Cancelled ? "text-muted" : "")">
+                    <td class="font-monospace"><a asp-action="Details" asp-route-id="@i.Id">@i.InvoiceNumber</a></td>
+                    <td>@i.ClosingDate.ToString("yyyy/MM/dd")</td>
+                    <td><span class="font-monospace small text-muted">@i.CustomerCode</span> @i.CustomerName</td>
+                    <td class="text-end">@((i.PreviousAmount - i.ReceiptAmount).ToString("N0"))</td>
+                    <td class="text-end">@i.SalesAmount.ToString("N0")</td>
+                    <td class="text-end">@i.TaxAmount.ToString("N0")</td>
+                    <td class="text-end fw-bold">@i.BilledAmount.ToString("N0")</td>
+                    <td>@i.DueDate.ToString("yyyy/MM/dd")</td>
+                    <td>@i.Status.DisplayName()</td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="9" class="text-center text-muted py-4">該当する請求書はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,85 @@
+@using BusinessCore.Application.Abstractions
+@using BusinessCore.Application.Billing
+@inject TimeProvider Clock
+@model ReceiptDetail
+@{
+    var receipt = Model.Receipt;
+    ViewData["Title"] = $"入金 {receipt.ReceiptNumber}";
+    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">
+        入金 <span class="font-monospace">@receipt.ReceiptNumber</span>
+        @if (receipt.IsReversed)
+        {
+            <span class="badge text-bg-secondary fs-6">取消済</span>
+        }
+    </h1>
+    <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">請求先</dt>
+            <dd class="col-sm-10">@Model.CustomerCode　@Model.CustomerName</dd>
+            <dt class="col-sm-2">入金日</dt>
+            <dd class="col-sm-4">@receipt.ReceiptDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">消込金額</dt>
+            <dd class="col-sm-4 fw-bold">@receipt.Total.ToString("N0") 円</dd>
+            <dt class="col-sm-2">請求書</dt>
+            <dd class="col-sm-4">
+                @if (receipt.InvoiceId is null)
+                {
+                    <span class="text-muted">次の締めで載せます</span>
+                }
+                else
+                {
+                    <a class="font-monospace" asp-controller="Invoices" asp-action="Details" asp-route-id="@receipt.InvoiceId">@Model.InvoiceNumber</a>
+                }
+            </dd>
+            <dt class="col-sm-2">備考</dt>
+            <dd class="col-sm-4 mb-0">@receipt.Note</dd>
+        </dl>
+    </div>
+</div>
+
+<table class="table table-sm align-middle">
+    <thead class="table-light"><tr><th>行</th><th>区分</th><th class="text-end">金額</th><th>消費税</th><th>摘要</th></tr></thead>
+    <tbody>
+        @foreach (var line in receipt.Lines.OrderBy(l => l.LineNo))
+        {
+            <tr>
+                <td>@line.LineNo</td>
+                <td>@line.CategoryName</td>
+                <td class="text-end @(line.Amount < 0 ? "text-danger" : "")">@line.Amount.ToString("N0")</td>
+                <td>@(line.TaxCategory is { } category ? $"{category.DisplayName()}（うち {line.TaxAmount:N0} 円）" : "")</td>
+                <td>@line.Note</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<h2 class="h5">仕訳</h2>
+@if (Model.Journal is not null)
+{
+    <partial name="_Journal" model="Model.Journal" />
+}
+
+@if (canEdit && !receipt.IsReversed && receipt.ReversalOfId is null)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <form asp-action="Reverse" asp-route-id="@receipt.Id" method="post" class="d-flex flex-wrap gap-2 align-items-end m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <div>
+                    <label class="form-label small mb-1" for="reverseDate">取消の日付</label>
+                    <input type="date" id="reverseDate" name="date" value="@Clock.Today().ToString("yyyy-MM-dd")" class="form-control" />
+                </div>
+                <button type="submit" class="btn btn-outline-danger" data-confirm="入金 @receipt.ReceiptNumber を取り消します。元に戻せません。よろしいですか？">入金を取り消す</button>
+                <span class="small text-muted">元の入金は残し、マイナスの伝票と仕訳を追加します。</span>
+            </form>
+        </div>
+    </div>
+}

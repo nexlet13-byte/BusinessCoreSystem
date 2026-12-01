@@ -1,0 +1,94 @@
+@using BusinessCore.Application.Sales
+@using BusinessCore.Domain.Sales
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@model DirectSaleInput
+@{
+    ViewData["Title"] = "直接売上の登録";
+    const string templatePrefix = "Lines[__index__]";
+    var customer = new LookupFieldViewModel("得意先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem);
+
+    ViewDataDictionary LineViewData(string prefix)
+        => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
+}
+
+<h1 class="h3 mb-1">直接売上の登録</h1>
+<p class="text-muted small mb-1">受注を通さずに売上を登録します。登録すると売上日で計上し、仕訳を作ります。返品や値引きは、区分を選んで数量と単価をプラスで入力します。</p>
+<partial name="_KeyboardHint" />
+
+<form id="salesOrderForm" asp-action="Direct" method="post" data-preview-url="@Url.Action("PreviewDirect")"
+      data-max-lines="@SalesOrder.MaxLines" data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-md-7">
+                <label asp-for="CustomerId" class="form-label required"></label>
+                <div class="js-lookup js-customer" data-type="customer">
+                    <input type="hidden" asp-for="CustomerId" class="js-lookup-id" />
+                    <partial name="_LookupField" model="customer" />
+                </div>
+                <span asp-validation-for="CustomerId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="SalesDate" class="form-label required"></label>
+                <input asp-for="SalesDate" class="form-control js-order-date" />
+                <span asp-validation-for="SalesDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="BillingDate" class="form-label"></label>
+                <input asp-for="BillingDate" class="form-control" data-enter-skip />
+                <div class="form-text">空欄なら売上日</div>
+            </div>
+            <div class="col-md-9">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" />
+                <span asp-validation-for="Note" class="text-danger small"></span>
+            </div>
+        </div>
+    </div>
+
+    <div id="customerBalance" class="mb-3" data-url="@Url.Action("Balance", "Lookup")" aria-live="polite"></div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-top" id="orderLines" style="min-width: 960px">
+            <partial name="_LineHeader" />
+            <tbody>
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    var prefix = $"Lines[{i}]";
+                    <partial name="_LineRow" model="Model.Lines[i]" view-data="LineViewData(prefix)" />
+                }
+            </tbody>
+        </table>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addLine">＋ 行を追加</button>
+
+    <template id="lineTemplate">
+        <partial name="_LineRow" model="new SalesOrderLineInput()" view-data="LineViewData(templatePrefix)" />
+    </template>
+
+    <div class="row justify-content-end">
+        <div class="col-md-7 col-lg-5">
+            <div id="totals" aria-live="polite">
+                <partial name="_Totals" model="(SalesOrderTotals)ViewBag.Totals" />
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">売上を登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+<partial name="_LookupModal" />
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/sales-order-form.js" asp-append-version="true"></script>
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}

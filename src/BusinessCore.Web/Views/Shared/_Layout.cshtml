@@ -28,29 +28,46 @@
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("Holidays") @Active("Company")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
                             <ul class="dropdown-menu">
                                 <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
+                                <li><a class="dropdown-item" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a></li>
                                 <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
-                            </ul>
-                        </li>
-                        <li class="nav-item"><span class="nav-link disabled" title="Phase 1 で実装予定">受注</span></li>
-                        <li class="nav-item"><span class="nav-link disabled" title="Phase 1 で実装予定">出荷・売上</span></li>
-                        <li class="nav-item"><span class="nav-link disabled" title="Phase 1 で実装予定">請求</span></li>
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Accounts") @Active("Company")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">経理</a>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" asp-controller="Accounts" asp-action="Index">勘定科目</a></li>
+                                <li><a class="dropdown-item" asp-controller="Units" asp-action="Index">単位</a></li>
+                                <li><a class="dropdown-item" asp-controller="LineCategories" asp-action="Index">明細の区分</a></li>
+                                <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">部署</a></li>
+                                <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
+                                <li><a class="dropdown-item" asp-controller="Holidays" asp-action="Index">休日</a></li>
                                 @if (user.IsInRole(Roles.Accounting) || user.IsInRole(Roles.Admin))
                                 {
-                                    <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">自社情報</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">会社</a></li>
                                 }
+                            </ul>
+                        </li>
+                        <li class="nav-item"><a class="nav-link @Active("SalesOrders")" asp-controller="SalesOrders" asp-action="Index">受注</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("SalesSlips")" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
+                            <ul class="dropdown-menu">
+                                @if (user.IsInRole(Roles.Accounting) || user.IsInRole(Roles.Admin))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Invoices" asp-action="Closing">請求締め</a></li>
+                                }
+                                <li><a class="dropdown-item" asp-controller="Invoices" asp-action="Index">請求書</a></li>
+                                <li><a class="dropdown-item" asp-controller="Receipts" asp-action="Index">入金</a></li>
+                            </ul>
+                        </li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle @Active("Accounts") @Active("Journals")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">経理</a>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item" asp-controller="Journals" asp-action="Index">仕訳帳</a></li>
+                                <li><a class="dropdown-item" asp-controller="Accounts" asp-action="Index">勘定科目</a></li>
                             </ul>
                         </li>
                     </ul>
                     <div class="d-flex align-items-center gap-3 text-white">
                         <span class="small">
-                            @displayName
+                            <a class="link-light text-decoration-none" asp-controller="MySeal" asp-action="Index" title="自分の担当者印">@displayName</a>
                             @if (role is not null)
                             {
                                 <span class="badge text-bg-light ms-1">@Roles.DisplayName(role)</span>
@@ -76,9 +93,14 @@
             <span>ASP.NET Core MVC / EF Core / SQL Server</span>
         </div>
     </footer>
+    <partial name="_ConfirmModal" />
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Validation", required: false)
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/postal-address.js" asp-append-version="true" data-address-url="@Url.Action("Address", "Lookup")"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    @* 画面のスクリプト（lookup のイベントを発生させる）より後に読み込む *@
+    <script src="~/js/entry-assist.js" asp-append-version="true"></script>
 </body>
 </html>

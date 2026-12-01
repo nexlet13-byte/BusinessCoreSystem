@@ -1,4 +1,6 @@
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
 using BusinessCore.Web.Infrastructure;
 using BusinessCore.Web.Models;
@@ -8,7 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>得意先マスタ。照会は全員、登録・変更は営業と管理者。</summary>
-public sealed class CustomersController(CustomerService service) : AppController
+public sealed class CustomersController(CustomerService service, CompanyProfileService company, MasterLookupService lookup)
+    : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -25,7 +28,7 @@ public sealed class CustomersController(CustomerService service) : AppController
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpGet]
-    public IActionResult Create() => View(new CustomerInput());
+    public Task<IActionResult> Create(CancellationToken ct) => FormViewAsync(new CustomerInput(), ct);
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpPost]
@@ -33,7 +36,7 @@ public sealed class CustomersController(CustomerService service) : AppController
     {
         if (!await TryExecuteAsync(() => service.CreateAsync(input, ct)))
         {
-            return View(input);
+            return await FormViewAsync(input, ct);
         }
 
         SetSuccessMessage($"得意先「{input.Name}」を登録しました。");
@@ -45,7 +48,7 @@ public sealed class CustomersController(CustomerService service) : AppController
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
         ViewBag.Id = id;
-        return View(await service.GetForEditAsync(id, ct));
+        return await FormViewAsync(await service.GetForEditAsync(id, ct), ct);
     }
 
     [Authorize(Roles = Roles.SalesOrAdmin)]
@@ -55,10 +58,20 @@ public sealed class CustomersController(CustomerService service) : AppController
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
             ViewBag.Id = id;
-            return View(input);
+            return await FormViewAsync(input, ct);
         }
 
         SetSuccessMessage($"得意先「{input.Name}」を更新しました。");
         return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>「指定なし」の選択肢に会社の設定値を表示するため、会社マスタも渡す。</summary>
+    private async Task<IActionResult> FormViewAsync(CustomerInput input, CancellationToken ct)
+    {
+        ViewBag.Company = await company.GetForEditAsync(ct);
+        ViewBag.BillingItem = input.BillingCustomerId is { } billingId
+            ? (await lookup.GetByIdsAsync(LookupType.Customer, [billingId], ct)).GetValueOrDefault(billingId)
+            : null;
+        return View(input);
     }
 }

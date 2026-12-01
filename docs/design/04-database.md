@@ -1,0 +1,468 @@
+# データベース設計
+
+[設計書の目次](README.md)
+
+SQL Server。テーブルは EF Core のマイグレーションで作成する。下の定義は、マイグレーションを適用した実際のデータベースから取り出したもの。
+
+## ER 図（業務テーブル）
+
+```mermaid
+erDiagram
+    Customers ||--o{ Customers : "請求先"
+    Customers ||--o{ DeliveryDestinations : "納入先を持つ"
+    Customers ||--o{ SalesOrders : "受注する"
+    DeliveryDestinations |o--o{ SalesOrders : "納入先"
+    Departments |o--o{ Employees : "所属"
+    Departments |o--o{ SalesOrders : "受注時点の部署"
+    Employees |o--o{ SalesOrders : "担当"
+    SalesOrders ||--|{ SalesOrderLines : "明細"
+    SalesOrders ||--o{ SalesOrderTaxAdjustments : "消費税の手入力"
+    Units ||--o{ Products : "単位"
+    Products ||--o{ SalesOrderLines : "商品"
+    SalesOrders ||--o{ SalesSlips : "分割出荷"
+    SalesSlips ||--|{ SalesSlipLines : "明細"
+    SalesSlips ||--|{ SalesSlipTaxes : "税率ごとの消費税"
+    SalesSlips |o--o| SalesSlips : "赤伝"
+    SalesSlips |o--o| JournalEntries : "売上の仕訳"
+    JournalEntries ||--|{ JournalLines : "仕訳明細"
+    Accounts ||--o{ JournalLines : "勘定科目"
+    Customers ||--o{ Invoices : "請求先"
+    Invoices ||--o{ InvoiceTaxes : "税率ごとの消費税"
+    Invoices |o--o{ SalesSlips : "請求した伝票"
+    Invoices |o--o{ Receipts : "載せた入金"
+    Customers ||--o{ Receipts : "入金"
+    Receipts ||--|{ ReceiptLines : "入金明細"
+    LineCategories
+    SealImages |o--o| CompanyProfiles : "社印"
+    SealImages |o--o| Employees : "担当者印"
+    Holidays
+```
+
+このほかに、ASP.NET Core Identity の `AspNet*` テーブル（ユーザー・ロール）がある。社員とログインユーザーは `Employees.UserName` で対応づける。
+
+## 共通の方針
+
+| 項目 | 方針 |
+|---|---|
+| 主キー | `int` の自動採番（`Id`）。業務上のコードは別の列にして一意制約を付ける |
+| 外部キー | ER 図と下の定義の「FK」は論理的な関係。**業務テーブルには DB の外部キー制約を作らない**（データの手直しをしやすくするため。ログイン用の `AspNet*` は除く）。参照の正しさはアプリで守り、手で直した後は [check-references.sql](../sql/check-references.sql) で参照切れを確認する |
+| 削除 | マスタは削除せず `IsActive` で無効にする |
+| 伝票の内容 | 商品名・単位・税区分・部署・納入先は、伝票に当時の値を保存する |
+| 金額と数量 | 金額（円）は `decimal(18,0)`、数量は `decimal(18,2)`、単価は `decimal(18,3)` |
+| 日付と時刻 | 業務日付は `date`（日本時間で決める）。作成・更新日時は UTC |
+| 列挙値 | `int` で保存し、列のコメントに値の意味を書く |
+| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC` ＋6桁）。欠番はありうる |
+| DB の制約 | 得意先の入金日（1〜28 または 99）、受注明細の数量（0より大きい）と出荷済数量（0〜数量）は CHECK 制約でも守る |
+
+### 監査項目（明細と税の内訳のテーブルを除く、すべての業務テーブル）
+
+| 列 | 型 | 説明 |
+|---|---|---|
+| CreatedAt / CreatedBy | datetime2 / nvarchar(256) | 作成日時（UTC）と作成者。保存時に自動で記録 |
+| UpdatedAt / UpdatedBy | datetime2 / nvarchar(256) | 更新日時（UTC）と更新者 |
+| RowVersion | rowversion | 楽観ロック |
+
+明細と税の内訳は、親の伝票・仕訳と一緒に保存し、親の監査項目と行バージョンで管理する。
+
+## テーブル定義
+
+NULL 欄の「○」は NULL を許可する列。監査項目は省略。
+
+### 会社・組織
+
+#### CompanyProfiles（会社マスタ（1件））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Name | nvarchar(100) |  |  | 名称 |
+| InvoiceRegistrationNumber | nvarchar(14) |  |  | 適格請求書発行事業者の登録番号 |
+| PostalCode | nvarchar(8) | ○ |  | 郵便番号 |
+| Address | nvarchar(200) | ○ |  | 住所 |
+| Phone | nvarchar(20) | ○ |  | 電話番号 |
+| BankAccount | nvarchar(200) | ○ |  | 振込先 |
+| TaxRounding | int |  |  | 消費税の端数処理（1=切捨、2=四捨五入、3=切上） |
+| Address2 | nvarchar(100) | ○ |  | 住所2（建物名） |
+| Email | nvarchar(100) | ○ |  | メールアドレス |
+| Fax | nvarchar(20) | ○ |  | FAX番号 |
+| FiscalClosingMonth | int |  |  | 決算月 |
+| NameKana | nvarchar(100) | ○ |  | カナ |
+| RepresentativeName | nvarchar(50) | ○ |  | 代表者名 |
+| RepresentativeTitle | nvarchar(30) | ○ |  | 代表者の役職 |
+| SealImageId | int | ○ | FK → SealImages | 印影の画像 |
+| SealLayout | int |  |  | 帳票の印影（1=社印のみ、2=社印と担当者印） |
+| AmountRounding | int |  |  | 金額の端数処理 |
+| TaxCalculationUnit | int |  |  | 消費税の計算単位（1=請求、2=伝票、3=明細） |
+| HolidayAdjustment | int |  |  | 入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない） |
+
+#### Departments（部署マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(50) |  |  | 名称 |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+
+一意制約：(Code)
+
+#### Employees（社員マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(50) |  |  | 名称 |
+| NameKana | nvarchar(50) | ○ |  | カナ |
+| DepartmentId | int | ○ | FK → Departments | 所属部署 |
+| UserName | nvarchar(256) | ○ |  | ログインユーザー名 |
+| SealImageId | int | ○ | FK → SealImages | 印影の画像 |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+
+一意制約：(Code)、(UserName)
+
+#### SealImages（電子印の画像）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ContentType | nvarchar(20) |  |  | 画像の種類（image/png, image/jpeg） |
+| Content | varbinary(max) |  |  | 画像データ |
+
+#### Holidays（休日マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Date | date |  |  | 休日の日付 |
+| Name | nvarchar(50) |  |  | 名称 |
+
+一意制約：(Date)
+
+### 取引先
+
+#### Customers（得意先マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | 得意先コード |
+| Name | nvarchar(100) |  |  | 得意先名 |
+| NameKana | nvarchar(100) | ○ |  | カナ |
+| Honorific | nvarchar(10) |  |  | 敬称（御中／様） |
+| PostalCode | nvarchar(8) | ○ |  | 郵便番号 |
+| Address | nvarchar(200) | ○ |  | 住所 |
+| Phone | nvarchar(20) | ○ |  | 電話番号 |
+| PaymentMonthOffset | int |  |  | 入金月（0=当月、1=翌月…） |
+| PaymentDayValue | int |  |  | 入金日（1-28、99=末日） |
+| RevenueRecognitionBasis | int |  |  | 売上計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日） |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+| SealLayout | int | ○ |  | 帳票の印影（null=会社の設定） |
+| AmountRounding | int | ○ |  | 金額の端数処理（null=会社の設定） |
+| TaxCalculationUnit | int | ○ |  | 消費税の計算単位（null=会社の設定） |
+| TaxRounding | int | ○ |  | 消費税の端数処理（null=会社の設定） |
+| BillingCustomerId | int | ○ | FK → Customers | 請求先（null=この得意先に請求） |
+| ClosingDayValues | nvarchar(50) |  |  | 締日の一覧（1-28、99=末日） |
+| ClosingType | int |  |  | 締め方（1=日付締め、2=都度締め） |
+| PaymentDaysAfter | int |  |  | 締日からの日数 |
+| PaymentTerm | int |  |  | 入金予定の決め方（1=月と日、2=締日からの日数） |
+| HolidayAdjustment | int | ○ |  | 入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定） |
+
+一意制約：(Code)
+
+#### DeliveryDestinations（納入先マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| CustomerId | int |  | FK → Customers | 得意先 |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(100) |  |  | 名称 |
+| PostalCode | nvarchar(8) | ○ |  | 郵便番号 |
+| Address | nvarchar(200) | ○ |  | 住所 |
+| Phone | nvarchar(20) | ○ |  | 電話番号 |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+
+一意制約：(CustomerId, Code)
+
+### 商品
+
+#### Products（商品マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(20) |  |  | 商品コード |
+| Name | nvarchar(100) |  |  | 商品名 |
+| UnitPrice | decimal(18,3) |  |  | 標準販売単価（税抜） |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+| UnitId | int |  | FK → Units | 単位 |
+
+一意制約：(Code)
+
+#### Units（単位マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(10) |  |  | 名称 |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+
+一意制約：(Code)
+
+### 販売
+
+#### SalesOrders（受注）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| OrderNumber | nvarchar(10) |  |  | 受注番号 |
+| CustomerId | int |  | FK → Customers | 得意先 |
+| OrderDate | date |  |  | 受注日 |
+| RequestedDeliveryDate | date | ○ |  | 希望納期 |
+| Note | nvarchar(200) | ○ |  | 備考 |
+| Status | int |  |  | 状態（1=受注、2=一部出荷、3=出荷済、9=取消） |
+| DepartmentId | int | ○ | FK → Departments | 受注した時点の担当者の部署 |
+| StaffEmployeeId | int | ○ | FK → Employees | 担当者 |
+| DeliveryAddress | nvarchar(200) | ○ |  | 納入先住所（受注時点） |
+| DeliveryDestinationId | int | ○ | FK → DeliveryDestinations | 納入先マスタ（直送先は null） |
+| DeliveryName | nvarchar(100) | ○ |  | 納入先名（null=得意先に納入） |
+| DeliveryPhone | nvarchar(20) | ○ |  | 納入先電話番号（受注時点） |
+| DeliveryPostalCode | nvarchar(8) | ○ |  | 納入先郵便番号（受注時点） |
+| AmountRounding | int |  |  | 受注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上） |
+| TaxRounding | int |  |  | 受注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上） |
+| TaxUnit | int |  |  | 受注時点の消費税の計算単位（1=請求、2=伝票、3=明細） |
+
+一意制約：(OrderNumber)
+
+#### SalesOrderLines（受注明細）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SalesOrderId | int |  | FK → SalesOrders | 受注 |
+| LineNo | int |  |  | 行番号 |
+| ProductId | int | ○ | FK → Products | 商品 |
+| ProductName | nvarchar(100) |  |  | 受注時点の商品名 |
+| Unit | nvarchar(10) |  |  | 受注時点の単位名 |
+| Quantity | decimal(18,2) |  |  | 数量 |
+| UnitPrice | decimal(18,3) |  |  | 受注時点の単価（税抜） |
+| TaxCategory | int |  |  | 受注時点の税区分 |
+| Amount | decimal(18,0) |  |  | 税抜金額（円） |
+| ShippedQuantity | decimal(18,2) |  |  | 出荷済数量 |
+| Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| CategoryName | nvarchar(20) |  |  | 区分名（受注時点） |
+| LostQuantity | decimal(18,2) |  |  | 失注にした数量 |
+| IsAmountOverridden | bit |  |  | 金額を直接変えた |
+
+一意制約：(SalesOrderId, LineNo)
+
+#### SalesOrderTaxAdjustments（受注の消費税の手入力）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SalesOrderId | int |  | FK → SalesOrders | 受注 |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
+| TaxAmount | decimal(18,0) |  |  | 手入力した消費税額（円） |
+
+一意制約：(SalesOrderId, TaxCategory)
+
+#### SalesSlips（出荷・売上伝票）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SlipNumber | nvarchar(10) |  |  | 伝票番号 |
+| SalesOrderId | int | ○ | FK → SalesOrders | 受注 |
+| CustomerId | int |  | FK → Customers | 得意先 |
+| BillingCustomerId | int |  | FK → Customers | 請求先（出荷時点） |
+| ShipmentDate | date |  |  | 出荷日（赤伝は赤伝の日付） |
+| SalesDate | date | ○ |  | 売上計上日（null=未計上） |
+| RecognitionBasis | int |  |  | 計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日） |
+| Status | int |  |  | 状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消） |
+| ReversalOfId | int | ○ | FK → SalesSlips | 赤伝の場合の元の伝票 |
+| TaxUnit | int |  |  | 消費税の計算単位（受注時点） |
+| TaxRounding | int |  |  | 消費税の端数処理（受注時点） |
+| AmountRounding | int |  |  | 金額の端数処理（受注時点） |
+| StaffEmployeeId | int | ○ | FK → Employees | 担当者 |
+| DepartmentId | int | ○ | FK → Departments | 担当者の部署 |
+| DeliveryName | nvarchar(100) | ○ |  | 納入先名（null=得意先に納入） |
+| DeliveryPostalCode | nvarchar(8) | ○ |  | 納入先郵便番号（受注時点） |
+| DeliveryAddress | nvarchar(200) | ○ |  | 納入先住所（受注時点） |
+| DeliveryPhone | nvarchar(20) | ○ |  | 納入先電話番号（受注時点） |
+| Note | nvarchar(200) | ○ |  | 備考 |
+| AmountExcludingTax | decimal(18,0) |  |  | 税抜金額（円） |
+| TaxAmount | decimal(18,0) |  |  | 消費税（円） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 売上の仕訳 |
+| InvoiceId | int | ○ | FK → Invoices | 請求した請求書（null=未請求） |
+| BillingDate | date | ○ |  | 請求日（締めの対象を決める） |
+| DeliveryDate | date |  |  | 納品日 |
+| IssueDate | date |  |  | 起票日 |
+
+一意制約：(JournalEntryId)、(ReversalOfId)、(SlipNumber)
+
+#### SalesSlipLines（出荷・売上明細）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SalesSlipId | int |  | FK → SalesSlips | 出荷・売上伝票 |
+| LineNo | int |  |  | 行番号 |
+| OrderLineNo | int |  |  | 出荷元の受注の行番号 |
+| ProductId | int | ○ | FK → Products | 商品 |
+| ProductName | nvarchar(100) |  |  | 出荷時点の商品名 |
+| Unit | nvarchar(10) |  |  | 単位名 |
+| Quantity | decimal(18,2) |  |  | 数量（赤伝はマイナス） |
+| UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
+| Amount | decimal(18,0) |  |  | 税抜金額（円） |
+| Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| CategoryName | nvarchar(20) |  |  | 区分名 |
+| IsAmountOverridden | bit |  |  | 金額を直接変えた |
+
+一意制約：(SalesSlipId, LineNo)
+
+#### SalesSlipTaxes（出荷・売上の税率ごとの消費税）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SalesSlipId | int |  | FK → SalesSlips | 出荷・売上伝票 |
+| TaxCategory | int |  |  | 税区分 |
+| TaxRate | decimal(5,4) |  |  | 税率（0.1=10%） |
+| AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円） |
+| TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
+| IsAdjusted | bit |  |  | 消費税を手入力した |
+
+一意制約：(SalesSlipId, TaxCategory)
+
+### 請求・入金
+
+#### Invoices（請求書）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| InvoiceNumber | nvarchar(10) |  |  | 請求番号 |
+| CustomerId | int |  | FK → Customers | 請求先 |
+| ClosingDate | date |  |  | 締日 |
+| PeriodFrom | date | ○ |  | 締め期間の開始日（null=初回） |
+| DueDate | date |  |  | 入金予定日 |
+| IsPerTransaction | bit |  |  | 都度締め |
+| Status | int |  |  | 状態（1=発行、9=締め取消） |
+| PreviousAmount | decimal(18,0) |  |  | 前回請求額 |
+| ReceiptAmount | decimal(18,0) |  |  | 入金額 |
+| SalesAmount | decimal(18,0) |  |  | 今回売上額（税抜） |
+| TaxAmount | decimal(18,0) |  |  | 今回の消費税 |
+| TaxAdjustment | decimal(18,0) |  |  | 消費税の調整額 |
+| TaxBasis | int |  |  | 消費税の根拠（1=請求単位、2=伝票単位、3=その他） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 消費税の調整仕訳 |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 締め取消の赤仕訳 |
+
+一意制約：(CancelJournalEntryId)、(CustomerId, ClosingDate)、(InvoiceNumber)、(JournalEntryId)
+
+#### InvoiceTaxes（請求書の税率ごとの消費税）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| InvoiceId | int |  | FK → Invoices | 請求書 |
+| TaxCategory | int |  |  | 税区分 |
+| TaxRate | decimal(5,4) |  |  | 税率（0.1=10%） |
+| AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円） |
+| TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
+
+一意制約：(InvoiceId, TaxCategory, TaxRate)
+
+#### Receipts（入金）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ReceiptNumber | nvarchar(10) |  |  | 入金番号 |
+| CustomerId | int |  | FK → Customers | 請求先 |
+| ReceiptDate | date |  |  | 入金日 |
+| Note | nvarchar(200) | ○ |  | 備考 |
+| ReversalOfId | int | ○ | FK → Receipts | 取消の場合の元の入金 |
+| IsReversed | bit |  |  | 取り消された |
+| InvoiceId | int | ○ | FK → Invoices | この入金を載せた請求書 |
+| JournalEntryId | int | ○ | FK → JournalEntries | 入金の仕訳 |
+| Total | decimal(18,0) |  |  | 消し込む売掛金の合計（取消はマイナス） |
+
+一意制約：(JournalEntryId)、(ReceiptNumber)、(ReversalOfId)
+
+#### ReceiptLines（入金明細）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ReceiptId | int |  | FK → Receipts | 入金 |
+| LineNo | int |  |  | 行番号 |
+| Behavior | int |  |  | 扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当） |
+| CategoryName | nvarchar(20) |  |  | 区分名 |
+| Amount | decimal(18,0) |  |  | 消し込む金額（取消はマイナス） |
+| TaxCategory | int | ○ |  | 値引き・売上割引の税区分 |
+| TaxAmount | decimal(18,0) |  |  | 金額に含まれる消費税 |
+| Note | nvarchar(100) | ○ |  | 摘要 |
+
+一意制約：(ReceiptId, LineNo)
+
+### 区分
+
+#### LineCategories（明細の区分マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SlipKind | int |  |  | 伝票（1=受注、2=売上） |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(20) |  |  | 区分名 |
+| Behavior | int |  |  | 扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| IsActive | bit |  |  | 有効（false は新規に選べない） |
+
+一意制約：(SlipKind, Code)
+
+### 会計
+
+#### Accounts（勘定科目マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | コード |
+| Name | nvarchar(50) |  |  | 名称 |
+| Category | int |  |  | 区分（1=資産、2=負債、3=純資産、4=収益、5=費用） |
+| IsContra | bit |  |  | 評価勘定（通常残高が逆） |
+| IsSystem | bit |  |  | 仕訳の自動生成で使う科目 |
+| DisplayOrder | int |  |  | 表示順 |
+
+一意制約：(Code)
+
+#### JournalEntries（仕訳）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| EntryNumber | nvarchar(10) |  |  | 仕訳番号 |
+| EntryDate | date |  |  | 仕訳の日付 |
+| Description | nvarchar(200) |  |  | 摘要 |
+
+一意制約：(EntryNumber)
+
+#### JournalLines（仕訳明細）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| JournalEntryId | int |  | FK → JournalEntries | 仕訳 |
+| LineNo | int |  |  | 行番号 |
+| AccountId | int |  | FK → Accounts | 勘定科目 |
+| Debit | decimal(18,0) |  |  | 借方金額（赤仕訳はマイナス） |
+| Credit | decimal(18,0) |  |  | 貸方金額（赤仕訳はマイナス） |
+| CustomerId | int | ○ | FK → Customers | 補助（得意先） |
+
+一意制約：(JournalEntryId, LineNo)

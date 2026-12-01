@@ -13,7 +13,8 @@ public class CustomerMasterTests(BusinessCoreWebFactory factory) : IClassFixture
         ["Code"] = code,
         ["Name"] = name,
         ["Honorific"] = "御中",
-        ["ClosingDayValue"] = "20",
+        ["ClosingType"] = "1",
+        ["ClosingDays[0]"] = "20",
         ["PaymentMonthOffset"] = "1",
         ["PaymentDayValue"] = "10",
         ["RevenueRecognitionBasis"] = "1",
@@ -72,7 +73,7 @@ public class CustomerMasterTests(BusinessCoreWebFactory factory) : IClassFixture
         var client = await SalesClientAsync();
         var (_, token) = await client.GetFormAsync("/Customers/Create");
         var form = Form("bad code!", string.Empty);
-        form["ClosingDayValue"] = "31";
+        form["PaymentDayValue"] = "31";
 
         var response = await client.PostFormAsync("/Customers/Create", token, form);
         var html = await response.Content.ReadAsStringAsync();
@@ -80,7 +81,54 @@ public class CustomerMasterTests(BusinessCoreWebFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("得意先コードは半角英数字とハイフンで入力してください。", html, StringComparison.Ordinal);
         Assert.Contains("得意先名を入力してください。", html, StringComparison.Ordinal);
-        Assert.Contains("締日は1〜28日、または末日を選択してください。", html, StringComparison.Ordinal);
+        Assert.Contains("入金日は1〜28日、または末日を選択してください。", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 請求先は1段までしか指定できない()
+    {
+        var client = await SalesClientAsync();
+        var (_, token) = await client.GetFormAsync("/Customers/Create");
+
+        async Task<int> IdOfAsync(string code)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>()
+                .Customers.Where(c => c.Code == code).Select(c => c.Id).SingleAsync();
+        }
+
+        var branch = Form("T-BRANCH", "支店");
+        branch["BillingCustomerId"] = $"{await IdOfAsync("C0001")}";
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/Customers/Create", token, branch)).StatusCode);
+
+        var grandChild = Form("T-NEST", "孫");
+        grandChild["BillingCustomerId"] = $"{await IdOfAsync("T-BRANCH")}";
+        var response = await client.PostFormAsync("/Customers/Create", token, grandChild);
+
+        Assert.Contains("別の請求先があるため", System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 複数の締日と都度締めを登録できる()
+    {
+        var client = await SalesClientAsync();
+        var (_, token) = await client.GetFormAsync("/Customers/Create");
+        var weekly = Form("T-WEEK", "毎週締め");
+        weekly["ClosingDays[0]"] = "7";
+        weekly["ClosingDays[1]"] = "14";
+        weekly["ClosingDays[2]"] = "";
+        weekly["ClosingDays[3]"] = "99";
+        var each = Form("T-EACH", "都度締め");
+        each["ClosingType"] = "2";
+        each["PaymentTerm"] = "2";
+        each["PaymentDaysAfter"] = "10";
+
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/Customers/Create", token, weekly)).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/Customers/Create", token, each)).StatusCode);
+
+        var list = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Customers?keyword=T-", UriKind.Relative)));
+        Assert.Contains("7日・14日・末日締め", list, StringComparison.Ordinal);
+        Assert.Contains("都度締め", list, StringComparison.Ordinal);
     }
 
     [Fact]

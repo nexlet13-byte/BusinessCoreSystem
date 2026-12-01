@@ -1,0 +1,11 @@
+@using BusinessCore.Domain.Sales
+@model SalesSlipStatus
+@{
+    var color = Model switch
+    {
+        SalesSlipStatus.AwaitingAcceptance => "text-bg-warning",
+        SalesSlipStatus.Posted => "text-bg-success",
+        _ => "text-bg-secondary",
+    };
+}
+<span class="badge @color">@Model.DisplayName()</span>

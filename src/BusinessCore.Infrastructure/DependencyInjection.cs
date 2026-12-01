@@ -1,9 +1,13 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Reports;
+using BusinessCore.Infrastructure.Addresses;
+using BusinessCore.Infrastructure.Reports;
 using BusinessCore.Infrastructure.Identity;
 using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,8 +31,14 @@ public static class DependencyInjection
                 sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null);
             });
             options.AddInterceptors(sp.GetRequiredService<AuditInterceptor>());
+            options.ReplaceService<IMigrationsSqlGenerator, NoForeignKeyMigrationsSqlGenerator>();
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<BusinessCoreDbContext>());
+        services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddSingleton<IPostalAddressLookup, PostalAddressLookup>();
+        services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();
+        services.AddSingleton<IInvoiceRenderer, InvoiceRenderer>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>
@@ -42,6 +52,7 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         services.AddScoped<DataSeeder>();
+        services.AddTransient<DemoDataSeeder>();
         return services;
     }
 }

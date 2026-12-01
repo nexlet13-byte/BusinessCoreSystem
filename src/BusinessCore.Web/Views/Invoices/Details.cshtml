@@ -1,0 +1,139 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@model InvoiceDetail
+@{
+    var invoice = Model.Invoice;
+    ViewData["Title"] = $"請求書 {invoice.InvoiceNumber}";
+    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var issued = invoice.Status == InvoiceStatus.Issued;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">
+        請求書 <span class="font-monospace">@invoice.InvoiceNumber</span>
+        <span class="badge fs-6 @(issued ? "text-bg-success" : "text-bg-secondary")">@invoice.Status.DisplayName()</span>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (issued)
+        {
+            <a class="btn btn-primary" asp-action="Pdf" asp-route-id="@invoice.Id" target="_blank" rel="noopener">請求書 PDF</a>
+        }
+        @if (canEdit && Model.CanCancel)
+        {
+            <form asp-action="Cancel" asp-route-id="@invoice.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-danger" data-confirm="@invoice.InvoiceNumber の締めを取り消します。売上と入金は未請求に戻ります。よろしいですか？">締めを取り消す</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">請求先</dt>
+            <dd class="col-sm-10">@Model.CustomerCode　@Model.CustomerName</dd>
+            <dt class="col-sm-2">締日</dt>
+            <dd class="col-sm-4">@invoice.ClosingDate.ToString("yyyy/MM/dd")@(invoice.IsPerTransaction ? "（都度締め）" : "")</dd>
+            <dt class="col-sm-2">入金予定日</dt>
+            <dd class="col-sm-4 mb-0">@invoice.DueDate.ToString("yyyy/MM/dd")</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-bordered table-sm text-end">
+        <thead class="table-light text-center">
+            <tr><th>前回請求額</th><th>入金額</th><th>繰越額</th><th>今回売上額</th><th>消費税</th><th>今回請求額</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>@invoice.PreviousAmount.ToString("N0")</td>
+                <td>@invoice.ReceiptAmount.ToString("N0")</td>
+                <td>@invoice.CarriedOver.ToString("N0")</td>
+                <td>@invoice.SalesAmount.ToString("N0")</td>
+                <td>@invoice.TaxAmount.ToString("N0")</td>
+                <td class="fw-bold" data-total="billed">@invoice.BilledAmount.ToString("N0")</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="row">
+    <div class="col-lg-7">
+        <h2 class="h6">売上伝票</h2>
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr><th>伝票番号</th><th>計上日</th><th>得意先</th><th class="text-end">金額（税抜）</th><th class="text-end">伝票の消費税</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model.Slips)
+                {
+                    <tr>
+                        <td class="font-monospace"><a asp-controller="SalesSlips" asp-action="Details" asp-route-id="@s.Id">@s.SlipNumber</a></td>
+                        <td>@s.SalesDate.ToString("yyyy/MM/dd")</td>
+                        <td>@s.CustomerName</td>
+                        <td class="text-end">@s.AmountExcludingTax.ToString("N0")</td>
+                        <td class="text-end">@s.TaxAmount.ToString("N0")</td>
+                    </tr>
+                }
+                @if (Model.Slips.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-muted text-center">@(issued ? "今回の売上はありません。" : "締めを取り消したので、未請求に戻っています。")</td></tr>
+                }
+            </tbody>
+        </table>
+
+        <h2 class="h6">入金</h2>
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr><th>入金番号</th><th>入金日</th><th>区分</th><th class="text-end">消込額</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.Receipts)
+                {
+                    <tr>
+                        <td class="font-monospace"><a asp-controller="Receipts" asp-action="Details" asp-route-id="@r.Id">@r.ReceiptNumber</a></td>
+                        <td>@r.ReceiptDate.ToString("yyyy/MM/dd")</td>
+                        <td>@r.Categories</td>
+                        <td class="text-end">@r.Total.ToString("N0")</td>
+                    </tr>
+                }
+                @if (Model.Receipts.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-muted text-center">入金はありません。</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="col-lg-5">
+        <h2 class="h6">税率ごとの内訳</h2>
+        <table class="table table-sm">
+            <thead class="table-light"><tr><th>区分</th><th class="text-end">税抜金額</th><th class="text-end">消費税</th></tr></thead>
+            <tbody>
+                @foreach (var t in invoice.Taxes.OrderByDescending(t => t.TaxRate))
+                {
+                    <tr>
+                        <td>@(new BusinessCore.Domain.Tax.TaxRate(t.TaxCategory, t.TaxRate).Label)</td>
+                        <td class="text-end">@t.AmountExcludingTax.ToString("N0")</td>
+                        <td class="text-end">@t.TaxAmount.ToString("N0")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (invoice.TaxAdjustment != 0)
+        {
+            <p class="small">伝票の消費税との差 <strong>@invoice.TaxAdjustment.ToString("+#,##0;-#,##0") 円</strong> を調整しました。</p>
+        }
+    </div>
+</div>
+
+@if (Model.Journals.Count > 0)
+{
+    <h2 class="h5">仕訳</h2>
+    @foreach (var journal in Model.Journals)
+    {
+        <partial name="_Journal" model="journal" />
+    }
+}

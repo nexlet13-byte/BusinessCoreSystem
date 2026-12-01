@@ -1,0 +1,181 @@
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Reports;
+using BusinessCore.Application.Sales;
+using BusinessCore.Domain.Billing;
+using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Billing;
+
+public sealed record InvoiceListItem(
+    int Id, string InvoiceNumber, DateOnly ClosingDate, DateOnly DueDate, string CustomerCode, string CustomerName,
+    decimal PreviousAmount, decimal ReceiptAmount, decimal SalesAmount, decimal TaxAmount, InvoiceStatus Status)
+{
+    public decimal BilledAmount => PreviousAmount - ReceiptAmount + SalesAmount + TaxAmount;
+}
+
+public sealed record InvoiceSlip(int Id, string SlipNumber, DateOnly SalesDate, string CustomerName, decimal AmountExcludingTax, decimal TaxAmount);
+
+public sealed record InvoiceReceipt(int Id, string ReceiptNumber, DateOnly ReceiptDate, string Categories, decimal Total);
+
+public sealed record InvoiceDetail(
+    Invoice Invoice, string CustomerCode, string CustomerName, IReadOnlyList<InvoiceSlip> Slips,
+    IReadOnlyList<InvoiceReceipt> Receipts, IReadOnlyList<JournalView> Journals, bool CanCancel, string RowVersion);
+
+/// <summary>請求書の照会と発行。</summary>
+public sealed class InvoiceService(IAppDbContext db, JournalService journals, IInvoiceRenderer renderer)
+{
+    public Task<PagedResult<InvoiceListItem>> SearchAsync(
+        string? invoiceNumber, string? customerCode, DateOnly? from, DateOnly? to, int page, CancellationToken ct = default)
+    {
+        var query =
+            from i in db.Invoices.AsNoTracking()
+            join c in db.Customers on i.CustomerId equals c.Id
+            select new { Invoice = i, Customer = c };
+
+        var number = MasterLookupService.NormalizeCode(invoiceNumber);
+        if (number.Length > 0)
+        {
+            query = query.Where(x => x.Invoice.InvoiceNumber.Contains(number));
+        }
+
+        var code = MasterLookupService.NormalizeCode(customerCode);
+        if (code.Length > 0)
+        {
+            query = query.Where(x => x.Customer.Code == code);
+        }
+
+        if (from is { } f)
+        {
+            query = query.Where(x => x.Invoice.ClosingDate >= f);
+        }
+
+        if (to is { } t)
+        {
+            query = query.Where(x => x.Invoice.ClosingDate <= t);
+        }
+
+        return query
+            .OrderByDescending(x => x.Invoice.InvoiceNumber)
+            .Select(x => new InvoiceListItem(
+                x.Invoice.Id, x.Invoice.InvoiceNumber, x.Invoice.ClosingDate, x.Invoice.DueDate, x.Customer.Code, x.Customer.Name,
+                x.Invoice.PreviousAmount, x.Invoice.ReceiptAmount, x.Invoice.SalesAmount, x.Invoice.TaxAmount, x.Invoice.Status))
+            .ToPagedResultAsync(page, cancellationToken: ct);
+    }
+
+    public async Task<InvoiceDetail> GetDetailAsync(int id, CancellationToken ct = default)
+    {
+        var invoice = await FindAsync(id, ct);
+        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == invoice.CustomerId, ct);
+
+        var slips = await (
+            from s in db.SalesSlips.AsNoTracking()
+            join c in db.Customers on s.CustomerId equals c.Id
+            where s.InvoiceId == id
+            orderby s.SalesDate, s.SlipNumber
+            select new InvoiceSlip(s.Id, s.SlipNumber, s.SalesDate!.Value, c.Name, s.AmountExcludingTax, s.TaxAmount))
+            .ToListAsync(ct);
+        var receipts = (await db.Receipts.AsNoTracking().Include(r => r.Lines)
+            .Where(r => r.InvoiceId == id)
+            .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
+            .ToListAsync(ct))
+            .Select(r => new InvoiceReceipt(
+                r.Id, r.ReceiptNumber, r.ReceiptDate,
+                string.Join("・", r.Lines.OrderBy(l => l.LineNo).Select(l => l.CategoryName).Distinct()), r.Total))
+            .ToList();
+
+        var entries = new[] { invoice.JournalEntry, invoice.CancelJournalEntry }.OfType<Domain.Accounting.JournalEntry>().ToList();
+        var newer = await db.Invoices.AnyAsync(
+            i => i.CustomerId == invoice.CustomerId && i.Status == InvoiceStatus.Issued && i.Id != id
+                && (i.ClosingDate > invoice.ClosingDate
+                    || (i.ClosingDate == invoice.ClosingDate && string.Compare(i.InvoiceNumber, invoice.InvoiceNumber) > 0)),
+            ct);
+
+        return new InvoiceDetail(
+            invoice, customer.Code, customer.Name, slips, receipts, await journals.ToViewsAsync(entries, ct),
+            invoice.Status == InvoiceStatus.Issued && !newer, Convert.ToBase64String(invoice.RowVersion));
+    }
+
+    /// <summary>請求書の PDF。締めを取り消した請求書は発行できない。</summary>
+    public async Task<ReportFile> CreatePdfAsync(int id, CancellationToken ct = default)
+    {
+        var model = await BuildAsync(id, ct);
+        return new ReportFile($"{model.InvoiceNumber}.pdf", renderer.Render(model));
+    }
+
+    public async Task<InvoiceModel> BuildAsync(int id, CancellationToken ct = default)
+    {
+        var invoice = await FindAsync(id, ct);
+        if (invoice.Status != InvoiceStatus.Issued)
+        {
+            throw new DomainException("締めを取り消した請求書は発行できません。");
+        }
+
+        var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct)
+            ?? throw new DomainException("先に会社の情報を登録してください。");
+        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == invoice.CustomerId, ct);
+
+        var slips = await db.SalesSlips.AsNoTracking().Include(s => s.Lines)
+            .Where(s => s.InvoiceId == id)
+            .OrderBy(s => s.SalesDate).ThenBy(s => s.SlipNumber)
+            .ToListAsync(ct);
+        var customerIds = slips.Select(s => s.CustomerId).Distinct().ToList();
+        var customerNames = await db.Customers.Where(c => customerIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var receipts = await db.Receipts.AsNoTracking().Include(r => r.Lines)
+            .Where(r => r.InvoiceId == id)
+            .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
+            .ToListAsync(ct);
+
+        // 担当者印は、請求書を作った社員の印を使う。
+        var staffBox = (customer.SealLayout ?? company.SealLayout) == ReportSealLayout.WithStaffSeal;
+        var staff = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.UserName == invoice.CreatedBy, ct);
+        var representative = string.Join('　', new[] { company.RepresentativeTitle, company.RepresentativeName }
+            .Where(v => !string.IsNullOrWhiteSpace(v)));
+
+        return new InvoiceModel(
+            invoice.InvoiceNumber, invoice.ClosingDate, invoice.PeriodFrom, invoice.DueDate,
+            customer.Code, customer.Name, customer.Honorific, customer.PostalCode, customer.Address,
+            new DeliveryNoteIssuer(
+                company.Name, company.InvoiceRegistrationNumber, representative.Length == 0 ? null : representative,
+                company.PostalCode, company.Address, company.Address2, company.Phone, company.Fax),
+            company.BankAccount, staff?.Name,
+            invoice.PreviousAmount, invoice.ReceiptAmount, invoice.CarriedOver, invoice.SalesAmount, invoice.TaxAmount,
+            invoice.BilledAmount,
+            slips.Select(s => new InvoiceModelSlip(
+                s.SlipNumber, s.SalesDate!.Value, s.CustomerId == customer.Id ? null : customerNames[s.CustomerId],
+                s.Lines.OrderBy(l => l.LineNo)
+                    .Select(l => new DeliveryNoteLine(
+                        l.LineNo, string.Empty, l.ProductName, l.Quantity, l.Unit, l.UnitPrice, l.Amount,
+                        l.TaxCategory == TaxCategory.Reduced))
+                    .ToList())).ToList(),
+            receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
+                r.ReceiptDate,
+                (l.TaxCategory is { } category ? $"{l.CategoryName}（{TaxRateTable.Get(category, r.ReceiptDate).Label}）" : l.CategoryName)
+                    + (l.Amount < 0 && r.ReversalOfId is not null ? "の取消" : string.Empty),
+                l.Amount))).ToList(),
+            invoice.Taxes.OrderByDescending(t => t.TaxRate)
+                .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount))
+                .ToList(),
+            invoice.TaxBasis,
+            new DeliveryNoteSeals(
+                await SealAsync(company.SealImageId, ct), staffBox, staffBox ? await SealAsync(staff?.SealImageId, ct) : null));
+    }
+
+    private async Task<Invoice> FindAsync(int id, CancellationToken ct)
+        => await db.Invoices.AsNoTracking()
+            .Include(i => i.Taxes)
+            .Include(i => i.JournalEntry!).ThenInclude(j => j.Lines)
+            .Include(i => i.CancelJournalEntry!).ThenInclude(j => j.Lines)
+            .SingleOrDefaultAsync(i => i.Id == id, ct)
+            ?? throw NotFoundException.For<Invoice>(id);
+
+    private async Task<byte[]?> SealAsync(int? imageId, CancellationToken ct)
+        => imageId is null
+            ? null
+            : await db.SealImages.AsNoTracking().Where(i => i.Id == imageId).Select(i => i.Content).FirstOrDefaultAsync(ct);
+}
