@@ -195,7 +195,20 @@ public sealed class SalesSlipService(
         var settings = await SettingsForAsync(await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct), ct);
         var lines = await lineSpecs.PreviewAsync(
             input.Lines, Domain.Masters.SlipKind.Sales, [], settings.AmountRounding, input.SalesDate ?? timeProvider.Today(), ct);
-        return new SalesOrderTotals(SalesTax.Calculate(lines, settings, Entered(input.TaxAdjustments)), settings);
+        var deltas = await lineSpecs.TaxDeltasAsync(input.Lines, Domain.Masters.SlipKind.Sales, ct);
+        return new SalesOrderTotals(SalesTax.Calculate(lines, settings, Entered(input.TaxAdjustments), deltas), settings);
+    }
+
+    /// <summary>調整の行の元伝票番号は、同じ請求先の伝票だけを指定できる。</summary>
+    private async Task CheckRelatedSlipsAsync(IEnumerable<string?> slipNumbers, int billingCustomerId, CancellationToken ct)
+    {
+        foreach (var number in slipNumbers.OfType<string>().Distinct())
+        {
+            if (!await db.SalesSlips.AnyAsync(s => s.SlipNumber == number && s.BillingCustomerId == billingCustomerId, ct))
+            {
+                throw new DomainException($"元伝票番号「{number}」は、この請求先の伝票にありません。");
+            }
+        }
     }
 
     /// <summary>直接売上を登録して、売上日で計上する。</summary>
@@ -212,6 +225,7 @@ public sealed class SalesSlipService(
         var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], ct);
         var staff = await db.Employees.AsNoTracking()
             .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
+        await CheckRelatedSlipsAsync(specs.Select(s => s.RelatedSlipNumber), customer.BillingCustomerId ?? customer.Id, ct);
 
         var slip = SalesSlip.Direct(
             await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, customer.BillingCustomerId ?? customer.Id, date,
@@ -284,6 +298,67 @@ public sealed class SalesSlipService(
         return red.Id;
     }
 
+    /// <summary>訂正の画面の初期値（現在の明細）。</summary>
+    public async Task<(SalesSlipDetail Detail, SlipCorrectionInput Input)> PrepareCorrectionAsync(int id, CancellationToken ct = default)
+    {
+        var detail = await GetDetailAsync(id, ct);
+        if (!detail.Slip.CanCorrect)
+        {
+            throw new DomainException("訂正できるのは、計上済みで請求前の伝票だけです。");
+        }
+
+        var input = new SlipCorrectionInput
+        {
+            RowVersion = detail.RowVersion,
+            Lines = detail.Slip.Lines.OrderBy(l => l.LineNo).Select(l => new SlipCorrectionLineInput
+            {
+                LineNo = l.LineNo,
+                Quantity = l.Quantity,
+                UnitPrice = l.UnitPrice,
+                // 金額の欄は、直接変えた金額と調整の額だけを入れる。値引きなどはプラスで表示する。
+                Amount = l.Behavior switch
+                {
+                    Domain.Masters.LineBehavior.TaxAdjust => l.TaxDelta,
+                    Domain.Masters.LineBehavior.AmountAdjust => l.Amount,
+                    _ => l.IsAmountOverridden ? Math.Abs(l.Amount) : null,
+                },
+            }).ToList(),
+        };
+        return (detail, input);
+    }
+
+    /// <summary>請求前の伝票を訂正する（赤伝と訂正後の伝票を作る）。戻り値は訂正後の伝票の Id。</summary>
+    public async Task<int> CorrectAsync(int id, SlipCorrectionInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var slip = await FindAsync(db.SalesSlips, id, ct);
+        var order = slip.SalesOrderId is { } orderId ? await FindOrderAsync(db.SalesOrders, orderId, ct) : null;
+        var redNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
+        var correctedNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
+        var reverseNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+        var accounts = await SalesAccountsAsync(ct);
+        var date = slip.SalesDate ?? throw new DomainException("訂正できるのは、計上済みで請求前の伝票だけです。");
+
+        var (red, corrected) = slip.Correct(
+            redNumber, correctedNumber,
+            input.Lines.Select(l => new SlipLineCorrection(l.LineNo, l.Quantity ?? 0, l.UnitPrice ?? 0, l.Amount)).ToList(),
+            order,
+            original => original.Reverse(reverseNumber, date, $"売上の訂正 {redNumber}（元伝票 {slip.SlipNumber}）"),
+            posted => SalesJournal(posted, journalNumber, date, accounts));
+
+        db.SalesSlips.Add(red);
+        db.SalesSlips.Add(corrected);
+        if (order is not null)
+        {
+            db.MarkModified(order);
+        }
+
+        SetRowVersion(slip, input.RowVersion);
+        await SaveAsync(ct);
+        return corrected.Id;
+    }
+
     /// <summary>未検収の出荷を取り消して、受注残に戻す。</summary>
     public async Task CancelShipmentAsync(int id, string rowVersion, CancellationToken ct = default)
     {
@@ -313,10 +388,16 @@ public sealed class SalesSlipService(
         var reversalOf = await ReferenceAsync(s => s.Id == slip.ReversalOfId, ct);
         var reversedBy = await ReferenceAsync(s => s.ReversalOfId == slip.Id, ct);
         var journal = slip.JournalEntry is null ? null : (await journals.ToViewsAsync([slip.JournalEntry], ct))[0];
+        var correctionOf = await ReferenceAsync(s => s.Id == slip.CorrectionOfId, ct);
+        var correctedBy = await ReferenceAsync(s => s.CorrectionOfId == slip.Id, ct);
 
         return new SalesSlipDetail(
             slip, slip.SalesOrderId, orderNumber, customer.Code, customer.Name, billingName, staffName, departmentName,
-            codes, reversalOf, reversedBy, journal, Convert.ToBase64String(slip.RowVersion));
+            codes, reversalOf, reversedBy, journal, Convert.ToBase64String(slip.RowVersion))
+        {
+            CorrectionOf = correctionOf,
+            CorrectedBy = correctedBy,
+        };
     }
 
     /// <summary>受注の画面に出す、その受注の出荷・売上伝票。</summary>
@@ -360,20 +441,29 @@ public sealed class SalesSlipService(
     /// </summary>
     private async Task PostAsync(SalesSlip slip, DateOnly salesDate, CancellationToken ct)
     {
-        string[] codes = [SystemAccountCodes.AccountsReceivable, SystemAccountCodes.Sales, SystemAccountCodes.ProvisionalTaxReceived];
-        var accounts = await db.Accounts.AsNoTracking()
-            .Where(a => codes.Contains(a.Code))
-            .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+        var accounts = await SalesAccountsAsync(ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
-        slip.Post(salesDate, posted => JournalEntry.Create(
-            journalNumber, salesDate, $"売上 {posted.SlipNumber}",
+        slip.Post(salesDate, posted => SalesJournal(posted, journalNumber, salesDate, accounts));
+    }
+
+    private async Task<Dictionary<string, int>> SalesAccountsAsync(CancellationToken ct)
+    {
+        string[] codes = [SystemAccountCodes.AccountsReceivable, SystemAccountCodes.Sales, SystemAccountCodes.ProvisionalTaxReceived];
+        return await db.Accounts.AsNoTracking()
+            .Where(a => codes.Contains(a.Code))
+            .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+    }
+
+    private static JournalEntry SalesJournal(
+        SalesSlip posted, string number, DateOnly date, Dictionary<string, int> accounts)
+        => JournalEntry.Create(
+            number, date, $"売上 {posted.SlipNumber}",
             [
                 JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], posted.AmountIncludingTax, posted.BillingCustomerId),
                 JournalLine.OfCredit(accounts[SystemAccountCodes.Sales], posted.AmountExcludingTax),
                 JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], posted.TaxAmount),
-            ]));
-    }
+            ]);
 
     private static Dictionary<TaxCategory, decimal> Entered(SalesSlipInput input) => Entered(input.TaxAdjustments);
 

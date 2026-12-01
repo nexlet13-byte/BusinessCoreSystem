@@ -39,6 +39,18 @@
         <a class="alert-link font-monospace" asp-action="Details" asp-route-id="@Model.ReversalOf.Id">@Model.ReversalOf.SlipNumber</a> を打ち消す赤伝です。
     </div>
 }
+@if (Model.CorrectionOf is not null)
+{
+    <div class="alert alert-secondary">
+        <a class="alert-link font-monospace" asp-action="Details" asp-route-id="@Model.CorrectionOf.Id">@Model.CorrectionOf.SlipNumber</a> を訂正した伝票です。
+    </div>
+}
+@if (Model.CorrectedBy is not null)
+{
+    <div class="alert alert-secondary">
+        訂正後の伝票は <a class="alert-link font-monospace" asp-action="Details" asp-route-id="@Model.CorrectedBy.Id">@Model.CorrectedBy.SlipNumber</a> です。
+    </div>
+}
 @if (Model.ReversedBy is not null)
 {
     <div class="alert alert-secondary">
@@ -62,7 +74,7 @@
             <dt class="col-sm-2">請求日</dt>
             <dd class="col-sm-4">@(slip.BillingDate?.ToString("yyyy/MM/dd") ?? "計上日")</dd>
             <dt class="col-sm-2">売上計上日</dt>
-            <dd class="col-sm-4">@(slip.SalesDate?.ToString("yyyy/MM/dd") ?? "未計上")（@slip.RecognitionBasis.DisplayName()）</dd>
+            <dd class="col-sm-10">@(slip.SalesDate?.ToString("yyyy/MM/dd") ?? "未計上")（@slip.RecognitionBasis.DisplayName()）</dd>
             <dt class="col-sm-2">納入先</dt>
             <dd class="col-sm-10">@(slip.DeliveryName ?? "得意先に納入")　<span class="small text-muted">@slip.DeliveryPostalCode @slip.DeliveryAddress @slip.DeliveryPhone</span></dd>
             <dt class="col-sm-2">担当者</dt>
@@ -109,10 +121,18 @@
                         {
                             <span class="badge text-bg-light border ms-1">@l.CategoryName</span>
                         }
+                        @if (l.RelatedSlipNumber is not null)
+                        {
+                            <span class="small text-muted ms-1">元伝票 <span class="font-monospace">@l.RelatedSlipNumber</span></span>
+                        }
+                        @if (l.TaxDelta != 0)
+                        {
+                            <span class="small ms-1">消費税のみ @l.TaxDelta.ToString("+#,##0;-#,##0") 円</span>
+                        }
                     </td>
-                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
-                    <td>@l.Unit</td>
-                    <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
+                    <td class="text-end">@(l.Behavior.IsAdjustment() ? "" : l.Quantity.ToString("#,##0.##"))</td>
+                    <td>@(l.Behavior.IsAdjustment() ? "" : l.Unit)</td>
+                    <td class="text-end">@(l.Behavior.IsAdjustment() ? "" : l.UnitPrice.ToString("#,##0.###"))</td>
                     <td>@l.TaxCategory.DisplayName()</td>
                     <td class="text-end">
                         @if (l.IsAmountOverridden)
@@ -196,6 +216,19 @@ else
 {
     <div class="card mb-3">
         <div class="card-body">
+            @if (slip.CanCorrect)
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                    <a class="btn btn-outline-primary" asp-action="Correct" asp-route-id="@slip.Id">訂正する</a>
+                    <span class="small text-muted">請求前なので、数量・単価・金額を直せます（赤伝と訂正後の伝票を自動で作ります）。</span>
+                </div>
+            }
+            else
+            {
+                <p class="small text-muted">
+                    請求済みの伝票です。金額や消費税の訂正は、<a asp-action="Direct">直接売上</a>の「金額調整」「消費税調整」で次の請求に載せます。
+                </p>
+            }
             <form asp-action="Reverse" asp-route-id="@slip.Id" method="post" class="d-flex flex-wrap gap-2 align-items-end m-0">
                 <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
                 <div>

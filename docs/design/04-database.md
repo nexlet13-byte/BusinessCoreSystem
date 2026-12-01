@@ -23,6 +23,7 @@ erDiagram
     SalesSlips ||--|{ SalesSlipLines : "明細"
     SalesSlips ||--|{ SalesSlipTaxes : "税率ごとの消費税"
     SalesSlips |o--o| SalesSlips : "赤伝"
+    SalesSlips |o--o| SalesSlips : "訂正"
     SalesSlips |o--o| JournalEntries : "売上の仕訳"
     JournalEntries ||--|{ JournalLines : "仕訳明細"
     Accounts ||--o{ JournalLines : "勘定科目"
@@ -302,6 +303,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | BillingDate | date | ○ |  | 請求日（締めの対象を決める） |
 | DeliveryDate | date |  |  | 納品日 |
 | IssueDate | date |  |  | 起票日 |
+| CorrectionOfId | int | ○ | FK → SalesSlips | 訂正後の伝票の場合の元の伝票 |
 
 一意制約：(JournalEntryId)、(ReversalOfId)、(SlipNumber)
 
@@ -320,9 +322,11 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |
-| Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整） |
 | CategoryName | nvarchar(20) |  |  | 区分名 |
 | IsAmountOverridden | bit |  |  | 金額を直接変えた |
+| RelatedSlipNumber | nvarchar(10) | ○ |  | 調整する元の伝票番号 |
+| TaxDelta | decimal(18,0) |  |  | 消費税調整の行で加減する消費税（円） |
 
 一意制約：(SalesSlipId, LineNo)
 
@@ -337,6 +341,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円） |
 | TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
 | IsAdjusted | bit |  |  | 消費税を手入力した |
+| AdjustmentAmount | decimal(18,0) |  |  | 消費税のうち、消費税調整の行の額 |
 
 一意制約：(SalesSlipId, TaxCategory)
 

@@ -141,6 +141,28 @@
     schedulePreview();
   });
 
+  // 調整の行（金額調整・消費税調整）は、金額だけを入力する。数量と単価は固定し、Enter では飛ばす。
+  function applyAdjustment($row) {
+    var behavior = String($row.find(".js-category option:selected").data("behavior"));
+    var adjustment = behavior === "8" || behavior === "9";
+    var $fixed = $row.find("input[name$='.Quantity'], input[name$='.UnitPrice']");
+    var $amount = $row.find("input[name$='.Amount']");
+    var wasAdjustment = $row.data("adjustment") === true;
+    $row.data("adjustment", adjustment);
+    $row.find(".js-adjust-part").toggleClass("d-none", !adjustment);
+    $fixed.prop("readonly", adjustment).toggleClass("bg-body-secondary", adjustment).attr("data-enter-skip", adjustment ? "" : null);
+    $row.find("input[name$='.Unit']").prop("readonly", adjustment).toggleClass("bg-body-secondary", adjustment);
+    $amount.attr("data-enter-skip", adjustment ? null : "")
+      .attr("placeholder", behavior === "9" ? "±消費税" : adjustment ? "±金額" : "自動");
+    if (adjustment) {
+      $row.find("input[name$='.Quantity']").val(1);
+      $row.find("input[name$='.UnitPrice']").val(0);
+    } else if (wasAdjustment) {
+      $row.find("input[name$='.UnitPrice'], input[name$='.RelatedSlipNumber']").val("");
+      $amount.val("");
+    }
+  }
+
   // 区分によって、商品を選ぶ行と品名を入力する行を切り替える。
   $body.on("change", ".js-category", function () {
     var $row = $(this).closest("tr");
@@ -168,6 +190,7 @@
     if (String($option.data("behavior")) === "3") {
       $row.find("input[name$='.UnitPrice']").val(0);
     }
+    applyAdjustment($row);
     schedulePreview();
   });
 
@@ -187,6 +210,7 @@
   });
 
   $body.on("input", ".js-amount", schedulePreview);
+  $body.children("tr").each(function () { applyAdjustment($(this)); });
   // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
   $form.on("change", ".js-order-date", schedulePreview);
   $form.on("lookup:selected lookup:cleared", ".js-customer", schedulePreview);

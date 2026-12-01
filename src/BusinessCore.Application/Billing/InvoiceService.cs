@@ -149,9 +149,7 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
             slips.Select(s => new InvoiceModelSlip(
                 s.SlipNumber, s.SalesDate!.Value, s.CustomerId == customer.Id ? null : customerNames[s.CustomerId],
                 s.Lines.OrderBy(l => l.LineNo)
-                    .Select(l => new DeliveryNoteLine(
-                        l.LineNo, string.Empty, l.ProductName, l.Quantity, l.Unit, l.UnitPrice, l.Amount,
-                        l.TaxCategory == TaxCategory.Reduced))
+                    .Select(l => ReportLines.From(l, string.Empty))
                     .ToList())).ToList(),
             receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
                 r.ReceiptDate,

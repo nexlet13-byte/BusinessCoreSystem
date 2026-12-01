@@ -95,6 +95,11 @@ public sealed class LineCategoryService(IAppDbContext db)
             throw new DomainException("伝票に合う扱いを選んでください（入金の区分は「入金：」で始まる扱い）。");
         }
 
+        if (input.Behavior.IsAdjustment() && input.SlipKind != SlipKind.Sales)
+        {
+            throw new DomainException("金額調整・消費税調整の扱いは、売上の区分だけで使えます。");
+        }
+
         category.SlipKind = input.SlipKind;
         category.Code = code;
         category.Name = input.Name.Trim();

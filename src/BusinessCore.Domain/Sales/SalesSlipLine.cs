@@ -36,6 +36,12 @@ public class SalesSlipLine
 
     /// <summary>税抜金額（円）。</summary>
     public decimal Amount { get; set; }
+
+    /// <summary>消費税調整の行で、直接加減する消費税（円）。ほかの行は0。</summary>
+    public decimal TaxDelta { get; set; }
+
+    /// <summary>調整の行で、調整する元の伝票番号。</summary>
+    public string? RelatedSlipNumber { get; set; }
 }
 
 /// <summary>伝票の税率ごとの金額と消費税。計上した時点の値を保存し、後から計算し直さない。</summary>
@@ -55,4 +61,7 @@ public class SalesSlipTax
 
     /// <summary>手入力した消費税か（伝票単位のみ）。</summary>
     public bool IsAdjusted { get; set; }
+
+    /// <summary><see cref="TaxAmount"/> のうち、消費税調整の行で加減した額。</summary>
+    public decimal AdjustmentAmount { get; set; }
 }

@@ -1489,6 +1489,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasComment("請求日（締めの対象を決める）");
 
+                    b.Property<int?>("CorrectionOfId")
+                        .HasColumnType("int")
+                        .HasComment("訂正後の伝票の場合の元の伝票");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1602,6 +1606,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("BillingDate");
 
+                    b.HasIndex("CorrectionOfId");
+
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("DepartmentId");
@@ -1651,7 +1657,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("Behavior")
                         .HasColumnType("int")
                         .HasDefaultValue(1)
-                        .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+                        .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整）");
 
                     b.Property<string>("CategoryName")
                         .IsRequired()
@@ -1685,12 +1691,22 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasComment("数量（赤伝はマイナス）");
 
+                    b.Property<string>("RelatedSlipNumber")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("調整する元の伝票番号");
+
                     b.Property<int>("SalesSlipId")
                         .HasColumnType("int");
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
                         .HasComment("税区分（1=標準、2=軽減、9=非課税）");
+
+                    b.Property<decimal>("TaxDelta")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("消費税調整の行で加減する消費税（円）");
 
                     b.Property<string>("Unit")
                         .IsRequired()
@@ -1721,6 +1737,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AdjustmentAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("消費税のうち、消費税調整の行の額");
 
                     b.Property<decimal>("AmountExcludingTax")
                         .HasPrecision(18)
@@ -2148,6 +2169,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BillingCustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Sales.SalesSlip", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectionOfId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("BusinessCore.Domain.Masters.Customer", null)
                         .WithMany()

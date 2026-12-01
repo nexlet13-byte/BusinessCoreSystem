@@ -214,11 +214,7 @@ public sealed partial class DataSeeder(
 
     private async Task SeedSalesCategoriesAsync(CancellationToken ct)
     {
-        if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Sales, ct))
-        {
-            return;
-        }
-
+        var existing = await db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales).ToListAsync(ct);
         (string Code, string Name, LineBehavior Behavior)[] categories =
         [
             ("01", "売上", LineBehavior.Normal),
@@ -228,8 +224,16 @@ public sealed partial class DataSeeder(
             ("05", "サンプル", LineBehavior.Sample),
             ("06", "送料・手数料", LineBehavior.Fee),
             ("07", "諸口", LineBehavior.Misc),
+            ("08", "金額調整", LineBehavior.AmountAdjust),
+            ("09", "消費税調整", LineBehavior.TaxAdjust),
         ];
-        db.LineCategories.AddRange(categories.Select(c => new LineCategory
+
+        // 区分を登録済みのデータベースには、後から増えた調整の区分だけを足す。
+        var missing = existing.Count == 0
+            ? categories
+            : categories.Where(c => c.Behavior.IsAdjustment()
+                && existing.All(e => e.Code != c.Code && e.Behavior != c.Behavior)).ToArray();
+        db.LineCategories.AddRange(missing.Select(c => new LineCategory
         {
             SlipKind = SlipKind.Sales, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
         }));

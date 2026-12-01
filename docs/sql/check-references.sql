@@ -114,6 +114,10 @@ SELECT N'SalesSlips' AS TableName, N'BillingCustomerId' AS ColumnName, N'Custome
 FROM [SalesSlips] AS x
 WHERE x.[BillingCustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[BillingCustomerId])
 UNION ALL
+SELECT N'SalesSlips' AS TableName, N'CorrectionOfId' AS ColumnName, N'SalesSlips' AS ReferencedTable, x.[Id], x.[CorrectionOfId] AS MissingValue
+FROM [SalesSlips] AS x
+WHERE x.[CorrectionOfId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesSlips] AS r WHERE r.[Id] = x.[CorrectionOfId])
+UNION ALL
 SELECT N'SalesSlips' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
 FROM [SalesSlips] AS x
 WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId])
