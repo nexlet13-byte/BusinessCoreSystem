@@ -82,7 +82,10 @@
                 {
                     <tr data-row="entry">
                         <td>@row.Date.ToString("yyyy/MM/dd")</td>
-                        <td class="font-monospace">@row.EntryNumber</td>
+                        <td class="font-monospace">
+                            <a asp-controller="Journals" asp-action="Entry" asp-route-number="@row.EntryNumber"
+                               class="js-journal">@row.EntryNumber</a>
+                        </td>
                         <td>@row.CounterAccount</td>
                         <td>
                             @row.Description
@@ -110,8 +113,21 @@
     </div>
 }
 
+<div class="modal fade" id="journalModal" tabindex="-1" aria-labelledby="journalModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="journalModalTitle">仕訳の内容</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+            </div>
+            <div class="modal-body"></div>
+        </div>
+    </div>
+</div>
+
 <partial name="_LookupModal" />
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/journal-popup.js" asp-append-version="true"></script>
 }
