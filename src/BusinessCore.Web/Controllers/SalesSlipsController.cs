@@ -42,6 +42,39 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
 
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
+    /// <summary>請求前の伝票の訂正。</summary>
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpGet]
+    public async Task<IActionResult> Correct(int id, CancellationToken ct)
+    {
+        try
+        {
+            var (detail, input) = await service.PrepareCorrectionAsync(id, ct);
+            ViewBag.Detail = detail;
+            return View(input);
+        }
+        catch (DomainException ex)
+        {
+            TempData["Error"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
+
+    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [HttpPost]
+    public async Task<IActionResult> Correct(int id, SlipCorrectionInput input, CancellationToken ct)
+    {
+        var correctedId = 0;
+        if (!await TryExecuteAsync(async () => correctedId = await service.CorrectAsync(id, input, ct)))
+        {
+            ViewBag.Detail = await service.GetDetailAsync(id, ct);
+            return View(input);
+        }
+
+        SetSuccessMessage("訂正しました。元の伝票は赤伝で打ち消し、訂正後の伝票を作りました。");
+        return RedirectToAction(nameof(Details), new { id = correctedId });
+    }
+
     /// <summary>受注を通さない直接売上。</summary>
     [Authorize(Roles = Roles.SalesOrAdmin)]
     [HttpGet]

@@ -42,6 +42,33 @@ public sealed class SalesSlipInput
     public string? OrderRowVersion { get; set; }
 }
 
+/// <summary>請求前の伝票の訂正の入力。</summary>
+public sealed class SlipCorrectionInput
+{
+    public string RowVersion { get; set; } = string.Empty;
+
+    public List<SlipCorrectionLineInput> Lines { get; set; } = [];
+}
+
+public sealed class SlipCorrectionLineInput
+{
+    public int LineNo { get; set; }
+
+    [Display(Name = "数量")]
+    [Required(ErrorMessage = "{0}を入力してください。")]
+    [Range(typeof(decimal), "0", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Quantity { get; set; }
+
+    [Display(Name = "単価")]
+    [Required(ErrorMessage = "{0}を入力してください。")]
+    [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? UnitPrice { get; set; }
+
+    [Display(Name = "金額")]
+    [Range(typeof(decimal), "-999999999", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Amount { get; set; }
+}
+
 public sealed class ShipLineInput
 {
     public int OrderLineNo { get; set; }
@@ -79,4 +106,11 @@ public sealed record SlipReference(int Id, string SlipNumber);
 public sealed record SalesSlipDetail(
     SalesSlip Slip, int? OrderId, string? OrderNumber, string CustomerCode, string CustomerName, string BillingCustomerName,
     string? StaffName, string? DepartmentName, IReadOnlyDictionary<int, string> ProductCodes,
-    SlipReference? ReversalOf, SlipReference? ReversedBy, JournalView? Journal, string RowVersion);
+    SlipReference? ReversalOf, SlipReference? ReversedBy, JournalView? Journal, string RowVersion)
+{
+    /// <summary>訂正後の伝票の場合の元の伝票。</summary>
+    public SlipReference? CorrectionOf { get; init; }
+
+    /// <summary>訂正した場合の訂正後の伝票。</summary>
+    public SlipReference? CorrectedBy { get; init; }
+}

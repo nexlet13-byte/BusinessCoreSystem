@@ -103,8 +103,13 @@ public sealed class SalesOrderLineInput
 
     /// <summary>金額を数量×単価から変える場合だけ入力する（値引きなどもプラスで入力）。</summary>
     [Display(Name = "金額")]
-    [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    [Range(typeof(decimal), "-999999999", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Amount { get; set; }
+
+    /// <summary>売上の調整の行で、調整する元の伝票番号（任意）。</summary>
+    [Display(Name = "元伝票番号")]
+    [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? RelatedSlipNumber { get; set; }
 
     [Display(Name = "数量")]
     [Required(ErrorMessage = "{0}を入力してください。")]

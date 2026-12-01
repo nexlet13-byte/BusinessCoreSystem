@@ -70,7 +70,8 @@ public sealed record ClosingSummary(
         var computed = perInvoice
             .GroupBy(t => (t.TaxCategory, t.TaxRate))
             .Select(g => (g.Key, Amount: g.Sum(t => t.AmountExcludingTax),
-                Tax: Rounding.ToYen(g.Sum(t => t.AmountExcludingTax) * g.Key.TaxRate, rounding)))
+                // 消費税調整の行の額は、端数処理した税額にそのまま加える。
+                Tax: Rounding.ToYen(g.Sum(t => t.AmountExcludingTax) * g.Key.TaxRate, rounding) + g.Sum(t => t.AdjustmentAmount)))
             .ToList();
         var stored = others
             .GroupBy(t => (t.TaxCategory, t.TaxRate))

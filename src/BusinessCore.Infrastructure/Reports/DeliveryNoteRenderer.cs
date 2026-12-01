@@ -172,9 +172,9 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
                 table.Cell().Element(Cell).Text($"{line.LineNo}");
                 table.Cell().Element(Cell).Text(line.ProductCode);
                 table.Cell().Element(Cell).Text(line.IsReducedRate ? $"{line.ProductName} ※" : line.ProductName);
-                table.Cell().Element(Cell).AlignRight().Text(line.Quantity.ToString("#,##0.##"));
-                table.Cell().Element(Cell).Text(line.Unit);
-                table.Cell().Element(Cell).AlignRight().Text(line.UnitPrice.ToString("#,##0.###"));
+                table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.Quantity.ToString("#,##0.##"));
+                table.Cell().Element(Cell).Text(line.IsAdjustment ? string.Empty : line.Unit);
+                table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.UnitPrice.ToString("#,##0.###"));
                 table.Cell().Element(Cell).AlignRight().Text(line.Amount.ToString("N0"));
             }
         });

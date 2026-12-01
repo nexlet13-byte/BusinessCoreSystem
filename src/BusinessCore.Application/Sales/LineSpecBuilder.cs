@@ -1,4 +1,5 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -38,6 +39,11 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 throw new DomainException($"{index + 1}行目：金額は円単位で入力してください。");
             }
 
+            if (!behavior.IsAdjustment() && line.Amount < 0)
+            {
+                throw new DomainException($"{index + 1}行目：金額は0以上で入力してください。");
+            }
+
             if (!behavior.UsesProduct())
             {
                 var name = string.IsNullOrWhiteSpace(line.ProductName) ? null : line.ProductName.Trim();
@@ -48,7 +54,10 @@ public sealed class LineSpecBuilder(IAppDbContext db)
 
                 return new SalesOrderLineSpec(
                     null, name ?? categoryName, string.IsNullOrWhiteSpace(line.Unit) ? "式" : line.Unit.Trim(),
-                    line.Quantity ?? 0, line.UnitPrice ?? -1, line.TaxCategory, behavior, categoryName, line.Amount);
+                    line.Quantity ?? 0, line.UnitPrice ?? -1, line.TaxCategory, behavior, categoryName, line.Amount,
+                    behavior.IsAdjustment() && MasterLookupService.NormalizeCode(line.RelatedSlipNumber) is { Length: > 0 } related
+                        ? related
+                        : null);
             }
 
             if (line.ProductId is not { } productId)
@@ -74,6 +83,18 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         }).ToList();
     }
 
+    /// <summary>入力中の消費税調整の行の額（税区分ごと）。</summary>
+    public async Task<IReadOnlyDictionary<TaxCategory, decimal>> TaxDeltasAsync(
+        IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, CancellationToken ct = default)
+    {
+        var categories = await CategoriesAsync(kind, ct);
+        return input
+            .Where(l => l.Amount is >= -999999999 and <= 999999999
+                && CategoryOf(l, categories, kind).Behavior == LineBehavior.TaxAdjust)
+            .GroupBy(l => l.TaxCategory)
+            .ToDictionary(g => g.Key, g => g.Sum(l => decimal.Truncate(l.Amount!.Value)));
+    }
+
     /// <summary>入力中の明細の金額と税率（合計のプレビュー用）。入力が済んでいない行は無視する。</summary>
     public async Task<IReadOnlyList<TaxableLine>> PreviewAsync(
         IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing,
@@ -86,7 +107,9 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var complete = input
             .Select(l => (Line: l, CategoryOf(l, categories, kind).Behavior))
             .Where(x => x.Line is { Quantity: > 0 and <= 999999, UnitPrice: >= 0 and <= 999999999 }
-                && x.Line.Amount is null or (>= 0 and <= 999999999)
+                && (x.Behavior.IsAdjustment()
+                    ? x.Line.Amount is >= -999999999 and <= 999999999
+                    : x.Line.Amount is null or (>= 0 and <= 999999999))
                 && (x.Line.ProductId is not null || !x.Behavior.UsesProduct()))
             .ToList();
         var productIds = complete.Select(x => x.Line.ProductId).OfType<int>().ToList();
@@ -101,7 +124,9 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         return complete
             .Where(x => !x.Behavior.UsesProduct() || taxes.ContainsKey(x.Line.ProductId!.Value))
             .Select(x => new TaxableLine(
-                SalesOrderLine.AmountOf(x.Line.Quantity!.Value, x.Line.UnitPrice!.Value, rounding, x.Behavior, x.Line.Amount),
+                x.Behavior == LineBehavior.TaxAdjust
+                    ? 0
+                    : SalesOrderLine.AmountOf(x.Line.Quantity!.Value, x.Line.UnitPrice!.Value, rounding, x.Behavior, x.Line.Amount),
                 TaxRateTable.Get(x.Behavior.UsesProduct() ? taxes[x.Line.ProductId!.Value] : x.Line.TaxCategory, date)))
             .ToList();
     }

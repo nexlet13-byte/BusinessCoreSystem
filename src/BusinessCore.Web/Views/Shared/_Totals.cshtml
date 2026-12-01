@@ -12,7 +12,7 @@
             <tr>
                 <th scope="row" class="fw-normal">@line.TaxRate.Label 対象</th>
                 <td class="text-end">@line.AmountExcludingTax.ToString("N0") 円</td>
-                <td class="text-end text-muted">消費税 @line.TaxAmount.ToString("N0") 円</td>
+                <td class="text-end text-muted">消費税 @line.TaxAmount.ToString("N0") 円@(line.AdditionalTax != 0 ? $"（うち調整 {line.AdditionalTax:+#,##0;-#,##0}）" : "")</td>
             </tr>
             if (line.Adjustable && editable)
             {

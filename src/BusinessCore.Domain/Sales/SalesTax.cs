@@ -10,8 +10,11 @@ public sealed record SalesTaxLine(
     TaxRate TaxRate, decimal AmountExcludingTax, decimal CalculatedTax, decimal? EnteredTax,
     bool Adjustable, string? Error, string? Warning)
 {
-    /// <summary>採用する消費税。手入力がエラーの場合は自動計算の値。</summary>
-    public decimal TaxAmount => Adjustable && Error is null ? EnteredTax ?? CalculatedTax : CalculatedTax;
+    /// <summary>消費税調整の行で加減する額。</summary>
+    public decimal AdditionalTax { get; init; }
+
+    /// <summary>採用する消費税。手入力がエラーの場合は自動計算の値。消費税調整の額を加える。</summary>
+    public decimal TaxAmount => (Adjustable && Error is null ? EnteredTax ?? CalculatedTax : CalculatedTax) + AdditionalTax;
 }
 
 public static class SalesTax
@@ -22,7 +25,8 @@ public static class SalesTax
     /// （相手が明細ごとに丸めていても、この幅に収まる）。
     /// </summary>
     public static IReadOnlyList<SalesTaxLine> Calculate(
-        IEnumerable<TaxableLine> lines, TradeSettings settings, IReadOnlyDictionary<TaxCategory, decimal>? entered = null)
+        IEnumerable<TaxableLine> lines, TradeSettings settings, IReadOnlyDictionary<TaxCategory, decimal>? entered = null,
+        IReadOnlyDictionary<TaxCategory, decimal>? additional = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(settings);
@@ -37,7 +41,10 @@ public static class SalesTax
                 decimal? value = adjustable && entered is not null && entered.TryGetValue(summary.TaxRate.Category, out var v) ? v : null;
                 var (error, warning) = value is { } tax ? Check(summary, tax, lineCounts[summary.TaxRate]) : (null, null);
                 return new SalesTaxLine(
-                    summary.TaxRate, summary.AmountExcludingTax, summary.TaxAmount, value, adjustable, error, warning);
+                    summary.TaxRate, summary.AmountExcludingTax, summary.TaxAmount, value, adjustable, error, warning)
+                {
+                    AdditionalTax = additional?.GetValueOrDefault(summary.TaxRate.Category) ?? 0,
+                };
             })
             .ToList();
     }

@@ -40,6 +40,14 @@ public enum LineBehavior
     [Display(Name = "割戻し（金額はマイナス）")]
     Rebate = 7,
 
+    /// <summary>請求後の金額の調整。プラス・マイナスの金額を直接入力し、消費税も計算する。</summary>
+    [Display(Name = "金額調整（±の金額を入力）")]
+    AmountAdjust = 8,
+
+    /// <summary>消費税だけの調整。プラス・マイナスの消費税額を直接入力する。</summary>
+    [Display(Name = "消費税調整（±の消費税を入力）")]
+    TaxAdjust = 9,
+
     // ここから入金の扱い。
     [Display(Name = "入金：現金")]
     Cash = 11,
@@ -82,6 +90,10 @@ public static class LineBehaviorExtensions
         => behavior is LineBehavior.Normal or LineBehavior.Sample or LineBehavior.Return;
 
     public static bool IsReceipt(this LineBehavior behavior) => behavior >= LineBehavior.Cash;
+
+    /// <summary>数量と単価を使わず、金額（または消費税）を直接入力する調整の扱い。売上伝票だけで使う。</summary>
+    public static bool IsAdjustment(this LineBehavior behavior)
+        => behavior is LineBehavior.AmountAdjust or LineBehavior.TaxAdjust;
 
     /// <summary>金額に消費税が含まれ、仮受消費税を戻す入金の扱い。</summary>
     public static bool HasTax(this LineBehavior behavior) => behavior is LineBehavior.ReceiptDiscount or LineBehavior.CashDiscount;

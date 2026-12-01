@@ -7,7 +7,11 @@ public sealed record DeliveryNoteIssuer(
 
 public sealed record DeliveryNoteLine(
     int LineNo, string ProductCode, string ProductName, decimal Quantity, string Unit, decimal UnitPrice, decimal Amount,
-    bool IsReducedRate);
+    bool IsReducedRate)
+{
+    /// <summary>金額調整・消費税調整の行（数量と単価を印字しない）。</summary>
+    public bool IsAdjustment { get; init; }
+}
 
 public sealed record DeliveryNoteTax(string Label, decimal AmountExcludingTax, decimal TaxAmount);
 

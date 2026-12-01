@@ -42,6 +42,9 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.Note).HasMaxLength(200);
         builder.Ignore(s => s.Settings);
         builder.Ignore(s => s.IsReversal);
+        builder.Ignore(s => s.CanCorrect);
+        builder.Property(s => s.CorrectionOfId).HasComment("訂正後の伝票の場合の元の伝票");
+        builder.HasOne<SalesSlip>().WithMany().HasForeignKey(s => s.CorrectionOfId).OnDelete(DeleteBehavior.Restrict);
         builder.Ignore(s => s.AmountIncludingTax);
 
         builder.HasOne<SalesOrder>().WithMany().HasForeignKey(s => s.SalesOrderId).OnDelete(DeleteBehavior.Restrict);
@@ -71,10 +74,12 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasDefaultValue("売上")
             .HasComment("区分名");
         builder.Property(l => l.Behavior).HasDefaultValue(LineBehavior.Normal).ValueGeneratedNever()
-            .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
+            .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整）");
         builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired();
         builder.Property(l => l.Unit).HasMaxLength(10).IsRequired();
         builder.Property(l => l.Quantity).HasComment("数量（赤伝はマイナス）");
+        builder.Property(l => l.TaxDelta).HasPrecision(18, 0).HasComment("消費税調整の行で加減する消費税（円）");
+        builder.Property(l => l.RelatedSlipNumber).HasMaxLength(10).HasComment("調整する元の伝票番号");
         builder.Property(l => l.UnitPrice).HasPrecision(18, 3);
         builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
@@ -92,6 +97,7 @@ internal sealed class SalesSlipTaxConfiguration : IEntityTypeConfiguration<Sales
         builder.Property(t => t.AmountExcludingTax).HasPrecision(18, 0);
         builder.Property(t => t.TaxAmount).HasPrecision(18, 0);
         builder.Property(t => t.IsAdjusted).HasComment("消費税を手入力した");
+        builder.Property(t => t.AdjustmentAmount).HasPrecision(18, 0).HasComment("消費税のうち、消費税調整の行の額");
     }
 }
 
