@@ -10,7 +10,8 @@
 - DB への接続は **マネージド ID**（Microsoft Entra 認証）です。接続文字列にパスワードを書きません。
 - GitHub Actions からのデプロイは **OIDC**（フェデレーション資格情報）です。GitHub にパスワードやシークレットキーを保存しません。
 
-> 前提：Azure アカウント、Azure CLI（`az login` 済み）、GitHub にリポジトリを push 済み。
+> 前提：Azure アカウント、GitHub にリポジトリを push 済み。
+> コマンドは Azure Portal の **Cloud Shell**（Bash）で実行すれば、PC に Azure CLI を入れなくて済みます（ログインも不要）。
 
 ## 1. 変数
 
@@ -59,9 +60,9 @@ az webapp identity assign -g $RG -n $APP
 az webapp config connection-string set -g $RG -n $APP --connection-string-type SQLAzure \
   --settings BusinessCore="Server=tcp:$SQL_SERVER.database.windows.net,1433;Database=$SQL_DB;Authentication=Active Directory Managed Identity;Encrypt=True;"
 
-# アプリ設定：起動時にマイグレーションを適用し、デモ用のサンプルデータを入れる
+# アプリ設定：起動時にマイグレーションを適用し、デモ用のマスタと取引データを入れる
 az webapp config appsettings set -g $RG -n $APP --settings \
-  Database__MigrateOnStartup=true Database__SeedSampleData=true Demo__Enabled=true
+  Database__MigrateOnStartup=true Database__SeedSampleData=true Database__SeedDemoData=true Demo__Enabled=true
 
 az webapp update -g $RG -n $APP --https-only true
 ```
@@ -116,4 +117,4 @@ GitHub リポジトリの **Settings → Secrets and variables → Actions** で
 
 - F1 は一定時間アクセスがないと停止します。最初の表示に数十秒かかることがあります（SQL の自動一時停止からの復帰も含む）。
 - 無料オファーの上限（毎月10万 vCore 秒）を超えると、翌月まで DB が一時停止します。デモ用途なら通常は超えません。
-- 帳票（QuestPDF）を Linux で出すときは日本語フォントの埋め込みが必要です（Phase 1 で対応）。
+- 帳票（PDF）の日本語フォント（Noto Sans JP）はアプリに同梱しているので、追加の設定は要りません。
