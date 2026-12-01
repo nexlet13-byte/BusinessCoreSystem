@@ -25,6 +25,8 @@
 | 出荷・売上 一覧／詳細 | `/SalesSlips`、`/SalesSlips/Details/{id}` | 全員 |
 | 出荷の登録 | `/SalesSlips/Create?orderId={id}`（指定がなければ受注番号を入力） | 管理者・営業 |
 | 仕訳帳 | `/Journals` | 全員 |
+| 総勘定元帳 | `/GeneralLedger` | 全員 |
+| 合計残高試算表 | `/TrialBalance` | 全員 |
 | 直接売上の登録 | `/SalesSlips/Direct` | 管理者・営業 |
 | 伝票の訂正（請求前） | `/SalesSlips/Correct/{id}` | 管理者・営業 |
 | 入金 一覧／詳細 | `/Receipts`、`/Receipts/Details/{id}` | 全員 |

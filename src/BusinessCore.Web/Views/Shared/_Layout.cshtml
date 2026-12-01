@@ -58,9 +58,11 @@
                             </ul>
                         </li>
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Accounts") @Active("Journals")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">経理</a>
+                            <a class="nav-link dropdown-toggle @Active("Accounts") @Active("Journals") @Active("GeneralLedger") @Active("TrialBalance")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">経理</a>
                             <ul class="dropdown-menu">
                                 <li><a class="dropdown-item" asp-controller="Journals" asp-action="Index">仕訳帳</a></li>
+                                <li><a class="dropdown-item" asp-controller="GeneralLedger" asp-action="Index">総勘定元帳</a></li>
+                                <li><a class="dropdown-item" asp-controller="TrialBalance" asp-action="Index">試算表</a></li>
                                 <li><a class="dropdown-item" asp-controller="Accounts" asp-action="Index">勘定科目</a></li>
                             </ul>
                         </li>

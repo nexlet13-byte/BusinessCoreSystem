@@ -1,0 +1,48 @@
+using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Domain.Common;
+using BusinessCore.Web.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BusinessCore.Web.Controllers;
+
+/// <summary>総勘定元帳（得意先を指定すると得意先元帳）。照会だけ。</summary>
+public sealed class GeneralLedgerController(LedgerService service, MasterLookupService lookup) : AppController
+{
+    public async Task<IActionResult> Index(
+        string? accountCode, string? customerCode, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        ViewBag.Accounts = await service.GetAccountsAsync(ct);
+        ViewBag.AccountCode = accountCode;
+        ViewBag.From = from;
+        ViewBag.To = to;
+        ViewBag.CustomerCode = customerCode;
+        var customer = string.IsNullOrWhiteSpace(customerCode)
+            ? null
+            : await lookup.FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
+        ViewBag.Customer = customer;
+
+        LedgerView? result = null;
+        try
+        {
+            var period = await service.ResolvePeriodAsync(from, to, ct);
+            ViewBag.From = period.From;
+            ViewBag.To = period.To;
+            if (!string.IsNullOrWhiteSpace(customerCode) && customer is null)
+            {
+                // 見つからない得意先のまま、全件の元帳を見せない。
+                ModelState.AddModelError(string.Empty, $"得意先コード「{customerCode}」は見つかりません。");
+            }
+            else if (!string.IsNullOrEmpty(accountCode))
+            {
+                result = await service.GetLedgerAsync(accountCode, period, customer?.Id, ct);
+            }
+        }
+        catch (DomainException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+        }
+
+        return View(result);
+    }
+}
