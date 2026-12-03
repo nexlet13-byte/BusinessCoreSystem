@@ -59,6 +59,21 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     }
 }
 
+internal sealed class ProductUnitConfiguration : IEntityTypeConfiguration<ProductUnit>
+{
+    public void Configure(EntityTypeBuilder<ProductUnit> builder)
+    {
+        builder.ToTable("ProductUnits", t => t.HasComment("商品の販売単位（基準単位のほかの単位と換算数量）"));
+        builder.ConfigureAudit();
+        builder.HasIndex(u => new { u.ProductId, u.UnitId }).IsUnique();
+        builder.Property(u => u.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasComment("換算数量（この単位1つが基準単位いくつか）");
+        builder.Property(u => u.UnitPrice).HasPrecision(18, 3).HasComment("この単位の単価（税抜）。空なら基準単価×換算数量");
+        builder.Property(u => u.DisplayOrder).HasComment("表示順");
+        builder.HasOne<Product>().WithMany().HasForeignKey(u => u.ProductId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(u => u.UnitId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<CompanyProfile>
 {
     public void Configure(EntityTypeBuilder<CompanyProfile> builder)

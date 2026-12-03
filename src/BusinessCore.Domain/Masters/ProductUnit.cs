@@ -1,0 +1,73 @@
+using BusinessCore.Domain.Common;
+
+namespace BusinessCore.Domain.Masters;
+
+/// <summary>
+/// 商品の販売単位。基準単位（<see cref="Product.UnitId"/>）のほかに、ボールやケースなどを登録する。
+/// 換算数量は「この単位1つが、基準単位いくつか」。
+/// </summary>
+public class ProductUnit : AuditableEntity
+{
+    /// <summary>1つの商品に登録できる単位の数（基準単位を含む）。</summary>
+    public const int MaxCount = 4;
+
+    public const int ConversionDecimalPlaces = 3;
+
+    public const decimal MaxConversion = 999_999.999m;
+
+    public int ProductId { get; set; }
+
+    public int UnitId { get; set; }
+
+    /// <summary>換算数量（基準単位の数）。</summary>
+    public decimal ConversionQuantity { get; set; }
+
+    /// <summary>この単位の単価（税抜）。空なら「基準単価 × 換算数量」。</summary>
+    public decimal? UnitPrice { get; set; }
+
+    public int DisplayOrder { get; set; }
+
+    /// <summary>この単位の単価。登録がなければ、基準単価に換算数量を掛ける。</summary>
+    public decimal PriceFor(decimal baseUnitPrice)
+        => UnitPrice ?? Math.Round(baseUnitPrice * ConversionQuantity, UnitPriceDecimalPlaces, MidpointRounding.AwayFromZero);
+
+    private const int UnitPriceDecimalPlaces = 3;
+
+    /// <summary>
+    /// 追加する単位の組み合わせを確認する。
+    /// </summary>
+    /// <param name="baseUnitId">基準単位。</param>
+    /// <param name="units">基準単位のほかに登録する単位。</param>
+    public static void Validate(int baseUnitId, IReadOnlyList<(int UnitId, decimal ConversionQuantity, decimal? UnitPrice)> units)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        if (units.Count > MaxCount - 1)
+        {
+            throw new DomainException($"単位は基準単位を含めて{MaxCount}つまで登録できます。");
+        }
+
+        if (units.Select(u => u.UnitId).Distinct().Count() != units.Count)
+        {
+            throw new DomainException("同じ単位を2回登録することはできません。");
+        }
+
+        foreach (var (unitId, conversion, price) in units)
+        {
+            if (unitId == baseUnitId)
+            {
+                throw new DomainException("基準単位は、追加の単位に登録できません。");
+            }
+
+            if (conversion is <= 0 or > MaxConversion || Math.Round(conversion, ConversionDecimalPlaces) != conversion)
+            {
+                throw new DomainException(
+                    $"換算数量は0より大きく、{MaxConversion:#,##0.###}以下の、小数{ConversionDecimalPlaces}桁までで入力してください。");
+            }
+
+            if (price is { } p && (p < 0 || Math.Round(p, UnitPriceDecimalPlaces) != p))
+            {
+                throw new DomainException($"単価は0以上の、小数{UnitPriceDecimalPlaces}桁までで入力してください。");
+            }
+        }
+    }
+}

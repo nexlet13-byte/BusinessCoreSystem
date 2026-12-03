@@ -18,6 +18,8 @@ erDiagram
     SalesOrders ||--|{ SalesOrderLines : "明細"
     SalesOrders ||--o{ SalesOrderTaxAdjustments : "消費税の手入力"
     Units ||--o{ Products : "単位"
+    Products ||--o{ ProductUnits : "販売単位"
+    Units ||--o{ ProductUnits : "単位"
     Products ||--o{ SalesOrderLines : "商品"
     SalesOrders ||--o{ SalesSlips : "分割出荷"
     SalesSlips ||--|{ SalesSlipLines : "明細"
@@ -201,6 +203,19 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | UnitId | int |  | FK → Units | 単位 |
 
 一意制約：(Code)
+
+#### ProductUnits（商品の販売単位（基準単位のほかの単位と換算数量））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ProductId | int |  | FK → Products | 商品 |
+| UnitId | int |  | FK → Units | 単位 |
+| ConversionQuantity | decimal(18,3) |  |  | 換算数量（この単位1つが基準単位いくつか） |
+| UnitPrice | decimal(18,3) | ○ |  | この単位の単価（税抜）。空なら基準単価×換算数量 |
+| DisplayOrder | int |  |  | 表示順 |
+
+一意制約：(ProductId, UnitId)
 
 #### Units（単位マスタ）
 

@@ -10,7 +10,7 @@
 | ホーム | `/` | 全員 |
 | 得意先 一覧／登録／編集 | `/Customers`、`/Customers/Create`、`/Customers/Edit/{id}` | 照会は全員、登録・編集は管理者・営業 |
 | 納入先 一覧／登録／編集 | `/DeliveryDestinations` | 同上 |
-| 商品 一覧／登録／編集 | `/Products` | 同上 |
+| 商品 一覧／登録／編集（販売単位と換算数量を含む） | `/Products` | 同上 |
 | 単位 一覧／登録／編集 | `/Units` | 同上 |
 | 部署 一覧／登録／編集 | `/Departments` | 照会は全員、登録・編集は管理者 |
 | 社員 一覧／登録／編集 | `/Employees` | 同上 |

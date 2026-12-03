@@ -65,9 +65,10 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
 
     private async Task<IActionResult> FormViewAsync(string viewName, ProductInput input, CancellationToken ct)
     {
-        ViewBag.UnitItem = input.UnitId is { } unitId
-            ? (await lookup.GetByIdsAsync(LookupType.Unit, [unitId], ct)).GetValueOrDefault(unitId)
-            : null;
+        var unitIds = input.Units.Select(u => u.UnitId).Append(input.UnitId).OfType<int>().Distinct().ToList();
+        var units = await lookup.GetByIdsAsync(LookupType.Unit, unitIds, ct);
+        ViewBag.UnitItem = input.UnitId is { } unitId ? units.GetValueOrDefault(unitId) : null;
+        ViewBag.UnitItems = units;
         return View(viewName, input);
     }
 }

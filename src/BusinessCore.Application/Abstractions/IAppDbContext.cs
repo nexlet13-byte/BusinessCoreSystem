@@ -16,6 +16,7 @@ public interface IAppDbContext
     DbSet<Customer> Customers { get; }
 
     DbSet<Product> Products { get; }
+    DbSet<ProductUnit> ProductUnits { get; }
 
     DbSet<CompanyProfile> CompanyProfiles { get; }
 

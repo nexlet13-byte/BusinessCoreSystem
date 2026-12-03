@@ -16,6 +16,7 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     public DbSet<Customer> Customers => Set<Customer>();
 
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductUnit> ProductUnits => Set<ProductUnit>();
 
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
 
