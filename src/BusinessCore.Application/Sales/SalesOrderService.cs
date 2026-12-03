@@ -89,7 +89,8 @@ public sealed class SalesOrderService(
                     order.DeliveryAddress, order.DeliveryPhone),
             lines.Select(l => new SalesOrderLineDetail(
                 l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
-                l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity, l.CategoryName, l.LostQuantity)).ToList(),
+                l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity, l.CategoryName, l.LostQuantity,
+                l.BaseUnit, l.ConversionQuantity)).ToList(),
             totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion));
     }
 
@@ -143,6 +144,7 @@ public sealed class SalesOrderService(
                 {
                     LineCategoryId = CategoryIdOf(l), ProductId = l.ProductId, Quantity = l.Quantity, UnitPrice = l.UnitPrice,
                     ProductName = l.ProductId is null ? l.ProductName : null, Unit = l.ProductId is null ? l.Unit : null,
+                    ProductUnit = l.ProductId is null ? null : l.Unit, ConversionQuantity = l.ProductId is null ? null : l.ConversionQuantity,
                     TaxCategory = l.TaxCategory, Amount = l.IsAmountOverridden ? Math.Abs(l.Amount) : null,
                 })
                 .ToList(),

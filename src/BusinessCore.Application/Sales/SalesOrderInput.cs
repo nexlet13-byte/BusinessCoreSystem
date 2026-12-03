@@ -98,6 +98,16 @@ public sealed class SalesOrderLineInput
     [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Unit { get; set; }
 
+    /// <summary>商品の行で選んだ単位の名称。空なら基準単位。</summary>
+    [Display(Name = "単位")]
+    [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? ProductUnit { get; set; }
+
+    /// <summary>商品の行の換算数量（選んだ単位1つが基準単位いくつか）。空ならマスタの値。</summary>
+    [Display(Name = "換算数量")]
+    [Range(typeof(decimal), "0.001", "999999.999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? ConversionQuantity { get; set; }
+
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 

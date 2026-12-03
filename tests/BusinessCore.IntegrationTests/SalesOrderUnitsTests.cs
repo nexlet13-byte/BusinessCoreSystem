@@ -1,0 +1,159 @@
+using System.Net;
+using System.Text.Json;
+using BusinessCore.Domain.Sales;
+using BusinessCore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BusinessCore.IntegrationTests;
+
+public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+{
+    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
+    }
+
+    private async Task<HttpClient> ClientAsync()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        return client;
+    }
+
+    /// <summary>緑茶（箱が基準単位。ケース＝12箱、14,400円）の1行の受注。</summary>
+    private async Task<Dictionary<string, string>> OrderFormAsync(string? unit, string? conversion, string quantity = "2", string price = "14400")
+    {
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var tea = await QueryAsync(db => db.Products.Where(p => p.Code == "P-1002").Select(p => p.Id).SingleAsync());
+        var form = new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}",
+            ["OrderDate"] = "2027-01-20",
+            ["Lines[0].ProductId"] = $"{tea}",
+            ["Lines[0].Quantity"] = quantity,
+            ["Lines[0].UnitPrice"] = price,
+        };
+        if (unit is not null)
+        {
+            form["Lines[0].ProductUnit"] = unit;
+        }
+
+        if (conversion is not null)
+        {
+            form["Lines[0].ConversionQuantity"] = conversion;
+        }
+
+        return form;
+    }
+
+    private async Task<HttpResponseMessage> PostOrderAsync(HttpClient client, Dictionary<string, string> form)
+    {
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        return await client.PostFormAsync("/SalesOrders/Create", token, form);
+    }
+
+    private static int IdFrom(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        return int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+    }
+
+    [Fact]
+    public async Task 商品の検索結果に販売単位の一覧が付く()
+    {
+        var client = await ClientAsync();
+
+        var json = await client.GetStringAsync(new Uri("/Lookup/ByCode?type=Product&code=P-1002", UriKind.Relative));
+        var units = JsonDocument.Parse(json).RootElement.GetProperty("units");
+
+        Assert.Equal(2, units.GetArrayLength());
+        Assert.Equal(("箱", 1m, 1280m), (units[0].GetProperty("name").GetString(), units[0].GetProperty("conversionQuantity").GetDecimal(), units[0].GetProperty("unitPrice").GetDecimal()));
+        // ケースは登録した単価、ペーパーフィルターのケースは基準単価×換算数量。
+        Assert.Equal(("ケース", 12m, 14400m), (units[1].GetProperty("name").GetString(), units[1].GetProperty("conversionQuantity").GetDecimal(), units[1].GetProperty("unitPrice").GetDecimal()));
+        var filter = JsonDocument.Parse(await client.GetStringAsync(new Uri("/Lookup/ByCode?type=Product&code=P-2003", UriKind.Relative)));
+        Assert.Equal(1050m, filter.RootElement.GetProperty("units")[1].GetProperty("unitPrice").GetDecimal());
+    }
+
+    [Fact]
+    public async Task ケースで受注すると受注残は基準単位で持つ()
+    {
+        var client = await ClientAsync();
+
+        var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "12")));
+
+        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        Assert.Equal(("ケース", "箱", 12m), (line.Unit, line.BaseUnit, line.ConversionQuantity));
+        Assert.Equal((2m, 24m, 24m, 28_800m), (line.Quantity, line.BaseQuantity, line.RemainingQuantity, line.Amount));
+        var details = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesOrders/Details/{id}", UriKind.Relative)));
+        Assert.Contains("（24箱）", details, StringComparison.Ordinal);
+        Assert.Contains("24箱", details, StringComparison.Ordinal);
+
+        // 変更の画面には選んだ単位と換算数量が入る。
+        var edit = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesOrders/Edit/{id}", UriKind.Relative)));
+        Assert.Matches("<option value=\"ケース\"[^>]*selected", edit);
+    }
+
+    [Fact]
+    public async Task 換算数量は明細で変更できる()
+    {
+        var client = await ClientAsync();
+
+        var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "10", price: "12000")));
+
+        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        Assert.Equal((10m, 20m), (line.ConversionQuantity, line.BaseQuantity));
+    }
+
+    [Fact]
+    public async Task 単位を指定しなければ基準単位で換算数量は1()
+    {
+        var client = await ClientAsync();
+
+        var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync(null, null, price: "1280")));
+
+        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        Assert.Equal(("箱", "箱", 1m), (line.Unit, line.BaseUnit, line.ConversionQuantity));
+    }
+
+    [Fact]
+    public async Task 登録されていない単位や基準単位の換算数量の変更は受け付けない()
+    {
+        var client = await ClientAsync();
+
+        var unknown = await PostOrderAsync(client, await OrderFormAsync("ボール", "6"));
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+        Assert.Contains("「ボール」は、この商品に登録されていません。", WebUtility.HtmlDecode(await unknown.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+
+        var baseUnit = await PostOrderAsync(client, await OrderFormAsync("箱", "12"));
+        Assert.Contains("基準単位の換算数量は1です。", WebUtility.HtmlDecode(await baseUnit.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ケースの受注を端数のケースで出荷しても残りは基準単位で正確()
+    {
+        var client = await ClientAsync();
+        var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "12")));
+        var order = await QueryAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.Id == id));
+
+        // 0.25ケース（3箱）を出荷する。
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Create?orderId={id}");
+        var response = await client.PostFormAsync("/SalesSlips/Create", token, new Dictionary<string, string>
+        {
+            ["OrderId"] = $"{id}",
+            ["ShipmentDate"] = "2027-01-25",
+            ["OrderRowVersion"] = WebClientExtensions.RowVersionOf(html.Replace("name=\"OrderRowVersion\"", "name=\"RowVersion\"", StringComparison.Ordinal)),
+            ["Lines[0].OrderLineNo"] = "1",
+            ["Lines[0].Quantity"] = "0.25",
+        });
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+
+        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == order.Id))).Lines[0];
+        Assert.Equal((3m, 21m), (line.ShippedQuantity, line.RemainingQuantity));
+        var status = await QueryAsync(db => db.SalesOrders.Where(o => o.Id == id).Select(o => o.Status).SingleAsync());
+        Assert.Equal(SalesOrderStatus.PartiallyShipped, status);
+    }
+}

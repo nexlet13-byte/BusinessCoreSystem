@@ -28,7 +28,8 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var categories = await CategoriesAsync(kind, ct);
         var productIds = input.Select(l => l.ProductId).OfType<int>().Distinct().ToList();
         var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
-        var unitIds = products.Values.Select(p => p.UnitId).ToList();
+        var extraUnits = await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId)).ToListAsync(ct);
+        var unitIds = products.Values.Select(p => p.UnitId).Concat(extraUnits.Select(u => u.UnitId)).Distinct().ToList();
         var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
         return input.Select((line, index) =>
@@ -72,15 +73,52 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 throw new DomainException($"{index + 1}行目：選択した商品は使えません。");
             }
 
+            var baseUnit = before?.BaseUnit is { Length: > 0 } ? before.BaseUnit : units[product!.UnitId];
+            var (unit, conversion) = ChooseUnit(line, index + 1, before, baseUnit, productId, extraUnits, units);
             return new SalesOrderLineSpec(
                 productId,
                 before?.ProductName ?? product!.Name,
-                before?.Unit ?? units[product!.UnitId],
+                unit,
                 line.Quantity ?? 0,
                 line.UnitPrice ?? -1,
                 before?.TaxCategory ?? product!.TaxCategory,
-                behavior, categoryName, line.Amount);
+                behavior, categoryName, line.Amount,
+                ConversionQuantity: conversion, BaseUnit: baseUnit);
         }).ToList();
+    }
+
+    /// <summary>
+    /// 商品の行の単位と換算数量。単位の指定がなければ基準単位。
+    /// 基準単位の換算数量は1。ほかの単位は、入力した換算数量（空ならマスタの値）。
+    /// </summary>
+    private static (string Unit, decimal Conversion) ChooseUnit(
+        SalesOrderLineInput line, int lineNo, SalesOrderLine? before, string baseUnit, int productId,
+        IReadOnlyList<ProductUnit> extraUnits, Dictionary<int, string> units)
+    {
+        var chosen = string.IsNullOrWhiteSpace(line.ProductUnit) ? null : line.ProductUnit.Trim();
+        if (chosen is null || chosen == baseUnit)
+        {
+            if (line.ConversionQuantity is { } given && given != 1)
+            {
+                throw new DomainException($"{lineNo}行目：基準単位の換算数量は1です。");
+            }
+
+            return (baseUnit, 1);
+        }
+
+        var master = extraUnits.FirstOrDefault(u => u.ProductId == productId && units[u.UnitId] == chosen);
+        if (master is null)
+        {
+            // 変更前の明細と同じ単位なら、マスタから外れていても引き継ぐ。
+            if (before is not null && before.Unit == chosen)
+            {
+                return (chosen, line.ConversionQuantity ?? before.ConversionQuantity);
+            }
+
+            throw new DomainException($"{lineNo}行目：単位「{chosen}」は、この商品に登録されていません。");
+        }
+
+        return (chosen, line.ConversionQuantity ?? master.ConversionQuantity);
     }
 
     /// <summary>入力中の消費税調整の行の額（税区分ごと）。</summary>

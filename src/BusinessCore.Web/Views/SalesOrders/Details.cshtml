@@ -1,5 +1,10 @@
 @using BusinessCore.Application.Sales
 @model SalesOrderDetail
+@functions {
+    // 出荷済・受注残・失注は基準単位。単位が違う明細は、基準単位の名称を付けて見分ける。
+    static string BaseQuantity(decimal value, BusinessCore.Application.Sales.SalesOrderLineDetail line)
+        => value.ToString("#,##0.##") + (line.ConversionQuantity != 1 ? line.BaseUnit : string.Empty);
+}
 @{
     ViewData["Title"] = $"受注 {Model.OrderNumber}";
     var canEdit = (User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin)) && Model.CanModify;
@@ -95,15 +100,21 @@
                     <td>@l.LineNo</td>
                     <td>@l.CategoryName</td>
                     <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
-                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
+                    <td class="text-end">
+                        @l.Quantity.ToString("#,##0.##")
+                        @if (l.ConversionQuantity != 1)
+                        {
+                            <div class="small text-muted">（@((l.Quantity * l.ConversionQuantity).ToString("#,##0.##"))@l.BaseUnit）</div>
+                        }
+                    </td>
                     <td>@l.Unit</td>
                     <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
                     <td>@l.TaxCategory.DisplayName()</td>
                     <td class="text-end">@l.Amount.ToString("N0")</td>
-                    <td class="text-end">@l.ShippedQuantity.ToString("#,##0.##")</td>
-                    <td class="text-end">@l.RemainingQuantity.ToString("#,##0.##")</td>
+                    <td class="text-end">@BaseQuantity(l.ShippedQuantity, l)</td>
+                    <td class="text-end">@BaseQuantity(l.RemainingQuantity, l)</td>
                     <td class="text-end text-nowrap">
-                        @(l.LostQuantity > 0 ? l.LostQuantity.ToString("#,##0.##") : "")
+                        @(l.LostQuantity > 0 ? BaseQuantity(l.LostQuantity, l) : "")
                         @if (canLose && notCancelled && (l.RemainingQuantity > 0 || l.LostQuantity > 0))
                         {
                             var restore = l.LostQuantity > 0;
