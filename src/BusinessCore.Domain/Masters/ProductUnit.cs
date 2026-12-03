@@ -34,6 +34,21 @@ public class ProductUnit : AuditableEntity
     private const int UnitPriceDecimalPlaces = 3;
 
     /// <summary>
+    /// 基準単位の数量を、換算数量で割った整数の単位と、残りの基準単位に分ける。丸めないので、端数で本当の残りが分からなくならない。
+    /// 例：38本を24本入りで分けると、1ケースと14本。
+    /// </summary>
+    public static (decimal Units, decimal Remainder) Split(decimal baseQuantity, decimal conversionQuantity)
+    {
+        if (conversionQuantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(conversionQuantity), conversionQuantity, "換算数量は0より大きい値にしてください。");
+        }
+
+        var units = Math.Truncate(baseQuantity / conversionQuantity);
+        return (units, baseQuantity - units * conversionQuantity);
+    }
+
+    /// <summary>
     /// 追加する単位の組み合わせを確認する。
     /// </summary>
     /// <param name="baseUnitId">基準単位。</param>

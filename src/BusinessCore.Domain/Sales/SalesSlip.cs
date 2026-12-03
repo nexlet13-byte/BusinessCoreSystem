@@ -214,8 +214,9 @@ public class SalesSlip : AuditableEntity
                 throw new DomainException($"受注{orderLineNo}行目：出荷数量は小数第2位までで入力してください。");
             }
 
-            order.RecordShipment(orderLineNo, quantity);
-            var source = order.Lines.Single(l => l.LineNo == orderLineNo);
+            var source = order.Lines.SingleOrDefault(l => l.LineNo == orderLineNo)
+                ?? throw new DomainException($"受注に {orderLineNo} 行目はありません。");
+            order.RecordShipment(orderLineNo, quantity * source.ConversionQuantity);
             slip.Lines.Add(new SalesSlipLine
             {
                 LineNo = slip.Lines.Count + 1,
@@ -226,6 +227,8 @@ public class SalesSlip : AuditableEntity
                 IsAmountOverridden = source.IsAmountOverridden && quantity == source.Quantity,
                 ProductName = source.ProductName,
                 Unit = source.Unit,
+                BaseUnit = source.BaseUnit,
+                ConversionQuantity = source.ConversionQuantity,
                 Quantity = quantity,
                 UnitPrice = source.UnitPrice,
                 TaxCategory = source.TaxCategory,
@@ -305,6 +308,8 @@ public class SalesSlip : AuditableEntity
                 ProductId = line.ProductId,
                 ProductName = line.ProductName,
                 Unit = line.Unit,
+                BaseUnit = line.BaseUnit ?? line.Unit,
+                ConversionQuantity = line.ConversionQuantity,
                 CategoryName = line.CategoryName,
                 Behavior = line.Behavior,
                 TaxCategory = line.TaxCategory,
@@ -463,7 +468,7 @@ public class SalesSlip : AuditableEntity
             Lines = Lines.Select(l => new SalesSlipLine
             {
                 LineNo = l.LineNo, OrderLineNo = l.OrderLineNo, ProductId = l.ProductId, ProductName = l.ProductName,
-                Unit = l.Unit, CategoryName = l.CategoryName, Behavior = l.Behavior, IsAmountOverridden = l.IsAmountOverridden,
+                Unit = l.Unit, BaseUnit = l.BaseUnit, ConversionQuantity = l.ConversionQuantity, CategoryName = l.CategoryName, Behavior = l.Behavior, IsAmountOverridden = l.IsAmountOverridden,
                 Quantity = -l.Quantity, UnitPrice = l.UnitPrice, TaxCategory = l.TaxCategory, Amount = -l.Amount,
                 TaxDelta = -l.TaxDelta, RelatedSlipNumber = l.RelatedSlipNumber,
             }).ToList(),
@@ -545,6 +550,8 @@ public class SalesSlip : AuditableEntity
                 ProductId = source.ProductId,
                 ProductName = source.ProductName,
                 Unit = source.Unit,
+                BaseUnit = source.BaseUnit,
+                ConversionQuantity = source.ConversionQuantity,
                 CategoryName = source.CategoryName,
                 Behavior = source.Behavior,
                 TaxCategory = source.TaxCategory,
@@ -579,7 +586,7 @@ public class SalesSlip : AuditableEntity
         {
             foreach (var line in corrected.Lines)
             {
-                order.RecordShipment(line.OrderLineNo, line.Quantity);
+                order.RecordShipment(line.OrderLineNo, line.BaseQuantity);
             }
         }
 
@@ -610,7 +617,7 @@ public class SalesSlip : AuditableEntity
         ArgumentNullException.ThrowIfNull(order);
         foreach (var line in Lines)
         {
-            order.CancelShipment(line.OrderLineNo, line.Quantity);
+            order.CancelShipment(line.OrderLineNo, line.BaseQuantity);
         }
     }
 

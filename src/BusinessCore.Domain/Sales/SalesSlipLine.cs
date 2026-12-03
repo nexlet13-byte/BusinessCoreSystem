@@ -28,7 +28,16 @@ public class SalesSlipLine
 
     public string Unit { get; set; } = string.Empty;
 
+    /// <summary>基準単位の名称。</summary>
+    public string BaseUnit { get; set; } = string.Empty;
+
+    /// <summary>換算数量。伝票の単位1つが、基準単位いくつか。</summary>
+    public decimal ConversionQuantity { get; set; } = 1;
+
     public decimal Quantity { get; set; }
+
+    /// <summary>基準単位での数量。赤伝はマイナス。</summary>
+    public decimal BaseQuantity => Quantity * ConversionQuantity;
 
     public decimal UnitPrice { get; set; }
 

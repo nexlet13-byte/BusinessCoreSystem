@@ -1421,6 +1421,12 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("税抜金額（円）");
 
+                    b.Property<string>("BaseUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("基準単位の名称");
+
                     b.Property<int>("Behavior")
                         .HasColumnType("int")
                         .HasDefaultValue(1)
@@ -1434,6 +1440,13 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("受注")
                         .HasComment("区分名（受注時点）");
 
+                    b.Property<decimal>("ConversionQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(1m)
+                        .HasComment("換算数量（受注した単位1つが基準単位いくつか）");
+
                     b.Property<bool>("IsAmountOverridden")
                         .HasColumnType("bit")
                         .HasComment("金額を直接変えた");
@@ -1442,9 +1455,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("LostQuantity")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
-                        .HasComment("失注にした数量");
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("失注にした数量（基準単位）");
 
                     b.Property<int?>("ProductId")
                         .HasColumnType("int");
@@ -1463,8 +1476,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ShippedQuantity")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("出荷済みの数量（基準単位）");
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
@@ -1473,7 +1487,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("受注した単位（数量と単価はこの単位）");
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 3)
@@ -1491,9 +1506,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         {
                             t.HasComment("受注明細");
 
+                            t.HasCheckConstraint("CK_SalesOrderLines_Conversion", "[ConversionQuantity] > 0");
+
                             t.HasCheckConstraint("CK_SalesOrderLines_Quantity", "[Quantity] > 0");
 
-                            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity]");
+                            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity] * [ConversionQuantity]");
                         });
                 });
 
@@ -1716,6 +1733,12 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("税抜金額（円）");
 
+                    b.Property<string>("BaseUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("基準単位の名称");
+
                     b.Property<int>("Behavior")
                         .HasColumnType("int")
                         .HasDefaultValue(1)
@@ -1728,6 +1751,13 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("売上")
                         .HasComment("区分名");
+
+                    b.Property<decimal>("ConversionQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(1m)
+                        .HasComment("換算数量（伝票の単位1つが基準単位いくつか）");
 
                     b.Property<bool>("IsAmountOverridden")
                         .HasColumnType("bit")
