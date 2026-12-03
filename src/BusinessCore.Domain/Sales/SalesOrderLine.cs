@@ -77,6 +77,19 @@ public class SalesOrderLine
         return behavior.IsNegative() ? -amount : amount;
     }
 
+    /// <summary>基準単位の数量に対する金額。受注の単価を基準単位あたりに直して掛け、最後に1回だけ端数処理する。</summary>
+    public decimal AmountOfBaseQuantity(decimal baseQuantity, RoundingMode rounding)
+    {
+        if (Behavior == LineBehavior.Sample)
+        {
+            return 0;
+        }
+
+        // 先に掛けてから割る（単価を先に割ると、1/3 のような割り切れない値の丸めで、全量でも金額が合わなくなる）。
+        var amount = Rounding.ToYen(baseQuantity * UnitPrice / ConversionQuantity, rounding);
+        return Behavior.IsNegative() ? -amount : amount;
+    }
+
     internal void Apply(SalesOrderLineSpec spec, RoundingMode rounding)
     {
         ProductId = spec.ProductId;

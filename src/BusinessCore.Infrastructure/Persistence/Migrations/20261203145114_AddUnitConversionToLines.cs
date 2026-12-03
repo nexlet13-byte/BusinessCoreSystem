@@ -14,6 +14,20 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                 name: "CK_SalesOrderLines_Shipped",
                 table: "SalesOrderLines");
 
+            migrationBuilder.AlterColumn<decimal>(
+                name: "Quantity",
+                table: "SalesSlipLines",
+                type: "decimal(18,5)",
+                precision: 18,
+                scale: 5,
+                nullable: false,
+                comment: "数量（赤伝はマイナス）",
+                oldClrType: typeof(decimal),
+                oldType: "decimal(18,2)",
+                oldPrecision: 18,
+                oldScale: 2,
+                oldComment: "数量（赤伝はマイナス）");
+
             migrationBuilder.AddColumn<string>(
                 name: "BaseUnit",
                 table: "SalesSlipLines",
@@ -131,6 +145,20 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
             migrationBuilder.DropColumn(
                 name: "ConversionQuantity",
                 table: "SalesOrderLines");
+
+            migrationBuilder.AlterColumn<decimal>(
+                name: "Quantity",
+                table: "SalesSlipLines",
+                type: "decimal(18,2)",
+                precision: 18,
+                scale: 2,
+                nullable: false,
+                comment: "数量（赤伝はマイナス）",
+                oldClrType: typeof(decimal),
+                oldType: "decimal(18,5)",
+                oldPrecision: 18,
+                oldScale: 5,
+                oldComment: "数量（赤伝はマイナス）");
 
             migrationBuilder.AlterColumn<string>(
                 name: "Unit",

@@ -211,4 +211,67 @@ public class UnitConversionTests
 
         Assert.Contains("48本", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void 割り切れない単価でも全量を違う単位で出荷すれば受注の金額になる()
+    {
+        // 1ケース（3箱入り）1,000円。3箱で出荷すると、箱の単価は 333.333… 円で割り切れない。
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null,
+            [new SalesOrderLineSpec(1, "商品", "ケース", 1, 1_000, TaxCategory.Standard, ConversionQuantity: 3, BaseUnit: "箱")]);
+
+        var slip = SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 3 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("箱", 1, 333.333m) });
+
+        Assert.Equal(1_000m, slip.AmountExcludingTax);
+    }
+
+    [Fact]
+    public void 割り切れない単価の分割出荷は基準単位あたりの単価で計算し最後に1回だけ端数処理する()
+    {
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null,
+            [new SalesOrderLineSpec(1, "商品", "ケース", 1, 1_000, TaxCategory.Standard, ConversionQuantity: 3, BaseUnit: "箱")]);
+
+        // 2箱 = 1,000 × 2 ÷ 3 = 666.67 → 切り捨てで 666円（単価を 333.333 に丸めてから掛けると 666 だが、1箱ずつだと 333 + 333）。
+        var slip = SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 2 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("箱", 1, 333.333m) });
+
+        Assert.Equal(666m, slip.AmountExcludingTax);
+    }
+
+    [Fact]
+    public void 金額を直した受注を違う単位で全量出荷しても直した金額になる()
+    {
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null,
+            [new SalesOrderLineSpec(1, "緑茶", "ケース", 2, 14_400, TaxCategory.Reduced, Amount: 25_000, ConversionQuantity: 12, BaseUnit: "箱")]);
+
+        var slip = SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 24 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("箱", 1, 1_200m) });
+
+        Assert.Equal((25_000m, true), (slip.AmountExcludingTax, slip.Lines[0].IsAmountOverridden));
+    }
+
+    [Fact]
+    public void 端数の出荷は受注残のすべてを出荷するときだけできる()
+    {
+        // 1本の受注から、パック（0.333本）で出荷する。
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null, [new SalesOrderLineSpec(1, "商品", "本", 1, 300, TaxCategory.Standard)]);
+        var pack = new Dictionary<int, ShipmentUnit> { [1] = new("パック", 0.333m, 99.9m) };
+        SalesSlip.Ship("SL1", order, new Dictionary<int, decimal> { [1] = 1 }, Day, RevenueRecognitionBasis.Shipment, 1, units: pack);
+        Assert.Equal(0.667m, order.Lines[0].RemainingQuantity);
+
+        // 途中の端数は受け付けない。残りの 0.667本 は、そのまま出荷できる。
+        Assert.Throws<DomainException>(() => SalesSlip.Ship(
+            "SL2", order, new Dictionary<int, decimal> { [1] = 0.666m }, Day, RevenueRecognitionBasis.Shipment, 1));
+        var rest = SalesSlip.Ship("SL3", order, new Dictionary<int, decimal> { [1] = 0.667m }, Day, RevenueRecognitionBasis.Shipment, 1);
+
+        Assert.Equal(0.667m, rest.Lines[0].BaseQuantity);
+        Assert.Equal(SalesOrderStatus.Shipped, order.Status);
+    }
 }

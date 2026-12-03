@@ -283,14 +283,6 @@ public sealed partial class DataSeeder(
     {
         if (await db.Units.AnyAsync(ct))
         {
-            // 単位を登録済みのデータベースにも、販売単位のデモに使う「ケース」を足す。
-            if (!await db.Units.AnyAsync(u => u.Name == "ケース", ct))
-            {
-                var nextCode = (await db.Units.CountAsync(ct)) + 1;
-                db.Units.Add(new UnitOfMeasure { Code = $"{nextCode:D2}", Name = "ケース" });
-                await db.SaveChangesAsync(ct);
-            }
-
             return;
         }
 
@@ -332,10 +324,16 @@ public sealed partial class DataSeeder(
             return;
         }
 
+        // 単位を登録済みのデータベースにも、デモに使う「ケース」を足す。コードは空いている番号にする。
         var caseUnit = await db.Units.Where(u => u.Name == "ケース").Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
         if (caseUnit is null)
         {
-            return;
+            var usedCodes = await db.Units.Select(u => u.Code).ToListAsync(ct);
+            var number = Enumerable.Range(1, 99).First(n => !usedCodes.Contains($"{n:D2}"));
+            var added = new UnitOfMeasure { Code = $"{number:D2}", Name = "ケース" };
+            db.Units.Add(added);
+            await db.SaveChangesAsync(ct);
+            caseUnit = added.Id;
         }
 
         // 緑茶は12箱で1ケース（ケース単価は割引）、ペーパーフィルターは10箱で1ケース（単価は自動）。

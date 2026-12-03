@@ -101,7 +101,7 @@
                         <td class="text-end"><partial name="_Qty" model="new QtyCell(line.RemainingQuantity, line.ConversionQuantity, line.Unit, line.BaseUnit)" /></td>
                         <td>
                             <input type="hidden" name="Lines[@i].OrderLineNo" value="@line.OrderLineNo" />
-                            <input type="number" step="0.01" min="0"
+                            <input type="number" step="any" min="0"
                                    name="Lines[@i].Quantity" value="@Model.Lines[i].Quantity?.ToString("0.##")"
                                    aria-label="@(line.OrderLineNo)行目の出荷数量"
                                    class="form-control form-control-sm text-end js-recalculate"

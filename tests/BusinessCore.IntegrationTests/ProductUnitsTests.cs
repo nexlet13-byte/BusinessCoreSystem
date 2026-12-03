@@ -93,4 +93,62 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
         Assert.Contains("「換算数量」を入力してください。", await PostAsync($"{caseUnit}", ""), StringComparison.Ordinal);
         Assert.False(await QueryAsync(db => db.Products.AnyAsync(p => p.Code == "T-PUX")));
     }
+
+    [Fact]
+    public async Task 単位だけを変えた商品の同時更新は行バージョンで競合になる()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        var units = await QueryAsync(db => db.Units.ToDictionaryAsync(u => u.Name, u => u.Id));
+        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2001").Select(p => p.Id).SingleAsync());
+        var (html, token) = await client.GetFormAsync($"/Products/Edit/{productId}");
+
+        Dictionary<string, string> Fields(string conversion) => new()
+        {
+            ["Code"] = "P-2001",
+            ["Name"] = "紙コップ 7オンス 1000個",
+            ["UnitId"] = $"{units["箱"]}",
+            ["UnitPrice"] = "3150",
+            ["TaxCategory"] = "Standard",
+            ["IsActive"] = "true",
+            ["RowVersion"] = WebClientExtensions.RowVersionOf(html),
+            ["Units[0].UnitId"] = $"{units["ケース"]}",
+            ["Units[0].ConversionQuantity"] = conversion,
+        };
+
+        var first = await client.PostFormAsync($"/Products/Edit/{productId}", token, Fields("10"));
+        var second = await client.PostFormAsync($"/Products/Edit/{productId}", token, Fields("20"));
+
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(10m, await QueryAsync(db => db.ProductUnits.Where(u => u.ProductId == productId).Select(u => u.ConversionQuantity).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task 基準単位と同じ名称の単位は追加の単位に登録できない()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        var (_, unitToken) = await client.GetFormAsync("/Units/Create");
+        await client.PostFormAsync("/Units/Create", unitToken, new Dictionary<string, string> { ["Code"] = "X-DUP", ["Name"] = "本", ["IsActive"] = "true" });
+        var duplicate = await QueryAsync(db => db.Units.Where(u => u.Code == "X-DUP").Select(u => u.Id).SingleAsync());
+        var piece = await QueryAsync(db => db.Units.Where(u => u.Code != "X-DUP" && u.Name == "本").Select(u => u.Id).SingleAsync());
+        var (_, token) = await client.GetFormAsync("/Products/Create");
+
+        var response = await client.PostFormAsync("/Products/Create", token, new Dictionary<string, string>
+        {
+            ["Code"] = "T-DUPNAME",
+            ["Name"] = "名称の重複",
+            ["UnitId"] = $"{piece}",
+            ["UnitPrice"] = "100",
+            ["TaxCategory"] = "Standard",
+            ["IsActive"] = "true",
+            ["Units[0].UnitId"] = $"{duplicate}",
+            ["Units[0].ConversionQuantity"] = "6",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("同じ名称の単位", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+        Assert.False(await QueryAsync(db => db.Products.AnyAsync(p => p.Code == "T-DUPNAME")));
+    }
 }

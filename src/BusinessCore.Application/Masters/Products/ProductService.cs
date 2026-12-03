@@ -60,8 +60,8 @@ public sealed class ProductService(IAppDbContext db)
         var product = new Product();
         input.ApplyTo(product);
         db.Products.Add(product);
-        await db.SaveChangesAsync(ct);
-        AddUnits(product.Id, units);
+        // 商品と単位は、1回の保存（1つのトランザクション）で登録する。
+        AddUnits(product, units);
         await db.SaveChangesAsync(ct);
         return product.Id;
     }
@@ -77,9 +77,11 @@ public sealed class ProductService(IAppDbContext db)
         var units = await PrepareUnitsAsync(input, existing.Select(u => u.UnitId).ToList(), ct);
 
         input.ApplyTo(product);
+        // 単位だけを変えた場合も商品の行バージョンで排他できるように、商品を更新済みにする。
+        db.MarkModified(product);
         // 単位は画面で並べ直して登録するので、一度消して入れ直す。
         db.ProductUnits.RemoveRange(existing);
-        AddUnits(id, units);
+        AddUnits(product, units);
         if (input.RowVersion is not null)
         {
             db.SetOriginalRowVersion(product, Convert.FromBase64String(input.RowVersion));
@@ -96,7 +98,8 @@ public sealed class ProductService(IAppDbContext db)
     }
 
     /// <summary>追加の単位を確認し、空の行を除いた一覧にする。</summary>
-    private async Task<List<ProductUnitInput>> PrepareUnitsAsync(ProductInput input, IReadOnlyCollection<int> currentUnitIds, CancellationToken ct)
+    private async Task<List<ProductUnitInput>> PrepareUnitsAsync(
+        ProductInput input, IReadOnlyCollection<int> currentUnitIds, CancellationToken ct)
     {
         var rows = input.Units.Where(u => !u.IsBlank).ToList();
         foreach (var row in rows)
@@ -114,15 +117,23 @@ public sealed class ProductService(IAppDbContext db)
             await EnsureUnitIsSelectableAsync(row.UnitId, currentUnitIds.Contains(row.UnitId.Value) ? row.UnitId : null, ct);
         }
 
+        // 単位は名称で見分けるので、同じ名称の単位は1つの商品に重ねて登録できない。
+        var unitIds = rows.Select(r => r.UnitId!.Value).Append(input.UnitId!.Value).Distinct().ToList();
+        var names = await db.Units.Where(u => unitIds.Contains(u.Id)).Select(u => u.Name).ToListAsync(ct);
+        if (names.Distinct().Count() != names.Count)
+        {
+            throw new DomainException("同じ名称の単位は、1つの商品に重ねて登録できません。");
+        }
+
         ProductUnit.Validate(input.UnitId!.Value, rows.Select(r => (r.UnitId!.Value, r.ConversionQuantity!.Value, r.UnitPrice)).ToList());
         return rows;
     }
 
-    private void AddUnits(int productId, List<ProductUnitInput> rows)
+    private void AddUnits(Product product, List<ProductUnitInput> rows)
     {
         db.ProductUnits.AddRange(rows.Select((r, i) => new ProductUnit
         {
-            ProductId = productId,
+            Product = product,
             UnitId = r.UnitId!.Value,
             ConversionQuantity = r.ConversionQuantity!.Value,
             UnitPrice = r.UnitPrice,

@@ -1779,8 +1779,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("Quantity")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
                         .HasComment("数量（赤伝はマイナス）");
 
                     b.Property<string>("RelatedSlipNumber")
@@ -2209,7 +2209,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BusinessCore.Domain.Masters.ProductUnit", b =>
                 {
-                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                    b.HasOne("BusinessCore.Domain.Masters.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2220,6 +2220,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>

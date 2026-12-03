@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -68,13 +69,14 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
         var client = await ClientAsync();
 
         var json = await client.GetStringAsync(new Uri("/Lookup/ByCode?type=Product&code=P-1002", UriKind.Relative));
-        var units = JsonDocument.Parse(json).RootElement.GetProperty("units");
+        using var document = JsonDocument.Parse(json);
+        var units = document.RootElement.GetProperty("units");
 
         Assert.Equal(2, units.GetArrayLength());
         Assert.Equal(("箱", 1m, 1280m), (units[0].GetProperty("name").GetString(), units[0].GetProperty("conversionQuantity").GetDecimal(), units[0].GetProperty("unitPrice").GetDecimal()));
         // ケースは登録した単価、ペーパーフィルターのケースは基準単価×換算数量。
         Assert.Equal(("ケース", 12m, 14400m), (units[1].GetProperty("name").GetString(), units[1].GetProperty("conversionQuantity").GetDecimal(), units[1].GetProperty("unitPrice").GetDecimal()));
-        var filter = JsonDocument.Parse(await client.GetStringAsync(new Uri("/Lookup/ByCode?type=Product&code=P-2003", UriKind.Relative)));
+        using var filter = JsonDocument.Parse(await client.GetStringAsync(new Uri("/Lookup/ByCode?type=Product&code=P-2003", UriKind.Relative)));
         Assert.Equal(1050m, filter.RootElement.GetProperty("units")[1].GetProperty("unitPrice").GetDecimal());
     }
 
@@ -222,5 +224,54 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
 
         var tooMany = await ShipAsync(client, id, "25", "箱");
         Assert.Contains("受注残（24箱）", WebUtility.HtmlDecode(await tooMany.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 割り切れない単価の受注を基準単位で全量出荷しても受注の金額になる()
+    {
+        var client = await ClientAsync();
+        // ペーパーフィルター（基準：箱）を、3箱入りのケース 1,000円 で 1ケース受注する。
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var id = IdFrom(await client.PostFormAsync("/SalesOrders/Create", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}",
+            ["OrderDate"] = "2027-01-20",
+            ["Lines[0].ProductId"] = $"{productId}",
+            ["Lines[0].ProductUnit"] = "ケース",
+            ["Lines[0].ConversionQuantity"] = "3",
+            ["Lines[0].Quantity"] = "1",
+            ["Lines[0].UnitPrice"] = "1000",
+        }));
+
+        var slipId = IdFrom(await ShipAsync(client, id, "3", "箱"));
+
+        var slip = await QueryAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == slipId));
+        Assert.Equal(1_000m, slip.AmountExcludingTax);
+    }
+
+    [Fact]
+    public async Task 端数の数量で出荷した売上伝票も赤伝で受注残に正確に戻る()
+    {
+        var client = await ClientAsync();
+        var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "12", quantity: "1", price: "12000")));
+
+        // 12箱のうち、11.99箱を出荷してから、残りの 0.01箱 を出荷する。
+        IdFrom(await ShipAsync(client, id, "11.99", "箱"));
+        var slipId = IdFrom(await ShipAsync(client, id, "0.01", "箱"));
+        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        Assert.Equal((12m, 0m), (line.ShippedQuantity, line.RemainingQuantity));
+
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{slipId}");
+        var cancel = await client.PostFormAsync($"/SalesSlips/Reverse/{slipId}", token, new Dictionary<string, string>
+        {
+            ["date"] = "2027-01-25",
+            ["rowVersion"] = WebUtility.HtmlDecode(Regex.Match(html, "name=\"rowVersion\" value=\"([^\"]+)\"").Groups[1].Value),
+        });
+
+        Assert.Equal(HttpStatusCode.Redirect, cancel.StatusCode);
+        var after = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        Assert.Equal((11.99m, 0.01m), (after.ShippedQuantity, after.RemainingQuantity));
     }
 }

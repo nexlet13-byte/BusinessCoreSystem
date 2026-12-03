@@ -81,7 +81,7 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
             .HasComment("換算数量（伝票の単位1つが基準単位いくつか）");
         builder.Ignore(l => l.BaseQuantity);
-        builder.Property(l => l.Quantity).HasComment("数量（赤伝はマイナス）");
+        builder.Property(l => l.Quantity).HasPrecision(18, 5).HasComment("数量（赤伝はマイナス）");
         builder.Property(l => l.TaxDelta).HasPrecision(18, 0).HasComment("消費税調整の行で加減する消費税（円）");
         builder.Property(l => l.RelatedSlipNumber).HasMaxLength(10).HasComment("調整する元の伝票番号");
         builder.Property(l => l.UnitPrice).HasPrecision(18, 3);

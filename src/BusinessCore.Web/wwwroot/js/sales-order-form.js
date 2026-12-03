@@ -240,6 +240,11 @@
   $body.on("lookup:selected", ".js-lookup", function (event, product) {
     var $row = $(this).closest("tr");
     $row.find(".js-tax").text(product.taxLabel);
+    // 同じ商品を選び直しただけ（変更画面で Enter を押したなど）なら、選んだ単位・換算数量・単価はそのまま。
+    if ($row.data("productId") === String(product.id)) {
+      return;
+    }
+    $row.data("productId", String(product.id));
     fillUnits($row, product.units || [{ name: product.unit, conversionQuantity: 1, unitPrice: product.unitPrice }]);
     applyUnit($row);
     schedulePreview();
@@ -248,6 +253,7 @@
   $body.on("lookup:cleared", ".js-lookup", function () {
     var $row = $(this).closest("tr");
     $row.find(".js-tax").text("");
+    $row.removeData("productId");
     fillUnits($row, []);
     $row.find(".js-conversion").val("").addClass("d-none");
     schedulePreview();
@@ -272,7 +278,12 @@
   });
 
   $body.on("input", ".js-amount", schedulePreview);
-  $body.children("tr").each(function () { applyAdjustment($(this)); syncUnit($(this)); });
+  $body.children("tr").each(function () {
+    // 画面を開いた時点の商品を覚えておく（同じ商品の選び直しと、別の商品への変更を見分ける）。
+    $(this).data("productId", $(this).find(".js-product-part .js-lookup-id").val() || "");
+    applyAdjustment($(this));
+    syncUnit($(this));
+  });
   // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
   $form.on("change", ".js-order-date", schedulePreview);
   $form.on("lookup:selected lookup:cleared", ".js-customer", schedulePreview);

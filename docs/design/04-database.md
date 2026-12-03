@@ -335,7 +335,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ProductId | int | ○ | FK → Products | 商品 |
 | ProductName | nvarchar(100) |  |  | 出荷時点の商品名 |
 | Unit | nvarchar(10) |  |  | 単位名 |
-| Quantity | decimal(18,2) |  |  | 数量（赤伝はマイナス） |
+| Quantity | decimal(18,5) |  |  | 数量（赤伝はマイナス） |
 | UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |

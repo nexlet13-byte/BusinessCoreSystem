@@ -17,6 +17,9 @@ public class ProductUnit : AuditableEntity
 
     public int ProductId { get; set; }
 
+    /// <summary>新しい商品と一緒に登録するときの参照（1回の保存で、商品の Id を引き継ぐ）。</summary>
+    public Product? Product { get; set; }
+
     public int UnitId { get; set; }
 
     /// <summary>換算数量（基準単位の数）。</summary>
