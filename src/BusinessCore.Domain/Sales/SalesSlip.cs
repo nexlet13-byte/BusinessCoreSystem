@@ -157,7 +157,8 @@ public class SalesSlip : AuditableEntity
         string? note = null,
         DateOnly? issueDate = null,
         DateOnly? deliveryDate = null,
-        DateOnly? billingDate = null)
+        DateOnly? billingDate = null,
+        IReadOnlyDictionary<int, ShipmentUnit>? units = null)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(quantities);
@@ -216,7 +217,12 @@ public class SalesSlip : AuditableEntity
 
             var source = order.Lines.SingleOrDefault(l => l.LineNo == orderLineNo)
                 ?? throw new DomainException($"受注に {orderLineNo} 行目はありません。");
-            order.RecordShipment(orderLineNo, quantity * source.ConversionQuantity);
+            // 受注と違う単位で出荷する場合は、その単位・換算数量・単価を使う。
+            var unit = units?.GetValueOrDefault(orderLineNo);
+            var sameUnit = unit is null
+                || (unit.Unit == source.Unit && unit.ConversionQuantity == source.ConversionQuantity && unit.UnitPrice == source.UnitPrice);
+            var conversion = unit?.ConversionQuantity ?? source.ConversionQuantity;
+            order.RecordShipment(orderLineNo, quantity * conversion);
             slip.Lines.Add(new SalesSlipLine
             {
                 LineNo = slip.Lines.Count + 1,
@@ -224,15 +230,15 @@ public class SalesSlip : AuditableEntity
                 ProductId = source.ProductId,
                 CategoryName = source.Behavior == LineBehavior.Normal ? "売上" : source.CategoryName,
                 Behavior = source.Behavior,
-                IsAmountOverridden = source.IsAmountOverridden && quantity == source.Quantity,
+                IsAmountOverridden = sameUnit && source.IsAmountOverridden && quantity == source.Quantity,
                 ProductName = source.ProductName,
-                Unit = source.Unit,
+                Unit = unit?.Unit ?? source.Unit,
                 BaseUnit = source.BaseUnit,
-                ConversionQuantity = source.ConversionQuantity,
+                ConversionQuantity = conversion,
                 Quantity = quantity,
-                UnitPrice = source.UnitPrice,
+                UnitPrice = unit?.UnitPrice ?? source.UnitPrice,
                 TaxCategory = source.TaxCategory,
-                Amount = ShipmentAmount(source, quantity, slip.AmountRounding),
+                Amount = ShipmentAmount(source, quantity, unit, slip.AmountRounding),
             });
         }
 
@@ -253,8 +259,20 @@ public class SalesSlip : AuditableEntity
     /// 分割する場合は出荷数量×単価。
     /// </summary>
     public static decimal ShipmentAmount(SalesOrderLine source, decimal quantity, RoundingMode rounding)
+        => ShipmentAmount(source, quantity, unit: null, rounding);
+
+    /// <summary>
+    /// 受注と違う単位で出荷する場合（<paramref name="unit"/> を指定）は、受注の金額は使わず、出荷数量×その単位の単価で計算する。
+    /// </summary>
+    public static decimal ShipmentAmount(SalesOrderLine source, decimal quantity, ShipmentUnit? unit, RoundingMode rounding)
     {
         ArgumentNullException.ThrowIfNull(source);
+        if (unit is not null
+            && (unit.Unit != source.Unit || unit.ConversionQuantity != source.ConversionQuantity || unit.UnitPrice != source.UnitPrice))
+        {
+            return SalesOrderLine.CalculateAmount(quantity, unit.UnitPrice, rounding, source.Behavior);
+        }
+
         return quantity == source.Quantity
             ? source.Amount
             : SalesOrderLine.CalculateAmount(quantity, source.UnitPrice, rounding, source.Behavior);

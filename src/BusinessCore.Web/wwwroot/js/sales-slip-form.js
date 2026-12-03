@@ -40,6 +40,21 @@
     }
   });
 
+  // 出荷の単位を変えたら、今の出荷数量（基準単位）を新しい単位に換算し直す。
+  // 端数なく表せない（小数第2位まで）ときは、入力し直してもらうため空にする。
+  $form.on("change", ".js-ship-unit", function () {
+    var $select = $(this);
+    var $row = $select.closest("tr");
+    var $quantity = $row.find("input[name$='.Quantity']");
+    var before = Number($select.attr("data-conversion"));
+    var after = Number($select.find("option:selected").attr("data-conversion"));
+    var base = Number($quantity.val()) * before;
+    var converted = base / after;
+    var exact = $quantity.val() !== "" && Math.abs(converted * 100 - Math.round(converted * 100)) < 1e-6;
+    $quantity.val(exact ? Math.round(converted * 100) / 100 : "");
+    $select.attr("data-conversion", after);
+  });
+
   $form.on("input change", ".js-recalculate", schedule);
   $form.on("change", ".js-tax-adjust", schedule);
 })(jQuery);

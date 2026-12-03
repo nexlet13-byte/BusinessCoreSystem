@@ -157,4 +157,58 @@ public class UnitConversionTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => ProductUnit.Split(10, 0));
     }
+    [Fact]
+    public void 受注と違う単位で出荷して残りは1ケースと14本になる()
+    {
+        var order = CaseOrder();
+
+        // 2ケース（48本）の受注から、10本をバラで出荷する（1本 120円）。
+        var slip = SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 10 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("本", 1, 120) });
+
+        var shipped = slip.Lines[0];
+        Assert.Equal(("本", 1m, 10m, 120m, 1_200m), (shipped.Unit, shipped.ConversionQuantity, shipped.BaseQuantity, shipped.UnitPrice, shipped.Amount));
+        var line = order.Lines[0];
+        Assert.Equal((10m, 38m), (line.ShippedQuantity, line.RemainingQuantity));
+        Assert.Equal((1m, 14m), ProductUnit.Split(line.RemainingQuantity, line.ConversionQuantity));
+        Assert.Equal(SalesOrderStatus.PartiallyShipped, order.Status);
+    }
+
+    [Fact]
+    public void 違う単位で出荷しても受注残の全量を出荷すれば出荷済になる()
+    {
+        var order = CaseOrder();
+
+        SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 48 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("本", 1, 120) });
+
+        Assert.Equal((48m, 0m), (order.Lines[0].ShippedQuantity, order.Lines[0].RemainingQuantity));
+        Assert.Equal(SalesOrderStatus.Shipped, order.Status);
+    }
+
+    [Fact]
+    public void 受注と同じ単位を指定した場合は受注の金額を使う()
+    {
+        var order = CaseOrder();
+
+        var slip = SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 2 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("ケース", 24, 2_880) });
+
+        Assert.Equal(5_760m, slip.Lines[0].Amount);
+    }
+
+    [Fact]
+    public void 受注残を超える違う単位の出荷はできない()
+    {
+        var order = CaseOrder();
+
+        var error = Assert.Throws<DomainException>(() => SalesSlip.Ship(
+            "SL", order, new Dictionary<int, decimal> { [1] = 49 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("本", 1, 120) }));
+
+        Assert.Contains("48本", error.Message, StringComparison.Ordinal);
+    }
 }

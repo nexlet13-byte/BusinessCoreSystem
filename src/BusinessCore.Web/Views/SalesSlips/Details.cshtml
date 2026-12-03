@@ -130,7 +130,13 @@
                             <span class="small ms-1">消費税のみ @l.TaxDelta.ToString("+#,##0;-#,##0") 円</span>
                         }
                     </td>
-                    <td class="text-end">@(l.Behavior.IsAdjustment() ? "" : l.Quantity.ToString("#,##0.##"))</td>
+                    <td class="text-end">
+                        @(l.Behavior.IsAdjustment() ? "" : l.Quantity.ToString("#,##0.##"))
+                        @if (!l.Behavior.IsAdjustment() && l.ConversionQuantity != 1)
+                        {
+                            <div class="small text-muted">（@(l.BaseQuantity.ToString("#,##0.#####"))@l.BaseUnit）</div>
+                        }
+                    </td>
                     <td>@(l.Behavior.IsAdjustment() ? "" : l.Unit)</td>
                     <td class="text-end">@(l.Behavior.IsAdjustment() ? "" : l.UnitPrice.ToString("#,##0.###"))</td>
                     <td>@l.TaxCategory.DisplayName()</td>

@@ -1,3 +1,4 @@
+using BusinessCore.Application.Lookup;
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -76,11 +77,21 @@ public sealed class ShipLineInput
     [Display(Name = "出荷数量")]
     [Range(typeof(decimal), "0", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Quantity { get; set; }
+
+    /// <summary>出荷する単位の名称。空なら受注の単位。</summary>
+    [Display(Name = "出荷の単位")]
+    [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
+    public string? Unit { get; set; }
 }
 
+/// <summary>
+/// 出荷の画面に表示する受注の1行。受注数量は受注の単位、出荷済み・受注残は基準単位。
+/// <see cref="UnitOptions"/> は出荷で選べる単位で、単価は受注の単価から換算した値。
+/// </summary>
 public sealed record ShipSourceLine(
     int OrderLineNo, string ProductCode, string ProductName, string Unit, decimal UnitPrice,
-    decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity);
+    decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity,
+    string BaseUnit, decimal ConversionQuantity, IReadOnlyList<UnitOption> UnitOptions);
 
 /// <summary>出荷の画面に表示する受注の内容。</summary>
 public sealed record ShipSource(

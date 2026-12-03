@@ -242,7 +242,7 @@ public class SalesOrder : AuditableEntity
 
         if (quantity > line.RemainingQuantity)
         {
-            throw new DomainException($"{lineNo}行目の出荷数量が受注残（{line.RemainingQuantity:#,##0.##}）を超えています。");
+            throw new DomainException($"{lineNo}行目の出荷数量が受注残（{line.RemainingQuantity:#,##0.#####}{line.BaseUnit}）を超えています。");
         }
 
         line.ShippedQuantity += quantity;

@@ -70,6 +70,10 @@
 
     <div id="customerBalance" class="mb-3" data-url="@Url.Action("Balance", "Lookup")" data-customer-id="@source.CustomerId" aria-live="polite"></div>
 
+    @if (source.Lines.Any(l => l.ConversionQuantity != 1))
+    {
+        <partial name="_QuantityToggle" />
+    }
     <div class="table-responsive">
         <table class="table table-sm align-middle">
             <thead class="table-light">
@@ -81,7 +85,7 @@
                     <th class="text-end">出荷済</th>
                     <th class="text-end">受注残</th>
                     <th style="width: 10rem">今回の出荷数量</th>
-                    <th>単位</th>
+                    <th style="width: 8rem">出荷の単位</th>
                 </tr>
             </thead>
             <tbody>
@@ -93,17 +97,35 @@
                         <td><span class="font-monospace small text-muted">@line.ProductCode</span> @line.ProductName</td>
                         <td class="text-end">@line.UnitPrice.ToString("#,##0.###")</td>
                         <td class="text-end">@line.OrderedQuantity.ToString("#,##0.##")</td>
-                        <td class="text-end">@line.ShippedQuantity.ToString("#,##0.##")</td>
-                        <td class="text-end">@line.RemainingQuantity.ToString("#,##0.##")</td>
+                        <td class="text-end"><partial name="_Qty" model="new QtyCell(line.ShippedQuantity, line.ConversionQuantity, line.Unit, line.BaseUnit)" /></td>
+                        <td class="text-end"><partial name="_Qty" model="new QtyCell(line.RemainingQuantity, line.ConversionQuantity, line.Unit, line.BaseUnit)" /></td>
                         <td>
                             <input type="hidden" name="Lines[@i].OrderLineNo" value="@line.OrderLineNo" />
-                            <input type="number" step="0.01" min="0" max="@line.RemainingQuantity.ToString("0.##")"
+                            <input type="number" step="0.01" min="0"
                                    name="Lines[@i].Quantity" value="@Model.Lines[i].Quantity?.ToString("0.##")"
                                    aria-label="@(line.OrderLineNo)行目の出荷数量"
                                    class="form-control form-control-sm text-end js-recalculate"
                                    readonly="@(line.RemainingQuantity == 0)" />
                         </td>
-                        <td>@line.Unit</td>
+                        <td>
+                            @if (line.UnitOptions.Count > 1)
+                            {
+                                var chosen = Model.Lines[i].Unit ?? line.Unit;
+                                <select name="Lines[@i].Unit" class="form-select form-select-sm js-ship-unit js-recalculate" aria-label="@(line.OrderLineNo)行目の出荷の単位"
+                                        data-remaining="@line.RemainingQuantity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)"
+                                        data-conversion="@(line.UnitOptions.FirstOrDefault(o => o.Name == chosen)?.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))">
+                                    @foreach (var o in line.UnitOptions)
+                                    {
+                                        <option value="@o.Name" data-conversion="@o.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+                                                selected="@(o.Name == chosen)">@o.Name</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                @line.Unit
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
@@ -127,4 +149,5 @@
 @section Scripts {
     <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
     <script src="~/js/sales-slip-form.js" asp-append-version="true"></script>
+    <script src="~/js/quantity-toggle.js" asp-append-version="true"></script>
 }
