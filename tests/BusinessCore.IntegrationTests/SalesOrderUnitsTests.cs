@@ -249,6 +249,27 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
 
         var slip = await QueryAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == slipId));
         Assert.Equal(1_000m, slip.AmountExcludingTax);
+
+        // 訂正の画面を何も変えずに送ると、変更なしになる（金額が 999円 に変わらない）。
+        var (html, correctToken) = await client.GetFormAsync($"/SalesSlips/Correct/{slipId}");
+        var unchanged = await client.PostFormAsync($"/SalesSlips/Correct/{slipId}", correctToken, UnchangedCorrection(html));
+        Assert.Contains("変更がありません。", WebUtility.HtmlDecode(await unchanged.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+    }
+
+    /// <summary>訂正の画面の初期値を、そのまま送る内容。</summary>
+    private static Dictionary<string, string> UnchangedCorrection(string html)
+    {
+        var fields = new Dictionary<string, string>();
+        foreach (Match input in Regex.Matches(html, "<input[^>]*>"))
+        {
+            var name = Regex.Match(input.Value, " name=\"((?:RowVersion|Lines)[^\"]*)\"").Groups[1].Value;
+            if (name.Length > 0)
+            {
+                fields[name] = WebUtility.HtmlDecode(Regex.Match(input.Value, " value=\"([^\"]*)\"").Groups[1].Value);
+            }
+        }
+
+        return fields;
     }
 
     [Fact]

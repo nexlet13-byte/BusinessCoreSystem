@@ -225,6 +225,8 @@ public class UnitConversionTests
             units: new Dictionary<int, ShipmentUnit> { [1] = new("箱", 1, 333.333m) });
 
         Assert.Equal(1_000m, slip.AmountExcludingTax);
+        // 数量×単価（999円）と合わないので、訂正しても金額を保つ。
+        Assert.True(slip.Lines[0].IsAmountOverridden);
     }
 
     [Fact]
@@ -273,5 +275,41 @@ public class UnitConversionTests
 
         Assert.Equal(0.667m, rest.Lines[0].BaseQuantity);
         Assert.Equal(SalesOrderStatus.Shipped, order.Status);
+    }
+
+    [Fact]
+    public void 受注残のすべてでも小数第6位以下の出荷数量は受け付けない()
+    {
+        // 残り 0.99999箱 は、ケース（2箱）では 0.499995 になり、伝票に保存できる桁を超える。
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null, [new SalesOrderLineSpec(1, "商品", "箱", 1, 1_000, TaxCategory.Standard)]);
+        SalesSlip.Ship(
+            "SL1", order, new Dictionary<int, decimal> { [1] = 0.01m }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("本", 0.001m, 1m) });
+
+        Assert.Throws<DomainException>(() => SalesSlip.Ship(
+            "SL2", order, new Dictionary<int, decimal> { [1] = 0.499995m }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("ケース", 2, 2_000m) }));
+        var rest = SalesSlip.Ship("SL3", order, new Dictionary<int, decimal> { [1] = 0.99999m }, Day, RevenueRecognitionBasis.Shipment, 1);
+
+        Assert.Equal(0.99999m, rest.Lines[0].BaseQuantity);
+    }
+
+    [Fact]
+    public void 端数で出荷した行は数量を変えなければ単価を訂正できる()
+    {
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null, [new SalesOrderLineSpec(1, "商品", "本", 1, 300, TaxCategory.Standard)]);
+        SalesSlip.Ship(
+            "SL1", order, new Dictionary<int, decimal> { [1] = 1 }, Day, RevenueRecognitionBasis.Shipment, 1,
+            units: new Dictionary<int, ShipmentUnit> { [1] = new("パック", 0.333m, 99.9m) });
+        var slip = SalesSlip.Ship("SL2", order, new Dictionary<int, decimal> { [1] = 0.667m }, Day, RevenueRecognitionBasis.Shipment, 1);
+        slip.Post(Day, Journal);
+
+        var (_, corrected) = slip.Correct(
+            "SL3", "SL4", [new SlipLineCorrection(1, 0.667m, 400)], order, j => j.Reverse("JE2", Day, "訂正"), Journal);
+
+        Assert.Equal((0.667m, 266m), (corrected.Lines[0].Quantity, corrected.AmountExcludingTax));
+        Assert.Equal(0m, order.Lines[0].RemainingQuantity);
     }
 }
