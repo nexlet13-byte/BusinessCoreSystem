@@ -18,6 +18,12 @@ public sealed class ActivationService(IAppDbContext db)
             return;
         }
 
+        // 所属している有効な社員がいる部署は、無効にできない（無効な部署の権限が、そのまま残るのを防ぐ）。
+        if (!active && item is Department && await db.Employees.AnyAsync(e => e.IsActive && e.DepartmentId == id, ct))
+        {
+            throw new DomainException("所属している有効な社員がいる部署は、無効にできません。社員の部署を変えるか、社員を無効にしてから、無効にしてください。");
+        }
+
         item.IsActive = active;
         try
         {

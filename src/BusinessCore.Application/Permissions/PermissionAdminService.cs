@@ -112,10 +112,11 @@ public sealed class PermissionAdminService(IAppDbContext db)
         }
 
         var posted = input.Rows.GroupBy(r => r.Feature).ToDictionary(g => g.Key, g => g.Last());
+        EnsureComplete(posted.Keys);
         var rules = await db.DepartmentAccessRules.Where(r => r.DepartmentId == id).ToDictionaryAsync(r => r.Feature, ct);
         foreach (var feature in PermissionFeatures.All)
         {
-            var row = posted.GetValueOrDefault(feature) ?? new DepartmentAccessRow { Feature = feature };
+            var row = posted[feature];
             var set = new PermissionSet(row.View, row.Edit, row.Cancel);
             PermissionResolver.ValidateDepartment(feature, set);
             set = set.Normalize(feature);
@@ -175,12 +176,13 @@ public sealed class PermissionAdminService(IAppDbContext db)
             ? await db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == did).ToDictionaryAsync(r => r.Feature, ct)
             : [];
         var posted = input.Rows.GroupBy(r => r.Feature).ToDictionary(g => g.Key, g => g.Last());
+        EnsureComplete(posted.Keys);
         var rules = await db.EmployeeAccessRules.Where(r => r.EmployeeId == id).ToDictionaryAsync(r => r.Feature, ct);
 
         foreach (var feature in PermissionFeatures.All)
         {
-            var row = posted.GetValueOrDefault(feature);
-            var over = row is null ? default : new PermissionOverride(row.View, row.Edit, row.Cancel);
+            var row = posted[feature];
+            var over = new PermissionOverride(row.View, row.Edit, row.Cancel);
             PermissionSet? department = departmentRules.TryGetValue(feature, out var d) ? d.ToSet() : null;
             PermissionResolver.ValidateEmployee(feature, department, over);
 
@@ -205,6 +207,15 @@ public sealed class PermissionAdminService(IAppDbContext db)
         }
 
         await SaveAsync(ct);
+    }
+
+    /// <summary>すべての機能の行がそろっていない送信は受け付けない（足りない機能が、黙って消えるのを防ぐ）。</summary>
+    private static void EnsureComplete(IEnumerable<PermissionFeature> posted)
+    {
+        if (!PermissionFeatures.All.All(posted.ToHashSet().Contains))
+        {
+            throw new DomainException("すべての機能の設定がそろっていません。画面を開き直して、もう一度保存してください。");
+        }
     }
 
     private async Task SaveAsync(CancellationToken ct)

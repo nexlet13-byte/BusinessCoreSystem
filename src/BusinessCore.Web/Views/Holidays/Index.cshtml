@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "休日";
     var canEdit = Context.Can(PermissionFeature.Holidays, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.Holidays, PermissionLevel.Cancel);
     var japanese = CultureInfo.GetCultureInfo("ja-JP");
 }
 
@@ -35,7 +36,7 @@
             <tr>
                 <th style="width: 12rem">日付</th>
                 <th>名称</th>
-                @if (canEdit) { <th></th> }
+                @if (canEdit || canCancel) { <th></th> }
             </tr>
         </thead>
         <tbody>
@@ -44,14 +45,20 @@
                 <tr>
                     <td>@h.Date.ToString("yyyy/MM/dd（ddd）", japanese)</td>
                     <td>@h.Name</td>
-                    @if (canEdit)
+                    @if (canEdit || canCancel)
                     {
                         <td class="text-end">
-                            <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@h.Id">編集</a>
-                            <form asp-action="Delete" asp-route-id="@h.Id" method="post" class="d-inline">
-                                <button type="submit" class="btn btn-sm btn-outline-danger"
-                                        data-confirm="@h.Date.ToString("yyyy/MM/dd") の「@h.Name」を削除します。よろしいですか？">削除</button>
-                            </form>
+                            @if (canEdit)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@h.Id">編集</a>
+                            }
+                            @if (canCancel)
+                            {
+                                <form asp-action="Delete" asp-route-id="@h.Id" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                                            data-confirm="@h.Date.ToString("yyyy/MM/dd") の「@h.Name」を削除します。よろしいですか？">削除</button>
+                                </form>
+                            }
                         </td>
                     }
                 </tr>

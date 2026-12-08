@@ -53,7 +53,7 @@ public abstract class AppController : Controller
             await activation.SetActiveAsync<T>(id, active, ct);
             SetSuccessMessage(active ? $"{label}を有効に戻しました。" : $"{label}を無効にしました。新しい伝票では選べなくなります（過去の伝票は残ります）。");
         }
-        catch (ConcurrencyException ex)
+        catch (Exception ex) when (ex is ConcurrencyException or DomainException)
         {
             SetErrorMessage(ex.Message);
         }

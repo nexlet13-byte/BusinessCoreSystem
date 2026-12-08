@@ -39,6 +39,15 @@ public class PermissionResolverTests
     }
 
     [Fact]
+    public void 照会の禁止は部署の権限があとから変わってもその機能をまるごと使えなくする()
+    {
+        var over = new PermissionOverride(false, null, null);
+
+        Assert.Equal(PermissionSet.None, PermissionResolver.Resolve(Orders, new PermissionSet(true, false, false), over));
+        Assert.Equal(PermissionSet.None, PermissionResolver.Resolve(Orders, new PermissionSet(true, true, true), over));
+    }
+
+    [Fact]
     public void 部署に従う設定は部署と同じになる()
     {
         var department = new PermissionSet(true, true, false);

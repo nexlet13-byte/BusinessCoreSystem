@@ -41,11 +41,18 @@
                     @if (canEdit || canCancel)
                     {
                         <td class="text-end text-nowrap">
-                            @if (canEdit)
+                            @if (e.UserName is not null && e.UserName == User.Identity?.Name && !User.IsInRole(Roles.Admin))
                             {
-                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@e.Id">編集</a>
+                                <span class="text-muted small">自分は変更できません</span>
                             }
-                            <partial name="_ActiveToggle" model="(e.Id, e.IsActive, PermissionFeature.OrganizationMasters, e.Name)" />
+                            else
+                            {
+                                if (canEdit)
+                                {
+                                    <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@e.Id">編集</a>
+                                }
+                                <partial name="_ActiveToggle" model="(e.Id, e.IsActive, PermissionFeature.OrganizationMasters, e.Name)" />
+                            }
                         </td>
                     }
                 </tr>

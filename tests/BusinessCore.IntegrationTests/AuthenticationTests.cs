@@ -37,13 +37,13 @@ public class AuthenticationTests(BusinessCoreWebFactory factory) : IClassFixture
     }
 
     [Theory]
-    [InlineData("sales@demo.local", "/Company/Edit", false)]       // 営業は自社情報（経理の権限）を変更できない
+    [InlineData("sales@demo.local", "/Receipts/Create", false)]     // 営業は入金（経理の権限）を登録できない
     [InlineData("accounting@demo.local", "/Company/Edit", true)]
     [InlineData("accounting@demo.local", "/Customers/Create", false)] // 経理は得意先を登録できない
     [InlineData("sales@demo.local", "/Customers/Create", true)]
     [InlineData("admin@demo.local", "/Company/Edit", true)]
     [InlineData("admin@demo.local", "/Customers/Create", true)]
-    public async Task ロールごとに使える画面が違う(string userName, string url, bool allowed)
+    public async Task 部署ごとに使える画面が違う(string userName, string url, bool allowed)
     {
         var client = CreateClient();
         await client.DemoLoginAsync(userName);

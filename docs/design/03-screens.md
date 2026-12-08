@@ -42,6 +42,7 @@
 
 | URL | 内容 |
 |---|---|
+| `POST /{マスタ}/SetActive/{id}` | マスタを無効にする・有効に戻す（`active=true/false`。マスタの「取消」の権限）。マスタは Customers、DeliveryDestinations、Products、Employees、Units、Departments、LineCategories |
 | `GET /Lookup/Search` | 虫眼鏡の検索（そのマスタの照会、または伝票・入金の登録の権限が必要）（`type`、`keyword`、`page`、`includeInactive`、`parentId`） |
 | `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404） |
 | `POST /SalesOrders/PreviewTotals` | 入力中の受注の合計欄（HTML） |

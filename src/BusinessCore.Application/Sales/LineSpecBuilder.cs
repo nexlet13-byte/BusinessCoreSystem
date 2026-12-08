@@ -32,6 +32,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var unitIds = products.Values.Select(p => p.UnitId).Concat(extraUnits.Select(u => u.UnitId)).Distinct().ToList();
         var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
+        var seen = new Dictionary<int, int>();
         return input.Select((line, index) =>
         {
             var (behavior, categoryName) = CategoryOf(line, categories, kind);
@@ -66,7 +67,10 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 throw new DomainException($"{index + 1}行目：商品を選択してください。");
             }
 
-            var before = existing.FirstOrDefault(l => l.ProductId == productId);
+            // 同じ商品の行は、先頭から順に、既存の明細と対応させる（既存より多い行は、新しい行として扱う）。
+            var nth = seen.GetValueOrDefault(productId);
+            seen[productId] = nth + 1;
+            var before = existing.Where(l => l.ProductId == productId).OrderBy(l => l.LineNo).Skip(nth).FirstOrDefault();
             var product = products.GetValueOrDefault(productId);
             if (before is null && product is not { IsActive: true })
             {

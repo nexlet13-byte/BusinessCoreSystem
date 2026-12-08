@@ -6,13 +6,20 @@ namespace BusinessCore.Domain.Permissions;
 public static class PermissionResolver
 {
     /// <summary>
-    /// 操作ごとに、社員の上書き（許可・禁止）があればそれ、なければ部署の権限を使う。
+    /// 操作ごとに、社員の上書き（許可・禁止）があればそれ、なければ部署の権限を使う。照会を禁止した機能は、まるごと使えない。
     /// 最後に、登録・変更か取消があれば照会も許可にする。
     /// </summary>
     public static PermissionSet Resolve(PermissionFeature feature, PermissionSet? department, PermissionOverride? employee)
     {
         var baseSet = department ?? PermissionSet.None;
         var over = employee ?? default;
+
+        // 照会の禁止は、部署の権限があとから変わっても、その機能をまるごと使えなくする。
+        if (over.View == false)
+        {
+            return PermissionSet.None;
+        }
+
         return new PermissionSet(
             over.View ?? baseSet.View,
             over.Edit ?? baseSet.Edit,
