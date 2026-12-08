@@ -172,9 +172,6 @@ public sealed class PermissionAdminService(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(input);
         var employee = await db.Employees.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id, ct)
             ?? throw NotFoundException.For<Domain.Masters.Employee>(id);
-        var departmentRules = employee.DepartmentId is { } did
-            ? await db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == did).ToDictionaryAsync(r => r.Feature, ct)
-            : [];
         var posted = input.Rows.GroupBy(r => r.Feature).ToDictionary(g => g.Key, g => g.Last());
         EnsureComplete(posted.Keys);
         var rules = await db.EmployeeAccessRules.Where(r => r.EmployeeId == id).ToDictionaryAsync(r => r.Feature, ct);
@@ -183,8 +180,7 @@ public sealed class PermissionAdminService(IAppDbContext db)
         {
             var row = posted[feature];
             var over = new PermissionOverride(row.View, row.Edit, row.Cancel);
-            PermissionSet? department = departmentRules.TryGetValue(feature, out var d) ? d.ToSet() : null;
-            PermissionResolver.ValidateEmployee(feature, department, over);
+            PermissionResolver.ValidateEmployee(feature, over);
 
             rules.TryGetValue(feature, out var rule);
             if (over.IsEmpty)

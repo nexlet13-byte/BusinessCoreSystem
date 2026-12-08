@@ -59,7 +59,10 @@ public sealed class PermissionService(IAppDbContext db, ICurrentUser currentUser
             return UserPermissions.Nothing;
         }
 
-        var department = employee.DepartmentId is { } departmentId
+        // 無効な部署の権限は効かない（部署を無効にしたあとで、社員を有効に戻した場合など）。
+        var departmentActive = employee.DepartmentId is { } activeId
+            && await db.Departments.AsNoTracking().AnyAsync(d => d.Id == activeId && d.IsActive, ct);
+        var department = departmentActive && employee.DepartmentId is { } departmentId
             ? await db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).ToListAsync(ct)
             : [];
         var overrides = await db.EmployeeAccessRules.AsNoTracking().Where(r => r.EmployeeId == employee.Id).ToListAsync(ct);

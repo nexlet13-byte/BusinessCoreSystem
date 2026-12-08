@@ -58,7 +58,7 @@ public static class PermissionResolver
     /// <summary>
     /// 社員の上書きを確認する。照会を禁止しながら、登録・変更か取消が使える設定は矛盾するので受け付けない。
     /// </summary>
-    public static void ValidateEmployee(PermissionFeature feature, PermissionSet? department, PermissionOverride employee)
+    public static void ValidateEmployee(PermissionFeature feature, PermissionOverride employee)
     {
         if ((employee.Edit == true && !PermissionFeatures.Supports(feature, PermissionLevel.Edit))
             || (employee.Cancel == true && !PermissionFeatures.Supports(feature, PermissionLevel.Cancel)))
@@ -68,13 +68,11 @@ public static class PermissionResolver
 
         if (employee.View == false)
         {
-            var baseSet = department ?? PermissionSet.None;
-            var edit = (employee.Edit ?? baseSet.Edit) && PermissionFeatures.Supports(feature, PermissionLevel.Edit);
-            var cancel = (employee.Cancel ?? baseSet.Cancel) && PermissionFeatures.Supports(feature, PermissionLevel.Cancel);
-            if (edit || cancel)
+            // 照会の禁止が優先されるので、部署から受け継ぐ分は問わない。明示した許可だけを矛盾として扱う。
+            if (employee.Edit == true || employee.Cancel == true)
             {
                 throw new DomainException(
-                    $"「{PermissionFeatures.Label(feature)}」：照会を禁止すると、登録・変更と取消も使えません。登録・変更と取消も禁止にしてください。");
+                    $"「{PermissionFeatures.Label(feature)}」：照会を禁止すると、登録・変更と取消も使えません。登録・変更と取消の許可は外してください。");
             }
         }
     }

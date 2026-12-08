@@ -99,22 +99,21 @@ public class PermissionResolverTests
     }
 
     [Fact]
-    public void 照会を禁止しながら登録や取消が使える設定は受け付けない()
+    public void 照会を禁止しながら登録や取消を明示的に許可する設定は受け付けない()
     {
-        var department = new PermissionSet(true, true, false);
+        Assert.Throws<DomainException>(() => PermissionResolver.ValidateEmployee(Orders, new PermissionOverride(false, true, null)));
+        Assert.Throws<DomainException>(() => PermissionResolver.ValidateEmployee(Orders, new PermissionOverride(false, null, true)));
 
-        Assert.Throws<DomainException>(() => PermissionResolver.ValidateEmployee(Orders, department, new PermissionOverride(false, null, null)));
-        Assert.Throws<DomainException>(() => PermissionResolver.ValidateEmployee(Orders, null, new PermissionOverride(false, true, null)));
-
-        // 登録・変更も禁止にすれば受け付ける。
-        PermissionResolver.ValidateEmployee(Orders, department, new PermissionOverride(false, false, false));
+        // 部署から受け継ぐ分は、照会の禁止が優先されるので問わない。
+        PermissionResolver.ValidateEmployee(Orders, new PermissionOverride(false, null, null));
+        PermissionResolver.ValidateEmployee(Orders, new PermissionOverride(false, false, false));
     }
 
     [Fact]
     public void 設定できない操作の許可は受け付けない()
     {
         Assert.Throws<DomainException>(() => PermissionResolver.ValidateDepartment(PermissionFeature.Accounts, new PermissionSet(true, true, false)));
-        Assert.Throws<DomainException>(() => PermissionResolver.ValidateEmployee(PermissionFeature.Company, null, new PermissionOverride(null, null, true)));
+        Assert.Throws<DomainException>(() => PermissionResolver.ValidateEmployee(PermissionFeature.Company, new PermissionOverride(null, null, true)));
         PermissionResolver.ValidateDepartment(PermissionFeature.Accounts, new PermissionSet(true, false, false));
     }
 

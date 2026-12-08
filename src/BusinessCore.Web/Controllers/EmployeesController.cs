@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BusinessCore.Web.Controllers;
 
-/// <summary>社員マスタ。照会は全員、登録・変更は管理者。</summary>
+/// <summary>社員マスタ。権限は部署・社員の権限で決まる（自分の社員レコードは、管理者以外は変更できない）。</summary>
 [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.View)]
 public sealed class EmployeesController(
     EmployeeService service, MasterLookupService lookup, ActivationService activation, ICurrentUser currentUser) : AppController

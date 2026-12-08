@@ -1,6 +1,7 @@
 using System.Net;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
+using BusinessCore.Domain.Tax;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -117,7 +118,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     [Fact]
     public async Task 照会を禁止しながら登録を許可する矛盾した設定は保存できない()
     {
-        var response = await SetEmployeeOverridesAsync("sales@demo.local", (PermissionFeature.SalesOrders, false, null, null));
+        var response = await SetEmployeeOverridesAsync("sales@demo.local", (PermissionFeature.SalesOrders, false, true, null));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("照会を禁止すると", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
@@ -447,6 +448,83 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("選択した商品は使えません", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
         Assert.Equal(1, await QueryAsync(db => db.SalesOrders.Where(o => o.Id == orderId).Select(o => o.Lines.Count).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task 照会だけを禁止する設定は部署の許可を受け継いでいても保存でき使えなくなる()
+    {
+        var sales = await ClientAsync("sales@demo.local");
+        try
+        {
+            var saved = await SetEmployeeOverridesAsync("sales@demo.local", (PermissionFeature.SalesOrders, false, null, null));
+            Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+            Assert.True(await IsDeniedAsync(sales, "/SalesOrders/Create"));
+        }
+        finally
+        {
+            await ResetOverridesAsync("sales@demo.local");
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await sales.GetAsync(new Uri("/SalesOrders/Create", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
+    public async Task 無効にした部署の権限は効かない()
+    {
+        var sales = await ClientAsync("sales@demo.local");
+        var departmentId = await QueryAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
+        async Task SetDepartmentActiveAsync(bool active) => await QueryAsync(async db =>
+        {
+            var department = await db.Departments.SingleAsync(d => d.Id == departmentId);
+            department.IsActive = active;
+            return await db.SaveChangesAsync();
+        });
+
+        await SetDepartmentActiveAsync(false);
+        try
+        {
+            Assert.True(await IsDeniedAsync(sales, "/SalesOrders/Create"));
+        }
+        finally
+        {
+            await SetDepartmentActiveAsync(true);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await sales.GetAsync(new Uri("/SalesOrders/Create", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
+    public async Task 既存の受注に同じ商品の行を足しても受注した時点の税区分と商品名を引き継ぐ()
+    {
+        var sales = await ClientAsync("sales@demo.local");
+        await QueryAsync(async db =>
+        {
+            db.Products.Add(new Product { Code = "T-TAX1", Name = "旧名", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100 });
+            return await db.SaveChangesAsync();
+        });
+        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "T-TAX1").Select(p => p.Id).SingleAsync());
+        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var orderId = await CreateOrderAsync(sales, productId);
+        await QueryAsync(async db =>
+        {
+            var product = await db.Products.SingleAsync(p => p.Id == productId);
+            product.Name = "新名";
+            product.TaxCategory = TaxCategory.Reduced;
+            return await db.SaveChangesAsync();
+        });
+
+        var (html, token) = await sales.GetFormAsync($"/SalesOrders/Edit/{orderId}");
+        var response = await sales.PostFormAsync($"/SalesOrders/Edit/{orderId}", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}", ["OrderDate"] = "2027-01-20", ["RowVersion"] = WebClientExtensions.RowVersionOf(html),
+            ["Lines[0].ProductId"] = $"{productId}", ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "100",
+            ["Lines[1].ProductId"] = $"{productId}", ["Lines[1].Quantity"] = "1", ["Lines[1].UnitPrice"] = "100",
+        });
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var lines = await QueryAsync(db => db.SalesOrders.Where(o => o.Id == orderId).SelectMany(o => o.Lines).OrderBy(l => l.LineNo).ToListAsync());
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, l => Assert.Equal((TaxCategory.Standard, "旧名"), (l.TaxCategory, l.ProductName)));
     }
 
     [Fact]
