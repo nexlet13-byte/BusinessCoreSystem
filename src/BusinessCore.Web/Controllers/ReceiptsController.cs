@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>入金。照会は全員、登録と取消は経理と管理者。</summary>
+[RequirePermission(PermissionFeature.Receipts, PermissionLevel.View)]
 public sealed class ReceiptsController(ReceiptService service, MasterLookupService lookup, TimeProvider timeProvider) : AppController
 {
     public async Task<IActionResult> Index(
@@ -40,12 +42,12 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
 
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Receipts, PermissionLevel.Edit)]
     [HttpGet]
     public Task<IActionResult> Create(CancellationToken ct)
         => FormViewAsync(new ReceiptInput { ReceiptDate = timeProvider.Today(), Lines = [new ReceiptLineInput()] }, ct);
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Receipts, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(ReceiptInput input, CancellationToken ct)
     {
@@ -61,7 +63,7 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Receipts, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Reverse(int id, DateOnly? date, string rowVersion, CancellationToken ct)
     {

@@ -2,7 +2,7 @@
 @model PagedResult<BusinessCore.Application.Masters.DeliveryDestinations.DeliveryDestinationListItem>
 @{
     ViewData["Title"] = "納入先";
-    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Customers, PermissionLevel.Edit);
     var customer = (LookupItem?)ViewBag.Customer;
     var keywordField = new LookupFieldViewModel("納入先", null, InputName: "keyword", Value: (string?)ViewBag.Keyword);
     var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: (string?)ViewBag.CustomerCode);

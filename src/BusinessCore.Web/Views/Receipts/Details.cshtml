@@ -5,7 +5,7 @@
 @{
     var receipt = Model.Receipt;
     ViewData["Title"] = $"入金 {receipt.ReceiptNumber}";
-    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Receipts, PermissionLevel.Cancel);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">

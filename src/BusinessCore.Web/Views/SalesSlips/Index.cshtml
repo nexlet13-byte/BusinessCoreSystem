@@ -6,7 +6,7 @@
     ViewData["Title"] = "出荷・売上";
     var search = (SalesSlipSearch)ViewBag.Search;
     var customer = (LookupItem?)ViewBag.Customer;
-    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit);
     var slipField = new LookupFieldViewModel("伝票番号", null, InputName: "slipNumber", Value: search.SlipNumber, ShowName: false);
     var orderField = new LookupFieldViewModel("受注番号", null, InputName: "orderNumber", Value: search.OrderNumber, ShowName: false);
     var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: search.CustomerCode);

@@ -1,7 +1,7 @@
 @model PagedResult<BusinessCore.Application.Masters.Employees.EmployeeListItem>
 @{
     ViewData["Title"] = "社員";
-    var canEdit = User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.Edit);
     var users = (Dictionary<string, string>)ViewBag.Users;
     var search = new MasterSearchViewModel("employee", "社員", (string?)ViewBag.Keyword, (bool)ViewBag.IncludeInactive);
 }

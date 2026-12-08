@@ -1,7 +1,7 @@
 @model PagedResult<BusinessCore.Application.Masters.Customers.CustomerListItem>
 @{
     ViewData["Title"] = "得意先";
-    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Customers, PermissionLevel.Edit);
     var search = new MasterSearchViewModel("customer", "得意先", (string?)ViewBag.Keyword, (bool)ViewBag.IncludeInactive);
 }
 

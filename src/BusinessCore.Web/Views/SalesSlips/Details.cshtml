@@ -7,7 +7,8 @@
 @{
     var slip = Model.Slip;
     ViewData["Title"] = $"出荷・売上 {slip.SlipNumber}";
-    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.SalesSlips, PermissionLevel.Cancel);
     var today = Clock.Today().ToString("yyyy-MM-dd");
 }
 
@@ -198,10 +199,12 @@ else
     <partial name="_Journal" model="Model.Journal" />
 }
 
-@if (canEdit && slip.Status == SalesSlipStatus.AwaitingAcceptance)
+@if ((canEdit || canCancel) && slip.Status == SalesSlipStatus.AwaitingAcceptance)
 {
     <div class="card mb-3">
         <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+            @if (canEdit)
+            {
             <form asp-action="Accept" asp-route-id="@slip.Id" method="post" class="d-flex gap-2 align-items-end m-0">
                 <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
                 <div>
@@ -210,31 +213,37 @@ else
                 </div>
                 <button type="submit" class="btn btn-primary">検収して売上計上</button>
             </form>
+            }
+            @if (canCancel)
+            {
             <form asp-action="CancelShipment" asp-route-id="@slip.Id" method="post" class="m-0">
                 <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
                 <button type="submit" class="btn btn-outline-danger" data-confirm="出荷 @slip.SlipNumber を取り消して受注残に戻します。よろしいですか？">出荷を取り消す</button>
             </form>
+            }
         </div>
     </div>
 }
 
-@if (canEdit && slip.Status == SalesSlipStatus.Posted && !slip.IsReversal)
+@if ((canEdit || canCancel) && slip.Status == SalesSlipStatus.Posted && !slip.IsReversal)
 {
     <div class="card mb-3">
         <div class="card-body">
-            @if (slip.CanCorrect)
+            @if (canEdit && slip.CanCorrect)
             {
                 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
                     <a class="btn btn-outline-primary" asp-action="Correct" asp-route-id="@slip.Id">訂正する</a>
                     <span class="small text-muted">請求前なので、数量・単価・金額を直せます（赤伝と訂正後の伝票を自動で作ります）。</span>
                 </div>
             }
-            else
+            else if (canEdit)
             {
                 <p class="small text-muted">
                     請求済みの伝票です。金額や消費税の訂正は、<a asp-action="Direct">直接売上</a>の「金額調整」「消費税調整」で次の請求に載せます。
                 </p>
             }
+            @if (canCancel)
+            {
             <form asp-action="Reverse" asp-route-id="@slip.Id" method="post" class="d-flex flex-wrap gap-2 align-items-end m-0">
                 <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
                 <div>
@@ -244,6 +253,7 @@ else
                 <button type="submit" class="btn btn-outline-danger" data-confirm="@slip.SlipNumber を赤伝で取り消します。元に戻せません。よろしいですか？">赤伝で取り消す</button>
                 <span class="small text-muted">元の伝票は残し、マイナスの伝票と仕訳を追加して、出荷した数量を受注残に戻します。</span>
             </form>
+            }
         </div>
     </div>
 }

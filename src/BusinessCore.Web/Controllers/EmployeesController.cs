@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Employees;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>社員マスタ。照会は全員、登録・変更は管理者。</summary>
+[RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.View)]
 public sealed class EmployeesController(EmployeeService service, MasterLookupService lookup) : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
@@ -25,11 +27,11 @@ public sealed class EmployeesController(EmployeeService service, MasterLookupSer
         return View(result);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new EmployeeInput(), ct);
 
-    [Authorize(Roles = Roles.Admin)]
+    [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(EmployeeInput input, CancellationToken ct)
     {
@@ -42,7 +44,7 @@ public sealed class EmployeesController(EmployeeService service, MasterLookupSer
         return RedirectToAction(nameof(Index));
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
@@ -50,7 +52,7 @@ public sealed class EmployeesController(EmployeeService service, MasterLookupSer
         return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, EmployeeInput input, CancellationToken ct)
     {

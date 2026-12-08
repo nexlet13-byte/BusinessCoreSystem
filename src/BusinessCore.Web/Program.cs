@@ -37,6 +37,7 @@ builder.Services.AddControllersWithViews(options =>
 {
     // 既定ですべての画面をログイン必須にし、ログイン画面だけ [AllowAnonymous] で開ける。
     options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
+    options.Filters.Add<PermissionLoadFilter>();
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
     options.Filters.Add<NotFoundExceptionFilter>();
     options.ModelBindingMessageProvider.UseJapanese();

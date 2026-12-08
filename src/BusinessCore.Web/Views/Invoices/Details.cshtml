@@ -4,7 +4,7 @@
 @{
     var invoice = Model.Invoice;
     ViewData["Title"] = $"請求書 {invoice.InvoiceNumber}";
-    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Invoices, PermissionLevel.Cancel);
     var issued = invoice.Status == InvoiceStatus.Issued;
 }
 

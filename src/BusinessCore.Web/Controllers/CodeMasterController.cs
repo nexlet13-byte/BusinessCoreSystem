@@ -1,12 +1,13 @@
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using BusinessCore.Web.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BusinessCore.Web.Controllers;
 
-/// <summary>コードと名称のマスタの画面。照会は全員、登録・変更は <see cref="EditRoles"/>。</summary>
+/// <summary>コードと名称のマスタの画面。権限は <see cref="Feature"/> で判定する。</summary>
 public abstract class CodeMasterController<T>(CodeMasterService<T> service) : AppController
     where T : CodeMaster, new()
 {
@@ -18,9 +19,10 @@ public abstract class CodeMasterController<T>(CodeMasterService<T> service) : Ap
     /// <summary>虫眼鏡の検索の種類。</summary>
     protected abstract string LookupName { get; }
 
-    protected abstract IReadOnlyList<string> EditRoles { get; }
+    /// <summary>権限を判定する機能。</summary>
+    protected abstract PermissionFeature Feature { get; }
 
-    private bool CanEdit => EditRoles.Any(User.IsInRole);
+    private bool CanEdit => HttpContext.Can(Feature, PermissionLevel.Edit);
 
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {

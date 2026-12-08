@@ -2,7 +2,7 @@
 @model IReadOnlyList<BusinessCore.Application.Masters.Holidays.HolidayListItem>
 @{
     ViewData["Title"] = "休日";
-    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Holidays, PermissionLevel.Edit);
     var japanese = CultureInfo.GetCultureInfo("ja-JP");
 }
 

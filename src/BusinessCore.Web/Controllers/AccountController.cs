@@ -76,13 +76,7 @@ public sealed class AccountController(
     {
         model.DemoEnabled = demoOptions.Value.Enabled;
         model.DemoUsers = DataSeeder.DemoUsers
-            .Select(u => new DemoUserViewModel(u.UserName, u.DisplayName, Roles.DisplayName(u.Role), u.Role switch
-            {
-                Roles.Admin => "すべての機能を操作できます",
-                Roles.Sales => "得意先・商品・受注・出荷を担当します",
-                Roles.Accounting => "請求・入金・仕訳・勘定科目を担当します",
-                _ => string.Empty,
-            }))
+            .Select(u => new DemoUserViewModel(u.UserName, u.DisplayName, u.Label, u.Description))
             .ToList();
         return model;
     }

@@ -5,7 +5,7 @@
 @{
     ViewData["Title"] = "請求書";
     var customer = (LookupItem?)ViewBag.Customer;
-    var canEdit = User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit);
     var from = (DateOnly?)ViewBag.From;
     var to = (DateOnly?)ViewBag.To;
     var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: (string?)ViewBag.CustomerCode);

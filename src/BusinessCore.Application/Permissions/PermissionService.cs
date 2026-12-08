@@ -1,0 +1,73 @@
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Domain.Permissions;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Permissions;
+
+/// <summary>ログインユーザーが使える権限。</summary>
+public sealed class UserPermissions(IReadOnlyDictionary<PermissionFeature, PermissionSet> sets, string? departmentName)
+{
+    /// <summary>何も使えない（未ログイン、社員に紐づかないユーザー）。</summary>
+    public static UserPermissions Nothing { get; } = new(new Dictionary<PermissionFeature, PermissionSet>(), null);
+
+    /// <summary>社員の部署名。管理者や、社員に紐づかないユーザーは null。</summary>
+    public string? DepartmentName { get; } = departmentName;
+
+    public PermissionSet Of(PermissionFeature feature) => sets.GetValueOrDefault(feature);
+
+    public bool Can(PermissionFeature feature, PermissionLevel level) => Of(feature).Allows(level);
+}
+
+/// <summary>
+/// ログインユーザーの権限を、リクエストごとに1回だけ読んで決める。ログイン時には固定しないので、設定の変更がすぐ効く。
+/// 管理者は、設定に関係なくすべての権限を持つ。
+/// </summary>
+public sealed class PermissionService(IAppDbContext db, ICurrentUser currentUser)
+{
+    private UserPermissions? _cached;
+
+    public async Task<UserPermissions> GetAsync(CancellationToken ct = default)
+    {
+        if (_cached is { } cached)
+        {
+            return cached;
+        }
+
+        return _cached = await LoadAsync(ct);
+    }
+
+    public async Task<bool> CanAsync(PermissionFeature feature, PermissionLevel level, CancellationToken ct = default)
+        => (await GetAsync(ct)).Can(feature, level);
+
+    private async Task<UserPermissions> LoadAsync(CancellationToken ct)
+    {
+        var employee = await db.Employees.AsNoTracking()
+            .Where(e => e.UserName == currentUser.UserName && e.IsActive)
+            .Select(e => new { e.Id, e.DepartmentId })
+            .FirstOrDefaultAsync(ct);
+        var departmentName = employee?.DepartmentId is { } id
+            ? await db.Departments.AsNoTracking().Where(d => d.Id == id).Select(d => d.Name).FirstOrDefaultAsync(ct)
+            : null;
+
+        if (currentUser.IsAdministrator)
+        {
+            return new UserPermissions(PermissionResolver.Full(), departmentName);
+        }
+
+        if (employee is null)
+        {
+            return UserPermissions.Nothing;
+        }
+
+        var department = employee.DepartmentId is { } departmentId
+            ? await db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).ToListAsync(ct)
+            : [];
+        var overrides = await db.EmployeeAccessRules.AsNoTracking().Where(r => r.EmployeeId == employee.Id).ToListAsync(ct);
+
+        return new UserPermissions(
+            PermissionResolver.ResolveAll(
+                department.ToDictionary(r => r.Feature, r => r.ToSet()),
+                overrides.ToDictionary(r => r.Feature, r => r.ToOverride())),
+            departmentName);
+    }
+}

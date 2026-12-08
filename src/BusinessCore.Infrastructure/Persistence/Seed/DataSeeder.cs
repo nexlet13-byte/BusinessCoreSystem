@@ -21,11 +21,11 @@ public sealed partial class DataSeeder(
     ILogger<DataSeeder> logger)
 {
     /// <summary>デモユーザー（ログイン画面のボタンからパスワードなしでログインできる）。</summary>
-    public static readonly IReadOnlyList<(string UserName, string DisplayName, string Role)> DemoUsers =
+    public static readonly IReadOnlyList<(string UserName, string DisplayName, string? Role, string Label, string Description)> DemoUsers =
     [
-        ("admin@demo.local", "管理 太郎", Roles.Admin),
-        ("sales@demo.local", "営業 花子", Roles.Sales),
-        ("accounting@demo.local", "経理 一郎", Roles.Accounting),
+        ("admin@demo.local", "管理 太郎", Roles.Admin, "管理者", "すべての機能を操作でき、権限も設定できます"),
+        ("sales@demo.local", "営業 花子", null, "営業部", "得意先・商品・受注・出荷を担当します（部署の権限）"),
+        ("accounting@demo.local", "経理 一郎", null, "経理部", "請求・入金・仕訳・勘定科目を担当します（部署の権限）"),
     ];
 
     public async Task SeedAsync(bool includeSampleData, CancellationToken ct = default)
@@ -48,7 +48,7 @@ public sealed partial class DataSeeder(
 
     private async Task SeedRolesAndUsersAsync()
     {
-        foreach (var role in new[] { Roles.Admin, Roles.Sales, Roles.Accounting })
+        foreach (var role in new[] { Roles.Admin })
         {
             if (!await roleManager.RoleExistsAsync(role))
             {
@@ -56,7 +56,7 @@ public sealed partial class DataSeeder(
             }
         }
 
-        foreach (var (userName, displayName, role) in DemoUsers)
+        foreach (var (userName, displayName, role, _, _) in DemoUsers)
         {
             if (await userManager.FindByNameAsync(userName) is not null)
             {
@@ -74,8 +74,12 @@ public sealed partial class DataSeeder(
                     $"デモユーザー {userName} を作成できません: {string.Join(", ", result.Errors.Select(e => e.Description))}");
             }
 
-            await userManager.AddToRoleAsync(user, role);
-            LogUserCreated(userName, role);
+            if (role is not null)
+            {
+                await userManager.AddToRoleAsync(user, role);
+            }
+
+            LogUserCreated(userName, role ?? "部署の権限");
         }
     }
 
@@ -214,7 +218,7 @@ public sealed partial class DataSeeder(
 
         var sales = new Dictionary<PermissionFeature, PermissionLevel[]>(common)
         {
-            [PermissionFeature.Customers] = all, [PermissionFeature.Products] = all,
+            [PermissionFeature.Customers] = all, [PermissionFeature.Products] = all, [PermissionFeature.Units] = all,
             [PermissionFeature.SalesOrders] = all, [PermissionFeature.SalesSlips] = all,
         };
         var accounting = new Dictionary<PermissionFeature, PermissionLevel[]>(common)

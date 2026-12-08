@@ -2,7 +2,8 @@
 @{
     var user = User.Identity?.IsAuthenticated == true ? User : null;
     var displayName = user?.FindFirst(AppClaimsPrincipalFactory.DisplayNameClaim)?.Value ?? user?.Identity?.Name;
-    var role = new[] { Roles.Admin, Roles.Sales, Roles.Accounting }.FirstOrDefault(r => user?.IsInRole(r) == true);
+    var departmentName = Context.Permissions().DepartmentName;
+    var isAdmin = user?.IsInRole(Roles.Admin) == true;
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     string Active(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "active" : "";
 }
@@ -30,49 +31,101 @@
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("Holidays") @Active("Company")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
                             <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
-                                <li><a class="dropdown-item" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a></li>
-                                <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
-                                <li><a class="dropdown-item" asp-controller="Units" asp-action="Index">単位</a></li>
-                                <li><a class="dropdown-item" asp-controller="LineCategories" asp-action="Index">明細の区分</a></li>
-                                <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">部署</a></li>
-                                <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
-                                <li><a class="dropdown-item" asp-controller="Holidays" asp-action="Index">休日</a></li>
-                                @if (user.IsInRole(Roles.Accounting) || user.IsInRole(Roles.Admin))
+                                @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Products, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Units" asp-action="Index">単位</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="LineCategories" asp-action="Index">明細の区分</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">部署</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Holidays, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Holidays" asp-action="Index">休日</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Company, PermissionLevel.View))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">会社</a></li>
                                 }
                             </ul>
                         </li>
+                        @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View))
+                        {
                         <li class="nav-item"><a class="nav-link @Active("SalesOrders")" asp-controller="SalesOrders" asp-action="Index">受注</a></li>
+                        }
+                        @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
+                        {
                         <li class="nav-item"><a class="nav-link @Active("SalesSlips")" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
+                        }
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
                             <ul class="dropdown-menu">
-                                @if (user.IsInRole(Roles.Accounting) || user.IsInRole(Roles.Admin))
+                                @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Invoices" asp-action="Closing">請求締め</a></li>
                                 }
-                                <li><a class="dropdown-item" asp-controller="Invoices" asp-action="Index">請求書</a></li>
-                                <li><a class="dropdown-item" asp-controller="Receipts" asp-action="Index">入金</a></li>
+                                @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Invoices" asp-action="Index">請求書</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Receipts" asp-action="Index">入金</a></li>
+                                }
                             </ul>
                         </li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle @Active("Accounts") @Active("Journals") @Active("GeneralLedger") @Active("TrialBalance")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">経理</a>
                             <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" asp-controller="Journals" asp-action="Index">仕訳帳</a></li>
-                                <li><a class="dropdown-item" asp-controller="GeneralLedger" asp-action="Index">総勘定元帳</a></li>
-                                <li><a class="dropdown-item" asp-controller="TrialBalance" asp-action="Index">試算表</a></li>
-                                <li><a class="dropdown-item" asp-controller="Accounts" asp-action="Index">勘定科目</a></li>
+                                @if (Context.Can(PermissionFeature.Ledgers, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Journals" asp-action="Index">仕訳帳</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Ledgers, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="GeneralLedger" asp-action="Index">総勘定元帳</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Ledgers, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="TrialBalance" asp-action="Index">試算表</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Accounts, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Accounts" asp-action="Index">勘定科目</a></li>
+                                }
                             </ul>
                         </li>
                     </ul>
                     <div class="d-flex align-items-center gap-3 text-white">
                         <span class="small">
                             <a class="link-light text-decoration-none" asp-controller="MySeal" asp-action="Index" title="自分の担当者印">@displayName</a>
-                            @if (role is not null)
+                            @if (isAdmin)
                             {
-                                <span class="badge text-bg-light ms-1">@Roles.DisplayName(role)</span>
+                                <span class="badge text-bg-warning ms-1">管理者</span>
+                            }
+                            @if (departmentName is not null)
+                            {
+                                <span class="badge text-bg-light ms-1">@departmentName</span>
                             }
                         </span>
                         <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">

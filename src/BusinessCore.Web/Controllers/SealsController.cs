@@ -1,4 +1,4 @@
-using BusinessCore.Application.Common;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -27,13 +27,13 @@ public sealed class SealsController(SealService service, IOptions<DemoOptions> d
         return File(image.Content, image.ContentType);
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Company, PermissionLevel.Edit)]
     [HttpPost]
     [RequestSizeLimit(RequestLimit)]
     public Task<IActionResult> UploadCompany(IFormFile? file, CancellationToken ct)
         => UploadAsync(file, bytes => service.SetCompanySealAsync(bytes, ct), "社印を登録しました。", "Edit", "Company", ct);
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Company, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> DeleteCompany(CancellationToken ct)
     {

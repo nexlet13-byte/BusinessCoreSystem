@@ -1,7 +1,7 @@
 @model IReadOnlyList<BusinessCore.Domain.Masters.LineCategory>
 @{
     ViewData["Title"] = "明細の区分";
-    var canEdit = User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Units, PermissionLevel.Edit);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-1">

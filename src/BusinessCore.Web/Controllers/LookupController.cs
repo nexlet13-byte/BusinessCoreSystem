@@ -1,6 +1,7 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Lookup;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,7 +14,7 @@ public sealed class LookupController(
     /// <summary>入力画面に出す、得意先の取引状況（HTML）。</summary>
     [HttpGet]
     public async Task<IActionResult> Balance(int customerId, CancellationToken ct)
-        => await balances.GetAsync(customerId, ct) is { } balance ? PartialView("_CustomerBalance", balance) : NotFound();
+        => !CanLookup(LookupType.Customer) ? Forbid() : await balances.GetAsync(customerId, ct) is { } balance ? PartialView("_CustomerBalance", balance) : NotFound();
 
     [HttpGet]
     public IActionResult Address(string? postalCode)
@@ -23,13 +24,36 @@ public sealed class LookupController(
     public async Task<IActionResult> Search(
         LookupType type, string? keyword, int page = 1, bool includeInactive = false, int? parentId = null,
         CancellationToken ct = default)
-        => Json(await service.SearchAsync(type, keyword, page, includeInactive, parentId, ct));
+        => !CanLookup(type) ? Forbid() : Json(await service.SearchAsync(type, keyword, page, includeInactive, parentId, ct));
 
     [HttpGet]
     public async Task<IActionResult> ByCode(
         LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
     {
+        if (!CanLookup(type))
+        {
+            return Forbid();
+        }
+
         var item = await service.FindByCodeAsync(type, code, includeInactive, parentId, ct);
         return item is null ? NotFound() : Json(item);
+    }
+
+    /// <summary>その種類のマスタを照会できるか。伝票・入金の入力画面を使える人は、選ぶために検索できる。</summary>
+    private bool CanLookup(LookupType type)
+    {
+        var feature = type switch
+        {
+            LookupType.Customer or LookupType.Destination => PermissionFeature.Customers,
+            LookupType.Product => PermissionFeature.Products,
+            LookupType.SalesOrder => PermissionFeature.SalesOrders,
+            LookupType.Unit => PermissionFeature.Units,
+            _ => PermissionFeature.OrganizationMasters,
+        };
+        return HttpContext.Can(feature, PermissionLevel.View)
+            || HttpContext.Can(PermissionFeature.SalesOrders, PermissionLevel.Edit)
+            || HttpContext.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit)
+            || HttpContext.Can(PermissionFeature.Receipts, PermissionLevel.Edit)
+            || HttpContext.Can(PermissionFeature.Invoices, PermissionLevel.Edit);
     }
 }

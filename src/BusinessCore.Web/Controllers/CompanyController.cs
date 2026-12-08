@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Web.Infrastructure;
@@ -7,7 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>自社情報（請求書の発行者・登録番号・端数処理）。経理と管理者。</summary>
-[Authorize(Roles = Roles.AccountingOrAdmin)]
+[RequirePermission(PermissionFeature.Company, PermissionLevel.Edit)]
+[RequirePermission(PermissionFeature.Company, PermissionLevel.View)]
 public sealed class CompanyController(CompanyProfileService service) : AppController
 {
     [HttpGet]
