@@ -3,6 +3,7 @@ using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -43,6 +44,10 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     public DbSet<LineCategory> LineCategories => Set<LineCategory>();
 
     public DbSet<Employee> Employees => Set<Employee>();
+
+    public DbSet<DepartmentAccessRule> DepartmentAccessRules => Set<DepartmentAccessRule>();
+
+    public DbSet<EmployeeAccessRule> EmployeeAccessRules => Set<EmployeeAccessRule>();
 
     public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();
 

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using BusinessCore.Application.Common;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Tax;
 using BusinessCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -34,6 +35,7 @@ public sealed partial class DataSeeder(
         await SeedCompanyProfileAsync(ct);
         await SeedUnitsAsync(ct);
         await SeedEmployeesAsync(ct);
+        await SeedAccessRulesAsync(ct);
         await SeedHolidaysAsync(ct);
         await SeedLineCategoriesAsync(ct);
         await SeedSalesCategoriesAsync(ct);
@@ -188,6 +190,60 @@ public sealed partial class DataSeeder(
             });
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    /// <summary>
+    /// デモの部署の標準の権限。以前のロール（営業・経理・管理）の動きを再現する。
+    /// 部署に権限が1件もないときだけ入れる（画面で変えた設定を上書きしない）。
+    /// </summary>
+    private async Task SeedAccessRulesAsync(CancellationToken ct)
+    {
+        const PermissionLevel v = PermissionLevel.View;
+        const PermissionLevel e = PermissionLevel.Edit;
+        const PermissionLevel c = PermissionLevel.Cancel;
+        PermissionLevel[] all = [v, e, c];
+        PermissionLevel[] editing = [v, e];
+
+        var common = new Dictionary<PermissionFeature, PermissionLevel[]>
+        {
+            [PermissionFeature.Customers] = [v], [PermissionFeature.Products] = [v], [PermissionFeature.Units] = [v],
+            [PermissionFeature.OrganizationMasters] = [v], [PermissionFeature.Holidays] = [v], [PermissionFeature.Company] = [v],
+            [PermissionFeature.SalesOrders] = [v], [PermissionFeature.SalesSlips] = [v], [PermissionFeature.Invoices] = [v],
+            [PermissionFeature.Receipts] = [v], [PermissionFeature.Ledgers] = [v], [PermissionFeature.Accounts] = [v],
+        };
+
+        var sales = new Dictionary<PermissionFeature, PermissionLevel[]>(common)
+        {
+            [PermissionFeature.Customers] = all, [PermissionFeature.Products] = all,
+            [PermissionFeature.SalesOrders] = all, [PermissionFeature.SalesSlips] = all,
+        };
+        var accounting = new Dictionary<PermissionFeature, PermissionLevel[]>(common)
+        {
+            [PermissionFeature.Company] = editing, [PermissionFeature.Holidays] = all,
+            [PermissionFeature.Invoices] = all, [PermissionFeature.Receipts] = all,
+        };
+        var administration = PermissionFeatures.All.ToDictionary(f => f, f => all);
+
+        foreach (var (code, rules) in new[] { ("100", sales), ("200", accounting), ("900", administration) })
+        {
+            var department = await db.Departments.FirstOrDefaultAsync(d => d.Code == code, ct);
+            if (department is null || await db.DepartmentAccessRules.AnyAsync(r => r.DepartmentId == department.Id, ct))
+            {
+                continue;
+            }
+
+            foreach (var feature in PermissionFeatures.All)
+            {
+                var levels = rules.GetValueOrDefault(feature) ?? [];
+                var set = new PermissionSet(levels.Contains(v), levels.Contains(e), levels.Contains(c)).Normalize(feature);
+                db.DepartmentAccessRules.Add(new DepartmentAccessRule
+                {
+                    DepartmentId = department.Id, Feature = feature, CanView = set.View, CanEdit = set.Edit, CanCancel = set.Cancel,
+                });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task SeedLineCategoriesAsync(CancellationToken ct)

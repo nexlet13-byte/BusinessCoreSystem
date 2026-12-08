@@ -2,6 +2,7 @@ using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,6 +44,10 @@ public interface IAppDbContext
     DbSet<LineCategory> LineCategories { get; }
 
     DbSet<Employee> Employees { get; }
+
+    DbSet<DepartmentAccessRule> DepartmentAccessRules { get; }
+
+    DbSet<EmployeeAccessRule> EmployeeAccessRules { get; }
 
     DbSet<UnitOfMeasure> Units { get; }
 
