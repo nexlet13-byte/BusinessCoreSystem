@@ -1,3 +1,5 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
@@ -12,7 +14,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>得意先マスタ。照会は全員、登録・変更は営業と管理者。</summary>
 [RequirePermission(PermissionFeature.Customers, PermissionLevel.View)]
-public sealed class CustomersController(CustomerService service, CompanyProfileService company, MasterLookupService lookup)
+public sealed class CustomersController(CustomerService service, CompanyProfileService company, MasterLookupService lookup, ActivationService activation)
     : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
@@ -76,4 +78,9 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
             : null;
         return View(input);
     }
+
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<Customer>(activation, id, active, "得意先", ct);
 }

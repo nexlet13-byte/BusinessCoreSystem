@@ -38,9 +38,6 @@ public sealed class DeliveryDestinationInput
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Phone { get; set; }
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     public string? RowVersion { get; set; }
 }
 
@@ -83,7 +80,7 @@ public sealed class DeliveryDestinationService(IAppDbContext db)
         return new DeliveryDestinationInput
         {
             CustomerId = d.CustomerId, Code = d.Code, Name = d.Name, PostalCode = d.PostalCode, Address = d.Address,
-            Phone = d.Phone, IsActive = d.IsActive, RowVersion = Convert.ToBase64String(d.RowVersion),
+            Phone = d.Phone, RowVersion = Convert.ToBase64String(d.RowVersion),
         };
     }
 
@@ -143,6 +140,5 @@ public sealed class DeliveryDestinationService(IAppDbContext db)
         destination.PostalCode = input.PostalCode;
         destination.Address = input.Address?.Trim();
         destination.Phone = input.Phone?.Trim();
-        destination.IsActive = input.IsActive;
     }
 }

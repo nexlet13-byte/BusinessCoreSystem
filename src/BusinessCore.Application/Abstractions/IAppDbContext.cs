@@ -56,6 +56,9 @@ public interface IAppDbContext
         where TEntity : CodeMaster;
 
     /// <summary>子の明細だけが変わった場合でも、親を更新対象にして行バージョンを進める。</summary>
+    DbSet<TEntity> EntitySet<TEntity>()
+        where TEntity : class;
+
     void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity;
 

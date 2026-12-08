@@ -29,9 +29,6 @@ public sealed class LineCategoryInput
     [EnumDataType(typeof(LineBehavior))]
     public LineBehavior Behavior { get; set; } = LineBehavior.Normal;
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     public string? RowVersion { get; set; }
 }
 
@@ -47,7 +44,7 @@ public sealed class LineCategoryService(IAppDbContext db)
             ?? throw NotFoundException.For<LineCategory>(id);
         return new LineCategoryInput
         {
-            SlipKind = c.SlipKind, Code = c.Code, Name = c.Name, Behavior = c.Behavior, IsActive = c.IsActive,
+            SlipKind = c.SlipKind, Code = c.Code, Name = c.Name, Behavior = c.Behavior,
             RowVersion = Convert.ToBase64String(c.RowVersion),
         };
     }
@@ -104,6 +101,5 @@ public sealed class LineCategoryService(IAppDbContext db)
         category.Code = code;
         category.Name = input.Name.Trim();
         category.Behavior = input.Behavior;
-        category.IsActive = input.IsActive;
     }
 }

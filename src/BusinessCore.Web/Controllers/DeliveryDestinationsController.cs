@@ -1,3 +1,5 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
@@ -11,7 +13,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>納入先マスタ。照会は全員、登録・変更は営業と管理者。</summary>
 [RequirePermission(PermissionFeature.Customers, PermissionLevel.View)]
-public sealed class DeliveryDestinationsController(DeliveryDestinationService service, MasterLookupService lookup) : AppController
+public sealed class DeliveryDestinationsController(DeliveryDestinationService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
     public async Task<IActionResult> Index(
         string? keyword, string? customerCode, bool includeInactive = false, int page = 1, CancellationToken ct = default)
@@ -78,4 +80,9 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
             : null;
         return View(viewName, input);
     }
+
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<DeliveryDestination>(activation, id, active, "納入先", ct);
 }

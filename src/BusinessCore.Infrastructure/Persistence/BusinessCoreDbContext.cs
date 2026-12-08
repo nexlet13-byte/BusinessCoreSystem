@@ -55,6 +55,10 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
         where TEntity : CodeMaster
         => Set<TEntity>();
 
+    public DbSet<TEntity> EntitySet<TEntity>()
+        where TEntity : class
+        => Set<TEntity>();
+
     public void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity
         => Entry(entity).Property(e => e.UpdatedAt).IsModified = true;

@@ -1,3 +1,4 @@
+using BusinessCore.Application.Masters;
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
@@ -7,7 +8,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>部署マスタ。</summary>
 [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.View)]
-public sealed class DepartmentsController(CodeMasterService<Department> service) : CodeMasterController<Department>(service)
+public sealed class DepartmentsController(CodeMasterService<Department> service, ActivationService activation) : CodeMasterController<Department>(service, activation)
 {
     protected override string Label => "部署";
 

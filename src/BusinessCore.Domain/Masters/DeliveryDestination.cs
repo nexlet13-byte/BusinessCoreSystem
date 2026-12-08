@@ -3,7 +3,7 @@ using BusinessCore.Domain.Common;
 namespace BusinessCore.Domain.Masters;
 
 /// <summary>納入先マスタ。得意先ごとに複数登録する。</summary>
-public class DeliveryDestination : AuditableEntity
+public class DeliveryDestination : AuditableEntity, IActivatable
 {
     public int CustomerId { get; set; }
 

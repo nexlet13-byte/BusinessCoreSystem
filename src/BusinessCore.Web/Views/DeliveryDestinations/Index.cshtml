@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "納入先";
     var canEdit = Context.Can(PermissionFeature.Customers, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.Customers, PermissionLevel.Cancel);
     var customer = (LookupItem?)ViewBag.Customer;
     var keywordField = new LookupFieldViewModel("納入先", null, InputName: "keyword", Value: (string?)ViewBag.Keyword);
     var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: (string?)ViewBag.CustomerCode);
@@ -48,7 +49,7 @@
                 <th>納入先名</th>
                 <th>住所</th>
                 <th>状態</th>
-                @if (canEdit) { <th></th> }
+                @if (canEdit || canCancel) { <th></th> }
             </tr>
         </thead>
         <tbody>
@@ -60,9 +61,15 @@
                     <td>@d.Name</td>
                     <td>@d.Address</td>
                     <td>@(d.IsActive ? "有効" : "無効")</td>
-                    @if (canEdit)
+                    @if (canEdit || canCancel)
                     {
-                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@d.Id">編集</a></td>
+                        <td class="text-end text-nowrap">
+                            @if (canEdit)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@d.Id">編集</a>
+                            }
+                            <partial name="_ActiveToggle" model="(d.Id, d.IsActive, PermissionFeature.Customers, d.Name)" />
+                        </td>
                     }
                 </tr>
             }

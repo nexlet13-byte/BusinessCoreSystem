@@ -1,3 +1,5 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
@@ -11,7 +13,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>社員マスタ。照会は全員、登録・変更は管理者。</summary>
 [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.View)]
-public sealed class EmployeesController(EmployeeService service, MasterLookupService lookup) : AppController
+public sealed class EmployeesController(EmployeeService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -74,4 +76,9 @@ public sealed class EmployeesController(EmployeeService service, MasterLookupSer
         ViewBag.Users = await service.UserOptionsAsync(ct);
         return View(viewName, input);
     }
+
+    [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<Employee>(activation, id, active, "社員", ct);
 }

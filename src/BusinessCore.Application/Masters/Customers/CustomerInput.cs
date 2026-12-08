@@ -90,9 +90,6 @@ public sealed class CustomerInput
     [EnumDataType(typeof(RoundingMode))]
     public RoundingMode? AmountRounding { get; set; }
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     /// <summary>楽観ロック用（Base64）。</summary>
     public string? RowVersion { get; set; }
 
@@ -118,7 +115,6 @@ public sealed class CustomerInput
         customer.TaxCalculationUnit = TaxCalculationUnit;
         customer.TaxRounding = TaxRounding;
         customer.AmountRounding = AmountRounding;
-        customer.IsActive = IsActive;
         customer.NormalizeTerms();
     }
 
@@ -144,7 +140,6 @@ public sealed class CustomerInput
         TaxCalculationUnit = c.TaxCalculationUnit,
         TaxRounding = c.TaxRounding,
         AmountRounding = c.AmountRounding,
-        IsActive = c.IsActive,
         RowVersion = Convert.ToBase64String(c.RowVersion),
     };
 }

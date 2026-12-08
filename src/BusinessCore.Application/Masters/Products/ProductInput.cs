@@ -32,9 +32,6 @@ public sealed class ProductInput
     [EnumDataType(typeof(TaxCategory))]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     /// <summary>基準単位のほかに登録する単位。画面は空欄の行も送るので、空の行は保存しない。</summary>
     public List<ProductUnitInput> Units { get; set; } = [];
 
@@ -47,7 +44,6 @@ public sealed class ProductInput
         product.UnitId = UnitId!.Value;
         product.UnitPrice = UnitPrice;
         product.TaxCategory = TaxCategory;
-        product.IsActive = IsActive;
     }
 
     internal static ProductInput From(Product p) => new()
@@ -57,7 +53,6 @@ public sealed class ProductInput
         UnitId = p.UnitId,
         UnitPrice = p.UnitPrice,
         TaxCategory = p.TaxCategory,
-        IsActive = p.IsActive,
         RowVersion = Convert.ToBase64String(p.RowVersion),
     };
 }

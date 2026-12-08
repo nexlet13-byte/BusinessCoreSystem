@@ -31,10 +31,6 @@
             <label asp-for="Behavior" class="form-label"></label>
             <select asp-for="Behavior" asp-items="Html.GetEnumSelectList<LineBehavior>()" class="form-select"></select>
         </div>
-        <div class="col-12 form-check ms-1">
-            <input asp-for="IsActive" class="form-check-input" />
-            <label asp-for="IsActive" class="form-check-label"></label>
-        </div>
     </div>
 
     <div class="d-flex gap-2">

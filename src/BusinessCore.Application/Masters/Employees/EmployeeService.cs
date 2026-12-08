@@ -32,9 +32,6 @@ public sealed class EmployeeInput
     [Display(Name = "ログインユーザー")]
     public string? UserName { get; set; }
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     public string? RowVersion { get; set; }
 }
 
@@ -72,7 +69,7 @@ public sealed class EmployeeService(IAppDbContext db, IUserDirectory users)
         return new EmployeeInput
         {
             Code = e.Code, Name = e.Name, NameKana = e.NameKana, DepartmentId = e.DepartmentId, UserName = e.UserName,
-            IsActive = e.IsActive, RowVersion = Convert.ToBase64String(e.RowVersion),
+            RowVersion = Convert.ToBase64String(e.RowVersion),
         };
     }
 
@@ -141,6 +138,5 @@ public sealed class EmployeeService(IAppDbContext db, IUserDirectory users)
         employee.NameKana = string.IsNullOrWhiteSpace(input.NameKana) ? null : input.NameKana.Trim();
         employee.DepartmentId = input.DepartmentId;
         employee.UserName = userName;
-        employee.IsActive = input.IsActive;
     }
 }

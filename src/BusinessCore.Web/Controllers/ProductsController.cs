@@ -1,3 +1,5 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
@@ -11,7 +13,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>商品マスタ。照会は全員、登録・変更は営業と管理者。</summary>
 [RequirePermission(PermissionFeature.Products, PermissionLevel.View)]
-public sealed class ProductsController(ProductService service, MasterLookupService lookup) : AppController
+public sealed class ProductsController(ProductService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -73,4 +75,9 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         ViewBag.UnitItems = units;
         return View(viewName, input);
     }
+
+    [RequirePermission(PermissionFeature.Products, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<Product>(activation, id, active, "商品", ct);
 }

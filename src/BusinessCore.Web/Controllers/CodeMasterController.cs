@@ -1,3 +1,4 @@
+using BusinessCore.Application.Masters;
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
@@ -8,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>コードと名称のマスタの画面。権限は <see cref="Feature"/> で判定する。</summary>
-public abstract class CodeMasterController<T>(CodeMasterService<T> service) : AppController
+public abstract class CodeMasterController<T>(CodeMasterService<T> service, ActivationService activation) : AppController
     where T : CodeMaster, new()
 {
     /// <summary>画面に出すマスタの名前。</summary>
@@ -92,5 +93,12 @@ public abstract class CodeMasterController<T>(CodeMasterService<T> service) : Ap
         ViewBag.Label = Label;
         ViewBag.LookupName = LookupName;
         ViewBag.CanEdit = CanEdit;
+        ViewBag.Feature = Feature;
     }
+
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => HttpContext.Can(Feature, PermissionLevel.Cancel)
+            ? SetActiveAsync<T>(activation, id, active, Label, ct)
+            : Task.FromResult<IActionResult>(Forbid());
 }

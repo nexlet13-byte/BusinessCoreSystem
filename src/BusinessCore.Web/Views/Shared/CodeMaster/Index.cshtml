@@ -2,6 +2,7 @@
 @{
     var label = (string)ViewBag.Label;
     var canEdit = (bool)ViewBag.CanEdit;
+    var canCancel = Context.Can((PermissionFeature)ViewBag.Feature, PermissionLevel.Cancel);
     ViewData["Title"] = label;
     var search = new MasterSearchViewModel((string)ViewBag.LookupName, label, (string?)ViewBag.Keyword, (bool)ViewBag.IncludeInactive);
 }
@@ -23,7 +24,7 @@
                 <th style="width: 10rem">コード</th>
                 <th>名称</th>
                 <th>状態</th>
-                @if (canEdit) { <th></th> }
+                @if (canEdit || canCancel) { <th></th> }
             </tr>
         </thead>
         <tbody>
@@ -33,9 +34,15 @@
                     <td class="font-monospace">@item.Code</td>
                     <td>@item.Name</td>
                     <td>@(item.IsActive ? "有効" : "無効")</td>
-                    @if (canEdit)
+                    @if (canEdit || canCancel)
                     {
-                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@item.Id">編集</a></td>
+                        <td class="text-end text-nowrap">
+                            @if (canEdit)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@item.Id">編集</a>
+                            }
+                            <partial name="_ActiveToggle" model="(item.Id, item.IsActive, (PermissionFeature)ViewBag.Feature, item.Name)" />
+                        </td>
                     }
                 </tr>
             }
