@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<Permissions.PermissionService>();
         services.AddScoped<Masters.ActivationService>();
+        services.AddScoped<Permissions.PermissionAdminService>();
         services.AddScoped<AccountService>();
         services.AddScoped<LineSpecBuilder>();
         services.AddScoped<SalesOrderService>();
