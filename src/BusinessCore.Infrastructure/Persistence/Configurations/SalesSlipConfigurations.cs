@@ -77,7 +77,11 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
             .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整）");
         builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired();
         builder.Property(l => l.Unit).HasMaxLength(10).IsRequired();
-        builder.Property(l => l.Quantity).HasComment("数量（赤伝はマイナス）");
+        builder.Property(l => l.BaseUnit).HasMaxLength(10).IsRequired().HasComment("基準単位の名称");
+        builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
+            .HasComment("換算数量（伝票の単位1つが基準単位いくつか）");
+        builder.Ignore(l => l.BaseQuantity);
+        builder.Property(l => l.Quantity).HasPrecision(18, 5).HasComment("数量（赤伝はマイナス）");
         builder.Property(l => l.TaxDelta).HasPrecision(18, 0).HasComment("消費税調整の行で加減する消費税（円）");
         builder.Property(l => l.RelatedSlipNumber).HasMaxLength(10).HasComment("調整する元の伝票番号");
         builder.Property(l => l.UnitPrice).HasPrecision(18, 3);

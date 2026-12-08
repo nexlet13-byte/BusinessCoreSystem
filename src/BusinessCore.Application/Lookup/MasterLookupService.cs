@@ -26,6 +26,9 @@ public enum LookupType
     Destination,
 }
 
+/// <summary>商品に販売できる単位。換算数量は、その単位1つが基準単位いくつか。</summary>
+public sealed record UnitOption(string Name, decimal ConversionQuantity, decimal UnitPrice);
+
 /// <summary>検索画面とコード入力で使うマスタの1件。単位・単価・税率は商品のときだけ入る。</summary>
 public sealed record LookupItem(int Id, string Code, string Name, string? Unit = null, decimal? UnitPrice = null, string? TaxLabel = null)
 {
@@ -35,6 +38,9 @@ public sealed record LookupItem(int Id, string Code, string Name, string? Unit =
     public string? Address { get; init; }
 
     public string? Phone { get; init; }
+
+    /// <summary>商品の販売単位。先頭が基準単位（換算数量1）。</summary>
+    public IReadOnlyList<UnitOption>? Units { get; init; }
 }
 
 /// <summary>
@@ -120,9 +126,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         }
 
         var result = await products.OrderBy(p => p.Code).ToPagedResultAsync(page, PageSize, ct);
-        var units = await UnitNamesAsync(result.Items, ct);
-        return new PagedResult<LookupItem>(
-            result.Items.Select(p => ToItem(p, units)).ToList(), result.Page, result.PageSize, result.TotalCount);
+        return new PagedResult<LookupItem>(await ToItemsAsync(result.Items, ct), result.Page, result.PageSize, result.TotalCount);
     }
 
     public async Task<LookupItem?> FindByCodeAsync(
@@ -177,7 +181,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
 
         var product = await db.Products.AsNoTracking()
             .FirstOrDefaultAsync(p => (includeInactive || p.IsActive) && p.Code == normalized, ct);
-        return product is null ? null : ToItem(product, await UnitNamesAsync([product], ct));
+        return product is null ? null : (await ToItemsAsync([product], ct))[0];
     }
 
     /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>
@@ -225,8 +229,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         }
 
         var products = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
-        var units = await UnitNamesAsync(products, ct);
-        return products.Select(p => ToItem(p, units)).ToDictionary(p => p.Id);
+        return (await ToItemsAsync(products, ct)).ToDictionary(p => p.Id);
     }
 
     /// <summary>受注番号か得意先名で検索する。受注番号の降順。名称欄には受注日と得意先名を出す。</summary>
@@ -275,12 +278,21 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
             .FirstOrDefaultAsync(ct);
 
-    private async Task<IReadOnlyDictionary<int, string>> UnitNamesAsync(IEnumerable<Product> products, CancellationToken ct)
+    private async Task<List<LookupItem>> ToItemsAsync(IReadOnlyList<Product> products, CancellationToken ct)
     {
-        var ids = products.Select(p => p.UnitId).Distinct().ToList();
-        return await db.Units.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
-    }
+        var productIds = products.Select(p => p.Id).ToList();
+        var extra = await db.ProductUnits.AsNoTracking()
+            .Where(u => productIds.Contains(u.ProductId)).OrderBy(u => u.DisplayOrder).ToListAsync(ct);
+        var unitIds = products.Select(p => p.UnitId).Concat(extra.Select(u => u.UnitId)).Distinct().ToList();
+        var names = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
-    private LookupItem ToItem(Product p, IReadOnlyDictionary<int, string> units)
-        => new(p.Id, p.Code, p.Name, units[p.UnitId], p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label);
+        return products.Select(p => new LookupItem(
+            p.Id, p.Code, p.Name, names[p.UnitId], p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label)
+        {
+            Units = extra.Where(u => u.ProductId == p.Id)
+                .Select(u => new UnitOption(names[u.UnitId], u.ConversionQuantity, u.PriceFor(p.UnitPrice)))
+                .Prepend(new UnitOption(names[p.UnitId], 1, p.UnitPrice))
+                .ToList(),
+        }).ToList();
+    }
 }

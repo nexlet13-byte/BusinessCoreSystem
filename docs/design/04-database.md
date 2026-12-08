@@ -18,6 +18,8 @@ erDiagram
     SalesOrders ||--|{ SalesOrderLines : "明細"
     SalesOrders ||--o{ SalesOrderTaxAdjustments : "消費税の手入力"
     Units ||--o{ Products : "単位"
+    Products ||--o{ ProductUnits : "販売単位"
+    Units ||--o{ ProductUnits : "単位"
     Products ||--o{ SalesOrderLines : "商品"
     SalesOrders ||--o{ SalesSlips : "分割出荷"
     SalesSlips ||--|{ SalesSlipLines : "明細"
@@ -202,6 +204,19 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 
 一意制約：(Code)
 
+#### ProductUnits（商品の販売単位（基準単位のほかの単位と換算数量））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ProductId | int |  | FK → Products | 商品 |
+| UnitId | int |  | FK → Units | 単位 |
+| ConversionQuantity | decimal(18,3) |  |  | 換算数量（この単位1つが基準単位いくつか） |
+| UnitPrice | decimal(18,3) | ○ |  | この単位の単価（税抜）。空なら基準単価×換算数量 |
+| DisplayOrder | int |  |  | 表示順 |
+
+一意制約：(ProductId, UnitId)
+
 #### Units（単位マスタ）
 
 | 列 | 型 | NULL | キー | 説明 |
@@ -248,16 +263,18 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | LineNo | int |  |  | 行番号 |
 | ProductId | int | ○ | FK → Products | 商品 |
 | ProductName | nvarchar(100) |  |  | 受注時点の商品名 |
-| Unit | nvarchar(10) |  |  | 受注時点の単位名 |
+| Unit | nvarchar(10) |  |  | 受注した単位（数量と単価はこの単位） |
 | Quantity | decimal(18,2) |  |  | 数量 |
 | UnitPrice | decimal(18,3) |  |  | 受注時点の単価（税抜） |
 | TaxCategory | int |  |  | 受注時点の税区分 |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |
-| ShippedQuantity | decimal(18,2) |  |  | 出荷済数量 |
+| ShippedQuantity | decimal(18,5) |  |  | 出荷済みの数量（基準単位） |
 | Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
 | CategoryName | nvarchar(20) |  |  | 区分名（受注時点） |
-| LostQuantity | decimal(18,2) |  |  | 失注にした数量 |
+| LostQuantity | decimal(18,5) |  |  | 失注にした数量（基準単位） |
 | IsAmountOverridden | bit |  |  | 金額を直接変えた |
+| BaseUnit | nvarchar(10) |  |  | 基準単位の名称 |
+| ConversionQuantity | decimal(18,3) |  |  | 換算数量（受注した単位1つが基準単位いくつか） |
 
 一意制約：(SalesOrderId, LineNo)
 
@@ -318,7 +335,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ProductId | int | ○ | FK → Products | 商品 |
 | ProductName | nvarchar(100) |  |  | 出荷時点の商品名 |
 | Unit | nvarchar(10) |  |  | 単位名 |
-| Quantity | decimal(18,2) |  |  | 数量（赤伝はマイナス） |
+| Quantity | decimal(18,5) |  |  | 数量（赤伝はマイナス） |
 | UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |
@@ -327,6 +344,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | IsAmountOverridden | bit |  |  | 金額を直接変えた |
 | RelatedSlipNumber | nvarchar(10) | ○ |  | 調整する元の伝票番号 |
 | TaxDelta | decimal(18,0) |  |  | 消費税調整の行で加減する消費税（円） |
+| BaseUnit | nvarchar(10) |  |  | 基準単位の名称 |
+| ConversionQuantity | decimal(18,3) |  |  | 換算数量（伝票の単位1つが基準単位いくつか） |
 
 一意制約：(SalesSlipId, LineNo)
 

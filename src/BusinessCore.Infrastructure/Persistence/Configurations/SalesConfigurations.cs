@@ -57,21 +57,27 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         {
             t.HasComment("受注明細");
             t.HasCheckConstraint("CK_SalesOrderLines_Quantity", "[Quantity] > 0");
-            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity]");
+            t.HasCheckConstraint("CK_SalesOrderLines_Conversion", "[ConversionQuantity] > 0");
+            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity] * [ConversionQuantity]");
         });
 
         builder.HasIndex(l => new { l.SalesOrderId, l.LineNo }).IsUnique();
         builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired().HasComment("受注時点の商品名");
-        builder.Property(l => l.Unit).HasMaxLength(10).IsRequired();
+        builder.Property(l => l.Unit).HasMaxLength(10).IsRequired().HasComment("受注した単位（数量と単価はこの単位）");
+        builder.Property(l => l.BaseUnit).HasMaxLength(10).IsRequired().HasComment("基準単位の名称");
+        builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
+            .HasComment("換算数量（受注した単位1つが基準単位いくつか）");
         builder.Property(l => l.UnitPrice).HasPrecision(18, 3).HasComment("受注時点の単価（税抜）");
         builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
         builder.Ignore(l => l.RemainingQuantity);
+        builder.Ignore(l => l.BaseQuantity);
+        builder.Property(l => l.ShippedQuantity).HasPrecision(18, 5).HasComment("出荷済みの数量（基準単位）");
         builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasDefaultValue("受注")
             .HasComment("区分名（受注時点）");
         builder.Property(l => l.Behavior).HasDefaultValue(LineBehavior.Normal).ValueGeneratedNever()
             .HasComment("区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口）");
-        builder.Property(l => l.LostQuantity).HasComment("失注にした数量");
+        builder.Property(l => l.LostQuantity).HasPrecision(18, 5).HasComment("失注にした数量（基準単位）");
         builder.Property(l => l.IsAmountOverridden).HasComment("金額を直接変えた");
 
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);

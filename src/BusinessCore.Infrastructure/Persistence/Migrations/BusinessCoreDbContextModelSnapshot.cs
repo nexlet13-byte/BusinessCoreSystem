@@ -1134,6 +1134,68 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Masters.ProductUnit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ConversionQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("換算数量（この単位1つが基準単位いくつか）");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int")
+                        .HasComment("表示順");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("UnitId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("UnitPrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("この単位の単価（税抜）。空なら基準単価×換算数量");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex("ProductId", "UnitId")
+                        .IsUnique();
+
+                    b.ToTable("ProductUnits", null, t =>
+                        {
+                            t.HasComment("商品の販売単位（基準単位のほかの単位と換算数量）");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.SealImage", b =>
                 {
                     b.Property<int>("Id")
@@ -1359,6 +1421,12 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("税抜金額（円）");
 
+                    b.Property<string>("BaseUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("基準単位の名称");
+
                     b.Property<int>("Behavior")
                         .HasColumnType("int")
                         .HasDefaultValue(1)
@@ -1372,6 +1440,13 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("受注")
                         .HasComment("区分名（受注時点）");
 
+                    b.Property<decimal>("ConversionQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(1m)
+                        .HasComment("換算数量（受注した単位1つが基準単位いくつか）");
+
                     b.Property<bool>("IsAmountOverridden")
                         .HasColumnType("bit")
                         .HasComment("金額を直接変えた");
@@ -1380,9 +1455,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("LostQuantity")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
-                        .HasComment("失注にした数量");
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("失注にした数量（基準単位）");
 
                     b.Property<int?>("ProductId")
                         .HasColumnType("int");
@@ -1401,8 +1476,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("ShippedQuantity")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("出荷済みの数量（基準単位）");
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
@@ -1411,7 +1487,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("受注した単位（数量と単価はこの単位）");
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 3)
@@ -1429,9 +1506,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         {
                             t.HasComment("受注明細");
 
+                            t.HasCheckConstraint("CK_SalesOrderLines_Conversion", "[ConversionQuantity] > 0");
+
                             t.HasCheckConstraint("CK_SalesOrderLines_Quantity", "[Quantity] > 0");
 
-                            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity]");
+                            t.HasCheckConstraint("CK_SalesOrderLines_Shipped", "[ShippedQuantity] BETWEEN 0 AND [Quantity] * [ConversionQuantity]");
                         });
                 });
 
@@ -1654,6 +1733,12 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("税抜金額（円）");
 
+                    b.Property<string>("BaseUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("基準単位の名称");
+
                     b.Property<int>("Behavior")
                         .HasColumnType("int")
                         .HasDefaultValue(1)
@@ -1666,6 +1751,13 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("売上")
                         .HasComment("区分名");
+
+                    b.Property<decimal>("ConversionQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(1m)
+                        .HasComment("換算数量（伝票の単位1つが基準単位いくつか）");
 
                     b.Property<bool>("IsAmountOverridden")
                         .HasColumnType("bit")
@@ -1687,8 +1779,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("Quantity")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
                         .HasComment("数量（赤伝はマイナス）");
 
                     b.Property<string>("RelatedSlipNumber")
@@ -2113,6 +2205,23 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Masters.ProductUnit", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>

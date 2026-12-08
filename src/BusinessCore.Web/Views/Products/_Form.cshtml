@@ -1,3 +1,4 @@
+@using BusinessCore.Application.Masters.Products
 @model BusinessCore.Application.Masters.Products.ProductInput
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -31,6 +32,42 @@
         <label asp-for="TaxCategory" class="form-label"></label>
         <select asp-for="TaxCategory" asp-items="Html.GetEnumSelectList<TaxCategory>()" class="form-select"></select>
         <div class="form-text">飲食料品は軽減税率（8%）</div>
+    </div>
+    <div class="col-12">
+        <h2 class="h6 mb-1">販売できる単位</h2>
+        <p class="form-text mt-0">
+            上の「単位」が基準単位（換算数量1）です。ボールやケースなどを追加する場合は、<strong>その単位1つが基準単位いくつか</strong>を換算数量に入力します。
+            単価を空にすると「標準単価 × 換算数量」になります。
+        </p>
+        <table class="table table-sm align-middle mb-0" id="productUnits">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 40%">単位</th>
+                    <th class="text-end" style="width: 20%">換算数量</th>
+                    <th class="text-end" style="width: 25%">単価（税抜）</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{
+                    var unitItems = (IReadOnlyDictionary<int, BusinessCore.Application.Lookup.LookupItem>?)ViewBag.UnitItems;
+                }
+                @for (var i = 0; i < ProductUnit.MaxCount - 1; i++)
+                {
+                    var row = i < Model.Units.Count ? Model.Units[i] : new ProductUnitInput();
+                    var item = row.UnitId is { } id && unitItems is not null && unitItems.TryGetValue(id, out var found) ? found : null;
+                    <tr>
+                        <td>
+                            <div class="js-lookup" data-type="unit">
+                                <input type="hidden" name="Units[@i].UnitId" value="@row.UnitId" class="js-lookup-id" />
+                                <partial name="_LookupField" model='new LookupFieldViewModel("単位", item, Small: true)' />
+                            </div>
+                        </td>
+                        <td><input name="Units[@i].ConversionQuantity" type="number" step="0.001" min="0.001" value="@row.ConversionQuantity?.ToString("0.###")" class="form-control form-control-sm text-end" aria-label="換算数量" /></td>
+                        <td><input name="Units[@i].UnitPrice" type="number" step="0.001" min="0" value="@row.UnitPrice?.ToString("0.###")" class="form-control form-control-sm text-end" aria-label="単価" placeholder="自動" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
     <div class="col-12 form-check ms-1">
         <input asp-for="IsActive" class="form-check-input" />

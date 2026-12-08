@@ -108,12 +108,21 @@ public sealed class SalesSlipService(
             // 納品日の初期値は希望納期（過ぎていれば出荷日）。
             DeliveryDate = order.RequestedDeliveryDate is { } requested && requested > shipment ? requested : shipment,
             OrderRowVersion = Convert.ToBase64String(order.RowVersion),
-            Lines = source.Lines.Select(l => new ShipLineInput { OrderLineNo = l.OrderLineNo, Quantity = l.RemainingQuantity }).ToList(),
+            Lines = source.Lines.Select(DefaultShipLine).ToList(),
             TaxAdjustments = wholeOrder
                 ? order.TaxAdjustments.Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount }).ToList()
                 : [],
         };
         return (source, input);
+    }
+
+    /// <summary>受注残のすべてを出荷する初期値。受注の単位で端数なく表せればその単位、表せなければ基準単位。</summary>
+    private static ShipLineInput DefaultShipLine(ShipSourceLine line)
+    {
+        var inOrderUnit = line.RemainingQuantity / line.ConversionQuantity;
+        return decimal.Round(inOrderUnit, 2) == inOrderUnit
+            ? new ShipLineInput { OrderLineNo = line.OrderLineNo, Quantity = inOrderUnit }
+            : new ShipLineInput { OrderLineNo = line.OrderLineNo, Quantity = line.RemainingQuantity, Unit = line.BaseUnit };
     }
 
     public async Task<ShipSource> GetSourceAsync(int orderId, CancellationToken ct = default)
@@ -134,12 +143,13 @@ public sealed class SalesSlipService(
             _ => shipmentDate,
         };
 
+        var units = ShipUnits(order, input.Lines, await UnitOptionsAsync(order, ct), strict: false);
         var lines =
             from entered in input.Lines
             join line in order.Lines on entered.OrderLineNo equals line.LineNo
             where entered.Quantity is > 0 and <= 999999
             select new TaxableLine(
-                SalesSlip.ShipmentAmount(line, entered.Quantity!.Value, order.AmountRounding),
+                SalesSlip.ShipmentAmount(line, entered.Quantity!.Value, units.GetValueOrDefault(line.LineNo), order.AmountRounding),
                 TaxRateTable.Get(line.TaxCategory, date));
 
         return new SalesOrderTotals(SalesTax.Calculate(lines, order.Settings, Entered(input)), order.Settings);
@@ -161,7 +171,8 @@ public sealed class SalesSlipService(
             customer.RevenueRecognitionBasis, customer.BillingCustomerId ?? customer.Id, Entered(input), input.Note,
             issueDate: input.IssueDate ?? (timeProvider.Today() < order.OrderDate ? order.OrderDate : timeProvider.Today()),
             deliveryDate: input.DeliveryDate,
-            billingDate: input.BillingDate);
+            billingDate: input.BillingDate,
+            units: ShipUnits(order, input.Lines, await UnitOptionsAsync(order, ct), strict: true));
 
         // 検収基準以外は、登録した時点で基準の日付の売上にする（納品日が先の日付でも）。
         if (slip.RecognitionBasis != Domain.Masters.RevenueRecognitionBasis.Acceptance)
@@ -423,6 +434,7 @@ public sealed class SalesSlipService(
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
         var productIds = order.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+        var options = await UnitOptionsAsync(order, ct);
 
         return new ShipSource(
             order.Id, order.OrderNumber, order.OrderDate, customer.Code, customer.Name, order.DeliveryName,
@@ -430,10 +442,64 @@ public sealed class SalesSlipService(
             order.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new ShipSourceLine(
                     l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
-                    l.RemainingQuantity))
+                    l.RemainingQuantity, l.BaseUnit, l.ConversionQuantity, options[l.LineNo]))
                 .ToList(),
             customer.Id,
             order.RequestedDeliveryDate);
+    }
+
+    /// <summary>
+    /// 行ごとに、出荷で選べる単位（受注の単位、基準単位、商品に登録した単位）。
+    /// 単価は、受注の単価を基準単位あたりに直して換算数量を掛けた値（小数3桁）。
+    /// </summary>
+    private async Task<Dictionary<int, IReadOnlyList<UnitOption>>> UnitOptionsAsync(SalesOrder order, CancellationToken ct)
+    {
+        var productIds = order.Lines.Select(l => l.ProductId).OfType<int>().ToList();
+        var extra = await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId)).OrderBy(u => u.DisplayOrder).ToListAsync(ct);
+        var names = await db.Units.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+
+        return order.Lines.ToDictionary(l => l.LineNo, l =>
+        {
+            var perBase = l.UnitPrice / l.ConversionQuantity;
+            UnitOption Of(string name, decimal conversion)
+                => new(name, conversion, Math.Round(perBase * conversion, 3, MidpointRounding.AwayFromZero));
+
+            var list = new List<UnitOption> { new(l.Unit, l.ConversionQuantity, l.UnitPrice), Of(l.BaseUnit, 1) };
+            list.AddRange(extra.Where(u => u.ProductId == l.ProductId).Select(u => Of(names[u.UnitId], u.ConversionQuantity)));
+            return (IReadOnlyList<UnitOption>)list.DistinctBy(o => o.Name).ToList();
+        });
+    }
+
+    /// <summary>入力した単位を、受注と違う単位で出荷する行の指定にする。受注と同じ単位は含めない。</summary>
+    /// <param name="strict">true なら選べない単位をエラーにする（プレビューでは無視する）。</param>
+    private static Dictionary<int, ShipmentUnit> ShipUnits(
+        SalesOrder order, IReadOnlyList<ShipLineInput> lines, Dictionary<int, IReadOnlyList<UnitOption>> options, bool strict)
+    {
+        var result = new Dictionary<int, ShipmentUnit>();
+        foreach (var entered in lines.Where(l => !string.IsNullOrWhiteSpace(l.Unit)))
+        {
+            var name = entered.Unit!.Trim();
+            var line = order.Lines.SingleOrDefault(l => l.LineNo == entered.OrderLineNo);
+            if (line is null || name == line.Unit)
+            {
+                continue;
+            }
+
+            var option = options[line.LineNo].FirstOrDefault(o => o.Name == name);
+            if (option is null)
+            {
+                if (strict)
+                {
+                    throw new DomainException($"受注{line.LineNo}行目：単位「{name}」では出荷できません。");
+                }
+
+                continue;
+            }
+
+            result[line.LineNo] = new ShipmentUnit(option.Name, option.ConversionQuantity, option.UnitPrice);
+        }
+
+        return result;
     }
 
     /// <summary>

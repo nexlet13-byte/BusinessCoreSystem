@@ -286,7 +286,7 @@ public sealed partial class DataSeeder(
             return;
         }
 
-        string[] names = ["個", "袋", "箱", "台", "本", "枚", "kg", "式"];
+        string[] names = ["個", "袋", "箱", "台", "本", "枚", "kg", "式", "ケース"];
         db.Units.AddRange(names.Select((name, i) => new UnitOfMeasure { Code = $"{i + 1:D2}", Name = name }));
         await db.SaveChangesAsync(ct);
     }
@@ -310,6 +310,44 @@ public sealed partial class DataSeeder(
                 new Product { Code = "P-2001", Name = "紙コップ 7オンス 1000個", UnitId = units["箱"], UnitPrice = 3_150m, TaxCategory = TaxCategory.Standard },
                 new Product { Code = "P-2002", Name = "コーヒーメーカー 業務用", UnitId = units["台"], UnitPrice = 48_000m, TaxCategory = TaxCategory.Standard },
                 new Product { Code = "P-2003", Name = "ペーパーフィルター 500枚", UnitId = units["箱"], UnitPrice = 105m, TaxCategory = TaxCategory.Standard });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await SeedSampleProductUnitsAsync(ct);
+    }
+
+    /// <summary>ケース売りのデモ。まだ販売単位を登録していない商品に、ケースを足す。</summary>
+    private async Task SeedSampleProductUnitsAsync(CancellationToken ct)
+    {
+        if (await db.ProductUnits.AnyAsync(ct))
+        {
+            return;
+        }
+
+        // 単位を登録済みのデータベースにも、デモに使う「ケース」を足す。コードは空いている番号にする。
+        var caseUnit = await db.Units.Where(u => u.Name == "ケース").Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
+        if (caseUnit is null)
+        {
+            var usedCodes = await db.Units.Select(u => u.Code).ToListAsync(ct);
+            var number = Enumerable.Range(1, 99).First(n => !usedCodes.Contains($"{n:D2}"));
+            var added = new UnitOfMeasure { Code = $"{number:D2}", Name = "ケース" };
+            db.Units.Add(added);
+            await db.SaveChangesAsync(ct);
+            caseUnit = added.Id;
+        }
+
+        // 緑茶は12箱で1ケース（ケース単価は割引）、ペーパーフィルターは10箱で1ケース（単価は自動）。
+        var specs = new (string Code, decimal Conversion, decimal? Price)[] { ("P-1002", 12m, 14_400m), ("P-2003", 10m, null) };
+        foreach (var (code, conversion, price) in specs)
+        {
+            var productId = await db.Products.Where(p => p.Code == code).Select(p => (int?)p.Id).FirstOrDefaultAsync(ct);
+            if (productId is not null)
+            {
+                db.ProductUnits.Add(new ProductUnit
+                {
+                    ProductId = productId.Value, UnitId = caseUnit.Value, ConversionQuantity = conversion, UnitPrice = price, DisplayOrder = 1,
+                });
+            }
         }
 
         await db.SaveChangesAsync(ct);

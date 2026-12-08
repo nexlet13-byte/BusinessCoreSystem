@@ -71,6 +71,11 @@
     </div>
 </div>
 
+@if (Model.Lines.Any(l => l.ConversionQuantity != 1))
+{
+    <partial name="_QuantityToggle" />
+}
+
 <div class="table-responsive">
     <table class="table table-sm align-middle">
         <thead class="table-light">
@@ -95,15 +100,20 @@
                     <td>@l.LineNo</td>
                     <td>@l.CategoryName</td>
                     <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
-                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
+                    <td class="text-end">
+                        @l.Quantity.ToString("#,##0.##")
+                    </td>
                     <td>@l.Unit</td>
                     <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
                     <td>@l.TaxCategory.DisplayName()</td>
                     <td class="text-end">@l.Amount.ToString("N0")</td>
-                    <td class="text-end">@l.ShippedQuantity.ToString("#,##0.##")</td>
-                    <td class="text-end">@l.RemainingQuantity.ToString("#,##0.##")</td>
+                    <td class="text-end"><partial name="_Qty" model="new QtyCell(l.ShippedQuantity, l.ConversionQuantity, l.Unit, l.BaseUnit)" /></td>
+                    <td class="text-end"><partial name="_Qty" model="new QtyCell(l.RemainingQuantity, l.ConversionQuantity, l.Unit, l.BaseUnit)" /></td>
                     <td class="text-end text-nowrap">
-                        @(l.LostQuantity > 0 ? l.LostQuantity.ToString("#,##0.##") : "")
+                        @if (l.LostQuantity > 0)
+                        {
+                            <partial name="_Qty" model="new QtyCell(l.LostQuantity, l.ConversionQuantity, l.Unit, l.BaseUnit)" />
+                        }
                         @if (canLose && notCancelled && (l.RemainingQuantity > 0 || l.LostQuantity > 0))
                         {
                             var restore = l.LostQuantity > 0;
@@ -158,3 +168,7 @@
         <partial name="_Totals" model="Model.Totals" />
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/quantity-toggle.js" asp-append-version="true"></script>
+}

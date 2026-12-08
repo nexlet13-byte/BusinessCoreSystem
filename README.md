@@ -54,6 +54,7 @@ flowchart LR
 | 勘定科目の5要素と通常残高（評価勘定を含む） | [Account.cs](src/BusinessCore.Domain/Accounting/Account.cs) | [AccountTests.cs](tests/BusinessCore.Domain.Tests/Accounting/AccountTests.cs) |
 | 請求前の訂正（赤伝＋訂正後の伝票）と、請求後の金額調整・消費税調整 | [SalesSlip.cs](src/BusinessCore.Domain/Sales/SalesSlip.cs) | [SlipCorrectionTests.cs](tests/BusinessCore.Domain.Tests/Sales/SlipCorrectionTests.cs) |
 | 総勘定元帳・得意先元帳・合計残高試算表（繰越と損益の扱い） | [TrialBalance.cs](src/BusinessCore.Domain/Accounting/TrialBalance.cs) | [TrialBalanceTests.cs](tests/BusinessCore.Domain.Tests/Accounting/TrialBalanceTests.cs) |
+| 商品の販売単位と換算数量（ケース売り・バラ売り） | [ProductUnit.cs](src/BusinessCore.Domain/Masters/ProductUnit.cs) | [ProductUnitTests.cs](tests/BusinessCore.Domain.Tests/Masters/ProductUnitTests.cs) |
 | 繰越方式の請求締め、請求単位の消費税の確定と差額の調整仕訳 | [Invoice.cs](src/BusinessCore.Domain/Billing/Invoice.cs) | [InvoiceTests.cs](tests/BusinessCore.Domain.Tests/Billing/InvoiceTests.cs) |
 | 入金の回収方法（振込・現金・手形・電子記録債権）と支払手数料の仕訳 | [Receipt.cs](src/BusinessCore.Domain/Billing/Receipt.cs) | [BillingTests.cs](tests/BusinessCore.IntegrationTests/BillingTests.cs) |
 | 納品書（伝票単位は適格請求書：登録番号と税率ごとの消費税） | [DeliveryNoteService.cs](src/BusinessCore.Application/Reports/DeliveryNoteService.cs) | [DeliveryNoteTests.cs](tests/BusinessCore.IntegrationTests/DeliveryNoteTests.cs) |

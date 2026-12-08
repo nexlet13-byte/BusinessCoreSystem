@@ -25,11 +25,14 @@ public enum SalesOrderStatus
     Lost = 5,
 }
 
-/// <summary>受注明細に指定する内容。商品名・単位・税区分は受注した時点の値を保存する。</summary>
+/// <summary>
+/// 受注明細に指定する内容。商品名・単位・税区分は受注した時点の値を保存する。
+/// <paramref name="ConversionQuantity"/> は、<paramref name="Unit"/> 1つが基準単位（<paramref name="BaseUnit"/>）いくつか。
+/// </summary>
 public sealed record SalesOrderLineSpec(
     int? ProductId, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, TaxCategory TaxCategory,
     LineBehavior Behavior = LineBehavior.Normal, string CategoryName = "受注", decimal? Amount = null,
-    string? RelatedSlipNumber = null);
+    string? RelatedSlipNumber = null, decimal ConversionQuantity = 1, string? BaseUnit = null);
 
 /// <summary>
 /// 受注。受注は簿記上の取引ではない（資産・負債が動かない）ので、仕訳は作らない。
@@ -221,7 +224,7 @@ public class SalesOrder : AuditableEntity
         Status = SalesOrderStatus.Cancelled;
     }
 
-    /// <summary>出荷した数量を記録して、受注の状態を進める。受注残を超える出荷はできない。</summary>
+    /// <summary>出荷した数量（基準単位）を記録して、受注の状態を進める。受注残を超える出荷はできない。</summary>
     public void RecordShipment(int lineNo, decimal quantity)
     {
         if (Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped or SalesOrderStatus.Lost)
@@ -239,7 +242,7 @@ public class SalesOrder : AuditableEntity
 
         if (quantity > line.RemainingQuantity)
         {
-            throw new DomainException($"{lineNo}行目の出荷数量が受注残（{line.RemainingQuantity:#,##0.##}）を超えています。");
+            throw new DomainException($"{lineNo}行目の出荷数量が受注残（{line.RemainingQuantity:#,##0.#####}{line.BaseUnit}）を超えています。");
         }
 
         line.ShippedQuantity += quantity;
@@ -290,7 +293,7 @@ public class SalesOrder : AuditableEntity
         };
     }
 
-    /// <summary>出荷の取消や赤伝で、出荷した数量を受注残に戻す。</summary>
+    /// <summary>出荷の取消や赤伝で、出荷した数量（基準単位）を受注残に戻す。</summary>
     public void CancelShipment(int lineNo, decimal quantity)
     {
         var line = Lines.SingleOrDefault(l => l.LineNo == lineNo)
@@ -320,6 +323,12 @@ public class SalesOrder : AuditableEntity
         if (decimal.Round(line.Quantity, 2) != line.Quantity)
         {
             throw new DomainException($"{lineNo}行目：数量は小数第2位までで入力してください。");
+        }
+
+        if (line.ConversionQuantity <= 0 || line.ConversionQuantity > ProductUnit.MaxConversion
+            || decimal.Round(line.ConversionQuantity, ProductUnit.ConversionDecimalPlaces) != line.ConversionQuantity)
+        {
+            throw new DomainException($"{lineNo}行目：換算数量は0より大きい、小数第{ProductUnit.ConversionDecimalPlaces}位までの値にしてください。");
         }
 
         if (decimal.Round(line.UnitPrice, 3) != line.UnitPrice)

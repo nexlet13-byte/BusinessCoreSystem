@@ -35,6 +35,9 @@ public sealed class ProductInput
     [Display(Name = "有効")]
     public bool IsActive { get; set; } = true;
 
+    /// <summary>基準単位のほかに登録する単位。画面は空欄の行も送るので、空の行は保存しない。</summary>
+    public List<ProductUnitInput> Units { get; set; } = [];
+
     public string? RowVersion { get; set; }
 
     internal void ApplyTo(Product product)
@@ -57,4 +60,16 @@ public sealed class ProductInput
         IsActive = p.IsActive,
         RowVersion = Convert.ToBase64String(p.RowVersion),
     };
+}
+
+/// <summary>商品に追加する単位1行分の入力。</summary>
+public sealed class ProductUnitInput
+{
+    public int? UnitId { get; set; }
+
+    public decimal? ConversionQuantity { get; set; }
+
+    public decimal? UnitPrice { get; set; }
+
+    public bool IsBlank => UnitId is null && ConversionQuantity is null && UnitPrice is null;
 }

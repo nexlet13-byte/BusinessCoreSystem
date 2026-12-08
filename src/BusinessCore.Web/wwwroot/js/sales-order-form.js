@@ -181,6 +181,8 @@
       $lookup.find(".js-lookup-id").val("");
       $lookup.find(".js-lookup-code").val("").removeData("resolved");
       $lookup.find(".js-lookup-name").text("").removeAttr("title");
+      fillUnits($row, []);
+      $row.find(".js-conversion").val("").addClass("d-none");
       var $quantity = $row.find("input[name$='.Quantity']");
       if (!$quantity.val()) {
         $quantity.val(1);
@@ -191,26 +193,97 @@
       $row.find("input[name$='.UnitPrice']").val(0);
     }
     applyAdjustment($row);
+    syncUnit($row);
     schedulePreview();
   });
+
+  // 商品の行：単位の選択肢を作り直す。先頭は基準単位。
+  function fillUnits($row, units) {
+    var $select = $row.find(".js-unit-select").empty();
+    (units || []).forEach(function (unit, index) {
+      $("<option>", { value: unit.name, text: unit.name })
+        .attr("data-conversion", unit.conversionQuantity).attr("data-price", unit.unitPrice)
+        .prop("selected", index === 0).appendTo($select);
+    });
+  }
+
+  function isSample($row) {
+    return String($row.find(".js-category option:selected").data("behavior")) === "3";
+  }
+
+  // 選んだ単位の換算数量と単価を入れる。基準単位（先頭）の換算数量は1で固定する。
+  function applyUnit($row) {
+    var $select = $row.find(".js-unit-select");
+    var $option = $select.find("option:selected");
+    var $conversion = $row.find(".js-conversion");
+    var many = $select.find("option").length > 1;
+    var isBase = $option.index() === 0;
+    $conversion.toggleClass("d-none", !many || $row.find(".js-product-part").first().hasClass("d-none"));
+    $conversion.val($option.length ? $option.attr("data-conversion") : "")
+      .prop("readonly", isBase).toggleClass("bg-body-secondary", isBase);
+    if ($option.length) {
+      $row.find("input[name$='.UnitPrice']").val(isSample($row) ? 0 : $option.attr("data-price"));
+    }
+  }
+
+  // 画面を開いたとき、品名入力に切り替えたときの、換算数量の欄の表示と固定（値は変えない）。
+  function syncUnit($row) {
+    var $select = $row.find(".js-unit-select");
+    var many = $select.find("option").length > 1;
+    var isBase = $select.find("option:selected").index() <= 0;
+    var free = $row.find(".js-lookup").hasClass("d-none");
+    $row.find(".js-conversion").toggleClass("d-none", !many || free)
+      .prop("readonly", isBase).toggleClass("bg-body-secondary", isBase);
+  }
 
   // 商品を選んだら、単位・税率・標準単価を反映する。
   $body.on("lookup:selected", ".js-lookup", function (event, product) {
     var $row = $(this).closest("tr");
-    $row.find(".js-unit").text(product.unit);
     $row.find(".js-tax").text(product.taxLabel);
-    var sample = String($row.find(".js-category option:selected").data("behavior")) === "3";
-    $row.find("input[name$='.UnitPrice']").val(sample ? 0 : product.unitPrice);
+    // 同じ商品を選び直しただけ（変更画面で Enter を押したなど）なら、選んだ単位・換算数量・単価はそのまま。
+    if ($row.data("productId") === String(product.id)) {
+      return;
+    }
+    $row.data("productId", String(product.id));
+    fillUnits($row, product.units || [{ name: product.unit, conversionQuantity: 1, unitPrice: product.unitPrice }]);
+    applyUnit($row);
     schedulePreview();
   });
 
   $body.on("lookup:cleared", ".js-lookup", function () {
-    $(this).closest("tr").find(".js-unit, .js-tax").text("");
+    var $row = $(this).closest("tr");
+    $row.find(".js-tax").text("");
+    $row.removeData("productId");
+    fillUnits($row, []);
+    $row.find(".js-conversion").val("").addClass("d-none");
     schedulePreview();
   });
 
+  // 単位を変えると、換算数量と単価が連動する。
+  $body.on("change", ".js-unit-select", function () {
+    applyUnit($(this).closest("tr"));
+    schedulePreview();
+  });
+
+  // 換算数量を直したら、選んだ単位の基準単位あたりの単価で、単価を計算し直す。
+  $body.on("input", ".js-conversion", function () {
+    var $row = $(this).closest("tr");
+    var $option = $row.find(".js-unit-select option:selected");
+    var conversion = Number(this.value);
+    var perBase = Number($option.attr("data-price")) / Number($option.attr("data-conversion"));
+    if (conversion > 0 && isFinite(perBase) && !isSample($row)) {
+      $row.find("input[name$='.UnitPrice']").val(Math.round(perBase * conversion * 1000) / 1000);
+      schedulePreview();
+    }
+  });
+
   $body.on("input", ".js-amount", schedulePreview);
-  $body.children("tr").each(function () { applyAdjustment($(this)); });
+  $body.children("tr").each(function () {
+    // 画面を開いた時点の商品を覚えておく（同じ商品の選び直しと、別の商品への変更を見分ける）。
+    $(this).data("productId", $(this).find(".js-product-part .js-lookup-id").val() || "");
+    applyAdjustment($(this));
+    syncUnit($(this));
+  });
   // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
   $form.on("change", ".js-order-date", schedulePreview);
   $form.on("lookup:selected lookup:cleared", ".js-customer", schedulePreview);

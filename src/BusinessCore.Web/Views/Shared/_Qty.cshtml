@@ -1,0 +1,6 @@
+@using BusinessCore.Application.Sales
+@model QtyCell
+@* 伝票の単位での表示を初期値にする。スイッチで基準単位に切り替える（quantity-toggle.js）。 *@
+<span class="js-qty" data-base="@Model.BaseQuantity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)"
+      data-conversion="@Model.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+      data-unit="@Model.Unit" data-base-unit="@Model.BaseUnit">@QuantityText.InUnits(Model.BaseQuantity, Model.ConversionQuantity, Model.Unit, Model.BaseUnit)</span>

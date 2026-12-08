@@ -40,7 +40,26 @@
         <span asp-validation-for="Quantity" class="text-danger small"></span>
     </td>
     <td class="text-muted small">
-        <span class="js-unit js-product-part @Hidden(free)">@selected?.Unit</span>
+        @* 商品の行：単位を選ぶと換算数量と単価が変わる。換算数量は直せる（基準単位は1で固定）。 *@
+        @{
+            var unitOptions = (selected?.Units ?? []).ToList();
+            var chosenUnit = Model.ProductUnit ?? unitOptions.FirstOrDefault()?.Name;
+            if (chosenUnit is not null && unitOptions.All(u => u.Name != chosenUnit))
+            {
+                // マスタから外れた単位でも、受注した時点の単位として残す。
+                unitOptions.Add(new UnitOption(chosenUnit, Model.ConversionQuantity ?? 1, Model.UnitPrice ?? 0));
+            }
+        }
+        <select asp-for="ProductUnit" class="form-select form-select-sm js-unit-select js-product-part @Hidden(free)" aria-label="単位" data-enter-skip>
+            @foreach (var u in unitOptions)
+            {
+                <option value="@u.Name" data-conversion="@u.ConversionQuantity.ToString("0.###")" data-price="@u.UnitPrice.ToString("0.###")"
+                        selected="@(u.Name == chosenUnit)">@u.Name</option>
+            }
+        </select>
+        <input asp-for="ConversionQuantity" type="number" step="0.001" min="0.001" asp-format="{0:0.###}" placeholder="入数"
+               class="form-control form-control-sm text-end mt-1 js-conversion js-product-part @Hidden(free || unitOptions.Count < 2)"
+               aria-label="換算数量" title="換算数量（この単位1つが基準単位いくつか）" data-enter-skip />
         <input asp-for="Unit" class="form-control form-control-sm js-free-part @Hidden(!free)" aria-label="単位" maxlength="10" data-enter-skip />
     </td>
     <td>
