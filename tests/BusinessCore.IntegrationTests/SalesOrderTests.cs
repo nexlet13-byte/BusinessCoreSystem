@@ -191,6 +191,8 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         // 2回目：残りを全部出荷。受注残を超える出荷はできない。
         var tooMany = await PostShipmentAsync(client, orderId, "2", "3");
         Assert.Equal(HttpStatusCode.OK, tooMany.StatusCode);
+        Assert.Contains("受注残", await tooMany.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(SalesOrderStatus.PartiallyShipped, (await LoadAsync(orderId)).Status);
         await ShipAsync(client, orderId, "1", "3");
         Assert.Equal(SalesOrderStatus.Shipped, (await LoadAsync(orderId)).Status);
 
@@ -512,7 +514,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     [Fact]
-    public async Task 受注残を超えない内容に変更でき古い画面からの変更は拒否する()
+    public async Task 明細の数量を変更でき古い画面からの変更は拒否する()
     {
         var client = await ClientAsync();
         var id = await CreateOrderAsync(client);

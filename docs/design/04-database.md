@@ -27,7 +27,7 @@ erDiagram
     SalesSlips ||--|{ SalesSlipLines : "明細"
     SalesSlips ||--|{ SalesSlipTaxes : "税率ごとの消費税"
     SalesSlips |o--o| SalesSlips : "赤伝"
-    SalesSlips |o--o| SalesSlips : "訂正"
+    SalesSlips |o--o{ SalesSlips : "訂正"
     SalesSlips |o--o| JournalEntries : "売上の仕訳"
     JournalEntries ||--|{ JournalLines : "仕訳明細"
     Accounts ||--o{ JournalLines : "勘定科目"
@@ -53,11 +53,11 @@ erDiagram
 | 外部キー | ER 図と下の定義の「FK」は論理的な関係。**業務テーブルには DB の外部キー制約を作らない**（データの手直しをしやすくするため。ログイン用の `AspNet*` は除く）。参照の正しさはアプリで守り、手で直した後は [check-references.sql](../sql/check-references.sql) で参照切れを確認する |
 | 削除 | マスタは削除せず `IsActive` で無効にする |
 | 伝票の内容 | 商品名・単位・税区分・部署・納入先は、伝票に当時の値を保存する |
-| 金額と数量 | 金額（円）は `decimal(18,0)`、数量は `decimal(18,2)`、単価は `decimal(18,3)` |
+| 金額と数量 | 金額（円）は `decimal(18,0)`、単価は `decimal(18,3)`、換算数量は `decimal(18,3)`。数量は、受注の明細が `decimal(18,2)`、出荷・売上の明細と出荷済み・失注の数量が `decimal(18,5)` |
 | 日付と時刻 | 業務日付は `date`（日本時間で決める）。作成・更新日時は UTC |
 | 列挙値 | `int` で保存し、列のコメントに値の意味を書く |
 | 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC` ＋6桁）。欠番はありうる |
-| DB の制約 | 得意先の入金日（1〜28 または 99）、受注明細の数量（0より大きい）と出荷済数量（0〜数量）は CHECK 制約でも守る |
+| DB の制約 | CHECK 制約：得意先の入金日（1〜28 または 99）、受注明細の数量・換算数量（0より大きい）と出荷済数量（0〜数量×換算数量）、仕訳明細の借方・貸方（どちらか一方が0）。一意制約は各テーブルの「一意制約」を参照（請求書と社員のログインユーザー名は、条件つきの一意制約） |
 
 ### 監査項目（明細と税の内訳のテーブルを除く、すべての業務テーブル）
 
@@ -124,7 +124,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | SealImageId | int | ○ | FK → SealImages | 印影の画像 |
 | IsActive | bit |  |  | 有効（false は新規に選べない） |
 
-一意制約：(Code)、(UserName)
+一意制約：(Code)、(UserName)（UserName が空でないものだけ。ログインできない社員は複数あってよい）
 
 #### SealImages（電子印の画像）
 
@@ -415,7 +415,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | JournalEntryId | int | ○ | FK → JournalEntries | 消費税の調整仕訳 |
 | CancelJournalEntryId | int | ○ | FK → JournalEntries | 締め取消の赤仕訳 |
 
-一意制約：(CancelJournalEntryId)、(CustomerId, ClosingDate)、(InvoiceNumber)、(JournalEntryId)
+一意制約：(CancelJournalEntryId)、(InvoiceNumber)、(JournalEntryId)、(CustomerId, ClosingDate)（状態が「発行」で、都度締めでないものだけ。取り消した請求書と都度締めは除く）
 
 #### InvoiceTaxes（請求書の税率ごとの消費税）
 
@@ -470,10 +470,10 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | 列 | 型 | NULL | キー | 説明 |
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
-| SlipKind | int |  |  | 伝票（1=受注、2=売上） |
+| SlipKind | int |  |  | 伝票（1=受注、2=売上、3=入金） |
 | Code | nvarchar(10) |  |  | コード |
 | Name | nvarchar(20) |  |  | 区分名 |
-| Behavior | int |  |  | 扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
+| Behavior | int |  |  | 扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整、11〜21=入金の扱い） |
 | IsActive | bit |  |  | 有効（false は新規に選べない） |
 
 一意制約：(SlipKind, Code)

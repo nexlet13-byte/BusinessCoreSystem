@@ -13,7 +13,7 @@
 | 得意先 一覧／登録／編集 | `/Customers`、`/Customers/Create`、`/Customers/Edit/{id}` | 得意先・納入先の権限（照会／登録・変更／無効化は取消） |
 | 納入先 一覧／登録／編集 | `/DeliveryDestinations` | 同上 |
 | 商品 一覧／登録／編集（販売単位と換算数量を含む） | `/Products` | 同上 |
-| 単位 一覧／登録／編集 | `/Units` | 同上（商品の権限） |
+| 単位 一覧／登録／編集 | `/Units` | 単位・明細の区分の権限（照会／登録・変更／無効化は取消） |
 | 部署 一覧／登録／編集 | `/Departments` | 部署・社員の権限 |
 | 社員 一覧／登録／編集 | `/Employees` | 同上 |
 | 休日 一覧／登録／編集（削除は一覧から） | `/Holidays` | 休日の権限（削除は取消） |
@@ -38,18 +38,20 @@
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
 
-画面から Ajax で呼ぶもの：
+マスタを無効にする・有効に戻す操作（`POST /{マスタ}/SetActive/{id}`、`active=true/false`）は、一覧のボタンから送る通常のフォーム送信で、Ajax ではない（送信後は一覧に戻る）。マスタの「取消」の権限が必要。マスタは Customers、DeliveryDestinations、Products、Employees、Units、Departments、LineCategories。
+
+画面から Ajax で呼ぶもの（未ログインは 401、権限なしは 403 を返す）：
 
 | URL | 内容 |
 |---|---|
-| `POST /{マスタ}/SetActive/{id}` | マスタを無効にする・有効に戻す（`active=true/false`。マスタの「取消」の権限）。マスタは Customers、DeliveryDestinations、Products、Employees、Units、Departments、LineCategories |
-| `GET /Lookup/Search` | 虫眼鏡の検索（そのマスタの照会、または伝票・入金の登録の権限が必要）（`type`、`keyword`、`page`、`includeInactive`、`parentId`） |
-| `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404） |
+| `GET /Lookup/Search` | 虫眼鏡の検索（`type`、`keyword`、`page`、`includeInactive`、`parentId`）。その種類のマスタの照会権限、または受注・出荷売上・入金・請求の登録・変更の権限があれば使える |
+| `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404）。権限は Search と同じ |
+| `GET /Lookup/ConvertedPrice` | 換算数量を変えたときの単価（サーバーで計算。商品の検索と同じ権限） |
 | `POST /SalesOrders/PreviewTotals` | 入力中の受注の合計欄（HTML） |
 | `POST /SalesSlips/PreviewTotals` | 入力中の出荷の合計欄（HTML） |
 | `POST /SalesSlips/PreviewDirect` | 入力中の直接売上の合計欄（HTML） |
 | `GET /Lookup/Balance` | 得意先の取引状況（HTML） |
-| `GET /Lookup/Address` | 郵便番号から住所（該当なしは 404） |
+| `GET /Lookup/Address` | 郵便番号から住所（該当なしは 404。ログインしていれば使える） |
 | `GET /Seals/Image/{id}` | 印影の画像 |
 
 ## 画面遷移（受注）

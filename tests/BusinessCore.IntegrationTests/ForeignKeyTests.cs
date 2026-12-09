@@ -47,11 +47,19 @@ public class ForeignKeyTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         var expected = db.Model.GetEntityTypes()
             .SelectMany(e => e.GetForeignKeys())
             .Where(f => !f.DeclaringEntityType.GetTableName()!.StartsWith("AspNet", StringComparison.Ordinal))
-            .Select(f => $"{f.DeclaringEntityType.GetTableName()}.{f.Properties.Single().Name}")
+            .Select(f => $"{f.DeclaringEntityType.GetTableName()}.{f.Properties.Single().Name} -> {f.PrincipalEntityType.GetTableName()}")
             .Order(StringComparer.Ordinal)
             .ToList();
-        var actual = Regex.Matches(CheckSql(), @"SELECT N'(\w+)' AS TableName, N'(\w+)' AS ColumnName")
-            .Select(m => $"{m.Groups[1].Value}.{m.Groups[2].Value}")
+        // 見出しの名前だけでなく、実際に調べる表・列・参照先の表も、モデルと一致することを確認する。
+        var actual = Regex.Matches(
+                CheckSql(),
+                @"N'(\w+)' AS TableName, N'(\w+)' AS ColumnName, N'(\w+)' AS ReferencedTable, x\.\[Id\], x\.\[(\w+)\] AS MissingValue\s+FROM \[(\w+)\] AS x\s+WHERE x\.\[(\w+)\] IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM \[(\w+)\] AS r WHERE r\.\[Id\] = x\.\[(\w+)\]\)")
+            .Where(m => m.Groups[1].Value == m.Groups[5].Value
+                && m.Groups[2].Value == m.Groups[4].Value
+                && m.Groups[2].Value == m.Groups[6].Value
+                && m.Groups[2].Value == m.Groups[8].Value
+                && m.Groups[3].Value == m.Groups[7].Value)
+            .Select(m => $"{m.Groups[1].Value}.{m.Groups[2].Value} -> {m.Groups[3].Value}")
             .Order(StringComparer.Ordinal)
             .ToList();
 

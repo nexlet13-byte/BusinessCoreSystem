@@ -86,4 +86,24 @@ public class LedgerTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
         var twoYears = await GetAsync("/TrialBalance?from=2031-03-01&to=2031-04-30");
         Assert.Contains("1つの会計年度", twoYears, StringComparison.Ordinal);
     }
+
+    /// <summary>テスト用に、時刻を固定する。</summary>
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+
+    [Fact]
+    public async Task 期間の指定がないときの終わりは日本時間の今日になる()
+    {
+        // UTC の 2031-04-30 20:00 は、日本時間の 2031-05-01 05:00。
+        var utc = new DateTimeOffset(2031, 4, 30, 20, 0, 0, TimeSpan.Zero);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+        var service = new BusinessCore.Application.Accounting.LedgerService(db, new FixedTimeProvider(utc));
+
+        var period = await service.ResolvePeriodAsync(null, null);
+
+        Assert.Equal(new DateOnly(2031, 5, 1), period.To);
+    }
 }
