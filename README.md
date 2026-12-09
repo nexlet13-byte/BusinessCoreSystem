@@ -1,12 +1,37 @@
 # 基幹業務システム（販売・購買・在庫・原価管理）
 
+[![CI/CD](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml)
+
 日商簿記の学習内容を、**動く業務システム**として実装しているポートフォリオです。
-画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成、原価計算）を、コードとテストで示すことを目標にしています。
+画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
 
-- デモ：準備中（Azure App Service）— ログイン画面の「デモユーザーでログイン」ボタンから、パスワードなしで試せます
 - 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Testcontainers / GitHub Actions / Azure
+- 規模：単体テスト 219 件、結合テスト 111 件（本物の SQL Server で、画面の送信から DB まで）
+- デモ：準備中。操作の紹介動画も作成予定です。ログイン画面の「デモユーザーでログイン」ボタンで、パスワードなしで試せる想定です。
 
-> デモ環境は無料プランのため、最初の表示に数十秒かかることがあります。
+## 特徴
+
+- **会計として正しい**：適格請求書の端数処理（1請求書・税率ごとに1回）、締日と入金予定日、繰越方式の請求。売上・入金の仕訳を自動で作り、貸借を一致させます。
+- **訂正は赤黒処理**：確定した伝票は消さず、赤伝と訂正後の伝票で直します。監査証跡が残ります。
+- **部署と社員ごとの権限**：機能ごとに「照会・登録/変更・取消」を、部署の標準と社員ごとの上書きで決めます。営業部は会社情報を、経理部は得意先を変更できません。
+- **現場の入力に合わせた画面**：伝票を見ながら Enter だけで打てます。ケース売り・バラ売りの単位換算、分割出荷、直接売上、返品・値引きにも対応します。
+- **テストと設計書**：業務ルールを単体テスト、画面から DB までを結合テストで固定しています。設計書は [docs/design/](docs/design/README.md) にあります。
+
+## 画面
+
+| ログイン（役割ごとのデモユーザー） | 受注（一部出荷の受注残） |
+|---|---|
+| ![ログイン](docs/images/login.png) | ![受注](docs/images/order.png) |
+
+| 出荷・売上（仕訳の自動生成、赤伝・訂正） | 請求書（繰越・消費税・入金予定日） |
+|---|---|
+| ![出荷・売上](docs/images/slip.png) | ![請求書](docs/images/invoices.png) |
+
+| 合計残高試算表（元帳へのリンク） | 部署の権限（機能 × 照会・登録・取消） |
+|---|---|
+| ![試算表](docs/images/trial-balance.png) | ![権限](docs/images/permissions.png) |
+
+> 登場する会社名・取引はすべて架空のデモデータです。
 
 ## 業務の範囲
 
@@ -38,6 +63,9 @@ flowchart LR
 
 ## 簿記の論点と実装の対応
 
+<details>
+<summary>論点ごとの実装とテストの一覧を開く</summary>
+
 | 論点 | 実装 | テスト |
 |---|---|---|
 | 適格請求書の端数処理（1請求書・税率ごとに1回） | [TaxCalculator.cs](src/BusinessCore.Domain/Tax/TaxCalculator.cs) | [TaxCalculatorTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculatorTests.cs) |
@@ -62,6 +90,8 @@ flowchart LR
 | 明細の区分（返品・値引き・割戻し・サンプル）、受注残と失注、直接売上 | [LineCategory.cs](src/BusinessCore.Domain/Masters/LineCategory.cs) | [LineCategoryTests.cs](tests/BusinessCore.Domain.Tests/Sales/LineCategoryTests.cs) |
 | 売上計上基準（出荷日・売上日・納品日・検収）と請求日、分割出荷 | [SalesSlip.cs](src/BusinessCore.Domain/Sales/SalesSlip.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
 | 仕訳の自動生成（貸借の一致）、赤伝と赤仕訳 | [JournalEntry.cs](src/BusinessCore.Domain/Accounting/JournalEntry.cs) | [SalesSlipTests.cs](tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs) |
+
+</details>
 
 例：105円（10%）の明細が3行ある請求書では、明細ごとに切り捨てると消費税は 10円×3 = **30円** ですが、
 インボイス制度のルールどおり税率ごとに合計してから1回だけ端数処理すると 315円×10% = 31.5 → **31円** になります。
