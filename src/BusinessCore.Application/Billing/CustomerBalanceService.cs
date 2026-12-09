@@ -31,7 +31,7 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             return null;
         }
 
-        if (customer.BillingCustomerId is { } billingId)
+        if (customer.BillingCustomerId is { } billingId && !await BillingCustomers.IsBillingCustomerAsync(db, customer.Id, ct))
         {
             customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == billingId, ct);
         }

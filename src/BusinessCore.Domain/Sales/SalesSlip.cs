@@ -63,6 +63,10 @@ public class SalesSlip : AuditableEntity
         _ => ShipmentDate,
     };
 
+    /// <summary>請求日を変えられるか（計上済みで未請求の、赤伝でも赤伝で取り消した元の伝票でもないもの）。</summary>
+    public bool CanChangeBillingDate
+        => Status == SalesSlipStatus.Posted && !IsReversal && SalesDate is not null && InvoiceId is null && Invoice is null;
+
     /// <summary>未請求の伝票の請求日を変える（次の締めに回すなど）。</summary>
     public void ChangeBillingDate(DateOnly date)
     {
@@ -71,7 +75,13 @@ public class SalesSlip : AuditableEntity
             throw new DomainException("請求済みの伝票の請求日は変えられません。先に締めを取り消してください。");
         }
 
-        if (Status is not (SalesSlipStatus.Posted or SalesSlipStatus.Reversed) || SalesDate is not { } salesDate)
+        if (IsReversal || Status == SalesSlipStatus.Reversed)
+        {
+            // 赤伝と、赤伝で打ち消した元の伝票は、同じ締めで請求する（赤伝だけが先に締められないようにする）。
+            throw new DomainException("赤伝と、赤伝で取り消した伝票の請求日は変えられません。");
+        }
+
+        if (Status != SalesSlipStatus.Posted || SalesDate is not { } salesDate)
         {
             throw new DomainException("請求日を変えられるのは、計上済みの伝票だけです。");
         }
@@ -414,7 +424,7 @@ public class SalesSlip : AuditableEntity
     public void Post(DateOnly salesDate, Func<SalesSlip, JournalEntry> createJournal)
     {
         ArgumentNullException.ThrowIfNull(createJournal);
-        if (Status != SalesSlipStatus.AwaitingAcceptance)
+        if (Status != SalesSlipStatus.AwaitingAcceptance || InvoiceId is not null || Invoice is not null)
         {
             throw new DomainException("この伝票はすでに計上または取り消されています。");
         }
@@ -629,9 +639,9 @@ public class SalesSlip : AuditableEntity
     /// <summary>計上前（未検収）の出荷を取り消す。仕訳はないので赤伝は作らない。</summary>
     public void CancelShipment(SalesOrder? order)
     {
-        if (Status != SalesSlipStatus.AwaitingAcceptance)
+        if (Status != SalesSlipStatus.AwaitingAcceptance || InvoiceId is not null || Invoice is not null)
         {
-            throw new DomainException("出荷の取消ができるのは、未検収の伝票だけです。");
+            throw new DomainException("出荷の取消ができるのは、請求していない未検収の伝票だけです。");
         }
 
         ReturnToOrder(order);

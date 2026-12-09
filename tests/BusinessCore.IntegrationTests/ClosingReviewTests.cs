@@ -1,0 +1,184 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
+using BusinessCore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BusinessCore.IntegrationTests;
+
+/// <summary>全体レビュー（締めと請求日）の指摘を固定するテスト。</summary>
+public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+{
+    private async Task<HttpClient> ClientAsync()
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("admin@demo.local");
+        return client;
+    }
+
+    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
+    }
+
+    private static int IdFrom(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.ToString();
+        return int.Parse(location[(location.LastIndexOf('/') + 1)..]);
+    }
+
+    private static string ValueOf(string html, string name)
+        => WebUtility.HtmlDecode(Regex.Match(html, $"name=\"{name}\" value=\"([^\"]+)\"").Groups[1].Value);
+
+    private async Task<Customer> CustomerAsync(Customer customer)
+    {
+        await DbAsync(async db =>
+        {
+            db.Customers.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+        return customer;
+    }
+
+    /// <summary>105円（10%）を1個受注して出荷し、伝票の Id を返す。</summary>
+    private async Task<int> ShipAsync(HttpClient client, Customer customer, string date, string? billingDate = null)
+    {
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var orderId = IdFrom(await client.PostFormAsync("/SalesOrders/Create", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}",
+            ["OrderDate"] = date,
+            ["Lines[0].ProductId"] = $"{productId}",
+            ["Lines[0].Quantity"] = "1",
+            ["Lines[0].UnitPrice"] = "105",
+        }));
+        var (html, shipToken) = await client.GetFormAsync($"/SalesSlips/Create?orderId={orderId}");
+        var fields = new Dictionary<string, string>
+        {
+            ["OrderId"] = $"{orderId}",
+            ["ShipmentDate"] = date,
+            ["OrderRowVersion"] = ValueOf(html, "OrderRowVersion"),
+            ["Lines[0].OrderLineNo"] = "1",
+            ["Lines[0].Quantity"] = "1",
+        };
+        if (billingDate is not null)
+        {
+            fields["BillingDate"] = billingDate;
+        }
+
+        return IdFrom(await client.PostFormAsync("/SalesSlips/Create", shipToken, fields));
+    }
+
+    private static async Task<HttpResponseMessage> CloseAsync(HttpClient client, string date, params int[] customerIds)
+    {
+        var (_, token) = await client.GetFormAsync("/Receipts/Create");
+        var fields = new List<KeyValuePair<string, string>> { new("__RequestVerificationToken", token), new("closingDate", date) };
+        fields.AddRange(customerIds.Select(id => new KeyValuePair<string, string>("customerIds", $"{id}")));
+        return await client.PostAsync(new Uri("/Invoices/Close", UriKind.Relative), new FormUrlEncodedContent(fields));
+    }
+
+    private Task<int> InvoiceCountAsync(int customerId) => DbAsync(db => db.Invoices.CountAsync(i => i.CustomerId == customerId));
+
+    [Fact]
+    public async Task 検収前や出荷取消の伝票は請求書に載らない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer
+        {
+            Code = "T-ACPT", Name = "検収の確認", RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance, ClosingDayValues = [20],
+        });
+        var slipId = await ShipAsync(client, customer, "2027-01-05", billingDate: "2027-01-06");
+
+        // 検収前は、請求日があっても締めの対象にならない。
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Equal(0, await InvoiceCountAsync(customer.Id));
+
+        // 出荷を取り消しても、同じ。
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{slipId}");
+        await client.PostFormAsync($"/SalesSlips/CancelShipment/{slipId}", token, new Dictionary<string, string> { ["rowVersion"] = ValueOf(html, "rowVersion") });
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Equal(0, await InvoiceCountAsync(customer.Id));
+        Assert.Null((await DbAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == slipId))).InvoiceId);
+    }
+
+    [Fact]
+    public async Task 赤伝で取り消した伝票と赤伝の請求日は変えられない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-RED", Name = "赤伝の請求日", ClosingDayValues = [20] });
+        var slipId = await ShipAsync(client, customer, "2027-01-10");
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{slipId}");
+        await client.PostFormAsync($"/SalesSlips/Reverse/{slipId}", token, new Dictionary<string, string>
+        {
+            ["date"] = "2027-01-11", ["rowVersion"] = ValueOf(html, "rowVersion"),
+        });
+
+        var slips = await DbAsync(db => db.SalesSlips.AsNoTracking().Where(s => s.CustomerId == customer.Id).ToListAsync());
+        Assert.Equal(2, slips.Count);
+        var before = slips.ToDictionary(s => s.Id, s => s.BillingDate);
+
+        foreach (var slip in slips)
+        {
+            var (detail, changeToken) = await client.GetFormAsync($"/SalesSlips/Details/{slip.Id}");
+            Assert.DoesNotContain("請求日の変更", detail, StringComparison.Ordinal);
+            await client.PostFormAsync($"/SalesSlips/BillingDate/{slip.Id}", changeToken, new Dictionary<string, string>
+            {
+                ["date"] = "2027-02-20", ["rowVersion"] = ValueOf(detail, "rowVersion").Length > 0 ? ValueOf(detail, "rowVersion") : Convert.ToBase64String(slip.RowVersion),
+            });
+        }
+
+        var after = await DbAsync(db => db.SalesSlips.AsNoTracking().Where(s => s.CustomerId == customer.Id).ToListAsync());
+        Assert.All(after, s => Assert.Equal(before[s.Id], s.BillingDate));
+    }
+
+    [Fact]
+    public async Task 後から請求先を付けた得意先の未請求の売上も締められる()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-MOVE", Name = "付け替え前", ClosingDayValues = [20] });
+        var billing = await CustomerAsync(new Customer { Code = "T-MOVEB", Name = "新しい請求先", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+
+        await DbAsync(async db =>
+        {
+            (await db.Customers.SingleAsync(c => c.Id == customer.Id)).BillingCustomerId = billing.Id;
+            return await db.SaveChangesAsync();
+        });
+
+        var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCode=T-MOVE");
+        Assert.Contains("T-MOVE", preview, StringComparison.Ordinal);
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Equal(115m, (await DbAsync(db => db.Invoices.AsNoTracking().SingleAsync(i => i.CustomerId == customer.Id))).BilledAmount);
+    }
+
+    [Fact]
+    public async Task 都度締めは動きがなければ繰越だけの請求書を作らない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-EACH3", Name = "都度の繰り返し", ClosingType = ClosingType.PerTransaction, ClosingDayValues = [] });
+        await ShipAsync(client, customer, "2027-03-02");
+
+        await CloseAsync(client, "2027-03-10", customer.Id);
+        var invoice = await DbAsync(db => db.Invoices.AsNoTracking().SingleAsync(i => i.CustomerId == customer.Id));
+        Assert.Equal(new DateOnly(2027, 3, 2), invoice.PeriodFrom);
+
+        await CloseAsync(client, "2027-03-11", customer.Id);
+        Assert.Equal(1, await InvoiceCountAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task 存在しない請求先を締めても500にならない()
+    {
+        var client = await ClientAsync();
+
+        var response = await CloseAsync(client, "2027-03-10", 999_999);
+
+        Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
+    }
+}

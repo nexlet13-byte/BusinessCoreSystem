@@ -29,7 +29,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         var code = MasterLookupService.NormalizeCode(customerCode);
         var single = code.Length > 0;
 
-        var query = db.Customers.AsNoTracking().Where(c => c.BillingCustomerId == null);
+        var query = BillingCustomers.Query(db).AsNoTracking();
         if (single)
         {
             query = query.Where(c => c.Code == code);
@@ -56,7 +56,9 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
             var last = await LastInvoiceAsync(customer.Id, ct);
             var summary = ClosingSummary.Calculate(
                 last?.BilledAmount ?? 0, target.Slips, target.Receipts, context.Rounding(customer));
-            var hasActivity = target.Slips.Count > 0 || target.Receipts.Count > 0 || summary.BilledAmount != 0;
+            // 都度締めは、新しい売上・入金がなければ締めない（繰越だけの請求書を作らない）。
+            var hasActivity = target.Slips.Count > 0 || target.Receipts.Count > 0
+                || (customer.ClosingType != ClosingType.PerTransaction && summary.BilledAmount != 0);
             if (!single && !hasActivity)
             {
                 continue;
@@ -86,10 +88,15 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         }
 
         var context = await LoadContextAsync(ct);
-        var customers = await db.Customers.AsNoTracking()
-            .Where(c => customerIds.Contains(c.Id) && c.BillingCustomerId == null)
+        var customers = await BillingCustomers.Query(db).AsNoTracking()
+            .Where(c => customerIds.Contains(c.Id))
             .OrderBy(c => c.Code)
             .ToListAsync(ct);
+        if (customers.Count != customerIds.Distinct().Count())
+        {
+            throw new DomainException("締められない請求先が含まれています。画面を開き直してから、もう一度選択してください。");
+        }
+
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.Code == SystemAccountCodes.AccountsReceivable || a.Code == SystemAccountCodes.ProvisionalTaxReceived)
             .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
@@ -98,7 +105,13 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         foreach (var customer in customers)
         {
             var target = await TargetAsync(db.SalesSlips, db.Receipts, customer.Id, closingDate, ct);
-            var last = await LastInvoiceAsync(customer.Id, ct);
+            var last = await LastInvoiceAsync(customer.Id, ct, tracking: true);
+            if (last is not null)
+            {
+                // 前回の請求書を保存の条件に入れる（同時に前回の締めが取り消されたら、繰越が狂うので保存させない）。
+                db.MarkModified(last);
+            }
+
             var previous = last?.BilledAmount ?? 0;
             var perTransaction = customer.ClosingType == ClosingType.PerTransaction;
 
@@ -107,7 +120,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
                 throw new DomainException($"{customer.Name}は {last.ClosingDate:yyyy/MM/dd} まで締め済みです。");
             }
 
-            if (target.Slips.Count == 0 && target.Receipts.Count == 0 && previous == 0)
+            if (target.Slips.Count == 0 && target.Receipts.Count == 0 && (previous == 0 || perTransaction))
             {
                 throw new DomainException($"{customer.Name}には締める売上・入金・残高がありません。");
             }
@@ -130,7 +143,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
                 var invoiceNumber = await numbers.NextAsync(DocumentType.Invoice, ct);
 
                 var invoice = Invoice.Close(
-                    invoiceNumber, customer.Id, invoiceDate, lastDate?.AddDays(1), context.DueDate(customer, invoiceDate),
+                    invoiceNumber, customer.Id, invoiceDate, perTransaction ? date : lastDate?.AddDays(1), context.DueDate(customer, invoiceDate),
                     perTransaction, summary, slips, receipts,
                     amount => JournalEntry.Create(
                         journalNumber, invoiceDate, $"消費税の調整 {invoiceNumber}",
@@ -197,7 +210,8 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         IQueryable<SalesSlip> slips, IQueryable<Receipt> receipts, int customerId, DateOnly closingDate, CancellationToken ct)
         => (
             await slips.Include(s => s.Taxes)
-                .Where(s => s.BillingCustomerId == customerId && s.InvoiceId == null && s.BillingDate != null && s.BillingDate <= closingDate)
+                .Where(s => s.BillingCustomerId == customerId && s.InvoiceId == null && s.BillingDate != null && s.BillingDate <= closingDate
+                    && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed))
                 .OrderBy(s => s.BillingDate).ThenBy(s => s.SlipNumber)
                 .ToListAsync(ct),
             await receipts
@@ -205,8 +219,8 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
                 .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
                 .ToListAsync(ct));
 
-    private Task<Invoice?> LastInvoiceAsync(int customerId, CancellationToken ct)
-        => db.Invoices.AsNoTracking()
+    private Task<Invoice?> LastInvoiceAsync(int customerId, CancellationToken ct, bool tracking = false)
+        => (tracking ? db.Invoices : db.Invoices.AsNoTracking())
             .Where(i => i.CustomerId == customerId && i.Status == InvoiceStatus.Issued)
             .OrderByDescending(i => i.ClosingDate).ThenByDescending(i => i.InvoiceNumber)
             .FirstOrDefaultAsync(ct);
@@ -220,6 +234,10 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         catch (DbUpdateConcurrencyException ex)
         {
             throw new ConcurrencyException("他のユーザーが先に更新しました。画面を開き直してから、もう一度操作してください。", ex);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("IX_Invoices_CustomerId_ClosingDate", StringComparison.Ordinal) == true)
+        {
+            throw new DomainException("同じ請求先の同じ締日は、他のユーザーが先に締めました。画面を開き直してください。");
         }
     }
 }

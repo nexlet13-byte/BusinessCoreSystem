@@ -176,7 +176,7 @@
     </div>
 </div>
 
-@if (canEdit && slip.InvoiceId is null && slip.SalesDate is not null)
+@if (canEdit && slip.CanChangeBillingDate)
 {
     <form asp-action="BillingDate" asp-route-id="@slip.Id" method="post" class="d-flex flex-wrap gap-2 align-items-end mb-3">
         <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
