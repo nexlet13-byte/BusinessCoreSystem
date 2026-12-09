@@ -182,8 +182,10 @@ public class Invoice : AuditableEntity
         ArgumentNullException.ThrowIfNull(receipts);
         ArgumentNullException.ThrowIfNull(createAdjustment);
 
-        if (slips.Any(s => s.InvoiceId is not null || s.BillingDate is null || s.BillingDate > closingDate || s.BillingCustomerId != customerId)
-            || receipts.Any(r => r.InvoiceId is not null || r.ReceiptDate > closingDate || r.CustomerId != customerId))
+        // 締められるのは、売上を計上した（赤伝で打ち消したものを含む）未請求の伝票だけ。未検収・出荷取消の伝票は載せない。
+        if (slips.Any(s => s.InvoiceId is not null || s.Invoice is not null || s.BillingDate is null || s.BillingDate > closingDate
+                || s.BillingCustomerId != customerId || s.Status is not (SalesSlipStatus.Posted or SalesSlipStatus.Reversed))
+            || receipts.Any(r => r.InvoiceId is not null || r.Invoice is not null || r.ReceiptDate > closingDate || r.CustomerId != customerId))
         {
             throw new DomainException("締めの対象にできない売上または入金があります。");
         }
