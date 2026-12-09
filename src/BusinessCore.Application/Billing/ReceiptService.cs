@@ -115,6 +115,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         ArgumentNullException.ThrowIfNull(input);
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct)
             ?? throw new DomainException("請求先を選択してください。");
+        // 無効にした得意先でも、残っている請求の入金は登録できる（取引をやめても、支払いは続くため）。
         // 後から請求先を付けた得意先でも、それまでの残高が残っている間は、その得意先に入金を登録できる。
         if (customer.BillingCustomerId is not null && !await BillingCustomers.IsBillingCustomerAsync(db, customer.Id, ct))
         {

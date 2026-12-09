@@ -1,3 +1,5 @@
+using BusinessCore.Domain.Common;
+
 namespace BusinessCore.Domain.Tax;
 
 /// <summary>税区分と税率の組み合わせ。</summary>
@@ -35,14 +37,14 @@ public static class TaxRateTable
         var entry = History.LastOrDefault(h => h.From <= date);
         if (entry == default)
         {
-            throw new ArgumentOutOfRangeException(nameof(date), date, "対応する税率がありません。");
+            throw new DomainException($"{date:yyyy/MM/dd} に対応する税率がありません。");
         }
 
         return category switch
         {
             TaxCategory.Standard => new TaxRate(category, entry.Standard),
             TaxCategory.Reduced => new TaxRate(category, entry.Reduced
-                ?? throw new ArgumentOutOfRangeException(nameof(date), date, "軽減税率の適用前の日付です。")),
+                ?? throw new DomainException($"{date:yyyy/MM/dd} は軽減税率の適用前の日付です。")),
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }

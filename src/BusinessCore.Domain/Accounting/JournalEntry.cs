@@ -67,6 +67,12 @@ public class JournalEntry : AuditableEntity
             throw new DomainException("仕訳には借方と貸方の行が必要です。");
         }
 
+        // 借方だけ、貸方だけの行（片側の行どうしを打ち消して合計を合わせたもの）は、仕訳にならない。
+        if (kept.All(l => l.Debit == 0) || kept.All(l => l.Credit == 0))
+        {
+            throw new DomainException("仕訳には借方と貸方の行が必要です。");
+        }
+
         if (kept.Sum(l => l.Debit) != kept.Sum(l => l.Credit))
         {
             throw new DomainException("仕訳の借方合計と貸方合計が一致しません。");

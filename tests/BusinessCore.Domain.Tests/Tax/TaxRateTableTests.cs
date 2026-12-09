@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Tests.Tax;
@@ -20,7 +21,7 @@ public class TaxRateTableTests
     public void 軽減税率は2019年10月1日から8パーセント()
     {
         Assert.Equal(0.08m, TaxRateTable.Get(TaxCategory.Reduced, new DateOnly(2019, 10, 1)).Rate);
-        Assert.Throws<ArgumentOutOfRangeException>(() => TaxRateTable.Get(TaxCategory.Reduced, new DateOnly(2019, 9, 30)));
+        Assert.Throws<DomainException>(() => TaxRateTable.Get(TaxCategory.Reduced, new DateOnly(2019, 9, 30)));
     }
 
     [Fact]

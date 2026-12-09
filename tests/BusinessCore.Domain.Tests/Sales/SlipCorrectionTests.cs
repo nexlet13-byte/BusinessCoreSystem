@@ -68,6 +68,32 @@ public class SlipCorrectionTests
 
         Assert.Throws<DomainException>(
             () => slip.Correct("SL2", "SL3", [new SlipLineCorrection(1, 11, 100)], order, Reversed, Journal));
+
+        // 失敗しても、元の伝票と受注の状態は変わらない。
+        Assert.Equal(SalesSlipStatus.Posted, slip.Status);
+        Assert.Equal(10m, order.Lines.Single().ShippedQuantity);
+    }
+
+    [Fact]
+    public void 重複した行番号や元にない行番号の訂正は受け付けない()
+    {
+        var (order, slip) = Posted();
+
+        Assert.Throws<DomainException>(() => slip.Correct(
+            "SL2", "SL3", [new SlipLineCorrection(1, 9, 100), new SlipLineCorrection(1, 8, 100)], order, Reversed, Journal));
+        Assert.Throws<DomainException>(() => slip.Correct(
+            "SL2", "SL3", [new SlipLineCorrection(1, 9, 100), new SlipLineCorrection(2, 1, 100)], order, Reversed, Journal));
+        Assert.Equal(SalesSlipStatus.Posted, slip.Status);
+    }
+
+    [Fact]
+    public void 円未満の金額や桁の多い単価に訂正できない()
+    {
+        var (order, slip) = Posted();
+
+        Assert.Throws<DomainException>(() => slip.Correct("SL2", "SL3", [new SlipLineCorrection(1, 9, 100, 900.04m)], order, Reversed, Journal));
+        Assert.Throws<DomainException>(() => slip.Correct("SL2", "SL3", [new SlipLineCorrection(1, 9, 99.1234m)], order, Reversed, Journal));
+        Assert.Equal(SalesSlipStatus.Posted, slip.Status);
     }
 
     [Fact]

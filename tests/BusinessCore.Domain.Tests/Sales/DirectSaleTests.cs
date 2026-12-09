@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -38,6 +39,25 @@ public class DirectSaleTests
         // 受注がなくても赤伝で打ち消せる。
         var red = slip.Reverse("SL2", Day, order: null, j => j.Reverse("JE2", Day, "赤"));
         Assert.Equal(1100m, red.AmountIncludingTax);
+    }
+
+    [Theory]
+    [InlineData(1, "100.1234", null)]
+    [InlineData(1, "100", "900.04")]
+    public void 保存できない桁の単価や円未満の金額は受け付けない(int quantity, string price, string? amount)
+    {
+        var line = Line(quantity, decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture),
+            LineBehavior.Normal,
+            amount is null ? null : decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Throws<DomainException>(() => Direct(line));
+    }
+
+    [Fact]
+    public void 数量の桁と換算数量の範囲を確認する()
+    {
+        Assert.Throws<DomainException>(() => Direct(new SalesOrderLineSpec(1, "商品", "個", 1.234m, 100, TaxCategory.Standard)));
+        Assert.Throws<DomainException>(() => Direct(new SalesOrderLineSpec(1, "商品", "個", 1, 100, TaxCategory.Standard, ConversionQuantity: 0)));
     }
 
     [Fact]
