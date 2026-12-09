@@ -65,7 +65,7 @@ public sealed class LineCategoryService(IAppDbContext db)
         await ApplyAsync(category, input, id, ct);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(category, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(category, input.RowVersion);
         }
 
         try
@@ -95,6 +95,11 @@ public sealed class LineCategoryService(IAppDbContext db)
         if (input.Behavior.IsAdjustment() && input.SlipKind != SlipKind.Sales)
         {
             throw new DomainException("金額調整・消費税調整の扱いは、売上の区分だけで使えます。");
+        }
+
+        if (input.Behavior is LineBehavior.Return or LineBehavior.Rebate && input.SlipKind != SlipKind.Sales)
+        {
+            throw new DomainException("返品・割戻しの扱いは、売上の区分だけで使えます。");
         }
 
         category.SlipKind = input.SlipKind;

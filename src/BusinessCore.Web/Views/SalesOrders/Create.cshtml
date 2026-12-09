@@ -8,7 +8,7 @@
 <partial name="_KeyboardHint" />
 
 <form id="salesOrderForm" asp-action="Create" method="post"
-      data-preview-url="@Url.Action("PreviewTotals")" data-max-lines="@SalesOrder.MaxLines"
+      data-preview-url="@Url.Action("PreviewTotals")" data-price-url="@Url.Action("ConvertedPrice", "Lookup")" data-max-lines="@SalesOrder.MaxLines"
       data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
     <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     <partial name="_Form" model="Model" />

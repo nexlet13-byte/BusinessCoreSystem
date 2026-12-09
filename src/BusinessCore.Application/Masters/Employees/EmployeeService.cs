@@ -94,7 +94,7 @@ public sealed class EmployeeService(IAppDbContext db, IUserDirectory users)
         await ApplyAsync(employee, input, id, ct);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(employee, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(employee, input.RowVersion);
         }
 
         try

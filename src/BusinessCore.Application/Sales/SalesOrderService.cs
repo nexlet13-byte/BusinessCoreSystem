@@ -119,7 +119,7 @@ public sealed class SalesOrderService(
             throw new DomainException("出荷が始まった受注や、取消・失注のある受注は変更できません。");
         }
 
-        var categories = await LineCategoriesAsync(ct);
+        var categories = await lineSpecs.CategoriesForAsync(SlipKind.SalesOrder, order.Lines, ct);
         int? CategoryIdOf(SalesOrderLine l)
             => (categories.FirstOrDefault(c => c.Behavior == l.Behavior && c.Name == l.CategoryName)
                 ?? categories.FirstOrDefault(c => c.Behavior == l.Behavior))?.Id;
@@ -195,6 +195,18 @@ public sealed class SalesOrderService(
     /// <summary>受注の入力で選べる区分（コード順）。</summary>
     public Task<IReadOnlyList<LineCategory>> LineCategoriesAsync(CancellationToken ct = default)
         => lineSpecs.CategoriesAsync(SlipKind.SalesOrder, ct);
+
+    /// <summary>受注の変更で選べる区分。無効にした区分でも、その受注の明細がすでに使っているものは残す。</summary>
+    public async Task<IReadOnlyList<LineCategory>> LineCategoriesAsync(int? orderId, CancellationToken ct = default)
+    {
+        if (orderId is not { } id)
+        {
+            return await LineCategoriesAsync(ct);
+        }
+
+        var lines = await db.SalesOrders.AsNoTracking().Where(o => o.Id == id).SelectMany(o => o.Lines).ToListAsync(ct);
+        return await lineSpecs.CategoriesForAsync(SlipKind.SalesOrder, lines, ct);
+    }
 
     /// <summary>明細の受注残を失注にする（<paramref name="restore"/> なら取り消す）。</summary>
     public async Task SetLostAsync(int id, int lineNo, bool restore, string rowVersion, CancellationToken ct = default)
@@ -334,10 +346,7 @@ public sealed class SalesOrderService(
 
     private async Task SaveWithConcurrencyCheckAsync(SalesOrder order, string? rowVersion, CancellationToken ct)
     {
-        if (!string.IsNullOrEmpty(rowVersion))
-        {
-            db.SetOriginalRowVersion(order, Convert.FromBase64String(rowVersion));
-        }
+        db.SetOriginalRowVersion(order, rowVersion);
 
         try
         {

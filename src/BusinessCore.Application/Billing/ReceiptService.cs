@@ -164,10 +164,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         var red = receipt.Reverse(number, date, j => j.Reverse(journalNumber, date, $"入金の取消 {number}（元 {receipt.ReceiptNumber}）"));
 
         db.Receipts.Add(red);
-        if (!string.IsNullOrEmpty(rowVersion))
-        {
-            db.SetOriginalRowVersion(receipt, Convert.FromBase64String(rowVersion));
-        }
+        db.SetOriginalRowVersion(receipt, rowVersion);
 
         try
         {

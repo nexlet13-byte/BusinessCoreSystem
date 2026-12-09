@@ -82,7 +82,7 @@ public sealed class CustomerService(IAppDbContext db)
         input.ApplyTo(customer);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(customer, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(customer, input.RowVersion);
         }
 
         try

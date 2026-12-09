@@ -92,7 +92,12 @@
             <tbody>
                 @for (var i = 0; i < Model.Lines.Count; i++)
                 {
-                    var line = source.Lines.Single(l => l.OrderLineNo == Model.Lines[i].OrderLineNo);
+                    var line = source.Lines.SingleOrDefault(l => l.OrderLineNo == Model.Lines[i].OrderLineNo);
+                    if (line is null)
+                    {
+                        continue;
+                    }
+
                     <tr>
                         <td>@line.OrderLineNo</td>
                         <td><span class="font-monospace small text-muted">@line.ProductCode</span> @line.ProductName</td>

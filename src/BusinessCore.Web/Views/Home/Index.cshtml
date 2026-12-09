@@ -11,13 +11,13 @@
                 <h2 class="h6 card-title">マスタ</h2>
                 <p class="card-text small text-muted">得意先（請求先・締日・入金条件）、納入先、商品、単位、部署、社員、休日を管理します。</p>
                 <div class="d-flex flex-wrap gap-1">
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a>
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a>
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a>
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Units" asp-action="Index">単位</a>
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Departments" asp-action="Index">部署</a>
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Employees" asp-action="Index">社員</a>
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Holidays" asp-action="Index">休日</a>
+                    @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a> }
+                    @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a> }
+                    @if (Context.Can(PermissionFeature.Products, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a> }
+                    @if (Context.Can(PermissionFeature.Units, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Units" asp-action="Index">単位</a> }
+                    @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Departments" asp-action="Index">部署</a> }
+                    @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Employees" asp-action="Index">社員</a> }
+                    @if (Context.Can(PermissionFeature.Holidays, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Holidays" asp-action="Index">休日</a> }
                 </div>
             </div>
         </div>
@@ -27,8 +27,8 @@
             <div class="card-body">
                 <h2 class="h6 card-title">経理</h2>
                 <p class="card-text small text-muted">勘定科目と、適格請求書に印字する会社情報（登録番号・端数処理）を管理します。</p>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Journals" asp-action="Index">仕訳帳</a>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a>
+                @if (Context.Can(PermissionFeature.Ledgers, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Journals" asp-action="Index">仕訳帳</a> }
+                @if (Context.Can(PermissionFeature.Accounts, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a> }
                 @if (Context.Can(PermissionFeature.Company, PermissionLevel.View))
                 {
                     <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">会社マスタ</a>
@@ -41,10 +41,10 @@
             <div class="card-body">
                 <h2 class="h6 card-title">販売</h2>
                 <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Invoices" asp-action="Index">請求書</a>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Receipts" asp-action="Index">入金</a>
+                @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a> }
+                @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a> }
+                @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Invoices" asp-action="Index">請求書</a> }
+                @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Receipts" asp-action="Index">入金</a> }
             </div>
         </div>
     </div>
@@ -65,8 +65,8 @@
             <td><span class="badge text-bg-success">実装済み</span></td>
         </tr>
         <tr>
-            <td>Phase 2</td><td>入金・消込・債権管理</td><td>売掛金、電子記録債権、貸倒引当金</td>
-            <td><span class="badge text-bg-secondary">予定</span></td>
+            <td>Phase 2</td><td>入金登録と消込、売掛金の年齢表、貸倒引当金</td><td>売掛金、電子記録債権、貸倒引当金</td>
+            <td><span class="badge text-bg-warning">一部実装（入金登録まで）</span></td>
         </tr>
         <tr>
             <td>Phase 3</td><td>発注 → 仕入 → 在庫</td><td>商品有高帳（移動平均法・先入先出法）、売上原価対立法、棚卸減耗</td>

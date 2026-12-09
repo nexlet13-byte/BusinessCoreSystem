@@ -37,6 +37,19 @@ public class ProductUnit : AuditableEntity
     private const int UnitPriceDecimalPlaces = 3;
 
     /// <summary>
+    /// 換算数量を変えたときの単価。いまの単位の単価を基準単位あたりにして、新しい換算数量を掛ける（小数第3位に四捨五入）。
+    /// </summary>
+    public static decimal ConvertPrice(decimal price, decimal conversion, decimal newConversion)
+    {
+        if (price < 0 || conversion <= 0 || newConversion is <= 0 or > MaxConversion)
+        {
+            throw new ArgumentOutOfRangeException(nameof(price), "単価と換算数量が範囲外です。");
+        }
+
+        return Math.Round(price / conversion * newConversion, UnitPriceDecimalPlaces, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
     /// 基準単位の数量を、換算数量で割った整数の単位と、残りの基準単位に分ける。丸めないので、端数で本当の残りが分からなくならない。
     /// 例：38本を24本入りで分けると、1ケースと14本。
     /// </summary>

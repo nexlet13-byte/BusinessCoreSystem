@@ -113,7 +113,7 @@ public sealed class DeliveryDestinationService(IAppDbContext db)
         await ApplyAsync(destination, input, id, ct);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(destination, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(destination, input.RowVersion);
         }
 
         try
