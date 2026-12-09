@@ -39,6 +39,15 @@ public class DemoDataTests(BusinessCoreWebFactory factory) : IClassFixture<Busin
             Assert.True(await db.SalesSlips.AnyAsync(s => s.Status == status), $"伝票の状態 {status} がない");
         }
 
+        // 受注を通さない直接売上にも、担当者と部署が入っている。
+        var direct = await db.SalesSlips.AsNoTracking().Where(s => s.SalesOrderId == null && s.Note == "店頭で販売").ToListAsync();
+        Assert.NotEmpty(direct);
+        Assert.All(direct, s =>
+        {
+            Assert.NotNull(s.StaffEmployeeId);
+            Assert.NotNull(s.DepartmentId);
+        });
+
         Assert.True(await db.Invoices.CountAsync() >= 6);
         Assert.True(await db.Receipts.CountAsync() >= 5);
 
