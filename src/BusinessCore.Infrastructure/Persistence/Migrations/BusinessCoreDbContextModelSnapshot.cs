@@ -1295,6 +1295,124 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Permissions.DepartmentAccessRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CanCancel")
+                        .HasColumnType("bit")
+                        .HasComment("取消（無効・削除・赤伝）できる");
+
+                    b.Property<bool>("CanEdit")
+                        .HasColumnType("bit")
+                        .HasComment("登録・変更できる");
+
+                    b.Property<bool>("CanView")
+                        .HasColumnType("bit")
+                        .HasComment("照会できる");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Feature")
+                        .HasColumnType("int")
+                        .HasComment("機能（1=得意先・納入先、2=商品、3=単位・区分、4=部署・社員、5=休日、6=会社、7=受注、8=出荷・売上、9=請求、10=入金、11=仕訳・元帳、12=勘定科目、13=権限設定）");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId", "Feature")
+                        .IsUnique();
+
+                    b.ToTable("DepartmentAccessRules", null, t =>
+                        {
+                            t.HasComment("部署の標準の権限（機能ごと）");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Permissions.EmployeeAccessRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool?>("CanCancel")
+                        .HasColumnType("bit")
+                        .HasComment("取消：空は部署に従う、1は許可、0は禁止");
+
+                    b.Property<bool?>("CanEdit")
+                        .HasColumnType("bit")
+                        .HasComment("登録・変更：空は部署に従う、1は許可、0は禁止");
+
+                    b.Property<bool?>("CanView")
+                        .HasColumnType("bit")
+                        .HasComment("照会：空は部署に従う、1は許可、0は禁止");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Feature")
+                        .HasColumnType("int")
+                        .HasComment("機能（DepartmentAccessRules と同じ）");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "Feature")
+                        .IsUnique();
+
+                    b.ToTable("EmployeeAccessRules", null, t =>
+                        {
+                            t.HasComment("社員の権限の上書き（機能ごと）");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -2222,6 +2340,24 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Permissions.DepartmentAccessRule", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Permissions.EmployeeAccessRule", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>

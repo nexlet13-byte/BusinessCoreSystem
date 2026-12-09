@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Common;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>総勘定元帳（得意先を指定すると得意先元帳）。照会だけ。</summary>
+[RequirePermission(PermissionFeature.Ledgers, PermissionLevel.View)]
 public sealed class GeneralLedgerController(LedgerService service, MasterLookupService lookup) : AppController
 {
     public async Task<IActionResult> Index(

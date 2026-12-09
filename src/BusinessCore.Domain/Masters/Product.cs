@@ -4,7 +4,7 @@ using BusinessCore.Domain.Tax;
 namespace BusinessCore.Domain.Masters;
 
 /// <summary>商品マスタ。</summary>
-public class Product : AuditableEntity
+public class Product : AuditableEntity, IActivatable
 {
     public string Code { get; set; } = string.Empty;
 

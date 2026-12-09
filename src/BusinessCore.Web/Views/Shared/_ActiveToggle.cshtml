@@ -1,0 +1,15 @@
+@model (int Id, bool IsActive, PermissionFeature Feature, string Name)
+@if (Context.Can(Model.Feature, PermissionLevel.Cancel))
+{
+    <form asp-action="SetActive" asp-route-id="@Model.Id" method="post" class="d-inline m-0">
+        <input type="hidden" name="active" value="@((!Model.IsActive).ToString().ToLowerInvariant())" />
+        @if (Model.IsActive)
+        {
+            <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="@Model.Name を無効にします。新しい伝票では選べなくなります（過去の伝票は残ります）。よろしいですか？">無効にする</button>
+        }
+        else
+        {
+            <button type="submit" class="btn btn-sm btn-outline-secondary">有効に戻す</button>
+        }
+    </form>
+}

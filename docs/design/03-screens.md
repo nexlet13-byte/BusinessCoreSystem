@@ -4,42 +4,46 @@
 
 ## 画面一覧
 
+「権限」の列は、権限設定の機能名と操作で、部署・社員ごとに設定する（[機能一覧の権限](02-functions.md#権限)）。
+
 | 画面 | URL | 権限 |
 |---|---|---|
 | ログイン | `/Account/Login` | 未ログインで利用 |
 | ホーム | `/` | 全員 |
-| 得意先 一覧／登録／編集 | `/Customers`、`/Customers/Create`、`/Customers/Edit/{id}` | 照会は全員、登録・編集は管理者・営業 |
+| 得意先 一覧／登録／編集 | `/Customers`、`/Customers/Create`、`/Customers/Edit/{id}` | 得意先・納入先の権限（照会／登録・変更／無効化は取消） |
 | 納入先 一覧／登録／編集 | `/DeliveryDestinations` | 同上 |
 | 商品 一覧／登録／編集（販売単位と換算数量を含む） | `/Products` | 同上 |
-| 単位 一覧／登録／編集 | `/Units` | 同上 |
-| 部署 一覧／登録／編集 | `/Departments` | 照会は全員、登録・編集は管理者 |
+| 単位 一覧／登録／編集 | `/Units` | 同上（商品の権限） |
+| 部署 一覧／登録／編集 | `/Departments` | 部署・社員の権限 |
 | 社員 一覧／登録／編集 | `/Employees` | 同上 |
-| 休日 一覧／登録／編集（削除は一覧から） | `/Holidays` | 照会は全員、登録・編集・削除は管理者・経理 |
-| 会社マスタ | `/Company/Edit` | 管理者・経理 |
-| 明細の区分 一覧／登録／編集 | `/LineCategories` | 照会は全員、登録・編集は管理者 |
-| 勘定科目 一覧 | `/Accounts` | 全員 |
-| 自分の担当者印 | `/MySeal`（右上の自分の名前から） | 全員 |
-| 受注 一覧 | `/SalesOrders` | 全員 |
-| 受注 詳細 | `/SalesOrders/Details/{id}` | 全員 |
-| 受注 登録／変更 | `/SalesOrders/Create`、`/SalesOrders/Edit/{id}` | 管理者・営業 |
-| 出荷・売上 一覧／詳細 | `/SalesSlips`、`/SalesSlips/Details/{id}` | 全員 |
-| 出荷の登録 | `/SalesSlips/Create?orderId={id}`（指定がなければ受注番号を入力） | 管理者・営業 |
-| 仕訳帳 | `/Journals` | 全員 |
-| 総勘定元帳 | `/GeneralLedger` | 全員 |
-| 合計残高試算表 | `/TrialBalance` | 全員 |
-| 直接売上の登録 | `/SalesSlips/Direct` | 管理者・営業 |
-| 伝票の訂正（請求前） | `/SalesSlips/Correct/{id}` | 管理者・営業 |
-| 入金 一覧／詳細 | `/Receipts`、`/Receipts/Details/{id}` | 全員 |
-| 入金の登録 | `/Receipts/Create` | 管理者・経理 |
-| 請求締め | `/Invoices/Closing` | 管理者・経理 |
-| 請求書 一覧／詳細／PDF | `/Invoices`、`/Invoices/Details/{id}`、`/Invoices/Pdf/{id}` | 全員 |
-| 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 全員 |
+| 休日 一覧／登録／編集（削除は一覧から） | `/Holidays` | 休日の権限（削除は取消） |
+| 会社マスタ | `/Company/Edit` | 会社の権限 |
+| 明細の区分 一覧／登録／編集 | `/LineCategories` | 単位・明細の区分の権限 |
+| 勘定科目 一覧 | `/Accounts` | 勘定科目の照会 |
+| 自分の担当者印 | `/MySeal`（右上の自分の名前から） | ログインしていれば誰でも |
+| 受注 一覧 | `/SalesOrders` | 受注の照会 |
+| 受注 詳細 | `/SalesOrders/Details/{id}` | 受注の照会 |
+| 受注 登録／変更 | `/SalesOrders/Create`、`/SalesOrders/Edit/{id}` | 受注の登録・変更（取消・失注は取消） |
+| 出荷・売上 一覧／詳細 | `/SalesSlips`、`/SalesSlips/Details/{id}` | 出荷・売上の照会 |
+| 出荷の登録 | `/SalesSlips/Create?orderId={id}`（指定がなければ受注番号を入力） | 出荷・売上の登録・変更 |
+| 仕訳帳 | `/Journals` | 仕訳・元帳・試算表の照会 |
+| 総勘定元帳 | `/GeneralLedger` | 同上 |
+| 合計残高試算表 | `/TrialBalance` | 同上 |
+| 直接売上の登録 | `/SalesSlips/Direct` | 出荷・売上の登録・変更 |
+| 伝票の訂正（請求前） | `/SalesSlips/Correct/{id}` | 出荷・売上の登録・変更 |
+| 入金 一覧／詳細 | `/Receipts`、`/Receipts/Details/{id}` | 入金の照会 |
+| 入金の登録 | `/Receipts/Create` | 入金の登録（取消は入金の取消） |
+| 請求締め | `/Invoices/Closing` | 請求の登録・変更 |
+| 請求書 一覧／詳細／PDF | `/Invoices`、`/Invoices/Details/{id}`、`/Invoices/Pdf/{id}` | 請求の照会 |
+| 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
+| 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
 
 画面から Ajax で呼ぶもの：
 
 | URL | 内容 |
 |---|---|
-| `GET /Lookup/Search` | 虫眼鏡の検索（`type`、`keyword`、`page`、`includeInactive`、`parentId`） |
+| `POST /{マスタ}/SetActive/{id}` | マスタを無効にする・有効に戻す（`active=true/false`。マスタの「取消」の権限）。マスタは Customers、DeliveryDestinations、Products、Employees、Units、Departments、LineCategories |
+| `GET /Lookup/Search` | 虫眼鏡の検索（そのマスタの照会、または伝票・入金の登録の権限が必要）（`type`、`keyword`、`page`、`includeInactive`、`parentId`） |
 | `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404） |
 | `POST /SalesOrders/PreviewTotals` | 入力中の受注の合計欄（HTML） |
 | `POST /SalesSlips/PreviewTotals` | 入力中の出荷の合計欄（HTML） |

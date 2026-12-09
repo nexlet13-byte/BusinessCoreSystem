@@ -3,7 +3,7 @@ using BusinessCore.Domain.Common;
 namespace BusinessCore.Domain.Masters;
 
 /// <summary>社員マスタ。伝票の担当者になる。ログインユーザーと紐づけると、担当者の初期値と担当者印に使う。</summary>
-public class Employee : AuditableEntity
+public class Employee : AuditableEntity, IActivatable
 {
     public string Code { get; set; } = string.Empty;
 

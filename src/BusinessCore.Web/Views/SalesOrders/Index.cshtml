@@ -6,7 +6,7 @@
     ViewData["Title"] = "受注";
     var search = (SalesOrderSearch)ViewBag.Search;
     var customer = (LookupItem?)ViewBag.Customer;
-    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.SalesOrders, PermissionLevel.Edit);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">

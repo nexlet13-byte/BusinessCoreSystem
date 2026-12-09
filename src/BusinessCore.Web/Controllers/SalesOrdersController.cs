@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Sales;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>受注。照会は全員、登録・変更・取消は営業と管理者。</summary>
+[RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.View)]
 public sealed class SalesOrdersController(SalesOrderService service, SalesSlipService slips, MasterLookupService lookup)
     : AppController
 {
@@ -47,11 +49,11 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return View(detail);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", await service.NewInputAsync(ct), ct);
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(SalesOrderInput input, CancellationToken ct)
     {
@@ -66,7 +68,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
@@ -84,7 +86,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         }
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, SalesOrderInput input, CancellationToken ct)
     {
@@ -100,7 +102,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Cancel(int id, string rowVersion, CancellationToken ct)
     {
@@ -118,7 +120,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
 
 
     /// <summary>明細の受注残を失注にする、または取り消す。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Lose(int id, int lineNo, bool restore, string rowVersion, CancellationToken ct)
     {
@@ -135,7 +137,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     }
 
     /// <summary>入力中の明細の合計と消費税（Ajax）。税計算はサーバー側だけで行う。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> PreviewTotals(SalesOrderInput input, CancellationToken ct)
     {

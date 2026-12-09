@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>請求締めと請求書。照会は全員、締めと締めの取消は経理と管理者。</summary>
+[RequirePermission(PermissionFeature.Invoices, PermissionLevel.View)]
 public sealed class InvoicesController(
     InvoiceService service, ClosingService closing, MasterLookupService lookup, TimeProvider timeProvider) : AppController
 {
@@ -51,7 +53,7 @@ public sealed class InvoicesController(
     }
 
     /// <summary>締める前の確認。締日を指定すると対象を表示する。</summary>
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Closing(DateOnly? closingDate, string? customerCode, CancellationToken ct)
     {
@@ -73,7 +75,7 @@ public sealed class InvoicesController(
         return View(candidates);
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Close(DateOnly closingDate, int[] customerIds, string? customerCode, CancellationToken ct)
     {
@@ -88,7 +90,7 @@ public sealed class InvoicesController(
         return RedirectToAction(nameof(Index));
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Cancel(int id, string rowVersion, CancellationToken ct)
     {

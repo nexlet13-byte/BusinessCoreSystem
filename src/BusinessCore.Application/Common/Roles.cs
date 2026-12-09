@@ -1,26 +1,8 @@
 namespace BusinessCore.Application.Common;
 
-/// <summary>ユーザーのロール（職務）。職務分掌を画面の権限で表す。</summary>
+/// <summary>ユーザーのロール。管理者だけを持ち、それ以外の権限は、部署と社員の権限（権限設定）で決める。</summary>
 public static class Roles
 {
-    /// <summary>管理者：すべての操作。</summary>
+    /// <summary>管理者：すべての操作と、権限の設定。設定に関係なく締め出されない。</summary>
     public const string Admin = "Admin";
-
-    /// <summary>営業：得意先・商品・受注・出荷。</summary>
-    public const string Sales = "Sales";
-
-    /// <summary>経理：請求・入金・仕訳・勘定科目・自社情報。</summary>
-    public const string Accounting = "Accounting";
-
-    public const string SalesOrAdmin = Sales + "," + Admin;
-
-    public const string AccountingOrAdmin = Accounting + "," + Admin;
-
-    public static string DisplayName(string role) => role switch
-    {
-        Admin => "管理者",
-        Sales => "営業",
-        Accounting => "経理",
-        _ => role,
-    };
 }

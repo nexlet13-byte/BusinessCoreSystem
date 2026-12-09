@@ -1,3 +1,6 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Products;
@@ -9,7 +12,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>商品マスタ。照会は全員、登録・変更は営業と管理者。</summary>
-public sealed class ProductsController(ProductService service, MasterLookupService lookup) : AppController
+[RequirePermission(PermissionFeature.Products, PermissionLevel.View)]
+public sealed class ProductsController(ProductService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -24,11 +28,11 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return View(result);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new ProductInput(), ct);
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(ProductInput input, CancellationToken ct)
     {
@@ -41,7 +45,7 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return RedirectToAction(nameof(Index));
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
@@ -49,7 +53,7 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, ProductInput input, CancellationToken ct)
     {
@@ -71,4 +75,9 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         ViewBag.UnitItems = units;
         return View(viewName, input);
     }
+
+    [RequirePermission(PermissionFeature.Products, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<Product>(activation, id, active, "商品", ct);
 }

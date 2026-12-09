@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Web.Infrastructure;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>仕訳帳。仕訳は業務の操作で自動的に作るので、画面は照会だけ。</summary>
+[RequirePermission(PermissionFeature.Ledgers, PermissionLevel.View)]
 public sealed class JournalsController(JournalService service, TimeProvider timeProvider) : AppController
 {
     public async Task<IActionResult> Index(

@@ -32,6 +32,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var unitIds = products.Values.Select(p => p.UnitId).Concat(extraUnits.Select(u => u.UnitId)).Distinct().ToList();
         var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
+        var seen = new Dictionary<int, int>();
         return input.Select((line, index) =>
         {
             var (behavior, categoryName) = CategoryOf(line, categories, kind);
@@ -66,12 +67,18 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 throw new DomainException($"{index + 1}行目：商品を選択してください。");
             }
 
-            var before = existing.FirstOrDefault(l => l.ProductId == productId);
+            // 同じ商品の行は、先頭から順に、既存の明細と対応させる（既存より多い行は、新しい行として扱う）。
+            var nth = seen.GetValueOrDefault(productId);
+            seen[productId] = nth + 1;
+            var sameProduct = existing.Where(l => l.ProductId == productId).OrderBy(l => l.LineNo).ToList();
             var product = products.GetValueOrDefault(productId);
-            if (before is null && product is not { IsActive: true })
+            if (nth >= sameProduct.Count && product is not { IsActive: true })
             {
                 throw new DomainException($"{index + 1}行目：選択した商品は使えません。");
             }
+
+            // 既存より多い行も、受注した時点の商品名・税区分・基準単位を引き継ぐ（合計の表示と保存を一致させる）。
+            var before = sameProduct.Count > nth ? sameProduct[nth] : sameProduct.FirstOrDefault();
 
             var baseUnit = before?.BaseUnit is { Length: > 0 } ? before.BaseUnit : units[product!.UnitId];
             var (unit, conversion) = ChooseUnit(line, index + 1, before, baseUnit, productId, extraUnits, units);

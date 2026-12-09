@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Domain.Common;
 using BusinessCore.Web.Infrastructure;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>合計残高試算表。照会だけ。</summary>
+[RequirePermission(PermissionFeature.Ledgers, PermissionLevel.View)]
 public sealed class TrialBalanceController(LedgerService service) : AppController
 {
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, CancellationToken ct)

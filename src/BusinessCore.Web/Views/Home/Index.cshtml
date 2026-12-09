@@ -29,7 +29,7 @@
                 <p class="card-text small text-muted">勘定科目と、適格請求書に印字する会社情報（登録番号・端数処理）を管理します。</p>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Journals" asp-action="Index">仕訳帳</a>
                 <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a>
-                @if (User.IsInRole(Roles.Accounting) || User.IsInRole(Roles.Admin))
+                @if (Context.Can(PermissionFeature.Company, PermissionLevel.View))
                 {
                     <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">会社マスタ</a>
                 }

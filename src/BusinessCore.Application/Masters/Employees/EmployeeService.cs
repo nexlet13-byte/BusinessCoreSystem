@@ -32,9 +32,6 @@ public sealed class EmployeeInput
     [Display(Name = "ログインユーザー")]
     public string? UserName { get; set; }
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     public string? RowVersion { get; set; }
 }
 
@@ -65,6 +62,10 @@ public sealed class EmployeeService(IAppDbContext db, IUserDirectory users)
 
     public Task<IReadOnlyList<UserOption>> UserOptionsAsync(CancellationToken ct = default) => users.ListAsync(ct);
 
+    /// <summary>その社員が、指定したログインユーザー自身の社員レコードか。</summary>
+    public Task<bool> IsLinkedToAsync(int id, string userName, CancellationToken ct = default)
+        => db.Employees.AsNoTracking().AnyAsync(e => e.Id == id && e.UserName == userName, ct);
+
     public async Task<EmployeeInput> GetForEditAsync(int id, CancellationToken ct = default)
     {
         var e = await db.Employees.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct)
@@ -72,7 +73,7 @@ public sealed class EmployeeService(IAppDbContext db, IUserDirectory users)
         return new EmployeeInput
         {
             Code = e.Code, Name = e.Name, NameKana = e.NameKana, DepartmentId = e.DepartmentId, UserName = e.UserName,
-            IsActive = e.IsActive, RowVersion = Convert.ToBase64String(e.RowVersion),
+            RowVersion = Convert.ToBase64String(e.RowVersion),
         };
     }
 
@@ -141,6 +142,5 @@ public sealed class EmployeeService(IAppDbContext db, IUserDirectory users)
         employee.NameKana = string.IsNullOrWhiteSpace(input.NameKana) ? null : input.NameKana.Trim();
         employee.DepartmentId = input.DepartmentId;
         employee.UserName = userName;
-        employee.IsActive = input.IsActive;
     }
 }

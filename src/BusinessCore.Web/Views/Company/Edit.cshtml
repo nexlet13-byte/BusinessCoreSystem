@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "会社マスタ";
     var months = Enumerable.Range(1, 12).Select(m => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem($"{m}月", m.ToString()));
+    var canEdit = Context.Can(PermissionFeature.Company, PermissionLevel.Edit);
     var startMonth = Model.FiscalClosingMonth is >= 1 and <= 12 ? FiscalYear.StartMonthOf(Model.FiscalClosingMonth) : (int?)null;
 }
 
@@ -9,6 +10,7 @@
 <p class="text-muted small mb-4">会計期間と、納品書・請求書の発行者欄に印字する内容を登録します。</p>
 
 <form asp-action="Edit" method="post">
+    <fieldset disabled="@(!canEdit)">
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <input type="hidden" asp-for="RowVersion" />
     <input type="hidden" asp-for="SealImageId" />
@@ -119,10 +121,21 @@
         </div>
     </fieldset>
 
-    <button type="submit" class="btn btn-primary mb-4">更新</button>
+    </fieldset>
+    @if (canEdit)
+    {
+        <button type="submit" class="btn btn-primary mb-4">更新</button>
+    }
+    else
+    {
+        <p class="text-muted small mb-4">照会のみです。変更するには、会社の「登録・変更」の権限が必要です。</p>
+    }
 </form>
 
-<partial name="_SealPanel" model='new SealPanelViewModel("社印", Model.SealImageId, "UploadCompany", "DeleteCompany")' />
+@if (canEdit)
+{
+    <partial name="_SealPanel" model='new SealPanelViewModel("社印", Model.SealImageId, "UploadCompany", "DeleteCompany")' />
+}
 
 @section Validation {
     <partial name="_ValidationScriptsPartial" />

@@ -1,7 +1,8 @@
 @model PagedResult<BusinessCore.Application.Masters.Customers.CustomerListItem>
 @{
     ViewData["Title"] = "得意先";
-    var canEdit = User.IsInRole(Roles.Sales) || User.IsInRole(Roles.Admin);
+    var canEdit = Context.Can(PermissionFeature.Customers, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.Customers, PermissionLevel.Cancel);
     var search = new MasterSearchViewModel("customer", "得意先", (string?)ViewBag.Keyword, (bool)ViewBag.IncludeInactive);
 }
 
@@ -25,7 +26,7 @@
                 <th>締日</th>
                 <th>計上基準</th>
                 <th>状態</th>
-                @if (canEdit) { <th></th> }
+                @if (canEdit || canCancel) { <th></th> }
             </tr>
         </thead>
         <tbody>
@@ -38,9 +39,15 @@
                     <td>@c.ClosingDayLabel</td>
                     <td>@c.RevenueRecognitionBasis.DisplayName()</td>
                     <td>@(c.IsActive ? "有効" : "無効")</td>
-                    @if (canEdit)
+                    @if (canEdit || canCancel)
                     {
-                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@c.Id">編集</a></td>
+                        <td class="text-end text-nowrap">
+                            @if (canEdit)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@c.Id">編集</a>
+                            }
+                            <partial name="_ActiveToggle" model="(c.Id, c.IsActive, PermissionFeature.Customers, c.Name)" />
+                        </td>
                     }
                 </tr>
             }

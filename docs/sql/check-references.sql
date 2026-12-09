@@ -58,6 +58,14 @@ SELECT N'ProductUnits' AS TableName, N'UnitId' AS ColumnName, N'Units' AS Refere
 FROM [ProductUnits] AS x
 WHERE x.[UnitId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Units] AS r WHERE r.[Id] = x.[UnitId])
 UNION ALL
+SELECT N'DepartmentAccessRules' AS TableName, N'DepartmentId' AS ColumnName, N'Departments' AS ReferencedTable, x.[Id], x.[DepartmentId] AS MissingValue
+FROM [DepartmentAccessRules] AS x
+WHERE x.[DepartmentId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Departments] AS r WHERE r.[Id] = x.[DepartmentId])
+UNION ALL
+SELECT N'EmployeeAccessRules' AS TableName, N'EmployeeId' AS ColumnName, N'Employees' AS ReferencedTable, x.[Id], x.[EmployeeId] AS MissingValue
+FROM [EmployeeAccessRules] AS x
+WHERE x.[EmployeeId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Employees] AS r WHERE r.[Id] = x.[EmployeeId])
+UNION ALL
 SELECT N'Products' AS TableName, N'UnitId' AS ColumnName, N'Units' AS ReferencedTable, x.[Id], x.[UnitId] AS MissingValue
 FROM [Products] AS x
 WHERE x.[UnitId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Units] AS r WHERE r.[Id] = x.[UnitId])

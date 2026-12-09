@@ -1,0 +1,67 @@
+@using BusinessCore.Application.Permissions
+@model EmployeeAccessInput
+@{
+    ViewData["Title"] = $"社員の権限 {Model.EmployeeName}";
+    var canEdit = Context.Can(PermissionFeature.Permissions, PermissionLevel.Edit);
+    string Mark(bool allowed) => allowed ? "○" : "―";
+    string Options(bool? value) =>
+        $"<option value=\"\"{(value is null ? " selected" : "")}>部署に従う</option>"
+        + $"<option value=\"true\"{(value == true ? " selected" : "")}>許可</option>"
+        + $"<option value=\"false\"{(value == false ? " selected" : "")}>禁止</option>";
+}
+
+<h1 class="h3 mb-1">社員の権限 <span class="text-muted fs-5">@Model.EmployeeName（@(Model.DepartmentName ?? "部署なし")）</span></h1>
+<p class="text-muted small">
+    「部署に従う」のままなら、部署の標準の権限になります。「許可」「禁止」を選ぶと、その社員だけ上書きします。
+    照会を禁止する場合は、登録・変更と取消も禁止にしてください。
+</p>
+
+<form asp-action="Employee" asp-route-id="@Model.EmployeeId" method="post">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <fieldset disabled="@(!canEdit)">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th rowspan="2">機能</th>
+                    <th colspan="3" class="text-center">上書き</th>
+                    <th colspan="3" class="text-center border-start">部署の権限</th>
+                    <th colspan="3" class="text-center border-start">結果</th>
+                </tr>
+                <tr>
+                    <th>照会</th><th>登録・変更</th><th>取消</th>
+                    <th class="border-start text-center">照会</th><th class="text-center">登録</th><th class="text-center">取消</th>
+                    <th class="border-start text-center">照会</th><th class="text-center">登録</th><th class="text-center">取消</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < Model.Rows.Count; i++)
+                {
+                    var row = Model.Rows[i];
+                    var f = row.Feature;
+                    <tr>
+                        <td>@PermissionFeatures.Label(f)<input type="hidden" asp-for="Rows[i].Feature" /></td>
+                        <td><select name="Rows[@i].View" class="form-select form-select-sm" aria-label="@PermissionFeatures.Label(f) 照会">@Html.Raw(Options(row.View))</select></td>
+                        <td>
+                            @if (PermissionFeatures.Supports(f, PermissionLevel.Edit)) { <select name="Rows[@i].Edit" class="form-select form-select-sm" aria-label="@PermissionFeatures.Label(f) 登録・変更">@Html.Raw(Options(row.Edit))</select> }
+                            else { <span class="text-muted">―</span> }
+                        </td>
+                        <td>
+                            @if (PermissionFeatures.Supports(f, PermissionLevel.Cancel)) { <select name="Rows[@i].Cancel" class="form-select form-select-sm" aria-label="@PermissionFeatures.Label(f) 取消">@Html.Raw(Options(row.Cancel))</select> }
+                            else { <span class="text-muted">―</span> }
+                        </td>
+                        <td class="border-start text-center">@Mark(row.Department.View)</td>
+                        <td class="text-center">@Mark(row.Department.Edit)</td>
+                        <td class="text-center">@Mark(row.Department.Cancel)</td>
+                        <td class="border-start text-center fw-bold">@Mark(row.Effective.View)</td>
+                        <td class="text-center fw-bold">@Mark(row.Effective.Edit)</td>
+                        <td class="text-center fw-bold">@Mark(row.Effective.Cancel)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </fieldset>
+    <div class="d-flex gap-2">
+        @if (canEdit) { <button type="submit" class="btn btn-primary">保存</button> }
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>

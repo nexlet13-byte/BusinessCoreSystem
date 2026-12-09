@@ -2,6 +2,7 @@ using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
@@ -44,6 +45,10 @@ public interface IAppDbContext
 
     DbSet<Employee> Employees { get; }
 
+    DbSet<DepartmentAccessRule> DepartmentAccessRules { get; }
+
+    DbSet<EmployeeAccessRule> EmployeeAccessRules { get; }
+
     DbSet<UnitOfMeasure> Units { get; }
 
     /// <summary>共通の処理で、型を指定してマスタを扱う。</summary>
@@ -51,6 +56,9 @@ public interface IAppDbContext
         where TEntity : CodeMaster;
 
     /// <summary>子の明細だけが変わった場合でも、親を更新対象にして行バージョンを進める。</summary>
+    DbSet<TEntity> EntitySet<TEntity>()
+        where TEntity : class;
+
     void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity;
 

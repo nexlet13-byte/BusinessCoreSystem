@@ -22,9 +22,6 @@ public sealed class CodeMasterInput
     [StringLength(50, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string Name { get; set; } = string.Empty;
 
-    [Display(Name = "有効")]
-    public bool IsActive { get; set; } = true;
-
     public string? RowVersion { get; set; }
 }
 
@@ -56,7 +53,7 @@ public sealed class CodeMasterService<T>(IAppDbContext db)
             ?? throw NotFoundException.For<T>(id);
         return new CodeMasterInput
         {
-            Code = item.Code, Name = item.Name, IsActive = item.IsActive, RowVersion = Convert.ToBase64String(item.RowVersion),
+            Code = item.Code, Name = item.Name, RowVersion = Convert.ToBase64String(item.RowVersion),
         };
     }
 
@@ -107,6 +104,5 @@ public sealed class CodeMasterService<T>(IAppDbContext db)
 
         item.Code = code;
         item.Name = name;
-        item.IsActive = input.IsActive;
     }
 }

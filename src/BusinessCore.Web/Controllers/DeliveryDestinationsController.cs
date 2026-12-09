@@ -1,3 +1,6 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.DeliveryDestinations;
@@ -9,7 +12,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>納入先マスタ。照会は全員、登録・変更は営業と管理者。</summary>
-public sealed class DeliveryDestinationsController(DeliveryDestinationService service, MasterLookupService lookup) : AppController
+[RequirePermission(PermissionFeature.Customers, PermissionLevel.View)]
+public sealed class DeliveryDestinationsController(DeliveryDestinationService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
     public async Task<IActionResult> Index(
         string? keyword, string? customerCode, bool includeInactive = false, int page = 1, CancellationToken ct = default)
@@ -30,11 +34,11 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return View(result);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new DeliveryDestinationInput(), ct);
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(DeliveryDestinationInput input, CancellationToken ct)
     {
@@ -47,7 +51,7 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return RedirectToAction(nameof(Index));
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
@@ -55,7 +59,7 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, DeliveryDestinationInput input, CancellationToken ct)
     {
@@ -76,4 +80,9 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
             : null;
         return View(viewName, input);
     }
+
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<DeliveryDestination>(activation, id, active, "納入先", ct);
 }

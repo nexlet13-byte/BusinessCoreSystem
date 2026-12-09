@@ -1,0 +1,51 @@
+@using BusinessCore.Application.Permissions
+@model IReadOnlyList<DepartmentAccessListItem>
+@{
+    ViewData["Title"] = "権限設定";
+    var employees = (IReadOnlyList<EmployeeAccessListItem>)ViewBag.Employees;
+    var canEdit = Context.Can(PermissionFeature.Permissions, PermissionLevel.Edit);
+}
+
+<h1 class="h3 mb-1">権限設定</h1>
+<p class="text-muted small">
+    機能ごとに「照会」「登録・変更」「取消」を設定します。基本は<strong>部署</strong>の標準の権限で決め、社員ごとに「許可」「禁止」で上書きできます。
+    登録・変更か取消を許可すると、照会も使えます。管理者は、設定に関係なくすべての機能を使えます。
+</p>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <h2 class="h5">部署の標準の権限</h2>
+        <table class="table table-sm table-hover align-middle">
+            <thead class="table-light"><tr><th>コード</th><th>部署</th><th class="text-end">社員数</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var d in Model)
+                {
+                    <tr>
+                        <td class="font-monospace">@d.Code</td>
+                        <td>@d.Name</td>
+                        <td class="text-end">@d.EmployeeCount</td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Department" asp-route-id="@d.Id">@(canEdit ? "設定" : "表示")</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="col-lg-7">
+        <h2 class="h5">社員ごとの上書き</h2>
+        <table class="table table-sm table-hover align-middle">
+            <thead class="table-light"><tr><th>コード</th><th>社員</th><th>部署</th><th>上書き</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var e in employees)
+                {
+                    <tr>
+                        <td class="font-monospace">@e.Code</td>
+                        <td>@e.Name</td>
+                        <td>@(e.DepartmentName ?? "（なし）")</td>
+                        <td>@if (e.HasOverrides) { <span class="badge text-bg-info">あり</span> }</td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Employee" asp-route-id="@e.Id">@(canEdit ? "設定" : "表示")</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

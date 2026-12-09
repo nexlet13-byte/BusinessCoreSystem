@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>出荷・売上。照会は全員、出荷・検収・取消は営業と管理者。</summary>
+[RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.View)]
 public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteService deliveryNotes, MasterLookupService lookup)
     : AppController
 {
@@ -43,7 +45,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
     /// <summary>請求前の伝票の訂正。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Correct(int id, CancellationToken ct)
     {
@@ -60,7 +62,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         }
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Correct(int id, SlipCorrectionInput input, CancellationToken ct)
     {
@@ -76,11 +78,11 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>受注を通さない直接売上。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
     public Task<IActionResult> Direct(CancellationToken ct) => DirectViewAsync(service.NewDirectInput(), ct);
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Direct(DirectSaleInput input, CancellationToken ct)
     {
@@ -100,7 +102,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> PreviewDirect(DirectSaleInput input, CancellationToken ct)
     {
@@ -149,7 +151,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>出荷する受注を指定して、出荷の画面を開く。指定がなければ受注番号の入力画面。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(int? orderId, string? orderNumber, CancellationToken ct)
     {
@@ -175,7 +177,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         }
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(SalesSlipInput input, CancellationToken ct)
     {
@@ -190,7 +192,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>入力中の出荷の合計と消費税（Ajax）。</summary>
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> PreviewTotals(SalesSlipInput input, CancellationToken ct)
     {
@@ -198,13 +200,13 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return PartialView("_Totals", await service.PreviewAsync(input, ct));
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public Task<IActionResult> Accept(int id, DateOnly? date, string rowVersion, CancellationToken ct)
         => ActAsync(
             id, date, d => service.AcceptAsync(id, d, rowVersion, ct), "検収を登録し、売上を計上しました。");
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Reverse(int id, DateOnly? date, string rowVersion, CancellationToken ct)
     {
@@ -214,12 +216,12 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
             () => redId);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public Task<IActionResult> BillingDate(int id, DateOnly? date, string rowVersion, CancellationToken ct)
         => ActAsync(id, date, d => service.ChangeBillingDateAsync(id, d, rowVersion, ct), "請求日を変更しました。");
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> CancelShipment(int id, string rowVersion, CancellationToken ct)
     {

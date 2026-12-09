@@ -104,7 +104,7 @@ public static class LineBehaviorExtensions
 }
 
 /// <summary>明細の区分マスタ。名称は自由に付けられ、動きは扱い（<see cref="LineBehavior"/>）で決まる。</summary>
-public class LineCategory : AuditableEntity
+public class LineCategory : AuditableEntity, IActivatable
 {
     /// <summary>区分名の上限。伝票の明細にも保存するため短くする。</summary>
     public const int NameMaxLength = 20;

@@ -1,0 +1,40 @@
+@using BusinessCore.Application.Permissions
+@model DepartmentAccessInput
+@{
+    ViewData["Title"] = $"部署の権限 {Model.DepartmentName}";
+    var canEdit = Context.Can(PermissionFeature.Permissions, PermissionLevel.Edit);
+}
+
+<h1 class="h3 mb-1">部署の権限 <span class="text-muted fs-5">@Model.DepartmentName</span></h1>
+<p class="text-muted small">この部署の社員の標準の権限です。社員ごとの上書きがあれば、そちらが優先されます。</p>
+
+<form asp-action="Department" asp-route-id="@Model.DepartmentId" method="post">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <fieldset disabled="@(!canEdit)">
+        <table class="table table-sm align-middle" style="max-width: 640px">
+            <thead class="table-light"><tr><th>機能</th><th class="text-center">照会</th><th class="text-center">登録・変更</th><th class="text-center">取消</th></tr></thead>
+            <tbody>
+                @for (var i = 0; i < Model.Rows.Count; i++)
+                {
+                    var f = Model.Rows[i].Feature;
+                    <tr>
+                        <td>@PermissionFeatures.Label(f)<input type="hidden" asp-for="Rows[i].Feature" /></td>
+                        <td class="text-center"><input asp-for="Rows[i].View" class="form-check-input" aria-label="@PermissionFeatures.Label(f) 照会" /></td>
+                        <td class="text-center">
+                            @if (PermissionFeatures.Supports(f, PermissionLevel.Edit)) { <input asp-for="Rows[i].Edit" class="form-check-input" aria-label="@PermissionFeatures.Label(f) 登録・変更" /> }
+                            else { <span class="text-muted">―</span> }
+                        </td>
+                        <td class="text-center">
+                            @if (PermissionFeatures.Supports(f, PermissionLevel.Cancel)) { <input asp-for="Rows[i].Cancel" class="form-check-input" aria-label="@PermissionFeatures.Label(f) 取消" /> }
+                            else { <span class="text-muted">―</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </fieldset>
+    <div class="d-flex gap-2">
+        @if (canEdit) { <button type="submit" class="btn btn-primary">保存</button> }
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>

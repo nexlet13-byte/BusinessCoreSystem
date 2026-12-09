@@ -1,3 +1,4 @@
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Masters.Holidays;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>休日マスタ。照会は全員、登録・変更・削除は経理と管理者。</summary>
+[RequirePermission(PermissionFeature.Holidays, PermissionLevel.View)]
 public sealed class HolidaysController(HolidayService service, TimeProvider timeProvider) : AppController
 {
     public async Task<IActionResult> Index(int? year, CancellationToken ct)
@@ -19,11 +21,11 @@ public sealed class HolidaysController(HolidayService service, TimeProvider time
         return View(await service.ListAsync(selected, ct));
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Holidays, PermissionLevel.Edit)]
     [HttpGet]
     public IActionResult Create() => View("Edit", new HolidayInput());
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Holidays, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(HolidayInput input, CancellationToken ct)
     {
@@ -36,7 +38,7 @@ public sealed class HolidaysController(HolidayService service, TimeProvider time
         return RedirectToAction(nameof(Index), new { year = input.Date!.Value.Year });
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Holidays, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
@@ -44,7 +46,7 @@ public sealed class HolidaysController(HolidayService service, TimeProvider time
         return View(await service.GetForEditAsync(id, ct));
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Holidays, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, HolidayInput input, CancellationToken ct)
     {
@@ -58,7 +60,7 @@ public sealed class HolidaysController(HolidayService service, TimeProvider time
         return RedirectToAction(nameof(Index), new { year = input.Date!.Value.Year });
     }
 
-    [Authorize(Roles = Roles.AccountingOrAdmin)]
+    [RequirePermission(PermissionFeature.Holidays, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {

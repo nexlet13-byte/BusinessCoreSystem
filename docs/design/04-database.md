@@ -13,6 +13,8 @@ erDiagram
     Customers ||--o{ SalesOrders : "受注する"
     DeliveryDestinations |o--o{ SalesOrders : "納入先"
     Departments |o--o{ Employees : "所属"
+    Departments ||--o{ DepartmentAccessRules : "部署の標準の権限"
+    Employees ||--o{ EmployeeAccessRules : "社員ごとの上書き"
     Departments |o--o{ SalesOrders : "受注時点の部署"
     Employees |o--o{ SalesOrders : "担当"
     SalesOrders ||--|{ SalesOrderLines : "明細"
@@ -203,6 +205,32 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | UnitId | int |  | FK → Units | 単位 |
 
 一意制約：(Code)
+
+#### DepartmentAccessRules（部署の標準の権限（機能ごと））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| DepartmentId | int |  | FK → Departments | 部署 |
+| Feature | int |  |  | 機能（1=得意先・納入先、2=商品、3=単位・区分、4=部署・社員、5=休日、6=会社、7=受注、8=出荷・売上、9=請求、10=入金、11=仕訳・元帳、12=勘定科目、13=権限設定） |
+| CanView | bit |  |  | 照会できる |
+| CanEdit | bit |  |  | 登録・変更できる |
+| CanCancel | bit |  |  | 取消（無効・削除・赤伝）できる |
+
+一意制約：(DepartmentId, Feature)
+
+#### EmployeeAccessRules（社員の権限の上書き（機能ごと））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| EmployeeId | int |  | FK → Employees | 社員 |
+| Feature | int |  |  | 機能（DepartmentAccessRules と同じ） |
+| CanView | bit | ○ |  | 照会：空は部署に従う、1は許可、0は禁止 |
+| CanEdit | bit | ○ |  | 登録・変更：空は部署に従う、1は許可、0は禁止 |
+| CanCancel | bit | ○ |  | 取消：空は部署に従う、1は許可、0は禁止 |
+
+一意制約：(EmployeeId, Feature)
 
 #### ProductUnits（商品の販売単位（基準単位のほかの単位と換算数量））
 

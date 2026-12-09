@@ -1,3 +1,6 @@
+using BusinessCore.Domain.Masters;
+using BusinessCore.Application.Masters;
+using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Company;
@@ -10,7 +13,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace BusinessCore.Web.Controllers;
 
 /// <summary>得意先マスタ。照会は全員、登録・変更は営業と管理者。</summary>
-public sealed class CustomersController(CustomerService service, CompanyProfileService company, MasterLookupService lookup)
+[RequirePermission(PermissionFeature.Customers, PermissionLevel.View)]
+public sealed class CustomersController(CustomerService service, CompanyProfileService company, MasterLookupService lookup, ActivationService activation)
     : AppController
 {
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
@@ -26,11 +30,11 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
         return View(result);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpGet]
     public Task<IActionResult> Create(CancellationToken ct) => FormViewAsync(new CustomerInput(), ct);
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(CustomerInput input, CancellationToken ct)
     {
@@ -43,7 +47,7 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
         return RedirectToAction(nameof(Index));
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
@@ -51,7 +55,7 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
         return await FormViewAsync(await service.GetForEditAsync(id, ct), ct);
     }
 
-    [Authorize(Roles = Roles.SalesOrAdmin)]
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, CustomerInput input, CancellationToken ct)
     {
@@ -74,4 +78,9 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
             : null;
         return View(input);
     }
+
+    [RequirePermission(PermissionFeature.Customers, PermissionLevel.Cancel)]
+    [HttpPost]
+    public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
+        => SetActiveAsync<Customer>(activation, id, active, "得意先", ct);
 }
