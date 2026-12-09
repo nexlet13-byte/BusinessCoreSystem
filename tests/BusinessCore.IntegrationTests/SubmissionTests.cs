@@ -147,4 +147,32 @@ public class SubmissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         Assert.Equal(first, second);
         Assert.Equal(1, await DbAsync(db => db.SalesSlips.CountAsync(s => s.CustomerId == customer.Id)));
     }
+
+    [Fact]
+    public async Task 同じ送信番号で出荷を同時に送信しても全部が同じ伝票を指し1件しか登録されない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync("T-SUB5");
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var (_, orderToken) = await client.GetFormAsync("/SalesOrders/Create");
+        var created = await client.PostFormAsync("/SalesOrders/Create", orderToken, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}", ["OrderDate"] = "2027-01-10",
+            ["Lines[0].ProductId"] = $"{productId}", ["Lines[0].Quantity"] = "4", ["Lines[0].UnitPrice"] = "105",
+        });
+        var orderId = int.Parse(Id(created).Split('/')[^1]);
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Create?orderId={orderId}");
+        var fields = new Dictionary<string, string>
+        {
+            ["SubmissionToken"] = ValueOf(html, "SubmissionToken"),
+            ["OrderId"] = $"{orderId}", ["ShipmentDate"] = "2027-01-10", ["OrderRowVersion"] = ValueOf(html, "OrderRowVersion"),
+            ["Lines[0].OrderLineNo"] = "1", ["Lines[0].Quantity"] = "1",
+        };
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => client.PostFormAsync("/SalesSlips/Create", token, fields)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Redirect, r.StatusCode));
+        Assert.Single(responses.Select(r => r.Headers.Location!.ToString()).Distinct());
+        Assert.Equal(1, await DbAsync(db => db.SalesSlips.CountAsync(s => s.SalesOrderId == orderId)));
+    }
 }

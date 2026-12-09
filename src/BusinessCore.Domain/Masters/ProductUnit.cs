@@ -36,6 +36,9 @@ public class ProductUnit : AuditableEntity
 
     private const int UnitPriceDecimalPlaces = 3;
 
+    /// <summary>単価の上限（decimal(18,3) に入る最大値）。</summary>
+    public const decimal MaxUnitPrice = 999_999_999_999_999.999m;
+
     /// <summary>
     /// 換算数量を変えたときの単価。いまの単位の単価を基準単位あたりにして、新しい換算数量を掛ける（小数第3位に四捨五入）。
     /// </summary>
@@ -46,7 +49,15 @@ public class ProductUnit : AuditableEntity
             throw new ArgumentOutOfRangeException(nameof(price), "単価と換算数量が範囲外です。");
         }
 
-        return Math.Round(price / conversion * newConversion, UnitPriceDecimalPlaces, MidpointRounding.AwayFromZero);
+        try
+        {
+            var result = Math.Round(price / conversion * newConversion, UnitPriceDecimalPlaces, MidpointRounding.AwayFromZero);
+            return result <= MaxUnitPrice ? result : throw new ArgumentOutOfRangeException(nameof(price), "単価が大きすぎます。");
+        }
+        catch (OverflowException ex)
+        {
+            throw new ArgumentOutOfRangeException(nameof(price), ex.Message);
+        }
     }
 
     /// <summary>

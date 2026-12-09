@@ -53,12 +53,13 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
         Assert.Contains("name=\"Units[0].ConversionQuantity\"", edit, StringComparison.Ordinal);
         Assert.Contains("value=\"24\"", edit, StringComparison.Ordinal);
 
-        // 換算数量と単価を変える。入れ直すので、行は増えない。
+        // 換算数量と単価を変える。同じ単位は更新するので、行は増えず、Id と作成日時も変わらない。
         var fields = Fields($"{units["ケース"]}", "12", "1300.5");
         fields["RowVersion"] = WebClientExtensions.RowVersionOf(edit);
         var updated = await client.PostFormAsync($"/Products/Edit/{product.Id}", editToken, fields);
         Assert.Equal(HttpStatusCode.Redirect, updated.StatusCode);
         var after = Assert.Single(await QueryAsync(db => db.ProductUnits.Where(u => u.ProductId == product.Id).ToListAsync()));
+        Assert.Equal((single.Id, single.CreatedAt), (after.Id, after.CreatedAt));
         Assert.Equal((12m, (decimal?)1300.5m), (after.ConversionQuantity, after.UnitPrice));
     }
 

@@ -181,4 +181,63 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
 
         Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
     }
+
+    [Fact]
+    public async Task 出荷取消の伝票だけが残る付け替えた得意先は請求先として残らない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer
+        {
+            Code = "T-CXL2", Name = "取消後に付け替え", RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance, ClosingDayValues = [20],
+        });
+        var billing = await CustomerAsync(new Customer { Code = "T-CXL2B", Name = "新しい請求先", ClosingDayValues = [20] });
+        var slipId = await ShipAsync(client, customer, "2027-01-05", billingDate: "2027-01-06");
+        var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{slipId}");
+        await client.PostFormAsync($"/SalesSlips/CancelShipment/{slipId}", token, new Dictionary<string, string> { ["rowVersion"] = ValueOf(html, "rowVersion") });
+        await DbAsync(async db =>
+        {
+            (await db.Customers.SingleAsync(c => c.Id == customer.Id)).BillingCustomerId = billing.Id;
+            return await db.SaveChangesAsync();
+        });
+
+        var cash = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt && c.Code == "11").Select(c => c.Id).SingleAsync());
+        var (_, receiptToken) = await client.GetFormAsync("/Receipts/Create");
+        await client.PostFormAsync("/Receipts/Create", receiptToken, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}", ["ReceiptDate"] = "2027-01-15",
+            ["Lines[0].LineCategoryId"] = $"{cash}", ["Lines[0].Amount"] = "1000",
+        });
+
+        // 請求先を付けた得意先には入金できない（取消した伝票だけが残っていても、請求先として扱わない）。
+        Assert.Equal(0, await DbAsync(db => db.Receipts.CountAsync(r => r.CustomerId == customer.Id)));
+    }
+
+    [Fact]
+    public async Task 付け替え前に請求した伝票の金額調整は得意先自身の請求先に入る()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-ADJ", Name = "付け替え前に請求", ClosingDayValues = [20] });
+        var billing = await CustomerAsync(new Customer { Code = "T-ADJB", Name = "新しい請求先", ClosingDayValues = [20] });
+        var slipId = await ShipAsync(client, customer, "2027-01-10");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        var slipNumber = (await DbAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == slipId))).SlipNumber;
+        await DbAsync(async db =>
+        {
+            (await db.Customers.SingleAsync(c => c.Id == customer.Id)).BillingCustomerId = billing.Id;
+            return await db.SaveChangesAsync();
+        });
+        var category = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Code == "08").Select(c => c.Id).SingleAsync());
+
+        var (_, token) = await client.GetFormAsync("/SalesSlips/Direct");
+        var response = await client.PostFormAsync("/SalesSlips/Direct", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}", ["SalesDate"] = "2027-02-05",
+            ["Lines[0].LineCategoryId"] = $"{category}", ["Lines[0].ProductName"] = "金額調整", ["Lines[0].Unit"] = "",
+            ["Lines[0].TaxCategory"] = "Standard", ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "0",
+            ["Lines[0].Amount"] = "-100", ["Lines[0].RelatedSlipNumber"] = slipNumber,
+        });
+
+        var adjustment = await DbAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == IdFrom(response)));
+        Assert.Equal(customer.Id, adjustment.BillingCustomerId);
+    }
 }

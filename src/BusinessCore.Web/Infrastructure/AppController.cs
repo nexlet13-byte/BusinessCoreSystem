@@ -40,6 +40,27 @@ public abstract class AppController : Controller
     }
 
     /// <summary>
+    /// 何も入力していない明細行を取り除いて、入力の検証をやり直す。
+    /// 明細に、形式の違う値（数量に全角の数字など）のエラーがあるときは、その行も「空」に見えるので、取り除かずにエラーを見せる。
+    /// </summary>
+    protected void RemoveBlankLines<TLine>(List<TLine> lines, Predicate<TLine> isBlank, object model)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(isBlank);
+        // 空の欄の「必須」エラーは無視する（空の行を取り除けば消える）。値が入っているのに読めなかった欄だけを見る。
+        if (ModelState.Any(e => e.Key.StartsWith("Lines", StringComparison.Ordinal)
+            && e.Value?.Errors.Count > 0 && !string.IsNullOrWhiteSpace(e.Value.AttemptedValue)))
+        {
+            return;
+        }
+
+        if (lines.RemoveAll(isBlank) > 0)
+        {
+            RevalidateAfterRemovingLines(model);
+        }
+    }
+
+    /// <summary>
     /// 空の明細行を取り除いたあとに、入力の検証をやり直す（行の位置が変わるため、明細のエラーは作り直す）。
     /// 明細以外の項目の、形式の違う値（日付に文字を入れたなど）のエラーは残す。
     /// </summary>

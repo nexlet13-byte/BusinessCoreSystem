@@ -1,4 +1,5 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
@@ -220,6 +221,23 @@ public sealed class SalesSlipService(
         return new SalesOrderTotals(SalesTax.Calculate(lines, settings, Entered(input.TaxAdjustments), deltas), settings);
     }
 
+    /// <summary>
+    /// 直接売上の請求先。ふつうは得意先の請求先。ただし、請求先を付ける前に得意先自身へ請求した伝票だけを元伝票に指定した調整で、
+    /// 得意先がまだ請求先として残高を持っている間は、得意先自身にする（調整が元の伝票と同じ売掛金に入るように）。
+    /// </summary>
+    private async Task<int> BillingIdForAsync(Domain.Masters.Customer customer, IEnumerable<string?> relatedSlipNumbers, CancellationToken ct)
+    {
+        var normal = customer.BillingCustomerId ?? customer.Id;
+        var numbers = relatedSlipNumbers.OfType<string>().Distinct().ToList();
+        if (normal == customer.Id || numbers.Count == 0)
+        {
+            return normal;
+        }
+
+        var own = await db.SalesSlips.CountAsync(s => numbers.Contains(s.SlipNumber) && s.BillingCustomerId == customer.Id, ct);
+        return own == numbers.Count && await BillingCustomers.IsBillingCustomerAsync(db, customer.Id, ct) ? customer.Id : normal;
+    }
+
     /// <summary>調整の行の元伝票番号は、同じ請求先の伝票だけを指定できる。</summary>
     private async Task CheckRelatedSlipsAsync(IEnumerable<string?> slipNumbers, int billingCustomerId, CancellationToken ct)
     {
@@ -251,11 +269,12 @@ public sealed class SalesSlipService(
         var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], ct);
         var staff = await db.Employees.AsNoTracking()
             .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
-        await CheckRelatedSlipsAsync(specs.Select(s => s.RelatedSlipNumber), customer.BillingCustomerId ?? customer.Id, ct);
+        var billingId = await BillingIdForAsync(customer, specs.Select(s => s.RelatedSlipNumber), ct);
+        await CheckRelatedSlipsAsync(specs.Select(s => s.RelatedSlipNumber), billingId, ct);
 
         var slip = SalesSlip.Direct(
-            await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, customer.BillingCustomerId ?? customer.Id, date,
-            await SettingsForAsync(customer, ct), specs, staff?.Id, staff?.DepartmentId, Entered(input.TaxAdjustments), input.Note,
+            await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, billingId, date,
+            await SettingsForAsync(customer, ct, ownSettings: billingId == customer.Id), specs, staff?.Id, staff?.DepartmentId, Entered(input.TaxAdjustments), input.Note,
             input.BillingDate);
         CheckBillingDate(input.BillingDate, date);
         await PostAsync(slip, date, ct);
@@ -284,10 +303,11 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>得意先に請求先があれば請求先の設定、なければ得意先と会社の設定。</summary>
-    private async Task<Domain.Masters.TradeSettings> SettingsForAsync(Domain.Masters.Customer? customer, CancellationToken ct)
+    private async Task<Domain.Masters.TradeSettings> SettingsForAsync(
+        Domain.Masters.Customer? customer, CancellationToken ct, bool ownSettings = false)
     {
         var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
-        var billing = customer?.BillingCustomerId is { } billingId
+        var billing = !ownSettings && customer?.BillingCustomerId is { } billingId
             ? await db.Customers.AsNoTracking().SingleAsync(c => c.Id == billingId, ct)
             : customer;
         return Domain.Masters.TradeSettings.Resolve(company, billing);

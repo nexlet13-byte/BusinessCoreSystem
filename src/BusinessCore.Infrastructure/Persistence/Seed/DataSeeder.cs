@@ -144,6 +144,10 @@ public sealed partial class DataSeeder(
     {
         if (await db.CompanyProfiles.AnyAsync(ct))
         {
+            // 以前の初期値（検査用数字が合わない T0000000000000）が残っていれば、正しい初期値に直す。
+            await db.CompanyProfiles
+                .Where(p => p.InvoiceRegistrationNumber == "T0000000000000")
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.InvoiceRegistrationNumber, "T9000000000000"), ct);
             return;
         }
 

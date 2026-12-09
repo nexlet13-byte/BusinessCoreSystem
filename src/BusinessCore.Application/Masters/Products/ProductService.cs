@@ -79,9 +79,8 @@ public sealed class ProductService(IAppDbContext db)
         input.ApplyTo(product);
         // 単位だけを変えた場合も商品の行バージョンで排他できるように、商品を更新済みにする。
         db.MarkModified(product);
-        // 単位は画面で並べ直して登録するので、一度消して入れ直す。
-        db.ProductUnits.RemoveRange(existing);
-        AddUnits(product, units);
+        // 単位は、同じものは更新、なくなったものは削除、増えたものは追加にする（作成者・作成日時を書き換えない）。
+        SyncUnits(product, existing, units);
         if (input.RowVersion is not null)
         {
             db.SetOriginalRowVersion(product, input.RowVersion);
