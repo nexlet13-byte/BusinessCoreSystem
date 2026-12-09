@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | 適格請求書の端数処理（1請求書・税率ごとに1回） | [TaxCalculator.cs](src/BusinessCore.Domain/Tax/TaxCalculator.cs) | [TaxCalculatorTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxCalculatorTests.cs) |
 | 標準税率・軽減税率と税率の改定履歴 | [TaxRate.cs](src/BusinessCore.Domain/Tax/TaxRate.cs) | [TaxRateTableTests.cs](tests/BusinessCore.Domain.Tests/Tax/TaxRateTableTests.cs) |
-| 適格請求書発行事業者の登録番号 | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
+| 適格請求書発行事業者の登録番号（形式とチェックディジット） | [InvoiceRegistrationNumber.cs](src/BusinessCore.Domain/Tax/InvoiceRegistrationNumber.cs) | [InvoiceRegistrationNumberTests.cs](tests/BusinessCore.Domain.Tests/Tax/InvoiceRegistrationNumberTests.cs) |
 | 締日と締め期間（20日締め・末日締め・うるう年） | [ClosingDay.cs](src/BusinessCore.Domain/Masters/ClosingDay.cs) | [ClosingDayTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingDayTests.cs) |
 | 複数回の締日（最大6回）と都度締め | [ClosingSchedule.cs](src/BusinessCore.Domain/Masters/ClosingSchedule.cs) | [ClosingScheduleTests.cs](tests/BusinessCore.Domain.Tests/Masters/ClosingScheduleTests.cs) |
 | 入金予定日の休日調整（前営業日・翌営業日） | [WorkingDayCalendar.cs](src/BusinessCore.Domain/Masters/WorkingDayCalendar.cs) | [WorkingDayCalendarTests.cs](tests/BusinessCore.Domain.Tests/Masters/WorkingDayCalendarTests.cs) |
@@ -101,7 +101,7 @@ flowchart LR
 ```
 src/
   BusinessCore.Domain/          業務ルール（税計算・締日・勘定科目など）。他の層に依存しない
-  BusinessCore.Application/     ユースケース（マスタ管理、今後は受注・出荷・請求）
+  BusinessCore.Application/     ユースケース（マスタ管理、受注・出荷・売上、請求締め、入金、元帳・試算表）
   BusinessCore.Infrastructure/  EF Core（SQL Server）、Identity、監査項目、初期データ
   BusinessCore.Web/             ASP.NET Core MVC（画面・認可）
 tests/
@@ -113,7 +113,7 @@ tests/
 
 - **確定した伝票は削除しない**：訂正は赤黒処理（マイナス伝票で取り消して作り直す）にして、監査証跡を残す。マスタも物理削除せず「無効」にする。
 - **伝票は当時の内容を保つ**：商品名・単位、担当者の部署、納入先の名称と住所は、受注した時点の値を保存する。後でマスタを変えても過去の伝票は変わらない。
-- **楽観ロック**：全テーブルに `rowversion` を持たせ、他の人が先に更新していたら上書きしない。
+- **楽観ロックと二重送信の防止**：全テーブルに `rowversion` を持たせ、他の人が先に更新していたら上書きしない。登録画面には一度だけ使える送信番号を持たせ、連打やブラウザーの再送で伝票が二重にならないよう、サーバーと DB の一意制約で守る。
 - **監査項目**：作成者・更新者・日時を、保存時に EF Core のインターセプターで自動で記録する。
 - **業務日付は日本時間**：Azure は UTC で動くため、日付は `Asia/Tokyo` に変換して求める（UTC のままだと 0〜9時の取引が前日になる）。
 - **税率はマスタではなくコード**：税率は法令で決まる値なので、改定履歴つきでドメイン層に持ち、テストで固定する。
@@ -137,7 +137,7 @@ dotnet tool restore
 dotnet run --project src/BusinessCore.Web
 ```
 
-- 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。
+- 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境と公開デモの設定（`Demo:Enabled=true`）だけで使えます（既定は無効）。
 - 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。
 - LocalDB がない場合は `docker compose up -d` で SQL Server を起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
 

@@ -179,7 +179,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         await OrderAsync("C0006", Day(thisMonth, 24), null, ct, ("P-3001", 24), ("P-3002", 10));
         await OrderAsync("C0001", Day(thisMonth, 26), "D02", ct, ("P-2002", 3));
         // 受注を通さない直接売上（返品を含む）
-        await RunAsync<SalesSlipService, int>(async s =>
+        var directSaleId = await RunAsync<SalesSlipService, int>(async s =>
         {
             var categories = await s.LineCategoriesAsync(ct);
             return await s.CreateDirectAsync(
@@ -199,6 +199,13 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                     ],
                 },
                 ct);
+        });
+        // バッチ（ログインユーザーなし）で作った直接売上には担当と部署が入らないので、デモの営業担当者を設定する。
+        await DbAsync(async db =>
+        {
+            var staff = await db.Employees.SingleAsync(e => e.Code == "E002", ct);
+            return await db.SalesSlips.Where(s => s.Id == directSaleId).ExecuteUpdateAsync(
+                u => u.SetProperty(s => s.StaffEmployeeId, staff.Id).SetProperty(s => s.DepartmentId, staff.DepartmentId), ct);
         });
 
         var lost = await OrderAsync("C0006", Day(thisMonth, 8), null, ct, ("P-2001", 6));
