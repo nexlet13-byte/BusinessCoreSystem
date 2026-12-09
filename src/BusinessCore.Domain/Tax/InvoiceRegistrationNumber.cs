@@ -8,7 +8,23 @@ public static partial class InvoiceRegistrationNumber
     [GeneratedRegex(@"^T\d{13}$")]
     private static partial Regex Pattern();
 
-    public static bool IsValid(string? value) => value is not null && Pattern().IsMatch(value);
+    /// <summary>形式（T＋13桁）と、先頭の検査用数字（チェックディジット）が正しいか。</summary>
+    public static bool IsValid(string? value) => value is not null && Pattern().IsMatch(value) && HasValidCheckDigit(value);
+
+    /// <summary>
+    /// 13桁のうち先頭1桁は検査用数字。残りの12桁を右から順に、奇数番目は×1、偶数番目は×2して合計し、
+    /// 9 －（合計 ÷ 9 の余り）が検査用数字になる。
+    /// </summary>
+    private static bool HasValidCheckDigit(string value)
+    {
+        var sum = 0;
+        for (var n = 1; n <= 12; n++)
+        {
+            sum += (value[13 - n + 1] - '0') * (n % 2 == 1 ? 1 : 2);
+        }
+
+        return value[1] - '0' == 9 - (sum % 9);
+    }
 
     private const string Separators = "-‐‑‒–—―−－ー";
 

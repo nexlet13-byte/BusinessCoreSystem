@@ -127,8 +127,8 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                 columns.ConstantColumn(54);
                 columns.ConstantColumn(56);
                 columns.RelativeColumn();
-                columns.ConstantColumn(48);
-                columns.ConstantColumn(28);
+                columns.ConstantColumn(52);
+                columns.ConstantColumn(44);
                 columns.ConstantColumn(60);
                 columns.ConstantColumn(68);
             });
@@ -172,7 +172,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                     table.Cell().Element(Cell).Text(i == 0 ? $"{slip.SalesDate:yy/MM/dd}" : string.Empty);
                     table.Cell().Element(Cell).Text(i == 0 ? slip.SlipNumber : string.Empty);
                     table.Cell().Element(Cell).Text(name);
-                    table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.Quantity.ToString("#,##0.##"));
+                    table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.Quantity.ToString("#,##0.#####"));
                     table.Cell().Element(Cell).Text(line.IsAdjustment ? string.Empty : line.Unit);
                     table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.UnitPrice.ToString("#,##0.###"));
                     table.Cell().Element(Cell).AlignRight().Text(line.Amount.ToString("N0"));
