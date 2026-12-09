@@ -68,7 +68,7 @@ public sealed class HolidayService(IAppDbContext db)
         await ApplyAsync(holiday, input, id, ct);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(holiday, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(holiday, input.RowVersion);
         }
 
         try

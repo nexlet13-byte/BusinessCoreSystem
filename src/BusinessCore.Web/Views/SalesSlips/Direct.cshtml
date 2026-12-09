@@ -15,7 +15,7 @@
 <p class="text-muted small mb-1">受注を通さずに売上を登録します。登録すると売上日で計上し、仕訳を作ります。返品や値引きは、区分を選んで数量と単価をプラスで入力します。請求後の訂正は、金額調整・消費税調整の区分でプラスかマイナスの額を入力します。</p>
 <partial name="_KeyboardHint" />
 
-<form id="salesOrderForm" asp-action="Direct" method="post" data-preview-url="@Url.Action("PreviewDirect")"
+<form id="salesOrderForm" asp-action="Direct" method="post" data-preview-url="@Url.Action("PreviewDirect")" data-price-url="@Url.Action("ConvertedPrice", "Lookup")"
       data-max-lines="@SalesOrder.MaxLines" data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
     <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>

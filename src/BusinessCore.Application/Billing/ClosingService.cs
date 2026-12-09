@@ -184,10 +184,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
 
         invoice.Cancel(slips, receipts, j => j.Reverse(journalNumber, invoice.ClosingDate, $"締めの取消 {invoice.InvoiceNumber}"));
 
-        if (!string.IsNullOrEmpty(rowVersion))
-        {
-            db.SetOriginalRowVersion(invoice, Convert.FromBase64String(rowVersion));
-        }
+        db.SetOriginalRowVersion(invoice, rowVersion);
 
         await SaveAsync(ct);
     }

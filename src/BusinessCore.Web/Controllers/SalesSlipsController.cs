@@ -88,8 +88,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     {
         if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName)) > 0)
         {
-            ModelState.Clear();
-            TryValidateModel(input);
+            RevalidateAfterRemovingLines(input);
         }
 
         var id = 0;

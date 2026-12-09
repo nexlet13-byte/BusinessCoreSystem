@@ -196,7 +196,7 @@ public sealed class SalesSlipService(
         db.MarkModified(order);
         if (!string.IsNullOrEmpty(input.OrderRowVersion))
         {
-            db.SetOriginalRowVersion(order, Convert.FromBase64String(input.OrderRowVersion));
+            db.SetOriginalRowVersion(order, input.OrderRowVersion);
         }
 
         submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
@@ -566,10 +566,7 @@ public sealed class SalesSlipService(
 
     private void SetRowVersion(SalesSlip slip, string? rowVersion)
     {
-        if (!string.IsNullOrEmpty(rowVersion))
-        {
-            db.SetOriginalRowVersion(slip, Convert.FromBase64String(rowVersion));
-        }
+        db.SetOriginalRowVersion(slip, rowVersion);
     }
 
     private async Task SaveAsync(CancellationToken ct)

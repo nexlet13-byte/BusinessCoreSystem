@@ -39,6 +39,32 @@ public abstract class AppController : Controller
         return false;
     }
 
+    /// <summary>
+    /// 空の明細行を取り除いたあとに、入力の検証をやり直す（行の位置が変わるため、明細のエラーは作り直す）。
+    /// 明細以外の項目の、形式の違う値（日付に文字を入れたなど）のエラーは残す。
+    /// </summary>
+    protected void RevalidateAfterRemovingLines(object model)
+    {
+        var kept = ModelState
+            .Where(e => !e.Key.StartsWith("Lines", StringComparison.Ordinal) && e.Value?.Errors.Count > 0)
+            .Select(e => (e.Key, Messages: e.Value!.Errors.Select(x => string.IsNullOrEmpty(x.ErrorMessage) ? "入力が正しくありません。" : x.ErrorMessage).ToList()))
+            .ToList();
+        ModelState.Clear();
+        TryValidateModel(model);
+        foreach (var (key, messages) in kept)
+        {
+            if (ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0)
+            {
+                continue;
+            }
+
+            foreach (var message in messages)
+            {
+                ModelState.AddModelError(key, message);
+            }
+        }
+    }
+
     protected void SetSuccessMessage(string message) => TempData["Success"] = message;
 
     protected void SetErrorMessage(string message) => TempData["Error"] = message;

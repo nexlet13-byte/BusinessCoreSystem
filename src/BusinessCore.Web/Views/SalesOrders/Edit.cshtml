@@ -9,7 +9,7 @@
 <partial name="_KeyboardHint" />
 
 <form id="salesOrderForm" asp-action="Edit" asp-route-id="@ViewBag.Id" method="post"
-      data-preview-url="@Url.Action("PreviewTotals")" data-max-lines="@SalesOrder.MaxLines"
+      data-preview-url="@Url.Action("PreviewTotals")" data-price-url="@Url.Action("ConvertedPrice", "Lookup")" data-max-lines="@SalesOrder.MaxLines"
       data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
     <partial name="_Form" model="Model" />
     <div class="d-flex gap-2 mt-3">

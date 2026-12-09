@@ -90,6 +90,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     [HttpPost]
     public async Task<IActionResult> Edit(int id, SalesOrderInput input, CancellationToken ct)
     {
+        input.OrderId = id;
         RemoveBlankLines(input);
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
@@ -150,8 +151,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     {
         if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName)) > 0)
         {
-            ModelState.Clear();
-            TryValidateModel(input);
+            RevalidateAfterRemovingLines(input);
         }
     }
 
@@ -173,7 +173,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         var customers = await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct);
         ViewBag.CustomerItem = customers.Values.FirstOrDefault();
         ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
-        ViewBag.LineCategories = await service.LineCategoriesAsync(ct);
+        ViewBag.LineCategories = await service.LineCategoriesAsync(input.OrderId, ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
         ViewBag.TotalsEditable = true;
         return View(viewName, input);

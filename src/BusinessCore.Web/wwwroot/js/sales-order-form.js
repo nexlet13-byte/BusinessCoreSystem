@@ -270,10 +270,19 @@
     var $row = $(this).closest("tr");
     var $option = $row.find(".js-unit-select option:selected");
     var conversion = Number(this.value);
-    var perBase = Number($option.attr("data-price")) / Number($option.attr("data-conversion"));
-    if (conversion > 0 && isFinite(perBase) && !isSample($row)) {
-      $row.find("input[name$='.UnitPrice']").val(Math.round(perBase * conversion * 1000) / 1000);
-      schedulePreview();
+    var price = Number($option.attr("data-price"));
+    var baseConversion = Number($option.attr("data-conversion"));
+    if (conversion > 0 && price >= 0 && baseConversion > 0 && !isSample($row)) {
+      // 単価の計算はサーバーで行う（画面に計算式を持たない）。
+      var $price = $row.find("input[name$='.UnitPrice']");
+      $.getJSON($form.data("priceUrl"), { price: price, conversion: baseConversion, newConversion: conversion })
+        .done(function (value) {
+          // 応答を待つ間に、換算数量がさらに変わっていたら、使わない。
+          if (Number($row.find(".js-conversion").val()) === conversion) {
+            $price.val(value);
+            schedulePreview();
+          }
+        });
     }
   });
 

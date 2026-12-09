@@ -84,7 +84,7 @@ public sealed class ProductService(IAppDbContext db)
         AddUnits(product, units);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(product, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(product, input.RowVersion);
         }
 
         try

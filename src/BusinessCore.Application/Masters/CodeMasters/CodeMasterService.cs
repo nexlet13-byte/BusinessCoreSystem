@@ -74,7 +74,7 @@ public sealed class CodeMasterService<T>(IAppDbContext db)
         await ApplyAsync(item, input, nameMaxLength, id, ct);
         if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(item, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(item, input.RowVersion);
         }
 
         try

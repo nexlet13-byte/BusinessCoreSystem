@@ -145,7 +145,7 @@ public sealed class CompanyProfileService(IAppDbContext db)
         }
         else if (input.RowVersion is not null)
         {
-            db.SetOriginalRowVersion(profile, Convert.FromBase64String(input.RowVersion));
+            db.SetOriginalRowVersion(profile, input.RowVersion);
         }
 
         profile.Name = input.Name.Trim();

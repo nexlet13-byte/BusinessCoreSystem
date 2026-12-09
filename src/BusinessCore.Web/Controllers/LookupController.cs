@@ -1,6 +1,7 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Lookup;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +16,23 @@ public sealed class LookupController(
     [HttpGet]
     public async Task<IActionResult> Balance(int customerId, CancellationToken ct)
         => !CanLookup(LookupType.Customer) ? Forbid() : await balances.GetAsync(customerId, ct) is { } balance ? PartialView("_CustomerBalance", balance) : NotFound();
+
+    /// <summary>換算数量を変えたときの単価（金額の計算はサーバーだけで行う）。</summary>
+    [HttpGet]
+    public IActionResult ConvertedPrice(decimal price, decimal conversion, decimal newConversion)
+    {
+        if (!CanLookup(LookupType.Product))
+        {
+            return Forbid();
+        }
+
+        if (price < 0 || conversion <= 0 || newConversion is <= 0 or > ProductUnit.MaxConversion)
+        {
+            return BadRequest();
+        }
+
+        return Json(ProductUnit.ConvertPrice(price, conversion, newConversion));
+    }
 
     [HttpGet]
     public IActionResult Address(string? postalCode)

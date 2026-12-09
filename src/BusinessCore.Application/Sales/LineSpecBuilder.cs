@@ -18,6 +18,18 @@ public sealed class LineSpecBuilder(IAppDbContext db)
             .OrderBy(c => c.Code)
             .ToListAsync(ct);
 
+    /// <summary>
+    /// 受注の変更で選べる区分。有効な区分に加えて、無効にした区分でも、変更前の明細がすでに使っているものは残す
+    /// （既存の明細を残したまま変更できるように）。
+    /// </summary>
+    public async Task<IReadOnlyList<LineCategory>> CategoriesForAsync(
+        SlipKind kind, IReadOnlyList<SalesOrderLine> existing, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        var all = await db.LineCategories.AsNoTracking().Where(c => c.SlipKind == kind).OrderBy(c => c.Code).ToListAsync(ct);
+        return all.Where(c => c.IsActive || existing.Any(l => l.Behavior == c.Behavior && l.CategoryName == c.Name)).ToList();
+    }
+
     /// <param name="existing">変更前の明細。同じ商品は、当時の商品名・単位・税区分を引き継ぐ。</param>
     public async Task<List<SalesOrderLineSpec>> BuildAsync(
         IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing, CancellationToken ct = default)
@@ -25,7 +37,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(existing);
 
-        var categories = await CategoriesAsync(kind, ct);
+        var categories = await CategoriesForAsync(kind, existing, ct);
         var productIds = input.Select(l => l.ProductId).OfType<int>().Distinct().ToList();
         var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var extraUnits = await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId)).ToListAsync(ct);
@@ -35,6 +47,12 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var seen = new Dictionary<int, int>();
         return input.Select((line, index) =>
         {
+            // 区分を指定したのに、使えない区分（存在しない、ほかの伝票の区分、無効）なら、通常の明細にせずエラーにする。
+            if (line.LineCategoryId is { } categoryId && categories.All(c => c.Id != categoryId))
+            {
+                throw new DomainException($"{index + 1}行目：選択した区分は使えません。");
+            }
+
             var (behavior, categoryName) = CategoryOf(line, categories, kind);
             if (line.Amount is { } amount && amount != decimal.Truncate(amount))
             {
@@ -148,7 +166,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(existing);
 
-        var categories = await CategoriesAsync(kind, ct);
+        var categories = await CategoriesForAsync(kind, existing, ct);
         var complete = input
             .Select(l => (Line: l, CategoryOf(l, categories, kind).Behavior))
             .Where(x => x.Line is { Quantity: > 0 and <= 999999, UnitPrice: >= 0 and <= 999999999 }
