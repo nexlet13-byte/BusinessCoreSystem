@@ -342,10 +342,12 @@ public class SalesSlip : AuditableEntity
 
         foreach (var (line, index) in lines.Select((l, i) => (l, i)))
         {
-            if (line.Behavior.UsesProduct()
-                && (decimal.Round(line.Quantity, 2) != line.Quantity || line.ConversionQuantity <= 0
-                    || line.ConversionQuantity > ProductUnit.MaxConversion
-                    || decimal.Round(line.ConversionQuantity, ProductUnit.ConversionDecimalPlaces) != line.ConversionQuantity))
+            // 数量は、商品の行だけでなく、値引き・割戻しの行も小数第2位まで（受注と同じ）。
+            if (decimal.Round(line.Quantity, 2) != line.Quantity
+                || (line.Behavior.UsesProduct()
+                    && (line.ConversionQuantity <= 0
+                        || line.ConversionQuantity > ProductUnit.MaxConversion
+                        || decimal.Round(line.ConversionQuantity, ProductUnit.ConversionDecimalPlaces) != line.ConversionQuantity)))
             {
                 throw new DomainException($"{index + 1}行目：数量は小数第2位まで、換算数量は0より大きく小数第{ProductUnit.ConversionDecimalPlaces}位までで入力してください。");
             }

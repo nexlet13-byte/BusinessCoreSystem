@@ -63,7 +63,7 @@ public class CompanyProfileTests(BusinessCoreWebFactory factory) : IClassFixture
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("登録番号は", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("検査用数字", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

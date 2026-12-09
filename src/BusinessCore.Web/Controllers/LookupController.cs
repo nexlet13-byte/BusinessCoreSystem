@@ -26,12 +26,20 @@ public sealed class LookupController(
             return Forbid();
         }
 
-        if (price < 0 || conversion <= 0 || newConversion is <= 0 or > ProductUnit.MaxConversion)
+        // 数値に読めない値（abc など）や、範囲外・桁あふれの値は 400 にする。
+        if (!ModelState.IsValid || price < 0 || conversion <= 0 || newConversion is <= 0 or > ProductUnit.MaxConversion)
         {
             return BadRequest();
         }
 
-        return Json(ProductUnit.ConvertPrice(price, conversion, newConversion));
+        try
+        {
+            return Json(ProductUnit.ConvertPrice(price, conversion, newConversion));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return BadRequest();
+        }
     }
 
     [HttpGet]

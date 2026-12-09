@@ -17,7 +17,7 @@
         body.textContent = '読み込み中…';
         bootstrap.Modal.getOrCreateInstance(modalElement).show();
         try {
-            const response = await fetch(link.href);
+            const response = await fetch(link.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
             if (!response.ok) {
                 throw new Error(response.statusText);
             }

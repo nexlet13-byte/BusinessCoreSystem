@@ -1,6 +1,7 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
@@ -14,7 +15,8 @@ internal static class BillingCustomers
 {
     public static IQueryable<Customer> Query(IAppDbContext db)
         => db.Customers.Where(c => c.BillingCustomerId == null
-            || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.BillingDate != null)
+            || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.BillingDate != null
+                && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed))
             || db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null)
             || (from entry in db.JournalEntries
                 from line in entry.Lines

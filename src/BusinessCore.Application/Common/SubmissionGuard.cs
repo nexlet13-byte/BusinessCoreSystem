@@ -62,5 +62,17 @@ public sealed class SubmissionGuard(IAppDbContext db)
         {
             return await FindAsync(token, kind, ct) ?? throw new ConcurrencyException();
         }
+        catch (ConcurrencyException) when (token is not null)
+        {
+            // 出荷のように受注の行バージョンも更新する登録では、同じ送信番号の同時送信が、先に排他の競合になることがある。
+            // 同じ送信番号がすでに登録されていれば、それは二重送信なので、登録済みの伝票を返す。
+            var existing = await FindAsync(token, kind, ct);
+            if (existing is null)
+            {
+                throw;
+            }
+
+            return existing.Value;
+        }
     }
 }

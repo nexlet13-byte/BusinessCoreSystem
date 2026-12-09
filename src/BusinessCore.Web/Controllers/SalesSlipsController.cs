@@ -86,10 +86,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     [HttpPost]
     public async Task<IActionResult> Direct(DirectSaleInput input, CancellationToken ct)
     {
-        if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName)) > 0)
-        {
-            RevalidateAfterRemovingLines(input);
-        }
+        RemoveBlankLines(input.Lines, l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName), input);
 
         var id = 0;
         if (!await TryExecuteAsync(async () => id = await service.CreateDirectAsync(input, ct)))

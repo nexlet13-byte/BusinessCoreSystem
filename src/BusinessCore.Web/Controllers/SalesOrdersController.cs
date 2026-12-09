@@ -149,10 +149,7 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     /// <summary>何も入力していない明細行を取り除いて、入力チェックをやり直す。</summary>
     private void RemoveBlankLines(SalesOrderInput input)
     {
-        if (input.Lines.RemoveAll(l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName)) > 0)
-        {
-            RevalidateAfterRemovingLines(input);
-        }
+        RemoveBlankLines(input.Lines, l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName), input);
     }
 
     private async Task<IActionResult> FormViewAsync(string viewName, SalesOrderInput input, CancellationToken ct)

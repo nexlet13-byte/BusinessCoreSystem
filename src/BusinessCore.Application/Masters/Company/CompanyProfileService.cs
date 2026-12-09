@@ -132,9 +132,14 @@ public sealed class CompanyProfileService(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(input);
 
         var registrationNumber = InvoiceRegistrationNumber.Normalize(input.InvoiceRegistrationNumber);
-        if (!InvoiceRegistrationNumber.IsValid(registrationNumber))
+        if (!InvoiceRegistrationNumber.HasValidFormat(registrationNumber))
         {
             throw new DomainException("登録番号は「T」＋13桁の数字で入力してください。");
+        }
+
+        if (!InvoiceRegistrationNumber.IsValid(registrationNumber))
+        {
+            throw new DomainException("登録番号の検査用数字（T の次の1桁）が合いません。番号を確かめてください。");
         }
 
         var profile = await db.CompanyProfiles.OrderBy(x => x.Id).FirstOrDefaultAsync(ct);

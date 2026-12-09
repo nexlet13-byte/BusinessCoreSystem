@@ -9,7 +9,10 @@ public static partial class InvoiceRegistrationNumber
     private static partial Regex Pattern();
 
     /// <summary>形式（T＋13桁）と、先頭の検査用数字（チェックディジット）が正しいか。</summary>
-    public static bool IsValid(string? value) => value is not null && Pattern().IsMatch(value) && HasValidCheckDigit(value);
+    public static bool IsValid(string? value) => HasValidFormat(value) && HasValidCheckDigit(value!);
+
+    /// <summary>「T」＋13桁の数字の形か（検査用数字は見ない）。</summary>
+    public static bool HasValidFormat(string? value) => value is not null && Pattern().IsMatch(value);
 
     /// <summary>
     /// 13桁のうち先頭1桁は検査用数字。残りの12桁を右から順に、奇数番目は×1、偶数番目は×2して合計し、

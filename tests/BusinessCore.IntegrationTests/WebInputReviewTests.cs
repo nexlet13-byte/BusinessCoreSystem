@@ -99,4 +99,46 @@ public class WebInputReviewTests(BusinessCoreWebFactory factory) : IClassFixture
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("price=79228162514264337593543950335&conversion=0.5&newConversion=1")]
+    [InlineData("price=10000000000000000000000000000&conversion=0.001&newConversion=1")]
+    [InlineData("price=999999999999999&conversion=0.001&newConversion=99999")]
+    [InlineData("price=abc&conversion=1&newConversion=1")]
+    [InlineData("conversion=1&newConversion=1x")]
+    public async Task 換算の単価は範囲外や読めない値を400にする(string query)
+    {
+        var client = await AdminAsync();
+
+        var response = await client.GetAsync(new Uri($"/Lookup/ConvertedPrice?{query}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task 形式の違う値だけの明細行は空の行として消さずエラーを表示する()
+    {
+        var client = await AdminAsync();
+        var customer = new Customer { Code = "T-BLANK", Name = "空行の確認" };
+        int productId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+            db.Customers.Add(customer);
+            await db.SaveChangesAsync();
+            productId = await db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync();
+        }
+
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+        var response = await client.PostFormAsync("/SalesOrders/Create", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}", ["OrderDate"] = "2027-01-10",
+            ["Lines[0].ProductId"] = $"{productId}", ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "105",
+            ["Lines[1].Quantity"] = "１０", ["Lines[1].UnitPrice"] = "abc",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var verify = factory.Services.CreateAsyncScope();
+        Assert.False(await verify.ServiceProvider.GetRequiredService<BusinessCoreDbContext>().SalesOrders.AnyAsync(o => o.CustomerId == customer.Id));
+    }
 }
