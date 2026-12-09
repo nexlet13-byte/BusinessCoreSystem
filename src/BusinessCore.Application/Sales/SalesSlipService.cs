@@ -162,6 +162,11 @@ public sealed class SalesSlipService(
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
         var shipmentDate = input.ShipmentDate ?? throw new DomainException("出荷日を入力してください。");
 
+        if (input.Lines.GroupBy(l => l.OrderLineNo).Any(g => g.Count() > 1))
+        {
+            throw new DomainException("同じ受注の行が、出荷の行に重複しています。画面を開き直してください。");
+        }
+
         var quantities = input.Lines
             .GroupBy(l => l.OrderLineNo)
             .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity ?? 0));

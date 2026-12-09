@@ -38,6 +38,25 @@ public class InvoiceTests
             ? [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount)]
             : [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount), new ReceiptLineSpec(LineBehavior.BankFee, "手数料", fee)]);
 
+    [Fact]
+    public void 入金差額だけや合計がマイナスの入金は登録できない()
+    {
+        Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(LineBehavior.Difference, "差額", -100)));
+        Assert.Throws<DomainException>(() => Register(
+            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100), new ReceiptLineSpec(LineBehavior.Difference, "差額", -150)));
+
+        // ほかの明細の合計までなら、多く受け取った端数をマイナスで入れられる。
+        Assert.Equal(60m, Register(
+            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100), new ReceiptLineSpec(LineBehavior.Difference, "差額", -40)).Total);
+    }
+
+    [Fact]
+    public void 仕訳は借方の行と貸方の行の両方が必要で片側の行どうしの打ち消しは通らない()
+    {
+        Assert.Throws<DomainException>(() => JournalEntry.Create("JE", Closing, "テスト", [JournalLine.OfCredit(2, 100), JournalLine.OfCredit(3, -100)]));
+        Assert.Throws<DomainException>(() => JournalEntry.Create("JE", Closing, "テスト", [JournalLine.OfDebit(2, 100), JournalLine.OfDebit(3, 100)]));
+    }
+
     private static Invoice Close(decimal previous, IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts)
         => Invoice.Close(
             "IV", Customer, Closing, null, Closing.AddMonths(1), false,

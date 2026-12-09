@@ -24,4 +24,13 @@ public class InvoiceRegistrationNumberTests
     {
         Assert.Equal(expected, InvoiceRegistrationNumber.Normalize(input));
     }
+
+    [Theory]
+    [InlineData("T1234567890123X")]
+    [InlineData("TEL1234567890123")]
+    [InlineData("T123456789O0123")]
+    public void 空白とハイフン以外の文字は取り除かず登録番号として通さない(string input)
+    {
+        Assert.False(InvoiceRegistrationNumber.IsValid(InvoiceRegistrationNumber.Normalize(input)));
+    }
 }

@@ -100,6 +100,11 @@ public class Receipt : AuditableEntity
         }
 
         receipt.Total = receipt.Lines.Sum(l => l.Amount);
+        if (receipt.Total <= 0)
+        {
+            throw new DomainException("入金の合計は0より大きくしてください（入金差額のマイナスは、ほかの明細の合計までです）。");
+        }
+
         receipt.JournalEntry = createJournal(receipt);
         return receipt;
     }

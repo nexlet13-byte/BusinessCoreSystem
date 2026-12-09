@@ -342,6 +342,14 @@ public class SalesSlip : AuditableEntity
 
         foreach (var (line, index) in lines.Select((l, i) => (l, i)))
         {
+            if (line.Behavior.UsesProduct()
+                && (decimal.Round(line.Quantity, 2) != line.Quantity || line.ConversionQuantity <= 0
+                    || line.ConversionQuantity > ProductUnit.MaxConversion
+                    || decimal.Round(line.ConversionQuantity, ProductUnit.ConversionDecimalPlaces) != line.ConversionQuantity))
+            {
+                throw new DomainException($"{index + 1}行目：数量は小数第2位まで、換算数量は0より大きく小数第{ProductUnit.ConversionDecimalPlaces}位までで入力してください。");
+            }
+
             var added = new SalesSlipLine
             {
                 LineNo = index + 1,
@@ -398,6 +406,13 @@ public class SalesSlip : AuditableEntity
         if (quantity <= 0 || unitPrice < 0 || amount < 0)
         {
             throw new DomainException($"{no}行目：数量は0より大きく、単価と金額は0以上にしてください。");
+        }
+
+        // 保存できる桁（数量は小数第5位、単価は小数第3位、金額は円単位）を超える値は、黙って丸められるので受け付けない。
+        if (decimal.Round(quantity, 5) != quantity || decimal.Round(unitPrice, 3) != unitPrice
+            || (amount is { } entered && entered != decimal.Truncate(entered)))
+        {
+            throw new DomainException($"{no}行目：数量は小数第5位まで、単価は小数第3位まで、金額は円単位で入力してください。");
         }
 
         line.Quantity = quantity;
@@ -542,6 +557,11 @@ public class SalesSlip : AuditableEntity
             throw new DomainException("訂正できるのは、計上済みで請求前の伝票だけです。請求後は、直接売上の金額調整・消費税調整を使ってください。");
         }
 
+        if (corrections.GroupBy(c => c.LineNo).Any(g => g.Count() > 1) || corrections.Any(c => Lines.All(l => l.LineNo != c.LineNo)))
+        {
+            throw new DomainException("訂正の行が、元の伝票の行と合っていません。画面を開き直してください。");
+        }
+
         var corrected = new SalesSlip
         {
             SlipNumber = correctedNumber,
@@ -619,6 +639,26 @@ public class SalesSlip : AuditableEntity
             .Where(e => corrected.Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount)
                 == Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount))
             .ToDictionary(e => e.Key, e => e.Value);
+
+        // 元の伝票を打ち消す前に、訂正後の数量が受注残に収まるかを確かめる（途中で失敗して、状態が中途半端に変わらないように）。
+        if (order is not null)
+        {
+            if (order.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Lost)
+            {
+                throw new DomainException("取消、失注の受注は出荷できません。");
+            }
+
+            foreach (var group in corrected.Lines.GroupBy(l => l.OrderLineNo))
+            {
+                var orderLine = order.Lines.SingleOrDefault(l => l.LineNo == group.Key)
+                    ?? throw new DomainException($"受注に {group.Key} 行目はありません。");
+                var available = orderLine.RemainingQuantity + Lines.Where(l => l.OrderLineNo == group.Key).Sum(l => l.BaseQuantity);
+                if (group.Sum(l => l.BaseQuantity) > available)
+                {
+                    throw new DomainException($"{group.Key}行目の出荷数量が受注残（{available:#,##0.#####}{orderLine.BaseUnit}）を超えています。");
+                }
+            }
+        }
 
         // 先に元の伝票を打ち消して受注残に戻してから、訂正後の数量で出荷し直す。
         var red = Reverse(redNumber, salesDate, order, reverseJournal);

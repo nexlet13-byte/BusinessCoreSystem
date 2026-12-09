@@ -51,8 +51,8 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
     [HttpPost]
     public async Task<IActionResult> Create(ReceiptInput input, CancellationToken ct)
     {
-        // 金額を入力していない行は取り除く。
-        input.Lines.RemoveAll(l => l.Amount is null);
+        // 金額も摘要も入力していない行は取り除く（摘要だけの行は、金額の入力漏れとしてエラーにする）。
+        input.Lines.RemoveAll(l => l.Amount is null && string.IsNullOrWhiteSpace(l.Note));
         var id = 0;
         if (!await TryExecuteAsync(async () => id = await service.CreateAsync(input, ct)))
         {

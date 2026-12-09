@@ -10,7 +10,12 @@ public static partial class InvoiceRegistrationNumber
 
     public static bool IsValid(string? value) => value is not null && Pattern().IsMatch(value);
 
-    /// <summary>全角文字や区切り文字を取り除いて正規化する（例：「Ｔ１２３４-５６７８…」→「T12345678…」）。</summary>
+    private const string Separators = "-‐‑‒–—―−－ー";
+
+    /// <summary>
+    /// 全角を半角にし、空白とハイフンだけを取り除いて正規化する（例：「Ｔ１２３４-５６７８…」→「T12345678…」）。
+    /// それ以外の文字は取り除かない（打ち間違いを、正しい番号として通さない）。
+    /// </summary>
     public static string Normalize(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -21,7 +26,7 @@ public static partial class InvoiceRegistrationNumber
                 'Ｔ' or 'ｔ' or 't' => 'T',
                 _ => c,
             })
-            .Where(c => c == 'T' || char.IsAsciiDigit(c))
+            .Where(c => !char.IsWhiteSpace(c) && !Separators.Contains(c, StringComparison.Ordinal))
             .ToArray());
     }
 }
