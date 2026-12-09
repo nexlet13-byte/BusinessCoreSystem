@@ -1,0 +1,66 @@
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Domain.Common;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Common;
+
+/// <summary>
+/// 二重登録の防止。登録画面の送信番号を伝票と同じ保存で記録し、同じ番号の2回目は登録せずに登録済みの伝票を返す。
+/// 送信番号がない（画面を通さない）送信は、制限しない。
+/// </summary>
+public sealed class SubmissionGuard(IAppDbContext db)
+{
+    private const string IndexName = "IX_SubmissionRecords_Token";
+
+    /// <summary>この送信番号で登録済みの伝票の Id。なければ null。</summary>
+    public async Task<int?> FindAsync(Guid? token, SubmissionKind kind, CancellationToken ct = default)
+    {
+        if (token is not { } value)
+        {
+            return null;
+        }
+
+        var number = await db.SubmissionRecords.AsNoTracking()
+            .Where(r => r.Token == value && r.Kind == kind)
+            .Select(r => r.DocumentNumber)
+            .FirstOrDefaultAsync(ct);
+        if (number is null)
+        {
+            return null;
+        }
+
+        return kind switch
+        {
+            SubmissionKind.SalesOrder => await db.SalesOrders.AsNoTracking().Where(o => o.OrderNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct),
+            SubmissionKind.SalesSlip => await db.SalesSlips.AsNoTracking().Where(s => s.SlipNumber == number).Select(s => (int?)s.Id).FirstOrDefaultAsync(ct),
+            _ => await db.Receipts.AsNoTracking().Where(r => r.ReceiptNumber == number).Select(r => (int?)r.Id).FirstOrDefaultAsync(ct),
+        };
+    }
+
+    /// <summary>伝票の保存と一緒に、送信番号を記録する。</summary>
+    public void Record(Guid? token, SubmissionKind kind, string documentNumber)
+    {
+        if (token is { } value)
+        {
+            db.SubmissionRecords.Add(new SubmissionRecord { Token = value, Kind = kind, DocumentNumber = documentNumber });
+        }
+    }
+
+    /// <summary>
+    /// 保存して、伝票の Id を返す。ほぼ同時に同じ送信番号が届いて先に登録されていた場合は、先に登録された伝票の Id を返す。
+    /// </summary>
+    public async Task<int> SaveAsync(Func<Task> save, Guid? token, SubmissionKind kind, Func<int> id, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+        ArgumentNullException.ThrowIfNull(id);
+        try
+        {
+            await save();
+            return id();
+        }
+        catch (DbUpdateException ex) when (token is not null && ex.InnerException?.Message.Contains(IndexName, StringComparison.Ordinal) == true)
+        {
+            return await FindAsync(token, kind, ct) ?? throw new ConcurrencyException();
+        }
+    }
+}

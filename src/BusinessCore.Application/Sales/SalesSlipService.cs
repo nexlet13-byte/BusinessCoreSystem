@@ -15,7 +15,7 @@ namespace BusinessCore.Application.Sales;
 /// </summary>
 public sealed class SalesSlipService(
     IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, JournalService journals,
-    LineSpecBuilder lineSpecs, ICurrentUser currentUser)
+    LineSpecBuilder lineSpecs, ICurrentUser currentUser, SubmissionGuard submissions)
 {
     public Task<PagedResult<SalesSlipListItem>> SearchAsync(SalesSlipSearch search, CancellationToken ct = default)
     {
@@ -158,6 +158,11 @@ public sealed class SalesSlipService(
     public async Task<int> CreateAsync(SalesSlipInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (await submissions.FindAsync(input.SubmissionToken, SubmissionKind.SalesSlip, ct) is { } existing)
+        {
+            return existing;
+        }
+
         var order = await FindOrderAsync(db.SalesOrders, input.OrderId, ct);
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
         var shipmentDate = input.ShipmentDate ?? throw new DomainException("出荷日を入力してください。");
@@ -194,8 +199,8 @@ public sealed class SalesSlipService(
             db.SetOriginalRowVersion(order, Convert.FromBase64String(input.OrderRowVersion));
         }
 
-        await SaveAsync(ct);
-        return slip.Id;
+        submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
+        return await submissions.SaveAsync(() => SaveAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
     }
 
     public Task<IReadOnlyList<Domain.Masters.LineCategory>> LineCategoriesAsync(CancellationToken ct = default)
@@ -231,6 +236,11 @@ public sealed class SalesSlipService(
     public async Task<int> CreateDirectAsync(DirectSaleInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (await submissions.FindAsync(input.SubmissionToken, SubmissionKind.SalesSlip, ct) is { } existing)
+        {
+            return existing;
+        }
+
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
         if (customer is not { IsActive: true })
         {
@@ -251,8 +261,9 @@ public sealed class SalesSlipService(
         await PostAsync(slip, date, ct);
 
         db.SalesSlips.Add(slip);
-        await db.SaveChangesAsync(ct);
-        return slip.Id;
+        submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
+        return await submissions.SaveAsync(
+            () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
     }
 
     private static void CheckBillingDate(DateOnly? billingDate, DateOnly salesDate)

@@ -5,6 +5,9 @@ namespace BusinessCore.Application.Sales;
 /// <summary>受注を通さない直接売上の入力。明細は受注と同じ形。</summary>
 public sealed class DirectSaleInput
 {
+    /// <summary>登録画面ごとの送信番号。同じ番号の2回目の送信は、二重に登録しない。</summary>
+    public Guid? SubmissionToken { get; set; }
+
     [Display(Name = "得意先")]
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }

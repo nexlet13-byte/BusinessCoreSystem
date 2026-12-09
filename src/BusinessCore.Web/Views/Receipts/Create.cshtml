@@ -19,6 +19,7 @@
 
 <form id="receiptForm" asp-action="Create" method="post" data-enter-nav data-enter-lines="#receiptLines tbody"
       data-enter-add="#addLine" data-max-lines="@Receipt.MaxLines">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <div class="row g-3 mb-3">
         <div class="col-md-7">

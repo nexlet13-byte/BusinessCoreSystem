@@ -17,6 +17,7 @@
 
 <form id="salesOrderForm" asp-action="Direct" method="post" data-preview-url="@Url.Action("PreviewDirect")"
       data-max-lines="@SalesOrder.MaxLines" data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 
     <div class="card mb-3">

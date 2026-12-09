@@ -8,6 +8,9 @@ namespace BusinessCore.Application.Sales;
 /// <summary>出荷の登録の入力。</summary>
 public sealed class SalesSlipInput
 {
+    /// <summary>登録画面ごとの送信番号。同じ番号の2回目の送信は、二重に登録しない。</summary>
+    public Guid? SubmissionToken { get; set; }
+
     public int OrderId { get; set; }
 
     /// <summary>空欄なら当日（受注日より前なら受注日）。</summary>

@@ -1,5 +1,6 @@
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
+using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Application.Masters.Company;
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<Permissions.PermissionAdminService>();
         services.AddScoped<AccountService>();
         services.AddScoped<LineSpecBuilder>();
+        services.AddScoped<SubmissionGuard>();
         services.AddScoped<SalesOrderService>();
         services.AddScoped<SalesSlipService>();
         services.AddScoped<JournalService>();
