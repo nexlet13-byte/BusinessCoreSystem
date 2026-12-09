@@ -11,7 +11,8 @@ namespace BusinessCore.Application.Sales;
 
 /// <summary>受注の登録・変更・取消・照会。</summary>
 public sealed class SalesOrderService(
-    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, ICurrentUser currentUser, LineSpecBuilder lineSpecs)
+    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, ICurrentUser currentUser, LineSpecBuilder lineSpecs,
+    SubmissionGuard submissions)
 {
     public Task<PagedResult<SalesOrderListItem>> SearchAsync(SalesOrderSearch search, CancellationToken ct = default)
     {
@@ -156,13 +157,20 @@ public sealed class SalesOrderService(
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        // 同じ送信番号で登録済みなら、二重に登録せず、登録済みの受注を返す。
+        if (await submissions.FindAsync(input.SubmissionToken, SubmissionKind.SalesOrder, ct) is { } existing)
+        {
+            return existing;
+        }
+
         var order = new SalesOrder();
         await ApplyAsync(order, input, ct);
         order.OrderNumber = await numbers.NextAsync(DocumentType.SalesOrder, ct);
 
         db.SalesOrders.Add(order);
-        await db.SaveChangesAsync(ct);
-        return order.Id;
+        submissions.Record(input.SubmissionToken, SubmissionKind.SalesOrder, order.OrderNumber);
+        return await submissions.SaveAsync(
+            () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.SalesOrder, () => order.Id, ct);
     }
 
     public async Task UpdateAsync(int id, SalesOrderInput input, CancellationToken ct = default)

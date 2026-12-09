@@ -15,6 +15,9 @@ namespace BusinessCore.Application.Billing;
 
 public sealed class ReceiptInput
 {
+    /// <summary>登録画面ごとの送信番号。同じ番号の2回目の送信は、二重に登録しない。</summary>
+    public Guid? SubmissionToken { get; set; }
+
     [Display(Name = "請求先")]
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }
@@ -56,7 +59,7 @@ public sealed record ReceiptDetail(
     Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion);
 
 /// <summary>入金の登録と取消。仕訳を自動で作る。</summary>
-public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator numbers, JournalService journals)
+public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator numbers, JournalService journals, SubmissionGuard submissions)
 {
     public async Task<PagedResult<ReceiptListItem>> SearchAsync(
         string? customerCode, DateOnly? from, DateOnly? to, int page, CancellationToken ct = default)
@@ -113,6 +116,11 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     public async Task<int> CreateAsync(ReceiptInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (await submissions.FindAsync(input.SubmissionToken, SubmissionKind.Receipt, ct) is { } existing)
+        {
+            return existing;
+        }
+
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct)
             ?? throw new DomainException("請求先を選択してください。");
         // 無効にした得意先でも、残っている請求の入金は登録できる（取引をやめても、支払いは続くため）。
@@ -141,8 +149,9 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts)));
 
         db.Receipts.Add(receipt);
-        await db.SaveChangesAsync(ct);
-        return receipt.Id;
+        submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);
+        return await submissions.SaveAsync(
+            () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.Receipt, () => receipt.Id, ct);
     }
 
     /// <summary>入金を取り消す。戻り値は取消伝票の Id。</summary>

@@ -10,6 +10,7 @@
 <form id="salesOrderForm" asp-action="Create" method="post"
       data-preview-url="@Url.Action("PreviewTotals")" data-max-lines="@SalesOrder.MaxLines"
       data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     <partial name="_Form" model="Model" />
     <div class="d-flex gap-2 mt-3">
         <button type="submit" class="btn btn-primary">登録</button>

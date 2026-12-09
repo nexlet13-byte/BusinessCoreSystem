@@ -6,6 +6,9 @@ namespace BusinessCore.Application.Sales;
 /// <summary>受注の登録・変更の入力。</summary>
 public sealed class SalesOrderInput
 {
+    /// <summary>登録画面ごとの送信番号。同じ番号の2回目の送信は、二重に登録しない。</summary>
+    public Guid? SubmissionToken { get; set; }
+
     /// <summary>変更中の受注（合計のプレビューで使う）。保存先は URL の Id で決める。</summary>
     public int? OrderId { get; set; }
 

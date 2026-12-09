@@ -518,3 +518,16 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | CustomerId | int | ○ | FK → Customers | 補助（得意先） |
 
 一意制約：(JournalEntryId, LineNo)
+
+### 送信の記録
+
+#### SubmissionRecords（登録の送信の記録（二重登録の防止））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Token | uniqueidentifier |  |  | 登録画面ごとの送信番号 |
+| Kind | int |  |  | 種類（1=受注、2=出荷・売上、3=入金） |
+| DocumentNumber | nvarchar(20) |  |  | 登録した伝票の番号（外部キーは張らない） |
+
+一意制約：(Token)。登録画面を開くたびに送信番号を発行し、伝票と同じ保存で記録する。同じ番号の2回目の送信は、登録せずに、登録済みの伝票を返す。

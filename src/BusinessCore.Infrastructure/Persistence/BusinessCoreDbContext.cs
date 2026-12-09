@@ -49,6 +49,8 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     public DbSet<EmployeeAccessRule> EmployeeAccessRules => Set<EmployeeAccessRule>();
 
+    public DbSet<SubmissionRecord> SubmissionRecords => Set<SubmissionRecord>();
+
     public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();
 
     public DbSet<TEntity> CodeMasters<TEntity>()

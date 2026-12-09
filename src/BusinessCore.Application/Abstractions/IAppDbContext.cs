@@ -49,6 +49,8 @@ public interface IAppDbContext
 
     DbSet<EmployeeAccessRule> EmployeeAccessRules { get; }
 
+    DbSet<SubmissionRecord> SubmissionRecords { get; }
+
     DbSet<UnitOfMeasure> Units { get; }
 
     /// <summary>共通の処理で、型を指定してマスタを扱う。</summary>
