@@ -148,6 +148,11 @@ public sealed class CompanyProfileService(IAppDbContext db)
             db.SetOriginalRowVersion(profile, input.RowVersion);
         }
 
+        if (profile.Id != 0 && profile.FiscalClosingMonth != input.FiscalClosingMonth && await db.JournalEntries.AnyAsync(ct))
+        {
+            throw new DomainException("仕訳が登録されているため、決算月は変更できません（会計年度の区切りが変わり、残高や元帳に影響するため）。");
+        }
+
         profile.Name = input.Name.Trim();
         profile.NameKana = input.NameKana?.Trim();
         profile.RepresentativeTitle = input.RepresentativeTitle?.Trim();

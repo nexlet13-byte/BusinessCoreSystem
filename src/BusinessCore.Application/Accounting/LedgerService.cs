@@ -29,7 +29,7 @@ public sealed class LedgerService(IAppDbContext db, TimeProvider timeProvider)
     public async Task<LedgerPeriod> ResolvePeriodAsync(DateOnly? from, DateOnly? to, CancellationToken ct = default)
     {
         var closingMonth = await ClosingMonthAsync(ct);
-        var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+        var today = timeProvider.Today();
         var year = FiscalYear.Containing(from ?? to ?? today, closingMonth);
         var start = from ?? year.Start;
         var end = to ?? (today >= start && today <= year.End ? today : year.End);

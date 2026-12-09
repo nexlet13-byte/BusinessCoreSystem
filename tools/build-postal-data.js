@@ -37,11 +37,17 @@ for (const line of fs.readFileSync(source, 'utf8').split(/\r?\n/)) {
 
 // 1つの郵便番号に複数の町域や市区町村がある場合は、共通する部分までにする。
 const one = set => (set.size === 1 ? [...set][0] : null);
-const rows = [...entries.keys()].sort().map(code => {
+const rows = [...entries.keys()].sort().flatMap(code => {
   const e = entries.get(code);
+  const prefecture = one(e.prefectures);
+  // 1つの郵便番号が複数の都道府県にまたがる場合は、住所を決められないので入れない（"null" という住所にしない）。
+  if (prefecture === null) {
+    return [];
+  }
+
   const city = one(e.cities);
-  const address = one(e.prefectures) + (city === null ? '' : city + (one(e.towns) ?? ''));
-  return `${code}\t${address}`;
+  const address = prefecture + (city === null ? '' : city + (one(e.towns) ?? ''));
+  return [`${code}\t${address}`];
 });
 
 fs.mkdirSync(path.dirname(output), { recursive: true });

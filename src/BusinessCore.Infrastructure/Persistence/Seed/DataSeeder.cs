@@ -150,7 +150,7 @@ public sealed partial class DataSeeder(
         db.CompanyProfiles.Add(new CompanyProfile
         {
             Name = "株式会社サンプル商事（デモ）",
-            InvoiceRegistrationNumber = "T0000000000000",
+            InvoiceRegistrationNumber = "T9000000000000",
             PostalCode = "100-0001",
             Address = "東京都千代田区（デモ用の架空住所）",
             Phone = "03-0000-0000",

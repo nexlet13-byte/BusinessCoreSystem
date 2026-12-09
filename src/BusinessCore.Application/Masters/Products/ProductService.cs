@@ -129,6 +129,36 @@ public sealed class ProductService(IAppDbContext db)
         return rows;
     }
 
+    private void SyncUnits(Product product, List<ProductUnit> existing, List<ProductUnitInput> rows)
+    {
+        var byUnit = existing.ToDictionary(u => u.UnitId);
+        var kept = new HashSet<int>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (byUnit.TryGetValue(row.UnitId!.Value, out var current))
+            {
+                kept.Add(current.UnitId);
+                current.ConversionQuantity = row.ConversionQuantity!.Value;
+                current.UnitPrice = row.UnitPrice;
+                current.DisplayOrder = i + 1;
+            }
+            else
+            {
+                db.ProductUnits.Add(new ProductUnit
+                {
+                    Product = product,
+                    UnitId = row.UnitId.Value,
+                    ConversionQuantity = row.ConversionQuantity!.Value,
+                    UnitPrice = row.UnitPrice,
+                    DisplayOrder = i + 1,
+                });
+            }
+        }
+
+        db.ProductUnits.RemoveRange(existing.Where(u => !kept.Contains(u.UnitId)));
+    }
+
     private void AddUnits(Product product, List<ProductUnitInput> rows)
     {
         db.ProductUnits.AddRange(rows.Select((r, i) => new ProductUnit
