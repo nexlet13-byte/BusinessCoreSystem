@@ -121,7 +121,7 @@ tests/
 - **伝票を見ながら打てる入力**：Enter で項目移動と行追加、コードの直接入力と虫眼鏡検索（F2）。画面は Bootstrap と jQuery。
 - **税計算はサーバーだけ**：画面のプレビューも保存も同じドメインのコードで計算し、JavaScript に計算式を持たない。
 - **印影の登録はデモモードでは無効**：誰でもログインできる環境に画像を置けないようにする。
-- **マイグレーションは起動時に適用**：単一インスタンスのデモ環境なので、CI から DB にファイアウォールを開けるより安全で簡単な方法を選んだ。
+- **マイグレーションは起動時に適用**：手元で起動するだけで、データベースの作成と更新が済むようにしている。
 
 ## 設計書
 
@@ -157,8 +157,6 @@ dotnet test
 
 帳票の PDF は [QuestPDF](https://www.questpdf.com/)（Community ライセンス：個人や年間売上100万米ドル未満の組織は無料）で作成しています。日本語フォントは Noto Sans JP（[SIL Open Font License](src/BusinessCore.Infrastructure/Reports/Fonts/LICENSE.txt)）を同梱しています。
 
-## CI と公開
+## CI
 
 プルリクエストと `main` への push で、GitHub Actions がビルドとテストを行います。
-
-公開サイトは運用していません。Azure App Service へのデプロイ設定は用意していますが、未実施です（[手順](docs/azure-setup.md)）。

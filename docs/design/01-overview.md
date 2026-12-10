@@ -17,7 +17,7 @@
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
 | Phase 4 | 個別原価計算、総合原価計算、標準原価計算と差異分析 | 予定 |
 
-公開サイトは運用しない（Azure 向けの手順は参考として [azure-setup.md](../azure-setup.md) に残す）。
+公開サイトは運用しない。
 
 ## システム構成
 
@@ -31,13 +31,12 @@ flowchart LR
 |---|---|---|
 | 開発 | 手元の PC | SQL Server LocalDB（または Docker の SQL Server） |
 | テスト（CI） | GitHub Actions | Testcontainers の SQL Server |
-| 公開（未実施・参考） | Azure App Service F1 | Azure SQL Database（無料オファー） |
 
 | 区分 | 採用しているもの |
 |---|---|
 | 言語・フレームワーク | C#、ASP.NET Core MVC (.NET 10 LTS) |
 | データアクセス | EF Core 10（コードファースト、マイグレーション） |
-| データベース | SQL Server（開発は LocalDB、Azure SQL Database にも対応する想定） |
+| データベース | SQL Server（開発は LocalDB） |
 | 画面 | Razor、Bootstrap 5、jQuery 3（ライブラリは配布物に同梱し、CDN は使わない） |
 | 認証 | ASP.NET Core Identity（Cookie 認証） |
 | 帳票 | QuestPDF（Community ライセンス）、Noto Sans JP を同梱 |
