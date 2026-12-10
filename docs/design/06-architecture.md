@@ -93,7 +93,7 @@ flowchart TD
 
 画面の JavaScript の動き（虫眼鏡、Enter 移動）は自動テストに含まれておらず、ブラウザで確認している。
 
-## CI/CD と運用
+## CI と運用
 
 - `main` 向けの Pull Request と `main` への push で、ビルド（警告はエラー扱い）とテストを実行する（GitHub Actions）。
 - マイグレーションは `Database:MigrateOnStartup` が有効ならアプリの起動時に適用する。開発環境の既定は有効。

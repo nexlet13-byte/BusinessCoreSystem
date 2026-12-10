@@ -1,6 +1,6 @@
 # 基幹業務システム（販売・購買・在庫・原価管理）
 
-[![CI/CD](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml)
+[![CI](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml)
 
 日商簿記の学習内容を、**動く業務システム**として実装しているポートフォリオです。
 画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
@@ -55,7 +55,7 @@ flowchart LR
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| Phase 0 | 認証、権限（部署・社員）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
+| Phase 0 | 認証、権限（部署・社員）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI | ✅ 実装済み |
 | Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | ✅ 実装済み |
 | Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 🚧 入金登録まで実装済み（繰越方式の請求で使用） |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
