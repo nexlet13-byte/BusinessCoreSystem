@@ -1,6 +1,6 @@
 # 基幹業務システム（販売・購買・在庫・原価管理）
 
-[![CI/CD](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml)
+[![CI](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/nexlet13-byte/BusinessCoreSystem/actions/workflows/ci-cd.yml)
 
 日商簿記の学習内容を、**動く業務システム**として実装しているポートフォリオです。
 画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
@@ -55,7 +55,7 @@ flowchart LR
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| Phase 0 | 認証、権限（部署・社員）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI/CD | ✅ 実装済み |
+| Phase 0 | 認証、権限（部署・社員）、マスタ（得意先・請求先・納入先・商品・単位・部署・社員・休日・会社・勘定科目）、電子印、CI | ✅ 実装済み |
 | Phase 1 | 受注 → 出荷・売上（仕訳の自動生成）→ 納品書 PDF → 請求締め → 適格請求書 PDF | ✅ 実装済み |
 | Phase 2 | 入金登録と消込、売掛金の年齢表、貸倒引当金 | 🚧 入金登録まで実装済み（繰越方式の請求で使用） |
 | Phase 3 | 発注 → 仕入 → 在庫（移動平均法・先入先出法）、売上原価対立法、棚卸減耗 | 予定 |
@@ -121,7 +121,7 @@ tests/
 - **伝票を見ながら打てる入力**：Enter で項目移動と行追加、コードの直接入力と虫眼鏡検索（F2）。画面は Bootstrap と jQuery。
 - **税計算はサーバーだけ**：画面のプレビューも保存も同じドメインのコードで計算し、JavaScript に計算式を持たない。
 - **印影の登録はデモモードでは無効**：誰でもログインできる環境に画像を置けないようにする。
-- **マイグレーションは起動時に適用**：単一インスタンスのデモ環境なので、CI から DB にファイアウォールを開けるより安全で簡単な方法を選んだ。
+- **マイグレーションは起動時に適用**：手元で起動するだけで、データベースの作成と更新が済むようにしている。
 
 ## 設計書
 
@@ -157,8 +157,6 @@ dotnet test
 
 帳票の PDF は [QuestPDF](https://www.questpdf.com/)（Community ライセンス：個人や年間売上100万米ドル未満の組織は無料）で作成しています。日本語フォントは Noto Sans JP（[SIL Open Font License](src/BusinessCore.Infrastructure/Reports/Fonts/LICENSE.txt)）を同梱しています。
 
-## CI と公開
+## CI
 
 プルリクエストと `main` への push で、GitHub Actions がビルドとテストを行います。
-
-公開サイトは運用していません。Azure App Service へのデプロイ設定は用意していますが、未実施です（[手順](docs/azure-setup.md)）。
