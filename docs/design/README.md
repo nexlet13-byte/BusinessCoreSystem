@@ -17,6 +17,7 @@
 | 機能 | 詳細設計（画面、抽出条件、テーブル更新） | 処理詳細（手順と分岐） |
 |---|---|---|
 | 受注 | [詳細設計](detail/sales-order.md) | [処理詳細](detail/sales-order-process.md) |
+| 出荷・売上 | [詳細設計](detail/sales-slip.md) | [処理詳細](detail/sales-slip-process.md) |
 | 請求締め | [詳細設計](detail/invoice-closing.md) | [処理詳細](detail/invoice-closing-process.md) |
 
 ## 記載の約束
