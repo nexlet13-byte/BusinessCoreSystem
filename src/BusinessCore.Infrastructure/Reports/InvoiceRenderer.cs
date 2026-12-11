@@ -13,8 +13,18 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
     {
         ArgumentNullException.ThrowIfNull(model);
         ReportParts.Initialize();
-        return Document.Create(document => document.Page(page => Compose(page, model))).GeneratePdf();
+        return CreateDocument(model).GeneratePdf();
     }
+
+    public byte[] Render(IReadOnlyList<InvoiceModel> models)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        ReportParts.Initialize();
+        return Document.Merge(models.Select(CreateDocument)).UseOriginalPageNumbers().GeneratePdf();
+    }
+
+    private static Document CreateDocument(InvoiceModel model)
+        => Document.Create(document => document.Page(page => Compose(page, model)));
 
     private static void Compose(PageDescriptor page, InvoiceModel model)
     {

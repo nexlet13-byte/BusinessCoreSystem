@@ -106,8 +106,16 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
         var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCode=T-BILL");
         Assert.Contains("data-billed=\"T-BILL\">346<", preview, StringComparison.Ordinal);
 
-        Assert.Equal(HttpStatusCode.Redirect, (await CloseAsync(client, "2027-01-20", customer.Id)).StatusCode);
+        var closed = await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Equal(HttpStatusCode.Redirect, closed.StatusCode);
         var first = Assert.Single(await InvoicesAsync(customer.Id));
+
+        // 締めた直後は、作った請求書の一覧と PDF を出す結果画面に移る。
+        var location = closed.Headers.Location!.ToString();
+        Assert.StartsWith("/Invoices/Closed", location, StringComparison.Ordinal);
+        var result = await client.GetStringAsync(location);
+        Assert.Contains(first.InvoiceNumber, result, StringComparison.Ordinal);
+        Assert.Contains($"/Invoices/BatchPdf?ids={first.Id}", result, StringComparison.Ordinal);
         // 315円×10% = 31円（伝票の合計は30円なので1円を調整）。支払は翌月末で、2/28 が日曜なので翌営業日の 3/1。
         Assert.Equal((315m, 31m, 1m, 346m), (first.SalesAmount, first.TaxAmount, first.TaxAdjustment, first.BilledAmount));
         Assert.Equal(new DateOnly(2027, 3, 1), first.DueDate);
@@ -157,6 +165,14 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
         var pdf = await client.GetAsync(new Uri($"/Invoices/Pdf/{first.Id}", UriKind.Relative));
         Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
         Assert.Equal("%PDF"u8.ToArray(), (await pdf.Content.ReadAsByteArrayAsync())[..4]);
+
+        // まとめた PDF。締めを取り消した請求書が混ざると発行しない。
+        var issued = (await InvoicesAsync(customer.Id)).Where(i => i.Status == InvoiceStatus.Issued).ToList();
+        var batch = await client.GetAsync(new Uri($"/Invoices/BatchPdf?ids={issued[0].Id}&ids={issued[1].Id}", UriKind.Relative));
+        Assert.Equal("application/pdf", batch.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("%PDF"u8.ToArray(), (await batch.Content.ReadAsByteArrayAsync())[..4]);
+        var rejected = await client.GetAsync(new Uri($"/Invoices/BatchPdf?ids={second.Id}", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.Redirect, rejected.StatusCode);
     }
 
     private Task<int> CategoryAsync(string code)

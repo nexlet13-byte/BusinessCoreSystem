@@ -83,13 +83,15 @@ InvoicesController
 | 2 | 入力の形式エラー（締日が日付として読めないなど）があれば、手順4へ |
 | 3 | `CloseAsync` を呼ぶ |
 | 4 | **失敗**（形式エラー、`DomainException`、`ConcurrencyException`）：メッセージを持って、同じ締日・請求先の締めの画面へリダイレクト（一覧は最新の状態で作り直される） |
-| 5 | **成功**：「締めました。請求書 n 件（IV000010 ～ IV000012）を作成しました。」（1件なら番号は1つ）を持って、請求書一覧へリダイレクト |
+| 5 | **成功**：「締めました。請求書 n 件を発行しました。」を持って、発行の結果画面（`Closed`）へリダイレクト。作った請求書の Id を渡す |
+
+結果画面は、渡された Id の請求書を番号順に表示し、締め取消でないものを `BatchPdf` で1つの PDF にします。`CreatePdfAsync` は、請求書ごとに印字内容を組み立てて（`BuildAsync`）、まとめて描画します。
 
 ### Service
 
 `ClosingService.CloseAsync(DateOnly closingDate, IReadOnlyCollection<int> customerIds)`
 
-戻り値：作った請求書の番号の並び。
+戻り値：作った請求書の Id の並び。
 
 ```text
  1. customerIds が0件 → 例外 E-02
@@ -130,7 +132,7 @@ InvoicesController
  8. 保存する（SaveChanges は1回）
       同時更新を検出                     → 例外 E-07
       一意制約（請求先, 締日）の違反       → 例外 E-08
- 9. created の請求番号を返す
+ 9. created の Id を返す
 ```
 
 ループの途中で例外が出た場合は、保存前なので何も登録されません（採番した番号は欠番になります）。

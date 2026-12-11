@@ -19,4 +19,7 @@ public sealed record InvoiceModel(
 public interface IInvoiceRenderer
 {
     byte[] Render(InvoiceModel model);
+
+    /// <summary>複数の請求書を、1つの PDF にまとめる。ページ番号は請求書ごとに振る。</summary>
+    byte[] Render(IReadOnlyList<InvoiceModel> models);
 }

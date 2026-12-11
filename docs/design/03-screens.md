@@ -35,6 +35,7 @@
 | 入金の登録 | `/Receipts/Create` | 入金の登録（取消は入金の取消） |
 | 請求締め | `/Invoices/Closing` | 請求の登録・変更 |
 | 請求書 一覧／詳細／PDF | `/Invoices`、`/Invoices/Details/{id}`、`/Invoices/Pdf/{id}` | 請求の照会 |
+| 請求書の発行結果／まとめた PDF | `/Invoices/Closed`、`/Invoices/BatchPdf` | 請求の照会 |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
 
@@ -244,6 +245,7 @@ flowchart LR
 | 締日 | 必須。この日が締日の請求先を表示する |
 | 請求先 | 1社だけ締める場合に指定。締日でない日付は注意を表示して締められる |
 | 一覧 | 前回請求額、入金額、繰越額、今回売上額、消費税、今回請求額、入金予定日。締める請求先をチェックする |
+| 締めた後 | 発行の結果画面に移り、作った請求書の一覧と、全件をまとめた PDF を表示する。そのまま印刷できる |
 
 ### 請求書（A4縦）
 
