@@ -10,6 +10,16 @@
 | [04. データベース設計](04-database.md) | ER 図、共通の方針、テーブル定義 |
 | [05. 業務ルール](05-business-rules.md) | 消費税と端数処理、締日と入金予定日、請求先、納入先、受注、今後の会計処理 |
 | [06. 方式設計](06-architecture.md) | 層の構成、認証と認可、排他制御、監査、テスト、CI、既知の制限 |
+| [07. 全体の図](07-diagrams.md) | ユースケース図、クラス図、CRUD 図。全体をつかむときは、ここから読む |
+
+### 機能ごとの詳細設計
+
+| 機能 | 詳細設計（画面、抽出条件、テーブル更新） | 処理詳細（手順と分岐） |
+|---|---|---|
+| 受注 | [詳細設計](detail/sales-order.md) | [処理詳細](detail/sales-order-process.md) |
+| 出荷・売上 | [詳細設計](detail/sales-slip.md) | [処理詳細](detail/sales-slip-process.md) |
+| 請求締め | [詳細設計](detail/invoice-closing.md) | [処理詳細](detail/invoice-closing-process.md) |
+| 入金 | [詳細設計](detail/receipt.md) | [処理詳細](detail/receipt-process.md) |
 
 ## 記載の約束
 
