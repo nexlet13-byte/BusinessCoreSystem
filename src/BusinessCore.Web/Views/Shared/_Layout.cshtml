@@ -157,6 +157,7 @@
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     @await RenderSectionAsync("Validation", required: false)
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/money-input.js" asp-append-version="true"></script>
     <script src="~/js/postal-address.js" asp-append-version="true" data-address-url="@Url.Action("Address", "Lookup")"></script>
     @await RenderSectionAsync("Scripts", required: false)
     @* 画面のスクリプト（lookup のイベントを発生させる）より後に読み込む *@

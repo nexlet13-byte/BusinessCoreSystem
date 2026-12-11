@@ -29,7 +29,7 @@
 
   function total() {
     var sum = $body.find(".js-amount").toArray().reduce(function (acc, input) {
-      return acc + (Number(input.value) || 0);
+      return acc + window.MoneyInput.toNumber(input.value);
     }, 0);
     $("[data-total=receipt]").text(sum.toLocaleString("ja-JP") + " 円");
   }
