@@ -63,13 +63,13 @@
         <input asp-for="Unit" class="form-control form-control-sm js-free-part @Hidden(!free)" aria-label="単位" maxlength="10" data-enter-skip />
     </td>
     <td>
-        <input asp-for="UnitPrice" type="number" step="0.001" min="0" asp-format="{0:0.###}" class="form-control form-control-sm text-end js-amount" aria-label="単価" />
+        <input asp-for="UnitPrice" type="text" inputmode="decimal" asp-format="{0:0.###}" class="form-control form-control-sm text-end js-amount js-money" aria-label="単価" />
         <span asp-validation-for="UnitPrice" class="text-danger small"></span>
     </td>
     <td>
         @* 空欄なら数量×単価。Enter では飛ばす。 *@
-        <input asp-for="Amount" type="number" step="1" asp-format="{0:0.##}" placeholder="自動"
-               class="form-control form-control-sm text-end js-amount" aria-label="金額" data-enter-skip />
+        <input asp-for="Amount" type="text" inputmode="decimal" asp-format="{0:0.##}" placeholder="自動"
+               class="form-control form-control-sm text-end js-amount js-money" aria-label="金額" data-enter-skip />
         <span asp-validation-for="Amount" class="text-danger small"></span>
     </td>
     <td class="small">

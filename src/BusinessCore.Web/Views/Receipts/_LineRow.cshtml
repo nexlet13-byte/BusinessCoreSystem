@@ -20,7 +20,7 @@
     </td>
     <td>
         @* 最終行で金額が空のまま Enter を押すと、明細を終える。 *@
-        <input asp-for="Amount" type="number" step="1" asp-format="{0:0.##}" class="form-control form-control-sm text-end js-amount" aria-label="金額" data-enter-end />
+        <input asp-for="Amount" type="text" inputmode="decimal" asp-format="{0:0.##}" class="form-control form-control-sm text-end js-amount js-money" aria-label="金額" data-enter-end />
         <span asp-validation-for="Amount" class="text-danger small"></span>
     </td>
     <td>

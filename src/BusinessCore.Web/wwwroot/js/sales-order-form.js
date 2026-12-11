@@ -222,7 +222,7 @@
     $conversion.val($option.length ? $option.attr("data-conversion") : "")
       .prop("readonly", isBase).toggleClass("bg-body-secondary", isBase);
     if ($option.length) {
-      $row.find("input[name$='.UnitPrice']").val(isSample($row) ? 0 : $option.attr("data-price"));
+      $row.find("input[name$='.UnitPrice']").val(isSample($row) ? 0 : $option.attr("data-price")).trigger("money:format");
     }
   }
 

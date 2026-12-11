@@ -69,6 +69,19 @@ public class ValidationReviewTests(BusinessCoreWebFactory factory) : IClassFixtu
     }
 
     [Fact]
+    public async Task カンマ区切りの金額で入金を登録できる()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync("T-COMMA");
+        var transfer = await CategoryAsync("01");
+
+        var response = await PostReceiptAsync(client, customer, new() { ["Lines[0].LineCategoryId"] = $"{transfer}", ["Lines[0].Amount"] = "1,234,567" });
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(1234567m, await DbAsync(db => db.Receipts.Where(r => r.CustomerId == customer.Id).Select(r => r.Total).SingleAsync()));
+    }
+
+    [Fact]
     public async Task 摘要だけを入力した入金の行は金額の入力漏れとしてエラーになる()
     {
         var client = await ClientAsync();

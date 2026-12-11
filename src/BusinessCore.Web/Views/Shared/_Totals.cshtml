@@ -23,9 +23,9 @@
                     </td>
                     <td>
                         <input type="hidden" name="TaxAdjustments[@index].TaxCategory" value="@line.TaxRate.Category" />
-                        <input type="number" step="1" min="0" id="taxAdjust@(index)" name="TaxAdjustments[@index].TaxAmount"
+                        <input type="text" inputmode="decimal" id="taxAdjust@(index)" name="TaxAdjustments[@index].TaxAmount"
                                value="@line.EnteredTax?.ToString("0.##")" placeholder="自動"
-                               class="form-control form-control-sm text-end js-tax-adjust @(line.Error is null ? "" : "is-invalid")" />
+                               class="form-control form-control-sm text-end js-tax-adjust js-money @(line.Error is null ? "" : "is-invalid")" />
                     </td>
                 </tr>
                 index++;
