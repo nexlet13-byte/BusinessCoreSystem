@@ -68,6 +68,18 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
             .ToPagedResultAsync(page, cancellationToken: ct);
     }
 
+    /// <summary>指定した請求書を、番号順に返す（締めた直後の結果の表示用）。</summary>
+    public async Task<IReadOnlyList<InvoiceListItem>> ListAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
+        => await (
+            from i in db.Invoices.AsNoTracking()
+            join c in db.Customers on i.CustomerId equals c.Id
+            where ids.Contains(i.Id)
+            orderby i.InvoiceNumber
+            select new InvoiceListItem(
+                i.Id, i.InvoiceNumber, i.ClosingDate, i.DueDate, c.Code, c.Name,
+                i.PreviousAmount, i.ReceiptAmount, i.SalesAmount, i.TaxAmount, i.Status))
+            .ToListAsync(ct);
+
     public async Task<InvoiceDetail> GetDetailAsync(int id, CancellationToken ct = default)
     {
         var invoice = await FindAsync(id, ct);
@@ -106,6 +118,25 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
     {
         var model = await BuildAsync(id, ct);
         return new ReportFile($"{model.InvoiceNumber}.pdf", renderer.Render(model));
+    }
+
+    /// <summary>複数の請求書をまとめた PDF。請求番号の順に並べる。</summary>
+    public async Task<ReportFile> CreatePdfAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
+    {
+        var targets = await ListAsync(ids, ct);
+        if (targets.Count == 0)
+        {
+            throw new DomainException("発行する請求書がありません。");
+        }
+
+        var models = new List<InvoiceModel>();
+        foreach (var target in targets)
+        {
+            models.Add(await BuildAsync(target.Id, ct));
+        }
+
+        var name = models.Count == 1 ? models[0].InvoiceNumber : $"{models[0].InvoiceNumber}-{models[^1].InvoiceNumber}";
+        return new ReportFile($"{name}.pdf", renderer.Render(models));
     }
 
     public async Task<InvoiceModel> BuildAsync(int id, CancellationToken ct = default)

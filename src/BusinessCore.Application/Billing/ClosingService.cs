@@ -77,8 +77,8 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         return candidates;
     }
 
-    /// <summary>指定した請求先を締め、作った請求書の番号を返す。</summary>
-    public async Task<IReadOnlyList<string>> CloseAsync(
+    /// <summary>指定した請求先を締め、作った請求書の Id を返す。</summary>
+    public async Task<IReadOnlyList<int>> CloseAsync(
         DateOnly closingDate, IReadOnlyCollection<int> customerIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(customerIds);
@@ -161,7 +161,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         }
 
         await SaveAsync(ct);
-        return created.Select(i => i.InvoiceNumber).ToList();
+        return created.Select(i => i.Id).ToList();
     }
 
     /// <summary>締めを取り消す。取り消せるのは、その請求先の一番新しい請求書だけ。</summary>

@@ -1,0 +1,56 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@model IReadOnlyList<InvoiceListItem>
+@{
+    ViewData["Title"] = "請求書の発行";
+    // 後から締めを取り消した請求書は、発行しない。
+    var issued = Model.Where(i => i.Status == InvoiceStatus.Issued).ToList();
+    var pdfUrl = Url.Action("BatchPdf", new { ids = issued.Select(i => i.Id).ToArray() });
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">請求書の発行</h1>
+    <div class="d-flex gap-2">
+        @if (issued.Count > 0)
+        {
+            <a class="btn btn-primary" href="@pdfUrl" target="_blank" rel="noopener">PDF を開いて印刷</a>
+        }
+        <a class="btn btn-outline-secondary" asp-action="Closing">続けて締める</a>
+        <a class="btn btn-outline-secondary" asp-action="Index">請求書の一覧へ</a>
+    </div>
+</div>
+
+@if (issued.Count == 0)
+{
+    <p class="text-center text-muted py-4">発行する請求書はありません。</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>請求番号</th>
+                    <th>請求先</th>
+                    <th>締日</th>
+                    <th class="text-end">今回請求額</th>
+                    <th>入金予定日</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var i in issued)
+                {
+                    <tr>
+                        <td class="font-monospace"><a asp-action="Details" asp-route-id="@i.Id">@i.InvoiceNumber</a></td>
+                        <td><span class="font-monospace small text-muted">@i.CustomerCode</span> @i.CustomerName</td>
+                        <td>@i.ClosingDate.ToString("yyyy/MM/dd")</td>
+                        <td class="text-end fw-bold">@i.BilledAmount.ToString("N0")</td>
+                        <td>@i.DueDate.ToString("yyyy/MM/dd")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <iframe src="@pdfUrl" title="請求書の PDF" class="w-100 border rounded" style="height: 80vh"></iframe>
+}

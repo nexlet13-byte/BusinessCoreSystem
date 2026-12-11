@@ -79,15 +79,35 @@ public sealed class InvoicesController(
     [HttpPost]
     public async Task<IActionResult> Close(DateOnly closingDate, int[] customerIds, string? customerCode, CancellationToken ct)
     {
-        IReadOnlyList<string> created = [];
+        IReadOnlyList<int> created = [];
         if (!await TryExecuteAsync(async () => created = await closing.CloseAsync(closingDate, customerIds, ct)))
         {
             TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
             return RedirectToAction(nameof(Closing), new { closingDate = closingDate.ToString("yyyy-MM-dd"), customerCode });
         }
 
-        SetSuccessMessage($"締めました。請求書 {created.Count} 件（{created[0]}{(created.Count > 1 ? $" ～ {created[^1]}" : "")}）を作成しました。");
-        return RedirectToAction(nameof(Index));
+        SetSuccessMessage($"締めました。請求書 {created.Count} 件を発行しました。");
+        return RedirectToAction(nameof(Closed), new { ids = created });
+    }
+
+    /// <summary>締めた直後の結果。作った請求書の一覧と、まとめた PDF を表示する。</summary>
+    [HttpGet]
+    public async Task<IActionResult> Closed(int[] ids, CancellationToken ct) => View(await service.ListAsync(ids, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> BatchPdf(int[] ids, CancellationToken ct)
+    {
+        try
+        {
+            var file = await service.CreatePdfAsync(ids, ct);
+            Response.Headers.ContentDisposition = $"inline; filename={file.FileName}";
+            return File(file.Content, "application/pdf");
+        }
+        catch (DomainException ex)
+        {
+            TempData["Error"] = ex.Message;
+            return RedirectToAction(nameof(Index));
+        }
     }
 
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Cancel)]
