@@ -211,32 +211,16 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
     [Fact]
     public async Task 数量の表示を基準単位に切り替えられる()
     {
+        var orderId = await app.MultiUnitOrderIdAsync();
         var page = await app.OpenAsAsync();
-        var toggled = 0;
-        for (var id = 1; id <= 40 && toggled < 3; id++)
-        {
-            foreach (var path in new[] { "/SalesOrders/Details/", "/SalesSlips/Details/" })
-            {
-                if (!await TryOpenAsync(page, app.BaseUrl + path + id))
-                {
-                    continue;
-                }
-
-                var toggle = page.Locator("#qtyBaseToggle");
-                if (await toggle.CountAsync() == 0)
-                {
-                    continue;
-                }
-
-                toggled++;
-                await toggle.CheckAsync();
-                await toggle.UncheckAsync();
-                await toggle.CheckAsync();
-                await page.ReloadAsync();
-                await Assertions.Expect(toggle).ToBeCheckedAsync();
-                await page.EvaluateAsync("localStorage.clear()");
-            }
-        }
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Details/" + orderId);
+        var toggle = page.Locator("#qtyBaseToggle");
+        await toggle.CheckAsync();
+        await toggle.UncheckAsync();
+        await toggle.CheckAsync();
+        await page.ReloadAsync();
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await page.EvaluateAsync("localStorage.clear()");
     }
 
     [Fact]

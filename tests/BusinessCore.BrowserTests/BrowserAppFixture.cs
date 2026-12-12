@@ -88,6 +88,42 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         return page;
     }
 
+    private readonly SemaphoreSlim _orderLock = new(1, 1);
+    private int _multiUnitOrderId;
+
+    /// <summary>単位の違う明細（緑茶のケース）がある受注を、画面から1件登録して、その受注番号（Id）を返す。数量の切り替えや出荷の画面に使う。</summary>
+    public async Task<int> MultiUnitOrderIdAsync()
+    {
+        await _orderLock.WaitAsync();
+        try
+        {
+            if (_multiUnitOrderId != 0)
+            {
+                return _multiUnitOrderId;
+            }
+
+            var page = await OpenAsAsync();
+            await page.GotoAsync(BaseUrl + "/SalesOrders/Create");
+            await page.Locator(".js-customer .js-lookup-code").FillAsync("C0001");
+            await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+            await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).Not.ToBeEmptyAsync();
+            var row = page.Locator("#orderLines tbody tr").First;
+            await row.Locator(".js-lookup-code").FillAsync("P-1002");
+            await row.Locator(".js-lookup-code").PressAsync("Enter");
+            await Assertions.Expect(row.Locator(".js-tax")).Not.ToBeEmptyAsync();
+            await row.Locator("input[name$='.Quantity']").FillAsync("2");
+            await row.Locator(".js-unit-select").SelectOptionAsync(new SelectOptionValue { Label = "ケース" });
+            await page.Locator("#salesOrderForm button[type=submit]").ClickAsync();
+            await page.WaitForURLAsync(url => url.Contains("/SalesOrders/Details/", StringComparison.Ordinal));
+            _multiUnitOrderId = int.Parse(page.Url[(page.Url.LastIndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+            return _multiUnitOrderId;
+        }
+        finally
+        {
+            _orderLock.Release();
+        }
+    }
+
     public async Task DisposeAsync()
     {
         foreach (var (page, handle) in _tracked)
