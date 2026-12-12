@@ -1,0 +1,130 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
+using Microsoft.Playwright;
+using Testcontainers.MsSql;
+
+namespace BusinessCore.BrowserTests;
+
+/// <summary>
+/// ブラウザ（Playwright）から操作するために、アプリを本物の HTTP サーバー（Kestrel）で起動する。
+/// データベースは結合テストと同じ考え方：環境変数 BUSINESSCORE_TEST_CONNECTION があればその SQL Server、
+/// なければ Testcontainers のコンテナ。テスト用データベースは終了時に削除する。
+/// ブラウザは、環境変数 BROWSER_CHANNEL（例：msedge）があればその既存ブラウザ、なければ Playwright が取得した Chromium。
+/// </summary>
+// 破棄は IAsyncLifetime.DisposeAsync で行う（xUnit が呼ぶ）ため、CA1001 は対象外にする。
+#pragma warning disable CA1001
+public sealed class BrowserAppFixture : IAsyncLifetime
+{
+    private const string ExternalConnectionVariable = "BUSINESSCORE_TEST_CONNECTION";
+
+    private readonly string _databaseName = $"BusinessCoreBrowser_{Guid.NewGuid():N}";
+    private MsSqlContainer? _container;
+    private string _connectionString = string.Empty;
+    private ServerFactory? _factory;
+    private IPlaywright? _playwright;
+
+    public string BaseUrl { get; private set; } = string.Empty;
+
+    public IBrowser Browser { get; private set; } = null!;
+
+    public async Task InitializeAsync()
+    {
+        var external = Environment.GetEnvironmentVariable(ExternalConnectionVariable);
+        string serverConnection;
+        if (!string.IsNullOrWhiteSpace(external))
+        {
+            serverConnection = external;
+        }
+        else
+        {
+            _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+            await _container.StartAsync();
+            serverConnection = _container.GetConnectionString();
+        }
+
+        _connectionString = new SqlConnectionStringBuilder(serverConnection)
+        {
+            InitialCatalog = _databaseName,
+            TrustServerCertificate = true,
+        }.ConnectionString;
+
+        _factory = new ServerFactory(_connectionString);
+        _factory.StartServer();
+        BaseUrl = _factory.ServerAddress;
+
+        _playwright = await Playwright.CreateAsync();
+        Browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+        {
+            Headless = true,
+            Channel = Environment.GetEnvironmentVariable("BROWSER_CHANNEL"),
+        });
+    }
+
+    /// <summary>デモユーザーとしてログイン済みのページを開く。</summary>
+    public async Task<IPage> OpenAsAsync(string userName = "admin@demo.local")
+    {
+        var context = await Browser.NewContextAsync(new BrowserNewContextOptions { Locale = "ja-JP" });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(BaseUrl + "/Account/Login");
+        await page.Locator($"form[action$='/Account/DemoLogin'] input[name='userName'][value='{userName}']")
+            .Locator("xpath=ancestor::form").Locator("button").ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("/Account/Login", StringComparison.Ordinal));
+        return page;
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Browser is not null)
+        {
+            await Browser.DisposeAsync();
+        }
+
+        _playwright?.Dispose();
+        _factory?.Dispose();
+
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+            return;
+        }
+
+        SqlConnection.ClearAllPools();
+        var master = new SqlConnectionStringBuilder(_connectionString) { InitialCatalog = "master" }.ConnectionString;
+        await using var connection = new SqlConnection(master);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            IF DB_ID('{_databaseName}') IS NOT NULL
+            BEGIN
+                ALTER DATABASE [{_databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                DROP DATABASE [{_databaseName}];
+            END
+            """;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class ServerFactory : WebApplicationFactory<Program>
+    {
+        private readonly string _connectionString;
+
+        public ServerFactory(string connectionString)
+        {
+            _connectionString = connectionString;
+            // .NET 10：メモリ内ではなく、本物の Kestrel（空きポート）で起動する。
+            UseKestrel(0);
+        }
+
+        public string ServerAddress => ClientOptions.BaseAddress.ToString().TrimEnd('/');
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("ConnectionStrings:BusinessCore", _connectionString);
+            builder.UseSetting("Database:MigrateOnStartup", "true");
+            builder.UseSetting("Database:SeedSampleData", "true");
+            builder.UseSetting("Demo:Enabled", "true");
+            builder.UseSetting("Demo:AllowImageUpload", "true");
+        }
+    }
+}
