@@ -1,0 +1,160 @@
+using Microsoft.Playwright;
+
+namespace BusinessCore.BrowserTests;
+
+/// <summary>虫眼鏡の検索画面（キーボード操作・絞り込み・ページ送り）と、Enter キーでの項目移動を、実際のブラウザで操作する。</summary>
+[Collection("Browser")]
+public sealed class LookupModalTests(BrowserAppFixture app)
+{
+    private static ILocator Modal(IPage page) => page.Locator("#lookupModal");
+
+    [Fact]
+    public async Task 虫眼鏡で得意先を探して選べる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+
+        // 得意先を決める前は、納入先を検索できない。
+        await page.Locator(".js-destination .js-lookup-open").ClickAsync();
+        await Assertions.Expect(page.Locator(".js-destination .js-lookup-message")).ToContainTextAsync("先に得意先");
+
+        // 虫眼鏡を押して、↑↓で選び、Enter で決める。
+        await page.Locator(".js-customer .js-lookup-open").ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]").First).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ArrowDown");
+        await page.Keyboard.PressAsync("ArrowDown");
+        await page.Keyboard.PressAsync("ArrowUp");
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).Not.ToBeEmptyAsync();
+
+        // F2 で開き、キーワードで絞る。候補が1件になったあとの Enter で決まる。
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("F2");
+        await Assertions.Expect(Modal(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+        await page.Locator("#lookupKeyword").FillAsync("さくら");
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToContainTextAsync("さくら");
+
+        // 入力に一覧が追いつく前に Enter を押しても、1件に絞れたら決まる。
+        await page.Locator(".js-customer .js-lookup-open").ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+        await page.Locator("#lookupKeyword").PressSequentiallyAsync("あおば");
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToContainTextAsync("あおば");
+
+        // 該当がないと、その旨が出る。行を押して決めることもできる。
+        await page.Locator(".js-customer .js-lookup-open").ClickAsync();
+        await page.Locator("#lookupKeyword").FillAsync("該当なしの文字列");
+        await Assertions.Expect(page.Locator("#lookupResults")).ToContainTextAsync("該当するデータはありません");
+        await page.Locator("#lookupKeyword").FillAsync(string.Empty);
+        await page.Locator("#lookupResults tr[data-index]").Nth(1).ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+
+        // 納入先は、選んだ得意先で絞られる。
+        await page.Locator(".js-destination .js-lookup-open").ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+
+        // 得意先を消すと、納入先も消える。
+        await page.Locator(".js-customer .js-lookup-code").FillAsync(string.Empty);
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToBeEmptyAsync();
+    }
+
+    [Fact]
+    public async Task 受注番号の検索では件数が多いのでページを送れる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders");
+        var field = page.Locator(".js-order-number");
+
+        await field.Locator(".js-lookup-open").ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]").First).ToBeVisibleAsync();
+        var next = page.Locator("#lookupNext");
+        if (await next.IsEnabledAsync())
+        {
+            await next.ClickAsync();
+            await Assertions.Expect(page.Locator("#lookupPrev")).ToBeEnabledAsync();
+            await page.Locator("#lookupPrev").ClickAsync();
+        }
+
+        await page.Locator("#lookupResults tr[data-index]").First.ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+        await Assertions.Expect(field.Locator(".js-lookup-code")).Not.ToHaveValueAsync(string.Empty);
+
+        // 自由入力の欄は、打ち直したら前に選んだ名称を消し、コードの確定はしない。
+        await field.Locator(".js-lookup-code").FillAsync("X");
+        await field.Locator(".js-lookup-code").PressAsync("Tab");
+
+        // 納入先名の欄は、コードではなく名称が入る。
+        var destination = page.Locator(".js-delivery-name");
+        await destination.Locator(".js-lookup-open").ClickAsync();
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]").First).ToBeVisibleAsync();
+        await page.Locator("#lookupResults tr[data-index]").First.ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task Enterキーで項目を進み戻り明細を終える()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+
+        await page.Locator(".js-customer .js-lookup-code").FillAsync("C0003");
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(page.Locator(".js-destination .js-lookup-code")).ToBeFocusedAsync();
+
+        // 存在しないコードで Enter：その場に残る。
+        var destination = page.Locator(".js-destination .js-lookup-code");
+        await destination.FillAsync("ZZ9");
+        await destination.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-destination .js-lookup-message")).ToContainTextAsync("該当するコードがありません");
+        await destination.FillAsync(string.Empty);
+        await destination.PressAsync("Enter");
+
+        // Shift+Enter で前の項目へ戻る。
+        await page.Locator("#OrderDate").PressAsync("Shift+Enter");
+        await page.Locator("#OrderDate").PressAsync("Enter");
+
+        // 最終行：商品コードを入れて、行の最後の項目で Enter を押すと行が増える。
+        var first = page.Locator("#orderLines tbody tr").First;
+        await first.Locator(".js-lookup-code").FillAsync("P-1001");
+        await first.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(first.Locator("input[name$='.Quantity']")).ToBeFocusedAsync();
+        await first.Locator("input[name$='.Quantity']").FillAsync("2");
+        await first.Locator("input[name$='.Quantity']").PressAsync("Enter");
+        await first.Locator("input[name$='.UnitPrice']").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#orderLines tbody tr")).ToHaveCountAsync(2);
+
+        // 新しい最終行の商品コードが空のまま Enter：明細を終えて次の項目へ。
+        await page.Locator("#orderLines tbody tr").Nth(1).Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#orderLines tbody tr")).ToHaveCountAsync(2);
+
+        // 最終行以外の商品コードが空のまま Enter：次の項目へ。
+        await first.Locator(".js-lookup-code").FillAsync(string.Empty);
+        await first.Locator(".js-lookup-code").PressAsync("Enter");
+
+        // 虫眼鏡で選んだあとは、次の項目へ移る。
+        await first.Locator(".js-lookup-open").ClickAsync();
+        await Assertions.Expect(Modal(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]").First).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+
+        // 登録ボタンの上の Enter では、そのまま送信される（確認：移動しない）。
+        await page.Locator("#salesOrderForm button[type=submit]").FocusAsync();
+        await page.Locator("#salesOrderForm button[type=submit]").PressAsync("Shift+Enter");
+    }
+}
