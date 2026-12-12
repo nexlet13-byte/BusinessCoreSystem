@@ -9,6 +9,40 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
     private static ILocator Customer(IPage page) => page.Locator(".js-customer .js-lookup-code");
 
     [Fact]
+    public async Task 伝票単位の得意先では消費税を直接入力でき入力中の位置は保たれる()
+    {
+        var page = await app.OpenAsAsync();
+
+        // C0005 の消費税の計算単位を「伝票単位」にする。
+        await page.GotoAsync(app.BaseUrl + "/Customers/Edit/5");
+        Assert.Equal("C0005", await page.Locator("[name=Code]").InputValueAsync());
+        await page.Locator(".js-tax-unit").SelectOptionAsync("2");
+        await page.Locator("form button.btn-primary[type=submit]").First.ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("/Edit/", StringComparison.Ordinal));
+
+        // 直接売上で、その得意先の商品を入力すると、消費税の調整欄が出る。
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Direct");
+        await Customer(page).FillAsync("C0005");
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).Not.ToBeEmptyAsync();
+        var row = page.Locator("#orderLines tbody tr").First;
+        await row.Locator(".js-lookup-code").FillAsync("P-1001");
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(row.Locator("input[name$='.Quantity']")).ToBeFocusedAsync();
+        await row.Locator("input[name$='.Quantity']").FillAsync("3");
+        var adjust = page.Locator(".js-tax-adjust").First;
+        await Assertions.Expect(adjust).ToBeVisibleAsync();
+
+        // 調整欄に入力中でも、合計を描き直したあとで同じ欄にカーソルが戻る。
+        await adjust.FillAsync("1");
+        await adjust.PressAsync("Tab");
+        await adjust.FocusAsync();
+        await adjust.PressSequentiallyAsync("2");
+        await page.WaitForTimeoutAsync(900);
+        await Assertions.Expect(page.Locator(".js-tax-adjust").First).ToBeFocusedAsync();
+    }
+
+    [Fact]
     public async Task 調整の行では数量と単価が固定され区分を戻すと元に戻る()
     {
         var page = await app.OpenAsAsync();
@@ -246,12 +280,50 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
         await code.FillAsync("C0003");
         await code.PressAsync("Tab");
         await Assertions.Expect(page.Locator(".js-customer .js-lookup-message")).ToContainTextAsync("取得できませんでした");
+        await page.WaitForTimeoutAsync(1500);
+    }
 
-        // コードを打ってすぐ登録を押すと、取得の完了を待ってから送信される。
-        await code.FillAsync("C0001");
+    [Fact]
+    public async Task コードを打ってすぐ登録を押すと取得の完了を待ってから送信される()
+    {
+        var page = await app.OpenAsAsync();
+        await page.RouteAsync("**/Lookup/ByCode*", async route =>
+        {
+            await Task.Delay(500);
+            await route.ContinueAsync();
+        });
+        await page.GotoAsync(app.BaseUrl + "/Receipts/Create");
+        await Customer(page).FillAsync("C0001");
         await page.Locator("#receiptLines .js-money").First.FillAsync("100");
         await page.Locator("#receiptForm button[type=submit]").ClickAsync();
         await page.WaitForURLAsync(url => url.Contains("/Receipts/Details/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 二重に送信しようとしても1回しか送られない()
+    {
+        var page = await app.OpenAsAsync();
+        var posts = 0;
+        await page.RouteAsync("**/Account/Logout", async route =>
+        {
+            if (route.Request.Method == "POST")
+            {
+                Interlocked.Increment(ref posts);
+                await Task.Delay(800);
+            }
+
+            await route.ContinueAsync();
+        });
+        await page.GotoAsync(app.BaseUrl + "/");
+        await page.EvaluateAsync("""
+            () => {
+              const form = document.querySelector("form[method='post']");
+              form.requestSubmit();
+              form.requestSubmit();
+            }
+            """);
+        await page.WaitForTimeoutAsync(1500);
+        Assert.Equal(1, posts);
     }
 
     [Fact]
