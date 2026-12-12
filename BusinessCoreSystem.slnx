@@ -6,6 +6,7 @@
     <Project Path="src/BusinessCore.Web/BusinessCore.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/BusinessCore.BrowserTests/BusinessCore.BrowserTests.csproj" />
     <Project Path="tests/BusinessCore.Domain.Tests/BusinessCore.Domain.Tests.csproj" />
     <Project Path="tests/BusinessCore.IntegrationTests/BusinessCore.IntegrationTests.csproj" />
   </Folder>

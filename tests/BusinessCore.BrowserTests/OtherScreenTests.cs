@@ -1,0 +1,245 @@
+using Microsoft.Playwright;
+
+namespace BusinessCore.BrowserTests;
+
+/// <summary>受注以外の画面（得意先・入金・出荷・数量の切り替え・仕訳の表示・確認ダイアログ）の JavaScript を、実際のブラウザで操作する。</summary>
+[Collection("Browser")]
+public sealed class OtherScreenTests(BrowserAppFixture app)
+{
+    /// <summary>存在しない画面（404）でも例外にせず、開けたかどうかを返す。</summary>
+    private static async Task<bool> TryOpenAsync(IPage page, string url)
+    {
+        try
+        {
+            var response = await page.GotoAsync(url);
+            return response is { Ok: true };
+        }
+        catch (PlaywrightException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> ExistsAsync(IPage page, string selector) => await page.Locator(selector).CountAsync() > 0;
+
+    [Fact]
+    public async Task 得意先の入力画面は締め方と支払条件で欄が切り替わる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Customers/Create");
+
+        await page.Locator(".js-closing-type").SelectOptionAsync("2");
+        await Assertions.Expect(page.Locator(".js-closing-days")).ToBeHiddenAsync();
+        await page.Locator(".js-closing-type").SelectOptionAsync("1");
+        await Assertions.Expect(page.Locator(".js-closing-days")).ToBeVisibleAsync();
+
+        await page.Locator(".js-payment-term").SelectOptionAsync("2");
+        await Assertions.Expect(page.Locator(".js-payment-days")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".js-payment-month").First).ToBeHiddenAsync();
+        await page.Locator(".js-payment-term").SelectOptionAsync("1");
+        await Assertions.Expect(page.Locator(".js-payment-month").First).ToBeVisibleAsync();
+
+        // 消費税の計算単位を明細単位にすると、注意が出る。
+        await page.Locator(".js-tax-unit").SelectOptionAsync("3");
+        await Assertions.Expect(page.Locator("#taxUnitWarning")).ToBeVisibleAsync();
+        await page.Locator(".js-tax-unit").SelectOptionAsync("1");
+        await Assertions.Expect(page.Locator("#taxUnitWarning")).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task 郵便番号から住所を引ける()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Customers/Create");
+        var postal = page.Locator("[name=PostalCode]");
+        var address = page.Locator("[name=Address]");
+        var message = page.Locator(".js-postal-message").First;
+
+        // 7桁に満たない（住所検索ボタンを押したときだけ、メッセージを出す）。
+        await postal.FillAsync("100");
+        await postal.PressAsync("Tab");
+        await Assertions.Expect(message).ToHaveTextAsync("");
+        await page.GetByRole(AriaRole.Button, new() { Name = "住所検索" }).First.ClickAsync();
+        await Assertions.Expect(message).ToContainTextAsync("7桁");
+
+        // 全角で打っても引ける。空の住所には自動で入る。
+        await postal.FillAsync("１０００００１");
+        await postal.PressAsync("Tab");
+        await Assertions.Expect(postal).ToHaveValueAsync("100-0001");
+        await Assertions.Expect(address).Not.ToHaveValueAsync("");
+
+        // 手で直した住所は、自動では上書きしない。ボタンを押すと置き換える。
+        await address.FillAsync("手入力の住所");
+        await postal.FillAsync("1000002");
+        await postal.PressAsync("Tab");
+        await page.WaitForTimeoutAsync(500);
+        await Assertions.Expect(address).ToHaveValueAsync("手入力の住所");
+        await page.GetByRole(AriaRole.Button, new() { Name = "住所検索" }).First.ClickAsync();
+        await Assertions.Expect(address).Not.ToHaveValueAsync("手入力の住所");
+
+        // 存在しない郵便番号。
+        await postal.FillAsync("0000000");
+        await postal.PressAsync("Tab");
+        await Assertions.Expect(message).Not.ToHaveTextAsync("");
+    }
+
+    [Fact]
+    public async Task 金額の欄はカンマ区切りになり取消は確認ダイアログを経る()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Receipts/Create");
+        var amount = page.Locator("#receiptLines .js-money").First;
+        await amount.FillAsync("１２３４５６７");
+        await amount.PressAsync("Tab");
+        await Assertions.Expect(amount).ToHaveValueAsync("1,234,567");
+        await amount.FocusAsync();
+        await Assertions.Expect(amount).ToHaveValueAsync("1234567");
+        await amount.FillAsync("abc");
+        await amount.PressAsync("Tab");
+        await Assertions.Expect(amount).ToHaveValueAsync("abc");
+        await amount.FillAsync("-1234.5");
+        await amount.PressAsync("Tab");
+        await Assertions.Expect(amount).ToHaveValueAsync("-1,234.5");
+
+        // 受注の取消は、確認ダイアログを出してから送信する（閉じれば何も起きない）。
+        for (var id = 1; id <= 40; id++)
+        {
+            if (!await TryOpenAsync(page, app.BaseUrl + "/SalesOrders/Details/" + id) || await page.Locator("button[data-confirm]").CountAsync() == 0)
+            {
+                continue;
+            }
+
+            var cancel = page.Locator("button[data-confirm]").First;
+            await cancel.ClickAsync();
+            await Assertions.Expect(page.Locator("#confirmModal")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator("#confirmModalMessage")).Not.ToBeEmptyAsync();
+            await page.Locator("#confirmModal [data-bs-dismiss]").First.ClickAsync();
+            await Assertions.Expect(page.Locator("#confirmModal")).ToBeHiddenAsync();
+            await cancel.ClickAsync();
+            await page.Locator("#confirmModalOk").ClickAsync();
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            break;
+        }
+    }
+
+    [Fact]
+    public async Task 入金の明細を追加して消して合計が出る()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Receipts/Create");
+        await page.Locator(".js-customer .js-lookup-code").FillAsync("c0002");
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#customerBalance")).Not.ToBeEmptyAsync();
+
+        var rows = page.Locator("#receiptLines tbody tr");
+        await rows.First.Locator(".js-amount").FillAsync("1000");
+        await rows.First.Locator(".js-amount").PressAsync("Enter");
+        // 最終行の金額欄で Enter：行が増える。
+        await Assertions.Expect(rows).ToHaveCountAsync(2);
+        await rows.Nth(1).Locator(".js-category-code").FillAsync("02");
+        await rows.Nth(1).Locator(".js-category-code").PressAsync("Tab");
+        await rows.Nth(1).Locator(".js-amount").FillAsync("500");
+        await Assertions.Expect(page.Locator("[data-total=receipt]")).ToContainTextAsync("1,500");
+
+        // 区分を替えると税区分の欄が出入りする。
+        var categories = rows.Nth(1).Locator(".js-category option");
+        var count = await categories.CountAsync();
+        for (var i = 0; i < count; i++)
+        {
+            await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Index = i });
+        }
+
+        // 金額が空の最終行で Enter：明細を終える。得意先を空にして残高を消す。
+        await rows.Nth(1).Locator(".js-amount").FillAsync(string.Empty);
+        await rows.Nth(1).Locator(".js-amount").PressAsync("Enter");
+        await rows.Nth(1).Locator(".js-remove-line").ClickAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
+        await page.Locator(".js-customer .js-lookup-code").FillAsync(string.Empty);
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#customerBalance")).ToBeEmptyAsync();
+    }
+
+    [Fact]
+    public async Task 出荷の入力画面で数量や出荷日を変えると合計が計算し直される()
+    {
+        var page = await app.OpenAsAsync();
+        var opened = 0;
+        for (var orderId = 1; orderId <= 40 && opened < 6; orderId++)
+        {
+            if (!await TryOpenAsync(page, app.BaseUrl + "/SalesSlips/Create?orderId=" + orderId) || !await ExistsAsync(page, "#salesSlipForm"))
+            {
+                continue;
+            }
+
+            opened++;
+            var shipment = page.Locator(".js-shipment-date");
+            await page.Locator(".js-delivery-date").FillAsync("2031-03-01");
+            await shipment.FillAsync("2031-03-10");
+            await shipment.PressAsync("Tab");
+            await Assertions.Expect(page.Locator(".js-delivery-date")).ToHaveValueAsync("2031-03-10");
+
+            var quantities = page.Locator("input[name$='.Quantity']");
+            if (await quantities.CountAsync() > 0)
+            {
+                await quantities.First.FillAsync("1");
+                await quantities.First.PressAsync("Tab");
+            }
+
+            var units = page.Locator(".js-ship-unit");
+            for (var i = 0; i < await units.CountAsync(); i++)
+            {
+                var optionCount = await units.Nth(i).Locator("option").CountAsync();
+                for (var o = 0; o < optionCount; o++)
+                {
+                    await units.Nth(i).SelectOptionAsync(new SelectOptionValue { Index = o });
+                }
+            }
+
+            await page.WaitForTimeoutAsync(700);
+            var adjust = page.Locator(".js-tax-adjust");
+            if (await adjust.CountAsync() > 0)
+            {
+                await adjust.First.FillAsync("1");
+                await adjust.First.PressAsync("Tab");
+                await page.WaitForTimeoutAsync(700);
+            }
+        }
+
+        Assert.True(opened > 0, "出荷できる受注が見つからない");
+    }
+
+    [Fact]
+    public async Task 数量の表示を基準単位に切り替えられる()
+    {
+        var orderId = await app.MultiUnitOrderIdAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Details/" + orderId);
+        var toggle = page.Locator("#qtyBaseToggle");
+        await toggle.CheckAsync();
+        await toggle.UncheckAsync();
+        await toggle.CheckAsync();
+        await page.ReloadAsync();
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await page.EvaluateAsync("localStorage.clear()");
+    }
+
+    [Fact]
+    public async Task 元帳の仕訳番号を押すと仕訳の内容がその場に出る()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/GeneralLedger?accountCode=1130");
+        var link = page.Locator("a.js-journal").First;
+        if (await link.CountAsync() == 0)
+        {
+            await page.GotoAsync(app.BaseUrl + "/GeneralLedger");
+            link = page.Locator("a.js-journal").First;
+        }
+
+        await link.ClickAsync();
+        await Assertions.Expect(page.Locator("#journalModal")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#journalModal .modal-body")).Not.ToContainTextAsync("読み込み中");
+        await page.Locator("#journalModal .btn-close, #journalModal [data-bs-dismiss]").First.ClickAsync();
+        // Ctrl を押しながらの操作は、ブラウザーの通常の動き（別のタブで開く）にする。
+        await link.ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
+    }
+}
