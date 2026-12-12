@@ -1,0 +1,75 @@
+using BusinessCore.Application.Reports;
+using BusinessCore.Domain.Billing;
+using BusinessCore.Infrastructure.Reports;
+
+namespace BusinessCore.IntegrationTests;
+
+/// <summary>帳票（納品書・請求書）の、項目がそろっている場合と一部ない場合の出力を確かめる。</summary>
+public class ReportRendererTests
+{
+    private static readonly byte[] Png = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    private static readonly DeliveryNoteIssuer FullIssuer =
+        new("自社", "T1234567890123", "代表取締役 山田", "100-0001", "東京都千代田区", "ビル3階", "03-0000-0000", "03-0000-0001");
+
+    private static readonly DeliveryNoteIssuer MinimalIssuer = new("自社", null, null, null, null, null, null, null);
+
+    private static IReadOnlyList<DeliveryNoteLine> Lines() =>
+    [
+        new(1, "P-1", "通常の商品", 2, "個", 100, 200, false),
+        new(2, "P-2", "軽減税率の商品", 1.5m, "kg", 50, 75, true),
+        new(3, "", "金額調整", 0, "", 0, -10, false) { IsAdjustment = true },
+    ];
+
+    private static IReadOnlyList<DeliveryNoteTax> Taxes() => [new("10%対象", 190, 19), new("8%対象", 75, 6)];
+
+    private static DeliveryNoteModel Note(DeliveryNoteIssuer issuer, DeliveryNoteSeals seals, bool full, bool qualified)
+        => new(
+            "SL-1", full ? "SO-1" : string.Empty, new DateOnly(2027, 1, 5), "C1", "得意先", "御中",
+            full ? "100-0002" : null, full ? "東京都港区" : null,
+            full ? "納入先" : null, full ? "100-0003" : null, full ? "大阪府" : null, full ? "06-0000-0000" : null,
+            issuer, full ? "担当 太郎" : null, full ? "備考です" : null, Lines(), Taxes(), 265, 25, qualified, seals);
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void 納品書は項目がそろっていてもいなくても出力できる(bool full, bool withSeals, bool qualified)
+    {
+        var seals = withSeals ? new DeliveryNoteSeals(Png, true, Png) : new DeliveryNoteSeals(null, withSeals, null);
+        var staffBoxOnly = new DeliveryNoteSeals(null, true, null);
+
+        var pdf = new DeliveryNoteRenderer().Render(Note(full ? FullIssuer : MinimalIssuer, seals, full, qualified));
+        var pdf2 = new DeliveryNoteRenderer().Render(Note(FullIssuer, staffBoxOnly, full, qualified));
+
+        Assert.Equal("%PDF"u8.ToArray(), pdf[..4]);
+        Assert.Equal("%PDF"u8.ToArray(), pdf2[..4]);
+    }
+
+    private static InvoiceModel Invoice(InvoiceTaxBasis basis, bool full, bool withReceipts)
+        => new(
+            "IV-1", new DateOnly(2027, 1, 31), full ? new DateOnly(2027, 1, 1) : null, new DateOnly(2027, 2, 28),
+            "C1", "得意先", "御中", full ? "100-0002" : null, full ? "東京都港区" : null,
+            full ? FullIssuer : MinimalIssuer, full ? "三菱UFJ 普通 1234567" : null, full ? "担当 太郎" : null,
+            1000, withReceipts ? 1000 : 0, 0, 265, 25, 290,
+            [new InvoiceModelSlip("SL-1", new DateOnly(2027, 1, 5), full ? "納入先" : null, Lines())],
+            withReceipts ? [new InvoiceModelReceipt(new DateOnly(2027, 1, 20), "振込", 1000)] : [],
+            Taxes(), basis, full ? new DeliveryNoteSeals(Png, true, Png) : new DeliveryNoteSeals(null, false, null));
+
+    [Theory]
+    [InlineData(InvoiceTaxBasis.PerInvoice, true, true)]
+    [InlineData(InvoiceTaxBasis.PerSlip, false, false)]
+    [InlineData(InvoiceTaxBasis.Other, true, false)]
+    public void 請求書は請求の種類と項目の有無に関わらず出力できる(InvoiceTaxBasis basis, bool full, bool withReceipts)
+    {
+        var renderer = new InvoiceRenderer();
+
+        var single = renderer.Render(Invoice(basis, full, withReceipts));
+        var merged = renderer.Render([Invoice(basis, full, withReceipts), Invoice(InvoiceTaxBasis.PerInvoice, !full, !withReceipts)]);
+
+        Assert.Equal("%PDF"u8.ToArray(), single[..4]);
+        Assert.Equal("%PDF"u8.ToArray(), merged[..4]);
+    }
+}
