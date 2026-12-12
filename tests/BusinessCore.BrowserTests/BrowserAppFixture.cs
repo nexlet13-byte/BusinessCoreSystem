@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using BusinessCore.Infrastructure.Persistence.Seed;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Testcontainers.MsSql;
 
@@ -57,11 +59,14 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         _factory = new ServerFactory(_connectionString);
         _factory.StartServer();
         BaseUrl = _factory.ServerAddress;
+        await _factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
 
         _playwright = await Playwright.CreateAsync();
         Browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
         {
             Headless = true,
+            // 画面を移動するたびに V8 の計測値が消えないよう、移動ごとにレンダラーを作り直す RenderDocument を無効にする。
+            Args = ["--disable-features=RenderDocument,ProactivelySwapBrowsingInstance,BackForwardCache", "--disable-site-isolation-trials"],
             Channel = Environment.GetEnvironmentVariable("BROWSER_CHANNEL"),
         });
     }
@@ -155,3 +160,7 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         }
     }
 }
+
+/// <summary>ブラウザのテストは、アプリのサーバー・ブラウザ・カバレッジを1つにまとめて使う。</summary>
+[CollectionDefinition("Browser")]
+public sealed class BrowserTestGroup : ICollectionFixture<BrowserAppFixture>;

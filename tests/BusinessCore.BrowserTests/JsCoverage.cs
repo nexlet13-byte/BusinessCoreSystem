@@ -18,7 +18,8 @@ public sealed class JsCoverage
 
     /// <summary>
     /// ページの JavaScript の計測を始める。Playwright の公開 API（.NET 版）にはカバレッジがないため、
-    /// 内部のチャンネル（Node 版の page.coverage と同じ仕組み）を呼ぶ。画面を移動しても計測は続く。
+    /// 内部のチャンネル（Node 版の page.coverage と同じ仕組み）を呼ぶ。
+    /// 画面を移動しても計測値が残るよう、ブラウザは RenderDocument を無効にして起動する（BrowserAppFixture）。
     /// </summary>
     public static async Task<IAsyncDisposable> StartAsync(IPage page, JsCoverage owner, string baseUrl)
     {
