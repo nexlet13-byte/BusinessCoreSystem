@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- カバレッジ計測の設定。dotnet test の settings オプションにこのファイルを渡し、collect に "XPlat Code Coverage" を指定して使う。 -->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <!-- 自動プロパティ（{ get; set; }）は、読み書きするだけで業務ルールがないので、行として数えない。 -->
+          <SkipAutoProps>true</SkipAutoProps>
+          <!-- 自動生成のコード（マイグレーション、LoggerMessage、正規表現のソースジェネレーターなど）は対象外。 -->
+          <ExcludeByAttribute>GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <ExcludeByFile>**/Migrations/**,**/obj/**,**/*.g.cs</ExcludeByFile>
+          <Exclude>[*Tests]*</Exclude>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
