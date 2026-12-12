@@ -35,7 +35,6 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
         await row.Locator(".js-unit-select").SelectOptionAsync(new SelectOptionValue { Label = "ケース" });
         await Assertions.Expect(row.Locator(".js-conversion")).Not.ToHaveValueAsync("");
         await row.Locator(".js-conversion").FillAsync("6");
-        await row.Locator(".js-unit-select").SelectOptionAsync(new SelectOptionValue { Index = 0 });
 
         // 2行目を追加して、区分をサンプル・値引き・金額調整に替えてみる。
         await page.Locator("#addLine").ClickAsync();
@@ -67,5 +66,28 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
 
         await page.Locator("#salesOrderForm button[type=submit]").ClickAsync();
         await page.WaitForURLAsync(url => url.Contains("/SalesOrders/Details/", StringComparison.Ordinal));
+        var orderId = page.Url[(page.Url.LastIndexOf('/') + 1)..];
+
+        // 単位が違う明細があるので、数量の表示を基準単位に切り替えられる（選んだ表示は覚えている）。
+        var toggle = page.Locator("#qtyBaseToggle");
+        await toggle.CheckAsync();
+        await page.ReloadAsync();
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await toggle.UncheckAsync();
+
+        // 出荷の入力画面：出荷数量・出荷日・単位を変えると、合計を計算し直す。
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Create?orderId=" + orderId);
+        await page.Locator(".js-delivery-date").FillAsync("2031-03-01");
+        await page.Locator(".js-shipment-date").FillAsync("2031-03-10");
+        await page.Locator(".js-shipment-date").PressAsync("Tab");
+        await Assertions.Expect(page.Locator(".js-delivery-date")).ToHaveValueAsync("2031-03-10");
+        var shipUnit = page.Locator(".js-ship-unit").First;
+        var shipQuantity = page.Locator("input[name$='.Quantity']").First;
+        await shipQuantity.FillAsync("1");
+        await shipUnit.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await shipUnit.SelectOptionAsync(new SelectOptionValue { Index = 0 });
+        await shipQuantity.FillAsync("0.333");
+        await shipUnit.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Assertions.Expect(page.Locator("#totals")).ToContainTextAsync("合計");
     }
 }
