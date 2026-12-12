@@ -1,5 +1,3 @@
-using Microsoft.Playwright;
-
 namespace BusinessCore.BrowserTests;
 
 public sealed class SmokeTests(BrowserAppFixture app) : IClassFixture<BrowserAppFixture>
@@ -11,5 +9,13 @@ public sealed class SmokeTests(BrowserAppFixture app) : IClassFixture<BrowserApp
         await page.GotoAsync(app.BaseUrl + "/Customers");
         Assert.Contains("得意先", await page.TitleAsync());
         Assert.True(await page.Locator("table tbody tr").CountAsync() > 0);
+        await page.GotoAsync(app.BaseUrl + "/Customers/Create");
+        await page.Locator("[name=PostalCode]").FillAsync("1000001");
+        await page.Locator("[name=PostalCode]").BlurAsync();
+        await page.WaitForTimeoutAsync(500);
+        await page.EvaluateAsync("1+1");
+        await page.WaitForTimeoutAsync(300);
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        await page.WaitForTimeoutAsync(300);
     }
 }

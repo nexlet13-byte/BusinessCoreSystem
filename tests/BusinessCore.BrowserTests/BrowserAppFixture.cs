@@ -28,6 +28,11 @@ public sealed class BrowserAppFixture : IAsyncLifetime
 
     public IBrowser Browser { get; private set; } = null!;
 
+    /// <summary>環境変数 JS_COVERAGE_OUT に出力先（lcov ファイル）があるときだけ、画面の JavaScript のカバレッジを集める。</summary>
+    public JsCoverage Coverage { get; } = new();
+
+    private readonly List<(IPage Page, IAsyncDisposable Handle)> _tracked = [];
+
     public async Task InitializeAsync()
     {
         var external = Environment.GetEnvironmentVariable(ExternalConnectionVariable);
@@ -66,6 +71,11 @@ public sealed class BrowserAppFixture : IAsyncLifetime
     {
         var context = await Browser.NewContextAsync(new BrowserNewContextOptions { Locale = "ja-JP" });
         var page = await context.NewPageAsync();
+        if (Environment.GetEnvironmentVariable("JS_COVERAGE_OUT") is not null)
+        {
+            _tracked.Add((page, await JsCoverage.StartAsync(page, Coverage, BaseUrl)));
+        }
+
         await page.GotoAsync(BaseUrl + "/Account/Login");
         await page.Locator($"form[action$='/Account/DemoLogin'] input[name='userName'][value='{userName}']")
             .Locator("xpath=ancestor::form").Locator("button").ClickAsync();
@@ -75,12 +85,28 @@ public sealed class BrowserAppFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        foreach (var (page, handle) in _tracked)
+        {
+            if (!page.IsClosed)
+            {
+                await handle.DisposeAsync();
+            }
+        }
+
+        var coverageOut = Environment.GetEnvironmentVariable("JS_COVERAGE_OUT");
+        if (coverageOut is not null)
+        {
+            var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/BusinessCore.Web/wwwroot/js"));
+            await File.WriteAllTextAsync(coverageOut, Coverage.ToLcov(dir));
+        }
+
         if (Browser is not null)
         {
             await Browser.DisposeAsync();
         }
 
         _playwright?.Dispose();
+
         _factory?.Dispose();
 
         if (_container is not null)
@@ -119,7 +145,8 @@ public sealed class BrowserAppFixture : IAsyncLifetime
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            // 静的ファイル（wwwroot）をブラウザへ正しく配るため、Development で起動する（Testing では Content-Type が付かず、スクリプトが動かない）。
+            builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:BusinessCore", _connectionString);
             builder.UseSetting("Database:MigrateOnStartup", "true");
             builder.UseSetting("Database:SeedSampleData", "true");
