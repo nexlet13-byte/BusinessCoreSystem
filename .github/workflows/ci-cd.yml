@@ -31,9 +31,43 @@ jobs:
       - name: ビルド（警告もエラー扱い）
         run: dotnet build --no-restore --configuration Release
 
-      # 結合テストは Testcontainers で SQL Server 2022 のコンテナを起動する（ubuntu ランナーには Docker がある）
+      # 画面のテスト（Playwright）で使うブラウザ。ビルド後に、テストプロジェクトのスクリプトで入れる
+      - name: ブラウザの準備（Playwright）
+        run: pwsh tests/BusinessCore.BrowserTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+      # 結合テストと画面のテストは Testcontainers で SQL Server 2022 のコンテナを起動する（ubuntu ランナーには Docker がある）
+      # 画面の JavaScript のカバレッジは JS_COVERAGE_OUT に lcov で出力される
       - name: テスト
-        run: dotnet test --no-build --configuration Release --logger "trx;LogFilePrefix=results" --collect "XPlat Code Coverage" --results-directory TestResults
+        env:
+          JS_COVERAGE_OUT: ${{ github.workspace }}/TestResults/js.lcov
+        run: |
+          mkdir -p TestResults
+          dotnet test --no-build --configuration Release --settings coverage.runsettings --logger "trx;LogFilePrefix=results" --collect "XPlat Code Coverage" --results-directory TestResults
+
+      - name: カバレッジの集計
+        if: always()
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.6.3
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          reportgenerator "-reports:TestResults/**/coverage.cobertura.xml;TestResults/js.lcov" "-targetdir:CoverageReport" "-reporttypes:MarkdownSummaryGithub;TextSummary;Html" "-assemblyfilters:+BusinessCore.*;-*Tests" "-classfilters:-*Migrations*"
+          echo "## カバレッジ（C# と画面の JavaScript の合計）" >> "$GITHUB_STEP_SUMMARY"
+          cat CoverageReport/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      # 行のカバレッジ（C0）が下限を下回ったら失敗にする
+      - name: カバレッジの下限チェック
+        run: |
+          line=$(grep -oP 'Line coverage: \K[0-9.]+' CoverageReport/Summary.txt)
+          echo "行のカバレッジ: ${line}%（下限 ${MIN_LINE}%）"
+          awk -v v="$line" -v m="$MIN_LINE" 'BEGIN { exit (v + 0 >= m + 0) ? 0 : 1 }'
+        env:
+          MIN_LINE: 90
+
+      - name: カバレッジレポートの保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: CoverageReport
 
       - name: テスト結果の保存
         if: always()
