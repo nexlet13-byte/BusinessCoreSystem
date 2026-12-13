@@ -7,8 +7,15 @@ using Microsoft.EntityFrameworkCore;
 namespace BusinessCore.Application.Masters;
 
 /// <summary>マスタを無効にする・有効に戻す（論理削除）。データは消さない。</summary>
+/// <param name="db">データベース。</param>
 public sealed class ActivationService(IAppDbContext db)
 {
+    /// <summary>マスタの有効・無効を切り替える。</summary>
+    /// <typeparam name="T">マスタの型。</typeparam>
+    /// <param name="id">マスタの Id。</param>
+    /// <param name="active">有効にするなら true。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task SetActiveAsync<T>(int id, bool active, CancellationToken ct = default)
         where T : AuditableEntity, IActivatable
     {

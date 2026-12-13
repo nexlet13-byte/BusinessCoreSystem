@@ -13,6 +13,13 @@ namespace BusinessCore.Application.Billing;
 /// <summary>締める前の確認の1行。</summary>
 /// <param name="Warning">締日でない日付で1社だけ締める場合などの注意。</param>
 /// <param name="Blocked">締められない理由。</param>
+/// <param name="CustomerId">請求先の Id。</param>
+/// <param name="Code">得意先コード。</param>
+/// <param name="Name">得意先名。</param>
+/// <param name="ScheduleLabel">締日の表示。</param>
+/// <param name="SlipCount">対象の売上伝票の枚数。</param>
+/// <param name="Summary">締めの計算結果。</param>
+/// <param name="DueDate">入金予定日。</param>
 public sealed record ClosingCandidate(
     int CustomerId, string Code, string Name, string ScheduleLabel, int SlipCount, ClosingSummary Summary,
     DateOnly DueDate, string? Warning, string? Blocked);
@@ -21,8 +28,15 @@ public sealed record ClosingCandidate(
 /// 請求締め（繰越方式）。締日が合う請求先をまとめて締めるのが基本で、1社だけを指定して締めることもできる。
 /// 締めは1回の保存でまとめて反映する（途中で失敗したら、どの請求書も作らない）。
 /// </summary>
+/// <param name="db">データベース。</param>
+/// <param name="numbers">伝票番号の採番。</param>
 public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator numbers)
 {
+    /// <summary>締める前の確認の一覧を作る。</summary>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="customerCode">1社だけ締める場合の得意先コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>締めの候補。</returns>
     public async Task<IReadOnlyList<ClosingCandidate>> PreviewAsync(
         DateOnly closingDate, string? customerCode, CancellationToken ct = default)
     {
@@ -78,6 +92,10 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
     }
 
     /// <summary>指定した請求先を締め、作った請求書の Id を返す。</summary>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="customerIds">締める請求先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>作った請求書の Id。</returns>
     public async Task<IReadOnlyList<int>> CloseAsync(
         DateOnly closingDate, IReadOnlyCollection<int> customerIds, CancellationToken ct = default)
     {
@@ -165,6 +183,10 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
     }
 
     /// <summary>締めを取り消す。取り消せるのは、その請求先の一番新しい請求書だけ。</summary>
+    /// <param name="invoiceId">請求書の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task CancelAsync(int invoiceId, string rowVersion, CancellationToken ct = default)
     {
         var invoice = await db.Invoices
@@ -189,20 +211,39 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         await SaveAsync(ct);
     }
 
+    /// <summary>締めの計算に使う会社の設定と休日。</summary>
+    /// <param name="Company">自社情報。</param>
+    /// <param name="Calendar">営業日の判定。</param>
     private sealed record Context(CompanyProfile? Company, WorkingDayCalendar Calendar)
     {
+        /// <summary>得意先の消費税の端数処理を返す。</summary>
+        /// <param name="customer">得意先。</param>
+        /// <returns>端数処理方法。</returns>
         public Domain.Tax.RoundingMode Rounding(Customer customer) => TradeSettings.Resolve(Company, customer).TaxRounding;
 
+        /// <summary>得意先の入金予定日を返す。</summary>
+        /// <param name="customer">得意先。</param>
+        /// <param name="closingDate">締日。</param>
+        /// <returns>休日を調整した入金予定日。</returns>
         public DateOnly DueDate(Customer customer, DateOnly closingDate)
             => customer.PaymentDueDateFor(closingDate, Calendar, Company?.HolidayAdjustment ?? HolidayAdjustment.Next);
     }
 
+    /// <summary>会社の設定と休日を読み込む。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>締めの計算に使う情報。</returns>
     private async Task<Context> LoadContextAsync(CancellationToken ct)
         => new(
             await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct),
             new WorkingDayCalendar(await db.Holidays.AsNoTracking().Select(h => h.Date).ToListAsync(ct)));
 
     /// <summary>締日までの、まだ請求していない売上（請求日で判定。赤伝を含む）と入金（取消を含む）。</summary>
+    /// <param name="slips">売上伝票の問い合わせ。</param>
+    /// <param name="receipts">入金の問い合わせ。</param>
+    /// <param name="customerId">請求先の Id。</param>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>締めの対象の売上と入金。</returns>
     private static async Task<(List<SalesSlip> Slips, List<Receipt> Receipts)> TargetAsync(
         IQueryable<SalesSlip> slips, IQueryable<Receipt> receipts, int customerId, DateOnly closingDate, CancellationToken ct)
         => (
@@ -216,12 +257,20 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
                 .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
                 .ToListAsync(ct));
 
+    /// <summary>請求先の一番新しい請求書を返す。</summary>
+    /// <param name="customerId">請求先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="tracking">変更を追跡するか。</param>
+    /// <returns>請求書（なければ null）。</returns>
     private Task<Invoice?> LastInvoiceAsync(int customerId, CancellationToken ct, bool tracking = false)
         => (tracking ? db.Invoices : db.Invoices.AsNoTracking())
             .Where(i => i.CustomerId == customerId && i.Status == InvoiceStatus.Issued)
             .OrderByDescending(i => i.ClosingDate).ThenByDescending(i => i.InvoiceNumber)
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>請求の変更を保存し、同時更新や二重の締めを分かるエラーにする。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SaveAsync(CancellationToken ct)
     {
         try

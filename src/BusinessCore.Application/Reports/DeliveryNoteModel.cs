@@ -1,10 +1,27 @@
 namespace BusinessCore.Application.Reports;
 
 /// <summary>帳票の発行者欄（会社）。</summary>
+/// <param name="Name">会社名。</param>
+/// <param name="RegistrationNumber">登録番号（適格請求書でない場合は null）。</param>
+/// <param name="Representative">代表者の役職と氏名。</param>
+/// <param name="PostalCode">郵便番号。</param>
+/// <param name="Address">住所。</param>
+/// <param name="Address2">住所の2行目。</param>
+/// <param name="Phone">電話番号。</param>
+/// <param name="Fax">FAX番号。</param>
 public sealed record DeliveryNoteIssuer(
     string Name, string? RegistrationNumber, string? Representative, string? PostalCode, string? Address, string? Address2,
     string? Phone, string? Fax);
 
+/// <summary>帳票の明細の1行。</summary>
+/// <param name="LineNo">行番号。</param>
+/// <param name="ProductCode">商品コード。</param>
+/// <param name="ProductName">品名。</param>
+/// <param name="Quantity">数量。</param>
+/// <param name="Unit">単位。</param>
+/// <param name="UnitPrice">単価。</param>
+/// <param name="Amount">金額。</param>
+/// <param name="IsReducedRate">軽減税率の対象か。</param>
 public sealed record DeliveryNoteLine(
     int LineNo, string ProductCode, string ProductName, decimal Quantity, string Unit, decimal UnitPrice, decimal Amount,
     bool IsReducedRate)
@@ -13,13 +30,40 @@ public sealed record DeliveryNoteLine(
     public bool IsAdjustment { get; init; }
 }
 
+/// <summary>帳票の税率ごとの金額。</summary>
+/// <param name="Label">税率の表示名。</param>
+/// <param name="AmountExcludingTax">税抜金額。</param>
+/// <param name="TaxAmount">消費税額。</param>
 public sealed record DeliveryNoteTax(string Label, decimal AmountExcludingTax, decimal TaxAmount);
 
 /// <summary>印影欄。<paramref name="StaffBox"/> が true なら担当者印の枠を出す（画像がなければ空欄）。</summary>
+/// <param name="Company">社印の画像。</param>
+/// <param name="StaffBox">担当者印の枠を出すか。</param>
+/// <param name="Staff">担当者印の画像。</param>
 public sealed record DeliveryNoteSeals(byte[]? Company, bool StaffBox, byte[]? Staff);
 
 /// <summary>納品書・納品書（控）・受領書に印字する内容。</summary>
 /// <param name="IsQualifiedInvoice">消費税の計算単位が「伝票」の場合、納品書が適格請求書になる。</param>
+/// <param name="SlipNumber">伝票番号。</param>
+/// <param name="OrderNumber">受注番号。</param>
+/// <param name="ShipmentDate">帳票に印字する日付（納品日）。</param>
+/// <param name="CustomerCode">得意先コード。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="Honorific">敬称。</param>
+/// <param name="CustomerPostalCode">得意先の郵便番号。</param>
+/// <param name="CustomerAddress">得意先の住所。</param>
+/// <param name="DeliveryName">納入先名。</param>
+/// <param name="DeliveryPostalCode">納入先の郵便番号。</param>
+/// <param name="DeliveryAddress">納入先の住所。</param>
+/// <param name="DeliveryPhone">納入先の電話番号。</param>
+/// <param name="Issuer">発行者。</param>
+/// <param name="StaffName">担当者名。</param>
+/// <param name="Note">備考。</param>
+/// <param name="Lines">明細。</param>
+/// <param name="Taxes">税率ごとの金額。</param>
+/// <param name="AmountExcludingTax">税抜の合計。</param>
+/// <param name="TaxAmount">消費税の合計。</param>
+/// <param name="Seals">印影。</param>
 public sealed record DeliveryNoteModel(
     string SlipNumber, string OrderNumber, DateOnly ShipmentDate,
     string CustomerCode, string CustomerName, string Honorific, string? CustomerPostalCode, string? CustomerAddress,
@@ -28,11 +72,15 @@ public sealed record DeliveryNoteModel(
     IReadOnlyList<DeliveryNoteLine> Lines, IReadOnlyList<DeliveryNoteTax> Taxes,
     decimal AmountExcludingTax, decimal TaxAmount, bool IsQualifiedInvoice, DeliveryNoteSeals Seals)
 {
+    /// <summary>税込の合計。</summary>
     public decimal AmountIncludingTax => AmountExcludingTax + TaxAmount;
 }
 
 /// <summary>納品書の PDF を作る。描画ライブラリはインフラ側にある。</summary>
 public interface IDeliveryNoteRenderer
 {
+    /// <summary>納品書を PDF にする。</summary>
+    /// <param name="model">納品書の内容。</param>
+    /// <returns>PDF のバイト列。</returns>
     byte[] Render(DeliveryNoteModel model);
 }

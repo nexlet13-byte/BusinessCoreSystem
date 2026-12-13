@@ -14,10 +14,21 @@ namespace BusinessCore.Application.Sales;
 /// <summary>
 /// 出荷・売上の登録と取消。1つの操作（受注残の更新、伝票、仕訳）は1回の保存でまとめて反映する。
 /// </summary>
+/// <param name="db">データベース。</param>
+/// <param name="numbers">伝票番号の採番。</param>
+/// <param name="timeProvider">現在時刻の提供元。</param>
+/// <param name="journals">仕訳の照会。</param>
+/// <param name="lineSpecs">明細の組み立て。</param>
+/// <param name="currentUser">ログイン中のユーザー。</param>
+/// <param name="submissions">二重登録の防止。</param>
 public sealed class SalesSlipService(
     IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, JournalService journals,
     LineSpecBuilder lineSpecs, ICurrentUser currentUser, SubmissionGuard submissions)
 {
+    /// <summary>出荷・売上伝票を検索する。</summary>
+    /// <param name="search">検索条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public Task<PagedResult<SalesSlipListItem>> SearchAsync(SalesSlipSearch search, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(search);
@@ -73,12 +84,17 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>一覧を開いたときの検索条件。出荷日は1ヵ月前から当日まで。</summary>
+    /// <returns> 検索条件。</returns>
     public SalesSlipSearch DefaultSearch()
     {
         var today = timeProvider.Today();
         return new SalesSlipSearch(From: today.AddMonths(-1), To: today);
     }
 
+    /// <summary>受注番号から受注の Id を返す。</summary>
+    /// <param name="orderNumber">受注番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注の Id。</returns>
     public async Task<int> FindOrderIdAsync(string orderNumber, CancellationToken ct = default)
     {
         var number = MasterLookupService.NormalizeCode(orderNumber);
@@ -87,6 +103,9 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>出荷の画面の内容と初期値。受注残のすべてを出荷する状態にする。</summary>
+    /// <param name="orderId">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>出荷できる内容と入力の初期値。</returns>
     public async Task<(ShipSource Source, SalesSlipInput Input)> PrepareAsync(int orderId, CancellationToken ct = default)
     {
         var order = await FindOrderAsync(db.SalesOrders.AsNoTracking(), orderId, ct);
@@ -118,6 +137,8 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>受注残のすべてを出荷する初期値。受注の単位で端数なく表せればその単位、表せなければ基準単位。</summary>
+    /// <param name="line">出荷できる受注の行。</param>
+    /// <returns>出荷する行の初期値。</returns>
     private static ShipLineInput DefaultShipLine(ShipSourceLine line)
     {
         var inOrderUnit = line.RemainingQuantity / line.ConversionQuantity;
@@ -126,10 +147,17 @@ public sealed class SalesSlipService(
             : new ShipLineInput { OrderLineNo = line.OrderLineNo, Quantity = line.RemainingQuantity, Unit = line.BaseUnit };
     }
 
+    /// <summary>出荷の画面に表示する受注の内容を返す。</summary>
+    /// <param name="orderId">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注の内容。</returns>
     public async Task<ShipSource> GetSourceAsync(int orderId, CancellationToken ct = default)
         => await GetSourceAsync(await FindOrderAsync(db.SalesOrders.AsNoTracking(), orderId, ct), ct);
 
     /// <summary>入力中の出荷数量から合計を計算する（画面のプレビュー用）。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>合計と税額。</returns>
     public async Task<SalesOrderTotals> PreviewAsync(SalesSlipInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -156,6 +184,10 @@ public sealed class SalesSlipService(
         return new SalesOrderTotals(SalesTax.Calculate(lines, order.Settings, Entered(input)), order.Settings);
     }
 
+    /// <summary>出荷を登録する（基準によっては売上も計上する）。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票の Id。</returns>
     public async Task<int> CreateAsync(SalesSlipInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -204,13 +236,21 @@ public sealed class SalesSlipService(
         return await submissions.SaveAsync(() => SaveAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
     }
 
+    /// <summary>直接売上で選べる区分を返す。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
     public Task<IReadOnlyList<Domain.Masters.LineCategory>> LineCategoriesAsync(CancellationToken ct = default)
         => lineSpecs.CategoriesAsync(Domain.Masters.SlipKind.Sales, ct);
 
+    /// <summary>直接売上の画面の初期値を作る。</summary>
+    /// <returns>入力内容。</returns>
     public DirectSaleInput NewDirectInput()
         => new() { SalesDate = timeProvider.Today(), Lines = [new SalesOrderLineInput()] };
 
     /// <summary>直接売上の入力中の合計（画面のプレビュー用）。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>合計と税額。</returns>
     public async Task<SalesOrderTotals> PreviewDirectAsync(DirectSaleInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -225,6 +265,10 @@ public sealed class SalesSlipService(
     /// 直接売上の請求先。ふつうは得意先の請求先。ただし、請求先を付ける前に得意先自身へ請求した伝票だけを元伝票に指定した調整で、
     /// 得意先がまだ請求先として残高を持っている間は、得意先自身にする（調整が元の伝票と同じ売掛金に入るように）。
     /// </summary>
+    /// <param name="customer">得意先。</param>
+    /// <param name="relatedSlipNumbers">調整の元の伝票番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求先の得意先の Id。</returns>
     private async Task<int> BillingIdForAsync(Domain.Masters.Customer customer, IEnumerable<string?> relatedSlipNumbers, CancellationToken ct)
     {
         var normal = customer.BillingCustomerId ?? customer.Id;
@@ -239,6 +283,10 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>調整の行の元伝票番号は、同じ請求先の伝票だけを指定できる。</summary>
+    /// <param name="slipNumbers">元伝票番号。</param>
+    /// <param name="billingCustomerId">請求先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task CheckRelatedSlipsAsync(IEnumerable<string?> slipNumbers, int billingCustomerId, CancellationToken ct)
     {
         foreach (var number in slipNumbers.OfType<string>().Distinct())
@@ -251,6 +299,9 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>直接売上を登録して、売上日で計上する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票の Id。</returns>
     public async Task<int> CreateDirectAsync(DirectSaleInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -285,6 +336,9 @@ public sealed class SalesSlipService(
             () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
     }
 
+    /// <summary>請求日が計上日より前でないかを確かめる。</summary>
+    /// <param name="billingDate">請求日の指定。</param>
+    /// <param name="salesDate">計上日。</param>
     private static void CheckBillingDate(DateOnly? billingDate, DateOnly salesDate)
     {
         if (billingDate < salesDate)
@@ -294,6 +348,11 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>未請求の伝票の請求日を変える。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="date">新しい請求日。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task ChangeBillingDateAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips, id, ct);
@@ -303,6 +362,10 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>得意先に請求先があれば請求先の設定、なければ得意先と会社の設定。</summary>
+    /// <param name="customer">得意先（未選択は null）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="ownSettings">true なら請求先の設定を使わず、得意先自身の設定にする。</param>
+    /// <returns>税と端数処理の設定。</returns>
     private async Task<Domain.Masters.TradeSettings> SettingsForAsync(
         Domain.Masters.Customer? customer, CancellationToken ct, bool ownSettings = false)
     {
@@ -314,6 +377,11 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>検収基準の出荷を、検収日で売上に計上する。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="acceptanceDate">検収日。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task AcceptAsync(int id, DateOnly acceptanceDate, string rowVersion, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips, id, ct);
@@ -323,6 +391,11 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>計上済みの伝票を赤伝で取り消す。戻り値は赤伝の Id。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="date">赤伝の日付。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>赤伝の Id。</returns>
     public async Task<int> ReverseAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips, id, ct);
@@ -346,6 +419,9 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>訂正の画面の初期値（現在の明細）。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票の詳細と訂正の入力の初期値。</returns>
     public async Task<(SalesSlipDetail Detail, SlipCorrectionInput Input)> PrepareCorrectionAsync(int id, CancellationToken ct = default)
     {
         var detail = await GetDetailAsync(id, ct);
@@ -375,6 +451,10 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>請求前の伝票を訂正する（赤伝と訂正後の伝票を作る）。戻り値は訂正後の伝票の Id。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="input">訂正内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>訂正後の伝票の Id。</returns>
     public async Task<int> CorrectAsync(int id, SlipCorrectionInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -407,6 +487,10 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>未検収の出荷を取り消して、受注残に戻す。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task CancelShipmentAsync(int id, string rowVersion, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips, id, ct);
@@ -421,6 +505,10 @@ public sealed class SalesSlipService(
         await SaveAsync(ct);
     }
 
+    /// <summary>伝票の詳細を返す。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>詳細。</returns>
     public async Task<SalesSlipDetail> GetDetailAsync(int id, CancellationToken ct = default)
     {
         var slip = await FindAsync(db.SalesSlips.AsNoTracking(), id, ct);
@@ -448,6 +536,9 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>受注の画面に出す、その受注の出荷・売上伝票。</summary>
+    /// <param name="orderId">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票の一覧。</returns>
     public async Task<IReadOnlyList<SalesSlipListItem>> ListByOrderAsync(int orderId, CancellationToken ct = default)
         => await (
             from s in db.SalesSlips.AsNoTracking()
@@ -460,11 +551,19 @@ public sealed class SalesSlipService(
                 s.AmountExcludingTax, s.TaxAmount, s.Status, s.ReversalOfId != null))
             .ToListAsync(ct);
 
+    /// <summary>条件に一致する伝票への参照を返す。</summary>
+    /// <param name="predicate">条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>参照（なければ null）。</returns>
     private Task<SlipReference?> ReferenceAsync(System.Linq.Expressions.Expression<Func<SalesSlip, bool>> predicate, CancellationToken ct)
         => db.SalesSlips.AsNoTracking().Where(predicate)
             .Select(s => new SlipReference(s.Id, s.SlipNumber))
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>受注から出荷の画面に表示する内容を作る。</summary>
+    /// <param name="order">受注。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注の内容。</returns>
     private async Task<ShipSource> GetSourceAsync(SalesOrder order, CancellationToken ct)
     {
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
@@ -488,6 +587,9 @@ public sealed class SalesSlipService(
     /// 行ごとに、出荷で選べる単位（受注の単位、基準単位、商品に登録した単位）。
     /// 単価は、受注の単価を基準単位あたりに直して換算数量を掛けた値（小数3桁）。
     /// </summary>
+    /// <param name="order">受注。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注の行番号ごとの選べる単位。</returns>
     private async Task<Dictionary<int, IReadOnlyList<UnitOption>>> UnitOptionsAsync(SalesOrder order, CancellationToken ct)
     {
         var productIds = order.Lines.Select(l => l.ProductId).OfType<int>().ToList();
@@ -507,7 +609,11 @@ public sealed class SalesSlipService(
     }
 
     /// <summary>入力した単位を、受注と違う単位で出荷する行の指定にする。受注と同じ単位は含めない。</summary>
+    /// <param name="order">受注。</param>
+    /// <param name="lines">入力した出荷の行。</param>
+    /// <param name="options">受注の行番号ごとの選べる単位。</param>
     /// <param name="strict">true なら選べない単位をエラーにする（プレビューでは無視する）。</param>
+    /// <returns>受注の行番号ごとの出荷の単位。</returns>
     private static Dictionary<int, ShipmentUnit> ShipUnits(
         SalesOrder order, IReadOnlyList<ShipLineInput> lines, Dictionary<int, IReadOnlyList<UnitOption>> options, bool strict)
     {
@@ -541,6 +647,10 @@ public sealed class SalesSlipService(
     /// <summary>
     /// 売上を計上して仕訳を作る：借方 売掛金（税込）／貸方 売上（税抜）、仮受消費税。
     /// </summary>
+    /// <param name="slip">伝票。</param>
+    /// <param name="salesDate">計上日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task PostAsync(SalesSlip slip, DateOnly salesDate, CancellationToken ct)
     {
         var accounts = await SalesAccountsAsync(ct);
@@ -549,6 +659,9 @@ public sealed class SalesSlipService(
         slip.Post(salesDate, posted => SalesJournal(posted, journalNumber, salesDate, accounts));
     }
 
+    /// <summary>売上の仕訳で使う勘定科目の Id を読み込む。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>勘定科目コードと Id。</returns>
     private async Task<Dictionary<string, int>> SalesAccountsAsync(CancellationToken ct)
     {
         string[] codes = [SystemAccountCodes.AccountsReceivable, SystemAccountCodes.Sales, SystemAccountCodes.ProvisionalTaxReceived];
@@ -557,6 +670,12 @@ public sealed class SalesSlipService(
             .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
     }
 
+    /// <summary>売上の仕訳を作る。</summary>
+    /// <param name="posted">計上した伝票。</param>
+    /// <param name="number">仕訳番号。</param>
+    /// <param name="date">計上日。</param>
+    /// <param name="accounts">勘定科目コードと Id。</param>
+    /// <returns>仕訳。</returns>
     private static JournalEntry SalesJournal(
         SalesSlip posted, string number, DateOnly date, Dictionary<string, int> accounts)
         => JournalEntry.Create(
@@ -567,28 +686,50 @@ public sealed class SalesSlipService(
                 JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], posted.TaxAmount),
             ]);
 
+    /// <summary>出荷の入力から手入力の消費税をまとめる。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <returns>税区分ごとの消費税額。</returns>
     private static Dictionary<TaxCategory, decimal> Entered(SalesSlipInput input) => Entered(input.TaxAdjustments);
 
+    /// <summary>手入力の消費税を税区分ごとにまとめる。</summary>
+    /// <param name="adjustments">入力された消費税額。</param>
+    /// <returns>税区分ごとの消費税額。</returns>
     private static Dictionary<TaxCategory, decimal> Entered(IEnumerable<TaxAdjustmentInput> adjustments)
         => adjustments
             .Where(a => a.TaxAmount.HasValue)
             .GroupBy(a => a.TaxCategory)
             .ToDictionary(g => g.Key, g => g.Last().TaxAmount!.Value);
 
+    /// <summary>明細を含めて受注を読み込む。</summary>
+    /// <param name="query">受注の問い合わせ。</param>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注。</returns>
     private static async Task<SalesOrder> FindOrderAsync(IQueryable<SalesOrder> query, int id, CancellationToken ct)
         => await query.Include(o => o.Lines).Include(o => o.TaxAdjustments).SingleOrDefaultAsync(o => o.Id == id, ct)
             ?? throw NotFoundException.For<SalesOrder>(id);
 
+    /// <summary>明細と税と仕訳を含めて伝票を読み込む。</summary>
+    /// <param name="query">伝票の問い合わせ。</param>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票。</returns>
     private static async Task<SalesSlip> FindAsync(IQueryable<SalesSlip> query, int id, CancellationToken ct)
         => await query.Include(s => s.Lines).Include(s => s.Taxes).Include(s => s.JournalEntry!).ThenInclude(j => j.Lines)
             .SingleOrDefaultAsync(s => s.Id == id, ct)
             ?? throw NotFoundException.For<SalesSlip>(id);
 
+    /// <summary>画面を開いた時点の行バージョンを設定する。</summary>
+    /// <param name="slip">伝票。</param>
+    /// <param name="rowVersion">行バージョン。</param>
     private void SetRowVersion(SalesSlip slip, string? rowVersion)
     {
         db.SetOriginalRowVersion(slip, rowVersion);
     }
 
+    /// <summary>変更を保存し、同時更新は分かるエラーにする。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SaveAsync(CancellationToken ct)
     {
         try

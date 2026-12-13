@@ -13,6 +13,9 @@ namespace BusinessCore.Application.Billing;
 /// </summary>
 internal static class BillingCustomers
 {
+    /// <summary>請求先として扱う得意先の問い合わせを作る。</summary>
+    /// <param name="db">データベース。</param>
+    /// <returns>得意先の問い合わせ。</returns>
     public static IQueryable<Customer> Query(IAppDbContext db)
         => db.Customers.Where(c => c.BillingCustomerId == null
             || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.BillingDate != null
@@ -24,6 +27,11 @@ internal static class BillingCustomers
                 where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == c.Id
                 select line.Debit - line.Credit).Sum() != 0);
 
+    /// <summary>指定した得意先が請求先として扱われるかを返す。</summary>
+    /// <param name="db">データベース。</param>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求先なら true。</returns>
     public static Task<bool> IsBillingCustomerAsync(IAppDbContext db, int customerId, CancellationToken ct)
         => Query(db).AnyAsync(c => c.Id == customerId, ct);
 }

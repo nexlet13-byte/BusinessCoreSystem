@@ -13,54 +13,93 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
 
+/// <summary>入金の登録の入力。</summary>
 public sealed class ReceiptInput
 {
     /// <summary>登録画面ごとの送信番号。同じ番号の2回目の送信は、二重に登録しない。</summary>
     public Guid? SubmissionToken { get; set; }
 
+    /// <summary>請求先の得意先の Id。</summary>
     [Display(Name = "請求先")]
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }
 
+    /// <summary>入金日。</summary>
     [Display(Name = "入金日")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [DataType(DataType.Date)]
     public DateOnly? ReceiptDate { get; set; }
 
+    /// <summary>備考。</summary>
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 
+    /// <summary>入金の明細。</summary>
     public List<ReceiptLineInput> Lines { get; set; } = [];
 }
 
+/// <summary>入金の明細1行分の入力。</summary>
 public sealed class ReceiptLineInput
 {
+    /// <summary>区分の Id。</summary>
     [Display(Name = "区分")]
     public int? LineCategoryId { get; set; }
 
+    /// <summary>金額。</summary>
     [Display(Name = "金額")]
     [Range(typeof(decimal), "-999999999999", "999999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Amount { get; set; }
 
+    /// <summary>税区分（値引き・売上割引）。</summary>
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
+    /// <summary>摘要。</summary>
     [Display(Name = "摘要")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 }
 
+/// <summary>入金一覧の1行。</summary>
+/// <param name="Id">主キー。</param>
+/// <param name="ReceiptNumber">入金番号。</param>
+/// <param name="ReceiptDate">入金日。</param>
+/// <param name="CustomerCode">得意先コード。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="Categories">区分の名称の一覧。</param>
+/// <param name="Total">合計。</param>
+/// <param name="InvoiceNumber">載せた請求書の番号。</param>
+/// <param name="IsReversed">取り消されたか。</param>
+/// <param name="IsReversal">取消の伝票か。</param>
 public sealed record ReceiptListItem(
     int Id, string ReceiptNumber, DateOnly ReceiptDate, string CustomerCode, string CustomerName, string Categories,
     decimal Total, string? InvoiceNumber, bool IsReversed, bool IsReversal);
 
+/// <summary>入金の詳細。</summary>
+/// <param name="Receipt">入金。</param>
+/// <param name="CustomerCode">得意先コード。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="InvoiceNumber">載せた請求書の番号。</param>
+/// <param name="Journal">仕訳。</param>
+/// <param name="RowVersion">行バージョン。</param>
 public sealed record ReceiptDetail(
     Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion);
 
 /// <summary>入金の登録と取消。仕訳を自動で作る。</summary>
+/// <param name="db">データベース。</param>
+/// <param name="numbers">伝票番号の採番。</param>
+/// <param name="journals">仕訳の照会。</param>
+/// <param name="submissions">二重登録の防止。</param>
 public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator numbers, JournalService journals, SubmissionGuard submissions)
 {
+    /// <summary>入金を検索する。</summary>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="from">入金日の開始。</param>
+    /// <param name="to">入金日の終了。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public async Task<PagedResult<ReceiptListItem>> SearchAsync(
         string? customerCode, DateOnly? from, DateOnly? to, int page, CancellationToken ct = default)
     {
@@ -107,12 +146,18 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     }
 
     /// <summary>入金で選べる区分（コード順）。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
     public async Task<IReadOnlyList<LineCategory>> CategoriesAsync(CancellationToken ct = default)
         => await db.LineCategories.AsNoTracking()
             .Where(c => c.SlipKind == SlipKind.Receipt && c.IsActive)
             .OrderBy(c => c.Code)
             .ToListAsync(ct);
 
+    /// <summary>入金を登録して仕訳を作る。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>登録した入金の Id。</returns>
     public async Task<int> CreateAsync(ReceiptInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -155,6 +200,11 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     }
 
     /// <summary>入金を取り消す。戻り値は取消伝票の Id。</summary>
+    /// <param name="id">入金の Id。</param>
+    /// <param name="date">取消の日付。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>取消伝票の Id。</returns>
     public async Task<int> ReverseAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
     {
         var receipt = await FindAsync(db.Receipts, id, ct);
@@ -178,6 +228,10 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         return red.Id;
     }
 
+    /// <summary>入金の詳細を返す。</summary>
+    /// <param name="id">入金の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>詳細。</returns>
     public async Task<ReceiptDetail> GetDetailAsync(int id, CancellationToken ct = default)
     {
         var receipt = await FindAsync(db.Receipts.AsNoTracking(), id, ct);
@@ -191,6 +245,9 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// 入金の仕訳。借方は明細の区分ごとの科目、貸方は売掛金。
     /// 値引きと売上割引は、含まれる消費税を仮受消費税の戻しに分ける。多く受け取った入金差額は雑収入にする。
     /// </summary>
+    /// <param name="receipt">入金。</param>
+    /// <param name="accounts">勘定科目コードと Id。</param>
+    /// <returns>仕訳の行。</returns>
     private static List<JournalLine> JournalLines(Receipt receipt, Dictionary<string, int> accounts)
     {
         var lines = new List<JournalLine>();
@@ -210,6 +267,9 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         return lines;
     }
 
+    /// <summary>区分の扱いから、借方の勘定科目を決める。</summary>
+    /// <param name="behavior">区分の扱い。</param>
+    /// <returns>勘定科目コード。</returns>
     private static string DebitAccount(LineBehavior behavior) => behavior switch
     {
         // 他人が振り出した小切手は現金。
@@ -226,6 +286,11 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         _ => throw new ArgumentOutOfRangeException(nameof(behavior), behavior, null),
     };
 
+    /// <summary>明細と仕訳を含めて入金を読み込む。</summary>
+    /// <param name="query">入金の問い合わせ。</param>
+    /// <param name="id">入金の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入金。</returns>
     private static async Task<Receipt> FindAsync(IQueryable<Receipt> query, int id, CancellationToken ct)
         => await query.Include(r => r.Lines).Include(r => r.JournalEntry!).ThenInclude(j => j.Lines)
             .SingleOrDefaultAsync(r => r.Id == id, ct)

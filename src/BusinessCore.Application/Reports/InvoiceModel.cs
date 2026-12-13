@@ -3,11 +3,42 @@ using BusinessCore.Domain.Billing;
 namespace BusinessCore.Application.Reports;
 
 /// <summary>請求明細の伝票。<paramref name="CustomerName"/> は請求先と違う得意先（支店など）の場合だけ。</summary>
+/// <param name="SlipNumber">伝票番号。</param>
+/// <param name="SalesDate">売上日。</param>
+/// <param name="CustomerName">得意先名（請求先と違う場合だけ）。</param>
+/// <param name="Lines">明細。</param>
 public sealed record InvoiceModelSlip(string SlipNumber, DateOnly SalesDate, string? CustomerName, IReadOnlyList<DeliveryNoteLine> Lines);
 
+/// <summary>請求書に印字する入金。</summary>
+/// <param name="ReceiptDate">入金日。</param>
+/// <param name="Description">内容。</param>
+/// <param name="Amount">金額。</param>
 public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, string Description, decimal Amount);
 
 /// <summary>請求書（繰越方式）に印字する内容。</summary>
+/// <param name="InvoiceNumber">請求書番号。</param>
+/// <param name="ClosingDate">締日。</param>
+/// <param name="PeriodFrom">締め期間の開始日。</param>
+/// <param name="DueDate">支払期限。</param>
+/// <param name="CustomerCode">得意先コード。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="Honorific">敬称。</param>
+/// <param name="CustomerPostalCode">郵便番号。</param>
+/// <param name="CustomerAddress">住所。</param>
+/// <param name="Issuer">発行者。</param>
+/// <param name="BankAccount">振込先。</param>
+/// <param name="StaffName">担当者名。</param>
+/// <param name="PreviousAmount">前回請求額。</param>
+/// <param name="ReceiptAmount">入金額。</param>
+/// <param name="CarriedOver">繰越額。</param>
+/// <param name="SalesAmount">売上（税抜）。</param>
+/// <param name="TaxAmount">消費税額。</param>
+/// <param name="BilledAmount">今回請求額。</param>
+/// <param name="Slips">伝票。</param>
+/// <param name="Receipts">入金。</param>
+/// <param name="Taxes">税率ごとの金額。</param>
+/// <param name="TaxBasis">消費税の根拠。</param>
+/// <param name="Seals">印影。</param>
 public sealed record InvoiceModel(
     string InvoiceNumber, DateOnly ClosingDate, DateOnly? PeriodFrom, DateOnly DueDate,
     string CustomerCode, string CustomerName, string Honorific, string? CustomerPostalCode, string? CustomerAddress,
@@ -16,10 +47,16 @@ public sealed record InvoiceModel(
     IReadOnlyList<InvoiceModelSlip> Slips, IReadOnlyList<InvoiceModelReceipt> Receipts, IReadOnlyList<DeliveryNoteTax> Taxes,
     InvoiceTaxBasis TaxBasis, DeliveryNoteSeals Seals);
 
+/// <summary>請求書の PDF を作る。</summary>
 public interface IInvoiceRenderer
 {
+    /// <summary>請求書を PDF にする。</summary>
+    /// <param name="model">請求書の内容。</param>
+    /// <returns>PDF のバイト列。</returns>
     byte[] Render(InvoiceModel model);
 
     /// <summary>複数の請求書を、1つの PDF にまとめる。ページ番号は請求書ごとに振る。</summary>
+    /// <param name="models">請求書の内容の一覧。</param>
+    /// <returns>PDF のバイト列。</returns>
     byte[] Render(IReadOnlyList<InvoiceModel> models);
 }
