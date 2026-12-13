@@ -13,10 +13,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.Infrastructure;
 
+/// <summary>インフラ層のサービス登録。</summary>
 public static class DependencyInjection
 {
+    /// <summary>接続文字列の名前。</summary>
     public const string ConnectionStringName = "BusinessCore";
 
+    /// <summary>インフラ層のサービスを登録する。</summary>
+    /// <param name="services">サービスの登録先。</param>
+    /// <param name="configuration">アプリの設定。</param>
+    /// <returns>続けて登録できるように、引数の services を返す。</returns>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName)

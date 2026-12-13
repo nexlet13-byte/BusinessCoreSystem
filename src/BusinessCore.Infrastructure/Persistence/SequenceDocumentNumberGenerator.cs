@@ -6,16 +6,22 @@ namespace BusinessCore.Infrastructure.Persistence;
 /// <summary>SQL Server の SEQUENCE を使った伝票番号の採番（例：SO000001）。</summary>
 public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : IDocumentNumberGenerator
 {
+    /// <summary>受注番号の SEQUENCE 名。</summary>
     public const string SalesOrderSequence = "SalesOrderNumbers";
 
+    /// <summary>出荷・売上伝票番号の SEQUENCE 名。</summary>
     public const string SalesSlipSequence = "SalesSlipNumbers";
 
+    /// <summary>仕訳番号の SEQUENCE 名。</summary>
     public const string JournalSequence = "JournalNumbers";
 
+    /// <summary>請求書番号の SEQUENCE 名。</summary>
     public const string InvoiceSequence = "InvoiceNumbers";
 
+    /// <summary>入金番号の SEQUENCE 名。</summary>
     public const string ReceiptSequence = "ReceiptNumbers";
 
+    /// <inheritdoc/>
     public async Task<string> NextAsync(DocumentType type, CancellationToken cancellationToken = default)
     {
         var (sql, prefix) = type switch

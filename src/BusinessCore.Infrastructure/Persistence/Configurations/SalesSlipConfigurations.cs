@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BusinessCore.Infrastructure.Persistence.Configurations;
 
+/// <summary>出荷・売上伝票のテーブル定義。</summary>
 internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSlip>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SalesSlip> builder)
     {
         builder.ToTable("SalesSlips", t => t.HasComment("出荷・売上伝票"));
@@ -63,8 +65,10 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
     }
 }
 
+/// <summary>出荷・売上明細のテーブル定義。</summary>
 internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<SalesSlipLine>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SalesSlipLine> builder)
     {
         builder.ToTable("SalesSlipLines", t => t.HasComment("出荷・売上明細"));
@@ -91,8 +95,10 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
     }
 }
 
+/// <summary>出荷・売上の税率ごとの消費税のテーブル定義。</summary>
 internal sealed class SalesSlipTaxConfiguration : IEntityTypeConfiguration<SalesSlipTax>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SalesSlipTax> builder)
     {
         builder.ToTable("SalesSlipTaxes", t => t.HasComment("出荷・売上の税率ごとの消費税"));
@@ -105,8 +111,10 @@ internal sealed class SalesSlipTaxConfiguration : IEntityTypeConfiguration<Sales
     }
 }
 
+/// <summary>仕訳のテーブル定義。</summary>
 internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<JournalEntry>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<JournalEntry> builder)
     {
         builder.ToTable("JournalEntries", t => t.HasComment("仕訳"));
@@ -122,8 +130,10 @@ internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<Journ
     }
 }
 
+/// <summary>仕訳明細のテーブル定義。</summary>
 internal sealed class JournalLineConfiguration : IEntityTypeConfiguration<JournalLine>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<JournalLine> builder)
     {
         builder.ToTable("JournalLines", t =>

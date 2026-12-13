@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BusinessCore.Infrastructure.Persistence.Configurations;
 
+/// <summary>入金のテーブル定義。</summary>
 internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Receipt> builder)
     {
         builder.ToTable("Receipts", t => t.HasComment("入金"));
@@ -32,8 +34,10 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
     }
 }
 
+/// <summary>入金明細のテーブル定義。</summary>
 internal sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<ReceiptLine>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<ReceiptLine> builder)
     {
         builder.ToTable("ReceiptLines", t => t.HasComment("入金明細"));
@@ -47,8 +51,10 @@ internal sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<Receip
     }
 }
 
+/// <summary>請求書のテーブル定義。</summary>
 internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Invoice> builder)
     {
         builder.ToTable("Invoices", t => t.HasComment("請求書"));
@@ -84,8 +90,10 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     }
 }
 
+/// <summary>請求書の税率ごとの消費税のテーブル定義。</summary>
 internal sealed class InvoiceTaxConfiguration : IEntityTypeConfiguration<InvoiceTax>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<InvoiceTax> builder)
     {
         builder.ToTable("InvoiceTaxes", t => t.HasComment("請求書の税率ごとの消費税"));

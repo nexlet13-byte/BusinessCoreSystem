@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BusinessCore.Infrastructure.Persistence.Configurations;
 
+/// <summary>部署の標準の権限（機能ごと）のテーブル定義。</summary>
 internal sealed class DepartmentAccessRuleConfiguration : IEntityTypeConfiguration<DepartmentAccessRule>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<DepartmentAccessRule> builder)
     {
         builder.ToTable("DepartmentAccessRules", t => t.HasComment("部署の標準の権限（機能ごと）"));
@@ -20,8 +22,10 @@ internal sealed class DepartmentAccessRuleConfiguration : IEntityTypeConfigurati
     }
 }
 
+/// <summary>社員の権限の上書き（機能ごと）のテーブル定義。</summary>
 internal sealed class EmployeeAccessRuleConfiguration : IEntityTypeConfiguration<EmployeeAccessRule>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<EmployeeAccessRule> builder)
     {
         builder.ToTable("EmployeeAccessRules", t => t.HasComment("社員の権限の上書き（機能ごと）"));

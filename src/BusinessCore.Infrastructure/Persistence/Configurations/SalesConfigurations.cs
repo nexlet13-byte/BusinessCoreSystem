@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BusinessCore.Infrastructure.Persistence.Configurations;
 
+/// <summary>受注のテーブル定義。</summary>
 internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrder>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SalesOrder> builder)
     {
         builder.ToTable("SalesOrders", t => t.HasComment("受注"));
@@ -39,8 +41,10 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
     }
 }
 
+/// <summary>受注の消費税の手入力のテーブル定義。</summary>
 internal sealed class SalesOrderTaxAdjustmentConfiguration : IEntityTypeConfiguration<SalesOrderTaxAdjustment>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SalesOrderTaxAdjustment> builder)
     {
         builder.ToTable("SalesOrderTaxAdjustments", t => t.HasComment("受注の消費税の手入力"));
@@ -49,8 +53,10 @@ internal sealed class SalesOrderTaxAdjustmentConfiguration : IEntityTypeConfigur
     }
 }
 
+/// <summary>受注明細のテーブル定義。</summary>
 internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<SalesOrderLine>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SalesOrderLine> builder)
     {
         builder.ToTable("SalesOrderLines", t =>

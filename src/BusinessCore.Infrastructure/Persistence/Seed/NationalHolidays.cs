@@ -6,6 +6,7 @@ namespace BusinessCore.Infrastructure.Persistence.Seed;
 /// </summary>
 internal static class NationalHolidays
 {
+    /// <summary>国民の祝日の日付と名称。</summary>
     public static IReadOnlyList<(DateOnly Date, string Name)> All { get; } =
     [
         (new(2026, 1, 1), "元日"),

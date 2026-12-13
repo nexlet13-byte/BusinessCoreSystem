@@ -8,6 +8,7 @@ namespace BusinessCore.Infrastructure.Persistence;
 /// <summary>保存のたびに、作成者・更新者と日時（UTC）を自動で記録する。</summary>
 public sealed class AuditInterceptor(ICurrentUser currentUser, TimeProvider timeProvider) : SaveChangesInterceptor
 {
+    /// <inheritdoc/>
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         ArgumentNullException.ThrowIfNull(eventData);
@@ -15,6 +16,7 @@ public sealed class AuditInterceptor(ICurrentUser currentUser, TimeProvider time
         return base.SavingChanges(eventData, result);
     }
 
+    /// <inheritdoc/>
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
@@ -23,6 +25,8 @@ public sealed class AuditInterceptor(ICurrentUser currentUser, TimeProvider time
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
+    /// <summary>追加・変更するエンティティに、監査項目を設定する。</summary>
+    /// <param name="context">保存するデータベースのコンテキスト。</param>
     private void Stamp(DbContext? context)
     {
         if (context is null)

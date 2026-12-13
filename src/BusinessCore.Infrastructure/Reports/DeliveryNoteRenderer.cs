@@ -8,13 +8,18 @@ namespace BusinessCore.Infrastructure.Reports;
 /// <summary>納品書の PDF（A4縦）。納品書、納品書（控）、受領書の順に出力する。</summary>
 public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
 {
+    /// <summary>帳票の種類。</summary>
     private enum Copy
     {
+        /// <summary>納品書。</summary>
         DeliveryNote,
+        /// <summary>納品書（控）。</summary>
         Duplicate,
+        /// <summary>受領書。</summary>
         Receipt,
     }
 
+    /// <inheritdoc/>
     public byte[] Render(DeliveryNoteModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -28,6 +33,9 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
         }).GeneratePdf();
     }
 
+    /// <summary>帳票の表題を返す。</summary>
+    /// <param name="copy">帳票の種類。</param>
+    /// <returns>表題。</returns>
     private static string Title(Copy copy) => copy switch
     {
         Copy.DeliveryNote => "納品書",
@@ -35,6 +43,10 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
         _ => "受領書",
     };
 
+    /// <summary>1ページ分の内容を組み立てる。</summary>
+    /// <param name="page">ページ。</param>
+    /// <param name="model">納品書の内容。</param>
+    /// <param name="copy">帳票の種類。</param>
     private static void Compose(PageDescriptor page, DeliveryNoteModel model, Copy copy)
     {
         page.Size(PageSizes.A4);
@@ -93,6 +105,9 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
     }
 
     /// <summary>宛名。受領書は得意先が自社に返す書類なので、宛先は自社になる。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">納品書の内容。</param>
+    /// <param name="copy">帳票の種類。</param>
     private static void Recipient(IContainer container, DeliveryNoteModel model, Copy copy)
         => container.Column(column =>
         {
@@ -138,6 +153,9 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
             }
         });
 
+    /// <summary>明細の表を描く。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">納品書の内容。</param>
     private static void Lines(IContainer container, DeliveryNoteModel model)
         => container.Table(table =>
         {
@@ -179,6 +197,10 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
             }
         });
 
+    /// <summary>合計と消費税の欄を描く。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">納品書の内容。</param>
+    /// <param name="copy">帳票の種類。</param>
     private static void Summary(IContainer container, DeliveryNoteModel model, Copy copy)
         => container.Row(row =>
         {
@@ -231,6 +253,8 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
             });
         });
 
+    /// <summary>受領印の欄を描く。</summary>
+    /// <param name="container">描画先。</param>
     private static void ReceiptStamp(IContainer container)
         => container.Row(row =>
         {

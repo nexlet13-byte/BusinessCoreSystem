@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BusinessCore.Infrastructure.Persistence.Configurations;
 
+/// <summary>得意先マスタのテーブル定義。</summary>
 internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Customer> builder)
     {
         builder.ToTable("Customers", t =>
@@ -43,8 +45,10 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
     }
 }
 
+/// <summary>商品マスタのテーブル定義。</summary>
 internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Product> builder)
     {
         builder.ToTable("Products", t => t.HasComment("商品マスタ"));
@@ -59,8 +63,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     }
 }
 
+/// <summary>商品の販売単位（基準単位のほかの単位と換算数量）のテーブル定義。</summary>
 internal sealed class ProductUnitConfiguration : IEntityTypeConfiguration<ProductUnit>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<ProductUnit> builder)
     {
         builder.ToTable("ProductUnits", t => t.HasComment("商品の販売単位（基準単位のほかの単位と換算数量）"));
@@ -74,8 +80,10 @@ internal sealed class ProductUnitConfiguration : IEntityTypeConfiguration<Produc
     }
 }
 
+/// <summary>自社情報のテーブル定義。</summary>
 internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<CompanyProfile>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<CompanyProfile> builder)
     {
         builder.ToTable("CompanyProfiles", t => t.HasComment("自社情報"));
@@ -106,8 +114,10 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
     }
 }
 
+/// <summary>単位マスタのテーブル定義。</summary>
 internal sealed class UnitOfMeasureConfiguration : IEntityTypeConfiguration<UnitOfMeasure>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<UnitOfMeasure> builder)
     {
         builder.ToTable("Units", t => t.HasComment("単位マスタ"));
@@ -118,8 +128,10 @@ internal sealed class UnitOfMeasureConfiguration : IEntityTypeConfiguration<Unit
     }
 }
 
+/// <summary>電子印の画像のテーブル定義。</summary>
 internal sealed class SealImageConfiguration : IEntityTypeConfiguration<SealImage>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SealImage> builder)
     {
         builder.ToTable("SealImages", t => t.HasComment("電子印の画像"));
@@ -129,8 +141,10 @@ internal sealed class SealImageConfiguration : IEntityTypeConfiguration<SealImag
     }
 }
 
+/// <summary>納入先マスタのテーブル定義。</summary>
 internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguration<DeliveryDestination>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<DeliveryDestination> builder)
     {
         builder.ToTable("DeliveryDestinations", t => t.HasComment("納入先マスタ"));
@@ -145,8 +159,10 @@ internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguratio
     }
 }
 
+/// <summary>明細の区分マスタのテーブル定義。</summary>
 internal sealed class LineCategoryConfiguration : IEntityTypeConfiguration<LineCategory>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<LineCategory> builder)
     {
         builder.ToTable("LineCategories", t => t.HasComment("明細の区分マスタ"));
@@ -159,8 +175,10 @@ internal sealed class LineCategoryConfiguration : IEntityTypeConfiguration<LineC
     }
 }
 
+/// <summary>休日マスタのテーブル定義。</summary>
 internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Holiday> builder)
     {
         builder.ToTable("Holidays", t => t.HasComment("休日マスタ"));
@@ -171,8 +189,10 @@ internal sealed class HolidayConfiguration : IEntityTypeConfiguration<Holiday>
     }
 }
 
+/// <summary>部署マスタのテーブル定義。</summary>
 internal sealed class DepartmentConfiguration : IEntityTypeConfiguration<Department>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Department> builder)
     {
         builder.ToTable("Departments", t => t.HasComment("部署マスタ"));
@@ -183,8 +203,10 @@ internal sealed class DepartmentConfiguration : IEntityTypeConfiguration<Departm
     }
 }
 
+/// <summary>社員マスタのテーブル定義。</summary>
 internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Employee> builder)
     {
         builder.ToTable("Employees", t => t.HasComment("社員マスタ"));
@@ -200,8 +222,10 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
     }
 }
 
+/// <summary>勘定科目マスタのテーブル定義。</summary>
 internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Account> builder)
     {
         builder.ToTable("Accounts", t => t.HasComment("勘定科目マスタ"));
