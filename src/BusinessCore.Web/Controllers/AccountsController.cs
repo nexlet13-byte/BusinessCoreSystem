@@ -9,5 +9,8 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Accounts, PermissionLevel.View)]
 public sealed class AccountsController(AccountService service) : AppController
 {
+    /// <summary>勘定科目の一覧画面を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(CancellationToken ct) => View(await service.ListAsync(ct));
 }

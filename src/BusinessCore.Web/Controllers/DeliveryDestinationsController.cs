@@ -15,6 +15,13 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Customers, PermissionLevel.View)]
 public sealed class DeliveryDestinationsController(DeliveryDestinationService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
+    /// <summary>納入先の一覧画面を表示する。</summary>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="includeInactive">無効なものも表示するか。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(
         string? keyword, string? customerCode, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
@@ -34,10 +41,17 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return View(result);
     }
 
+    /// <summary>納入先の登録画面を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new DeliveryDestinationInput(), ct);
 
+    /// <summary>納入先を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(DeliveryDestinationInput input, CancellationToken ct)
@@ -51,6 +65,10 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>納入先の編集画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
@@ -59,6 +77,11 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
+    /// <summary>納入先を変更する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Customers, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, DeliveryDestinationInput input, CancellationToken ct)
@@ -73,6 +96,11 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>選択肢を用意して納入先の入力画面を表示する。</summary>
+    /// <param name="viewName">表示するビュー名。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> FormViewAsync(string viewName, DeliveryDestinationInput input, CancellationToken ct)
     {
         ViewBag.CustomerItem = input.CustomerId is { } id
@@ -81,6 +109,11 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         return View(viewName, input);
     }
 
+    /// <summary>納入先を無効にする、または有効に戻す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="active">有効にするなら true。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Customers, PermissionLevel.Cancel)]
     [HttpPost]
     public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)

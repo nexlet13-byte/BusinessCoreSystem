@@ -15,6 +15,12 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Products, PermissionLevel.View)]
 public sealed class ProductsController(ProductService service, MasterLookupService lookup, ActivationService activation) : AppController
 {
+    /// <summary>商品の一覧画面を表示する。</summary>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="includeInactive">無効なものも表示するか。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
         var result = await service.SearchAsync(new ProductSearch(keyword, includeInactive, page), ct);
@@ -28,10 +34,17 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return View(result);
     }
 
+    /// <summary>商品の登録画面を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new ProductInput(), ct);
 
+    /// <summary>商品を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(ProductInput input, CancellationToken ct)
@@ -45,6 +58,10 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>商品の編集画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
@@ -53,6 +70,11 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
+    /// <summary>商品を変更する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Products, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, ProductInput input, CancellationToken ct)
@@ -67,6 +89,11 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>選択肢を用意して商品の入力画面を表示する。</summary>
+    /// <param name="viewName">表示するビュー名。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> FormViewAsync(string viewName, ProductInput input, CancellationToken ct)
     {
         var unitIds = input.Units.Select(u => u.UnitId).Append(input.UnitId).OfType<int>().Distinct().ToList();
@@ -76,6 +103,11 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         return View(viewName, input);
     }
 
+    /// <summary>商品を無効にする、または有効に戻す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="active">有効にするなら true。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Products, PermissionLevel.Cancel)]
     [HttpPost]
     public Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)

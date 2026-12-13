@@ -17,6 +17,12 @@ namespace BusinessCore.Web.Controllers;
 public sealed class EmployeesController(
     EmployeeService service, MasterLookupService lookup, ActivationService activation, ICurrentUser currentUser) : AppController
 {
+    /// <summary>社員の一覧画面を表示する。</summary>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="includeInactive">無効なものも表示するか。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(string? keyword, bool includeInactive = false, int page = 1, CancellationToken ct = default)
     {
         var result = await service.SearchAsync(keyword, includeInactive, page, ct);
@@ -31,10 +37,17 @@ public sealed class EmployeesController(
         return View(result);
     }
 
+    /// <summary>社員の登録画面を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", new EmployeeInput(), ct);
 
+    /// <summary>社員を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(EmployeeInput input, CancellationToken ct)
@@ -48,6 +61,10 @@ public sealed class EmployeesController(
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>社員の編集画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
@@ -61,6 +78,11 @@ public sealed class EmployeesController(
         return await FormViewAsync("Edit", await service.GetForEditAsync(id, ct), ct);
     }
 
+    /// <summary>社員を変更する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, EmployeeInput input, CancellationToken ct)
@@ -80,6 +102,11 @@ public sealed class EmployeesController(
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>選択肢を用意して社員の入力画面を表示する。</summary>
+    /// <param name="viewName">表示するビュー名。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> FormViewAsync(string viewName, EmployeeInput input, CancellationToken ct)
     {
         ViewBag.DepartmentItem = input.DepartmentId is { } id
@@ -89,12 +116,20 @@ public sealed class EmployeesController(
         return View(viewName, input);
     }
 
+    /// <summary>社員を無効にする、または有効に戻す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="active">有効にするなら true。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.OrganizationMasters, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> SetActive(int id, bool active, CancellationToken ct)
         => await IsOwnRecordAsync(id, ct) ? Forbid() : await SetActiveAsync<Employee>(activation, id, active, "社員", ct);
 
     /// <summary>自分の社員レコードは、管理者以外は変えられない（自分の部署を変えて、権限を広げることを防ぐ）。</summary>
+    /// <param name="id">社員の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>変更できない自分の社員レコードなら true。</returns>
     private async Task<bool> IsOwnRecordAsync(int id, CancellationToken ct)
         => !currentUser.IsAdministrator && await service.IsLinkedToAsync(id, currentUser.UserName, ct);
 }

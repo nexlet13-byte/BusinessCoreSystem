@@ -5,6 +5,8 @@ namespace BusinessCore.Web.Infrastructure;
 /// <summary>入力値の変換に失敗したときの、フレームワーク標準メッセージを日本語にする。</summary>
 public static class JapaneseModelBindingMessages
 {
+    /// <summary>入力値の変換に失敗した場合のメッセージを日本語にする。</summary>
+    /// <param name="provider">メッセージの設定先。</param>
     public static void UseJapanese(this DefaultModelBindingMessageProvider provider)
     {
         ArgumentNullException.ThrowIfNull(provider);

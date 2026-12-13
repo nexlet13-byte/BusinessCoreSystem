@@ -9,15 +9,27 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Permissions, PermissionLevel.View)]
 public sealed class PermissionsController(PermissionAdminService service) : AppController
 {
+    /// <summary>部署と社員の一覧を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(CancellationToken ct)
     {
         ViewBag.Employees = await service.ListEmployeesAsync(ct);
         return View(await service.ListDepartmentsAsync(ct));
     }
 
+    /// <summary>部署の権限の編集画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [HttpGet]
     public async Task<IActionResult> Department(int id, CancellationToken ct) => View(await service.GetDepartmentAsync(id, ct));
 
+    /// <summary>部署の権限を保存する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Permissions, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Department(int id, DepartmentAccessInput input, CancellationToken ct)
@@ -32,9 +44,18 @@ public sealed class PermissionsController(PermissionAdminService service) : AppC
         return RedirectToAction(nameof(Department), new { id });
     }
 
+    /// <summary>社員の権限の編集画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [HttpGet]
     public async Task<IActionResult> Employee(int id, CancellationToken ct) => View(await service.GetEmployeeAsync(id, ct));
 
+    /// <summary>社員の権限を保存する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Permissions, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Employee(int id, EmployeeAccessInput input, CancellationToken ct)

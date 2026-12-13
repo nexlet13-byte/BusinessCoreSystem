@@ -3,7 +3,6 @@
   <PropertyGroup>
     <!-- StyleCop の XML コメントの検査には、コメントの解析（ドキュメント出力）が必要 -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StyleCop.Analyzers" PrivateAssets="all" />

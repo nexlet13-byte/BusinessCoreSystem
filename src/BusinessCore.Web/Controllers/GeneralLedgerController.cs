@@ -11,6 +11,13 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Ledgers, PermissionLevel.View)]
 public sealed class GeneralLedgerController(LedgerService service, MasterLookupService lookup) : AppController
 {
+    /// <summary>総勘定元帳の画面を表示する。</summary>
+    /// <param name="accountCode">勘定科目コード。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="from">期間の開始日。</param>
+    /// <param name="to">期間の終了日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(
         string? accountCode, string? customerCode, DateOnly? from, DateOnly? to, CancellationToken ct)
     {

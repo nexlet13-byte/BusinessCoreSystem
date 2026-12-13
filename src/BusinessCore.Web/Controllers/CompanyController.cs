@@ -11,9 +11,16 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Company, PermissionLevel.View)]
 public sealed class CompanyController(CompanyProfileService service) : AppController
 {
+    /// <summary>自社情報の編集画面を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [HttpGet]
     public async Task<IActionResult> Edit(CancellationToken ct) => View(await service.GetForEditAsync(ct));
 
+    /// <summary>自社情報を保存する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Company, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(CompanyProfileInput input, CancellationToken ct)
