@@ -11,8 +11,10 @@ public sealed class AppClaimsPrincipalFactory(
     IOptions<IdentityOptions> options)
     : UserClaimsPrincipalFactory<AppUser, IdentityRole>(userManager, roleManager, options)
 {
+    /// <summary>表示名を入れるクレームの種類。</summary>
     public const string DisplayNameClaim = "display_name";
 
+    /// <inheritdoc/>
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(AppUser user)
     {
         ArgumentNullException.ThrowIfNull(user);

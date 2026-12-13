@@ -12,24 +12,70 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
 
+/// <summary>請求書一覧の1行。</summary>
+/// <param name="Id">主キー。</param>
+/// <param name="InvoiceNumber">請求書番号。</param>
+/// <param name="ClosingDate">締日。</param>
+/// <param name="DueDate">支払期限。</param>
+/// <param name="CustomerCode">得意先コード。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="PreviousAmount">前回請求額。</param>
+/// <param name="ReceiptAmount">入金額。</param>
+/// <param name="SalesAmount">売上（税抜）。</param>
+/// <param name="TaxAmount">消費税額。</param>
+/// <param name="Status">状態。</param>
 public sealed record InvoiceListItem(
     int Id, string InvoiceNumber, DateOnly ClosingDate, DateOnly DueDate, string CustomerCode, string CustomerName,
     decimal PreviousAmount, decimal ReceiptAmount, decimal SalesAmount, decimal TaxAmount, InvoiceStatus Status)
 {
+    /// <summary>今回請求額。</summary>
     public decimal BilledAmount => PreviousAmount - ReceiptAmount + SalesAmount + TaxAmount;
 }
 
+/// <summary>請求書に載せた売上伝票。</summary>
+/// <param name="Id">伝票の Id。</param>
+/// <param name="SlipNumber">伝票番号。</param>
+/// <param name="SalesDate">売上日。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="AmountExcludingTax">税抜金額。</param>
+/// <param name="TaxAmount">消費税額。</param>
 public sealed record InvoiceSlip(int Id, string SlipNumber, DateOnly SalesDate, string CustomerName, decimal AmountExcludingTax, decimal TaxAmount);
 
+/// <summary>請求書に載せた入金。</summary>
+/// <param name="Id">入金の Id。</param>
+/// <param name="ReceiptNumber">入金番号。</param>
+/// <param name="ReceiptDate">入金日。</param>
+/// <param name="Categories">区分の名称の一覧。</param>
+/// <param name="Total">合計。</param>
 public sealed record InvoiceReceipt(int Id, string ReceiptNumber, DateOnly ReceiptDate, string Categories, decimal Total);
 
+/// <summary>請求書の詳細。</summary>
+/// <param name="Invoice">請求書。</param>
+/// <param name="CustomerCode">得意先コード。</param>
+/// <param name="CustomerName">得意先名。</param>
+/// <param name="Slips">売上伝票。</param>
+/// <param name="Receipts">入金。</param>
+/// <param name="Journals">仕訳。</param>
+/// <param name="CanCancel">締めを取り消せるか。</param>
+/// <param name="RowVersion">行バージョン。</param>
 public sealed record InvoiceDetail(
     Invoice Invoice, string CustomerCode, string CustomerName, IReadOnlyList<InvoiceSlip> Slips,
     IReadOnlyList<InvoiceReceipt> Receipts, IReadOnlyList<JournalView> Journals, bool CanCancel, string RowVersion);
 
 /// <summary>請求書の照会と発行。</summary>
+/// <param name="db">データベース。</param>
+/// <param name="journals">仕訳の照会。</param>
+/// <param name="renderer">PDF の描画。</param>
 public sealed class InvoiceService(IAppDbContext db, JournalService journals, IInvoiceRenderer renderer)
 {
+    /// <summary>請求書を検索する。</summary>
+    /// <param name="invoiceNumber">請求書番号の一部。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="from">締日の開始。</param>
+    /// <param name="to">締日の終了。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public Task<PagedResult<InvoiceListItem>> SearchAsync(
         string? invoiceNumber, string? customerCode, DateOnly? from, DateOnly? to, int page, CancellationToken ct = default)
     {
@@ -69,6 +115,9 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
     }
 
     /// <summary>指定した請求書を、番号順に返す（締めた直後の結果の表示用）。</summary>
+    /// <param name="ids">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求書の一覧。</returns>
     public async Task<IReadOnlyList<InvoiceListItem>> ListAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
         => await (
             from i in db.Invoices.AsNoTracking()
@@ -80,6 +129,10 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
                 i.PreviousAmount, i.ReceiptAmount, i.SalesAmount, i.TaxAmount, i.Status))
             .ToListAsync(ct);
 
+    /// <summary>請求書の詳細を返す。</summary>
+    /// <param name="id">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>詳細。</returns>
     public async Task<InvoiceDetail> GetDetailAsync(int id, CancellationToken ct = default)
     {
         var invoice = await FindAsync(id, ct);
@@ -114,6 +167,9 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
     }
 
     /// <summary>請求書の PDF。締めを取り消した請求書は発行できない。</summary>
+    /// <param name="id">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>PDF のファイル。</returns>
     public async Task<ReportFile> CreatePdfAsync(int id, CancellationToken ct = default)
     {
         var model = await BuildAsync(id, ct);
@@ -121,6 +177,9 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
     }
 
     /// <summary>複数の請求書をまとめた PDF。請求番号の順に並べる。</summary>
+    /// <param name="ids">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>PDF のファイル。</returns>
     public async Task<ReportFile> CreatePdfAsync(IReadOnlyList<int> ids, CancellationToken ct = default)
     {
         var targets = await ListAsync(ids, ct);
@@ -139,6 +198,10 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
         return new ReportFile($"{name}.pdf", renderer.Render(models));
     }
 
+    /// <summary>請求書に印字する内容を組み立てる。</summary>
+    /// <param name="id">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求書の内容。</returns>
     public async Task<InvoiceModel> BuildAsync(int id, CancellationToken ct = default)
     {
         var invoice = await FindAsync(id, ct);
@@ -195,6 +258,10 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
                 await SealAsync(company.SealImageId, ct), staffBox, staffBox ? await SealAsync(staff?.SealImageId, ct) : null));
     }
 
+    /// <summary>明細と仕訳を含めて請求書を読み込む。</summary>
+    /// <param name="id">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求書。</returns>
     private async Task<Invoice> FindAsync(int id, CancellationToken ct)
         => await db.Invoices.AsNoTracking()
             .Include(i => i.Taxes)
@@ -203,6 +270,10 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
             .SingleOrDefaultAsync(i => i.Id == id, ct)
             ?? throw NotFoundException.For<Invoice>(id);
 
+    /// <summary>印影の画像を読み込む。</summary>
+    /// <param name="imageId">画像の Id（なければ null）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画像のバイト列（なければ null）。</returns>
     private async Task<byte[]?> SealAsync(int? imageId, CancellationToken ct)
         => imageId is null
             ? null

@@ -8,18 +8,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Lookup;
 
+/// <summary>検索するマスタの種類。</summary>
 public enum LookupType
 {
+    /// <summary>得意先。</summary>
     Customer,
+    /// <summary>商品。</summary>
     Product,
 
     /// <summary>受注番号の検索（一覧の検索条件で使う）。</summary>
     SalesOrder,
 
+    /// <summary>単位。</summary>
     Unit,
 
+    /// <summary>部署。</summary>
     Department,
 
+    /// <summary>社員。</summary>
     Employee,
 
     /// <summary>納入先。parentId で得意先を絞る。</summary>
@@ -27,16 +33,27 @@ public enum LookupType
 }
 
 /// <summary>商品に販売できる単位。換算数量は、その単位1つが基準単位いくつか。</summary>
+/// <param name="Name">単位名。</param>
+/// <param name="ConversionQuantity">換算数量。</param>
+/// <param name="UnitPrice">単価。</param>
 public sealed record UnitOption(string Name, decimal ConversionQuantity, decimal UnitPrice);
 
 /// <summary>検索画面とコード入力で使うマスタの1件。単位・単価・税率は商品のときだけ入る。</summary>
+/// <param name="Id">主キー。</param>
+/// <param name="Code">コード。</param>
+/// <param name="Name">名称。</param>
+/// <param name="Unit">基準単位（商品）。</param>
+/// <param name="UnitPrice">単価（商品）。</param>
+/// <param name="TaxLabel">税率の表示（商品）。</param>
 public sealed record LookupItem(int Id, string Code, string Name, string? Unit = null, decimal? UnitPrice = null, string? TaxLabel = null)
 {
     /// <summary>納入先の郵便番号・住所・電話番号。</summary>
     public string? PostalCode { get; init; }
 
+    /// <summary>納入先の住所。</summary>
     public string? Address { get; init; }
 
+    /// <summary>納入先の電話番号。</summary>
     public string? Phone { get; init; }
 
     /// <summary>商品の販売単位。先頭が基準単位（換算数量1）。</summary>
@@ -47,14 +64,27 @@ public sealed record LookupItem(int Id, string Code, string Name, string? Unit =
 /// 虫眼鏡の検索。伝票に新しく選べるのは有効なマスタだけ。
 /// 過去の伝票を探す画面では、無効なマスタも対象にする（includeInactive）。
 /// </summary>
+/// <param name="db">データベース。</param>
+/// <param name="timeProvider">現在時刻の提供元。</param>
 public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvider)
 {
+    /// <summary>検索画面の1ページの件数。</summary>
     private const int PageSize = 10;
 
     /// <summary>入力されたコードを、全角英数字や小文字でも一致するようにそろえる。</summary>
+    /// <param name="code">入力されたコード。</param>
+    /// <returns>そろえたコード。</returns>
     public static string NormalizeCode(string? code)
         => (code ?? string.Empty).Normalize(NormalizationForm.FormKC).Trim().ToUpperInvariant();
 
+    /// <summary>マスタを検索する。</summary>
+    /// <param name="type">マスタの種類。</param>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="includeInactive">無効なものも含めるか。</param>
+    /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public async Task<PagedResult<LookupItem>> SearchAsync(
         LookupType type, string? keyword, int page, bool includeInactive = false, int? parentId = null,
         CancellationToken ct = default)
@@ -129,6 +159,13 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         return new PagedResult<LookupItem>(await ToItemsAsync(result.Items, ct), result.Page, result.PageSize, result.TotalCount);
     }
 
+    /// <summary>コードに一致するマスタを返す。</summary>
+    /// <param name="type">マスタの種類。</param>
+    /// <param name="code">コード。</param>
+    /// <param name="includeInactive">無効なものも含めるか。</param>
+    /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一致した1件（なければ null）。</returns>
     public async Task<LookupItem?> FindByCodeAsync(
         LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
     {
@@ -185,6 +222,10 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
     }
 
     /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>
+    /// <param name="type">マスタの種類。</param>
+    /// <param name="ids">選択済みの Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>Id ごとのマスタ。</returns>
     public async Task<IReadOnlyDictionary<int, LookupItem>> GetByIdsAsync(
         LookupType type, IReadOnlyCollection<int> ids, CancellationToken ct = default)
     {
@@ -233,6 +274,11 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
     }
 
     /// <summary>受注番号か得意先名で検索する。受注番号の降順。名称欄には受注日と得意先名を出す。</summary>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="code">そろえたコード。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     private async Task<PagedResult<LookupItem>> SearchSalesOrdersAsync(string? keyword, string code, int page, CancellationToken ct)
     {
         var query =
@@ -252,10 +298,22 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         return new PagedResult<LookupItem>(items, result.Page, result.PageSize, result.TotalCount);
     }
 
+    /// <summary>納入先の問い合わせを作る。</summary>
+    /// <param name="customerId">得意先の Id（指定しない場合は null）。</param>
+    /// <param name="includeInactive">無効なものも含めるか。</param>
+    /// <returns>納入先の問い合わせ。</returns>
     private IQueryable<DeliveryDestination> Destinations(int? customerId, bool includeInactive)
         => db.DeliveryDestinations.AsNoTracking()
             .Where(d => (includeInactive || d.IsActive) && (customerId == null || d.CustomerId == customerId));
 
+    /// <summary>コードと名称のマスタを検索する。</summary>
+    /// <typeparam name="T">マスタの型。</typeparam>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="code">そろえたコード。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="includeInactive">無効なものも含めるか。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     private Task<PagedResult<LookupItem>> SearchCodeMasterAsync<T>(
         string? keyword, string code, int page, bool includeInactive, CancellationToken ct)
         where T : CodeMaster
@@ -271,6 +329,11 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             .ToPagedResultAsync(page, PageSize, ct);
     }
 
+    /// <summary>条件に一致するコードマスタを返す。</summary>
+    /// <typeparam name="T">マスタの型。</typeparam>
+    /// <param name="predicate">条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一致した1件（なければ null）。</returns>
     private Task<LookupItem?> FindCodeMasterAsync<T>(Expression<Func<T, bool>> predicate, CancellationToken ct)
         where T : CodeMaster
         => db.CodeMasters<T>().AsNoTracking()
@@ -278,6 +341,10 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>商品を検索の1件にする（単位と税率を付ける）。</summary>
+    /// <param name="products">商品。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>検索の結果。</returns>
     private async Task<List<LookupItem>> ToItemsAsync(IReadOnlyList<Product> products, CancellationToken ct)
     {
         var productIds = products.Select(p => p.Id).ToList();

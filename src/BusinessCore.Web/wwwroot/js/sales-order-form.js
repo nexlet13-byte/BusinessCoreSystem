@@ -10,8 +10,10 @@
   var previewTimer = null;
   var previewRequest = null;
 
-  // 行の追加・削除で、name・id・検証メッセージの添字を 0 から振り直す。
-  // （ASP.NET Core のモデルバインドは、添字が連続していないと途中で打ち切るため）
+  /**
+   * 行の追加・削除で、name・id・検証メッセージの添字を 0 から振り直す。
+   * （ASP.NET Core のモデルバインドは、添字が連続していないと途中で打ち切るため）
+   */
   function reindex() {
     $body.children("tr").each(function (index) {
       $(this).find("[name], [id], [data-valmsg-for]").each(function () {
@@ -32,12 +34,17 @@
     $body.find(".js-remove-line").prop("disabled", $body.children("tr").length <= 1);
   }
 
-  // 追加した行にも入力チェックが効くように、検証の設定を読み直す。
+  /**
+   * 追加した行にも入力チェックが効くように、検証の設定を読み直す。
+   */
   function reparseValidation() {
     $form.off(".validate").removeData("validator").removeData("unobtrusiveValidation");
     $.validator.unobtrusive.parse($form);
   }
 
+  /**
+   * 明細行を1行追加して、コード欄にカーソルを移す。
+   */
   function addLine() {
     var index = $body.children("tr").length;
     var html = $("#lineTemplate").html().replace(/__index__/g, index);
@@ -47,6 +54,9 @@
     $body.children("tr").last().find(".js-lookup-code").trigger("focus");
   }
 
+  /**
+   * 入力中の内容をサーバーに送り、合計欄を描き直す。
+   */
   function preview() {
     if (previewRequest) {
       previewRequest.abort();
@@ -69,6 +79,9 @@
       });
   }
 
+  /**
+   * 入力が止まってから、合計を計算し直す（続けて打つ間は呼ばない）。
+   */
   function schedulePreview() {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(preview, 300);
@@ -94,8 +107,11 @@
     }
   });
 
-  // 納入先：マスタを選んだら名称や住所を入れる。得意先を変えたら入れ直す。
-  // Enter 移動では、入力の要らない欄を飛ばす（data-enter-skip）。
+  /**
+   * 納入先の入力状況に合わせて、Enter で飛ばす欄を切り替える。
+   * 納入先：マスタを選んだら名称や住所を入れる。得意先を変えたら入れ直す。
+   * Enter 移動では、入力の要らない欄を飛ばす（data-enter-skip）。
+   */
   function updateDeliverySkip() {
     var selected = $form.find("[name='DeliveryDestinationId']").val() !== "";
     var named = ($form.find("[name='DeliveryName']").val() || "").trim() !== "";
@@ -103,6 +119,10 @@
     $form.find(".js-delivery-detail").attr("data-enter-skip", selected || !named ? "" : null);
   }
 
+  /**
+   * 納入先の名称・郵便番号・住所・電話を入れる。
+   * @param {Object|null} item 選んだ納入先（name・postalCode・address・phone）。null なら空にする。
+   */
   function fillDelivery(item) {
     $form.find("[name='DeliveryName']").val(item ? item.name : "");
     $form.find("[name='DeliveryPostalCode']").val(item ? item.postalCode : "");
@@ -111,6 +131,7 @@
     updateDeliverySkip();
   }
 
+  // 納入先を選んだら内容を入れ、解除したら消す。
   $form.on("lookup:selected", ".js-destination", function (event, item) {
     fillDelivery(item);
   });
@@ -118,6 +139,7 @@
     fillDelivery(null);
   });
   $form.on("input", ".js-delivery", updateDeliverySkip);
+  // 得意先が変わったら、前の得意先の納入先を消す。
   $form.on("lookup:selected lookup:cleared", ".js-customer", function () {
     var $destination = $form.find(".js-destination");
     if ($destination.find(".js-lookup-id").val()) {
@@ -134,6 +156,7 @@
     $form.find(".js-customer .js-lookup-code").trigger("focus");
   }
 
+  // 行を削除して、添字・入力チェック・合計を直す。
   $body.on("click", ".js-remove-line", function () {
     $(this).closest("tr").remove();
     reindex();
@@ -141,7 +164,10 @@
     schedulePreview();
   });
 
-  // 調整の行（金額調整・消費税調整）は、金額だけを入力する。数量と単価は固定し、Enter では飛ばす。
+  /**
+   * 調整の行（金額調整・消費税調整）は、金額だけを入力する。数量と単価は固定し、Enter では飛ばす。
+   * @param {jQuery} $row 明細の行。
+   */
   function applyAdjustment($row) {
     var behavior = String($row.find(".js-category option:selected").data("behavior"));
     var adjustment = behavior === "8" || behavior === "9";
@@ -197,7 +223,11 @@
     schedulePreview();
   });
 
-  // 商品の行：単位の選択肢を作り直す。先頭は基準単位。
+  /**
+   * 商品の行：単位の選択肢を作り直す。先頭は基準単位。
+   * @param {jQuery} $row 明細の行。
+   * @param {Array<{name: string, conversionQuantity: number, unitPrice: number}>} units 単位の一覧。空なら選択肢を消す。
+   */
   function fillUnits($row, units) {
     var $select = $row.find(".js-unit-select").empty();
     (units || []).forEach(function (unit, index) {
@@ -207,11 +237,18 @@
     });
   }
 
+  /**
+   * @param {jQuery} $row 明細の行。
+   * @returns {boolean} サンプル（無償）の区分なら true。
+   */
   function isSample($row) {
     return String($row.find(".js-category option:selected").data("behavior")) === "3";
   }
 
-  // 選んだ単位の換算数量と単価を入れる。基準単位（先頭）の換算数量は1で固定する。
+  /**
+   * 選んだ単位の換算数量と単価を入れる。基準単位（先頭）の換算数量は1で固定する。
+   * @param {jQuery} $row 明細の行。
+   */
   function applyUnit($row) {
     var $select = $row.find(".js-unit-select");
     var $option = $select.find("option:selected");
@@ -226,7 +263,10 @@
     }
   }
 
-  // 画面を開いたとき、品名入力に切り替えたときの、換算数量の欄の表示と固定（値は変えない）。
+  /**
+   * 画面を開いたとき、品名入力に切り替えたときの、換算数量の欄の表示と固定（値は変えない）。
+   * @param {jQuery} $row 明細の行。
+   */
   function syncUnit($row) {
     var $select = $row.find(".js-unit-select");
     var many = $select.find("option").length > 1;
@@ -250,6 +290,7 @@
     schedulePreview();
   });
 
+  // 商品の選択を解除したら、税率・単位・換算数量を消す。
   $body.on("lookup:cleared", ".js-lookup", function () {
     var $row = $(this).closest("tr");
     $row.find(".js-tax").text("");
@@ -286,6 +327,7 @@
     }
   });
 
+  // 金額を打ったら合計を計算し直す。
   $body.on("input", ".js-amount", schedulePreview);
   $body.children("tr").each(function () {
     // 画面を開いた時点の商品を覚えておく（同じ商品の選び直しと、別の商品への変更を見分ける）。

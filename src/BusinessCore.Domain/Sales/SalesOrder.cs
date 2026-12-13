@@ -8,15 +8,19 @@ namespace BusinessCore.Domain.Sales;
 /// <summary>受注の状態。</summary>
 public enum SalesOrderStatus
 {
+    /// <summary>受注。まだ出荷していない。</summary>
     [Display(Name = "受注")]
     Ordered = 1,
 
+    /// <summary>一部を出荷した。</summary>
     [Display(Name = "一部出荷")]
     PartiallyShipped = 2,
 
+    /// <summary>すべて出荷した。</summary>
     [Display(Name = "出荷済")]
     Shipped = 3,
 
+    /// <summary>受注を取り消した。</summary>
     [Display(Name = "取消")]
     Cancelled = 9,
 
@@ -29,6 +33,18 @@ public enum SalesOrderStatus
 /// 受注明細に指定する内容。商品名・単位・税区分は受注した時点の値を保存する。
 /// <paramref name="ConversionQuantity"/> は、<paramref name="Unit"/> 1つが基準単位（<paramref name="BaseUnit"/>）いくつか。
 /// </summary>
+/// <param name="ProductId">商品の Id（品名を直接入力した行は null）。</param>
+/// <param name="ProductName">品名。</param>
+/// <param name="Unit">受注した単位。</param>
+/// <param name="Quantity">数量。</param>
+/// <param name="UnitPrice">単価（税抜）。</param>
+/// <param name="TaxCategory">税区分。</param>
+/// <param name="Behavior">区分の扱い。</param>
+/// <param name="CategoryName">区分の名称。</param>
+/// <param name="Amount">直接指定する金額（指定しない場合は null）。</param>
+/// <param name="RelatedSlipNumber">調整する元の伝票番号。</param>
+/// <param name="ConversionQuantity">換算数量。</param>
+/// <param name="BaseUnit">基準単位の名称（省略すると受注した単位）。</param>
 public sealed record SalesOrderLineSpec(
     int? ProductId, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, TaxCategory TaxCategory,
     LineBehavior Behavior = LineBehavior.Normal, string CategoryName = "受注", decimal? Amount = null,
@@ -40,16 +56,22 @@ public sealed record SalesOrderLineSpec(
 /// </summary>
 public class SalesOrder : AuditableEntity
 {
+    /// <summary>明細の最大行数。</summary>
     public const int MaxLines = 50;
 
+    /// <summary>受注番号。</summary>
     public string OrderNumber { get; set; } = string.Empty;
 
+    /// <summary>得意先の Id。</summary>
     public int CustomerId { get; private set; }
 
+    /// <summary>受注日。</summary>
     public DateOnly OrderDate { get; private set; }
 
+    /// <summary>希望納期。</summary>
     public DateOnly? RequestedDeliveryDate { get; private set; }
 
+    /// <summary>備考。</summary>
     public string? Note { get; private set; }
 
     /// <summary>担当者（社員）。担当者印入りの帳票ではこの人の印を使う。</summary>
@@ -64,10 +86,13 @@ public class SalesOrder : AuditableEntity
     /// <summary>納入先名。null は得意先に納める。</summary>
     public string? DeliveryName { get; private set; }
 
+    /// <summary>納入先の郵便番号。</summary>
     public string? DeliveryPostalCode { get; private set; }
 
+    /// <summary>納入先の住所。</summary>
     public string? DeliveryAddress { get; private set; }
 
+    /// <summary>納入先の電話番号。</summary>
     public string? DeliveryPhone { get; private set; }
 
     /// <summary>受注した時点の消費税の計算単位。マスタを後で変えても受注の金額が変わらないように保存する。</summary>
@@ -82,10 +107,13 @@ public class SalesOrder : AuditableEntity
     /// <summary>この受注の計算に使う設定。</summary>
     public TradeSettings Settings => new(TaxUnit, TaxRounding, AmountRounding);
 
+    /// <summary>受注の状態。</summary>
     public SalesOrderStatus Status { get; private set; } = SalesOrderStatus.Ordered;
 
+    /// <summary>受注の明細。</summary>
     public List<SalesOrderLine> Lines { get; private set; } = [];
 
+    /// <summary>手入力した消費税額。</summary>
     public List<SalesOrderTaxAdjustment> TaxAdjustments { get; private set; } = [];
 
     /// <summary>税抜の合計。消費税は設定に従って計算するため、ここには持たない。</summary>
@@ -98,6 +126,12 @@ public class SalesOrder : AuditableEntity
     /// 受注内容を設定する（新規登録と変更で共通）。
     /// <paramref name="settings"/> を省略すると、保存している設定のまま計算する。
     /// </summary>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="orderDate">受注日。</param>
+    /// <param name="requestedDeliveryDate">希望納期。</param>
+    /// <param name="note">備考。</param>
+    /// <param name="lines">明細の内容。</param>
+    /// <param name="settings">税と端数処理の設定。</param>
     public void SetContents(
         int customerId,
         DateOnly orderDate,
@@ -155,6 +189,7 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>納入先を設定する。null なら得意先に納める。</summary>
+    /// <param name="delivery">納入先（null は得意先に納める）。</param>
     public void SetDelivery(DeliveryInfo? delivery)
     {
         EnsureModifiable("変更");
@@ -166,6 +201,8 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>担当者を設定する。担当者が変わらなければ、部署は受注した時点のままにする。</summary>
+    /// <param name="employeeId">担当する社員の Id。</param>
+    /// <param name="departmentId">担当する部署の Id。</param>
     public void AssignStaff(int? employeeId, int? departmentId)
     {
         EnsureModifiable("変更");
@@ -179,6 +216,7 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>受注の税率ごとの消費税（手入力を反映）。</summary>
+    /// <returns>税率ごとの金額と消費税。</returns>
     public IReadOnlyList<SalesTaxLine> CalculateTax()
         => SalesTax.Calculate(
             Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))),
@@ -189,6 +227,7 @@ public class SalesOrder : AuditableEntity
     /// 手入力の消費税を設定する。指定のない税率は自動計算に戻る。
     /// 計算単位が「伝票」でない場合と、明細にない税率の入力は保存しない。
     /// </summary>
+    /// <param name="entered">税区分ごとの手入力した消費税額。</param>
     public void SetTaxAdjustments(IReadOnlyDictionary<TaxCategory, decimal> entered)
     {
         ArgumentNullException.ThrowIfNull(entered);
@@ -218,6 +257,7 @@ public class SalesOrder : AuditableEntity
         }
     }
 
+    /// <summary>受注を取り消す。</summary>
     public void Cancel()
     {
         EnsureModifiable("取消");
@@ -225,6 +265,8 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>出荷した数量（基準単位）を記録して、受注の状態を進める。受注残を超える出荷はできない。</summary>
+    /// <param name="lineNo">受注の行番号。</param>
+    /// <param name="quantity">出荷する数量（基準単位）。</param>
     public void RecordShipment(int lineNo, decimal quantity)
     {
         if (Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Shipped or SalesOrderStatus.Lost)
@@ -250,6 +292,7 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>明細の受注残を失注にする。出荷しないので、受注残から消える。</summary>
+    /// <param name="lineNo">受注の行番号。</param>
     public void MarkLost(int lineNo)
     {
         var line = FindLine(lineNo);
@@ -263,6 +306,7 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>失注を取り消して、受注残に戻す。</summary>
+    /// <param name="lineNo">受注の行番号。</param>
     public void RestoreLost(int lineNo)
     {
         var line = FindLine(lineNo);
@@ -275,6 +319,9 @@ public class SalesOrder : AuditableEntity
         RecalculateStatus();
     }
 
+    /// <summary>行番号の明細を返す。</summary>
+    /// <param name="lineNo">行番号。</param>
+    /// <returns>受注の明細。</returns>
     private SalesOrderLine FindLine(int lineNo)
         => Lines.SingleOrDefault(l => l.LineNo == lineNo)
             ?? throw new DomainException($"受注に {lineNo} 行目はありません。");
@@ -294,6 +341,8 @@ public class SalesOrder : AuditableEntity
     }
 
     /// <summary>出荷の取消や赤伝で、出荷した数量（基準単位）を受注残に戻す。</summary>
+    /// <param name="lineNo">受注の行番号。</param>
+    /// <param name="quantity">戻す数量（基準単位）。</param>
     public void CancelShipment(int lineNo, decimal quantity)
     {
         var line = Lines.SingleOrDefault(l => l.LineNo == lineNo)
@@ -308,6 +357,9 @@ public class SalesOrder : AuditableEntity
         RecalculateStatus();
     }
 
+    /// <summary>明細の入力内容を確かめる。</summary>
+    /// <param name="line">明細の内容。</param>
+    /// <param name="lineNo">行番号。</param>
     private static void Validate(SalesOrderLineSpec line, int lineNo)
     {
         if (line.Quantity <= 0)
@@ -337,6 +389,8 @@ public class SalesOrder : AuditableEntity
         }
     }
 
+    /// <summary>出荷前の受注でなければエラーにする。</summary>
+    /// <param name="operation">エラーメッセージに入れる操作の名前。</param>
     private void EnsureModifiable(string operation)
     {
         if (!CanModify)

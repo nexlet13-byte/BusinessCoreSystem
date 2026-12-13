@@ -5,6 +5,11 @@
 
   var url = $("script[data-address-url]").data("addressUrl");
 
+  /**
+   * 郵便番号から住所を引いて、住所欄に入れる。
+   * @param {jQuery} $postal 郵便番号の入力欄。
+   * @param {boolean} force 手で入力した住所も置き換えるなら true（ボタンを押したとき）。
+   */
   function search($postal, force) {
     var digits = ($postal.val() || "").normalize("NFKC").replace(/\D/g, "");
     var $address = $($postal.data("postalTarget"));
@@ -30,6 +35,7 @@
       });
   }
 
+  // 郵便番号の欄に「住所検索」ボタンとメッセージ欄を付ける。
   $("input[data-postal-target]").each(function () {
     var $postal = $(this);
     $postal.wrap($("<div>", { "class": "input-group flex-nowrap" }));
@@ -39,6 +45,7 @@
     $("<div>", { "class": "text-danger small js-postal-message" }).insertAfter($postal.parent());
   });
 
+  // 郵便番号を入力したら、自動で住所を引く。
   $(document).on("change", "input[data-postal-target]", function () {
     search($(this), false);
   });

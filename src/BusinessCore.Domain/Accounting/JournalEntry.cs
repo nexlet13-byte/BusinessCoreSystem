@@ -5,31 +5,50 @@ namespace BusinessCore.Domain.Accounting;
 /// <summary>仕訳の1行。借方か貸方のどちらかに金額を持つ。赤仕訳はマイナスの金額。</summary>
 public class JournalLine
 {
+    /// <summary>EF Core が読み込むためのコンストラクタ。</summary>
     private JournalLine()
     {
     }
 
+    /// <summary>主キー。</summary>
     public int Id { get; private set; }
 
+    /// <summary>仕訳の Id。</summary>
     public int JournalEntryId { get; private set; }
 
+    /// <summary>行番号。</summary>
     public int LineNo { get; internal set; }
 
+    /// <summary>勘定科目の Id。</summary>
     public int AccountId { get; private set; }
 
+    /// <summary>借方の金額。</summary>
     public decimal Debit { get; private set; }
 
+    /// <summary>貸方の金額。</summary>
     public decimal Credit { get; private set; }
 
     /// <summary>補助（得意先）。売掛金などの相手先。</summary>
     public int? CustomerId { get; private set; }
 
+    /// <summary>借方の行を作る。</summary>
+    /// <param name="accountId">勘定科目の Id。</param>
+    /// <param name="amount">金額。</param>
+    /// <param name="customerId">補助の得意先の Id。</param>
+    /// <returns>作成した仕訳の行。</returns>
     public static JournalLine OfDebit(int accountId, decimal amount, int? customerId = null)
         => new() { AccountId = accountId, Debit = amount, CustomerId = customerId };
 
+    /// <summary>貸方の行を作る。</summary>
+    /// <param name="accountId">勘定科目の Id。</param>
+    /// <param name="amount">金額。</param>
+    /// <param name="customerId">補助の得意先の Id。</param>
+    /// <returns>作成した仕訳の行。</returns>
     public static JournalLine OfCredit(int accountId, decimal amount, int? customerId = null)
         => new() { AccountId = accountId, Credit = amount, CustomerId = customerId };
 
+    /// <summary>借方と貸方の金額の符号を反転した行を作る。</summary>
+    /// <returns>赤仕訳の行。</returns>
     internal JournalLine Negate()
         => new() { LineNo = LineNo, AccountId = AccountId, Debit = -Debit, Credit = -Credit, CustomerId = CustomerId };
 }
@@ -40,22 +59,35 @@ public class JournalLine
 /// </summary>
 public class JournalEntry : AuditableEntity
 {
+    /// <summary>EF Core が読み込むためのコンストラクタ。</summary>
     private JournalEntry()
     {
     }
 
+    /// <summary>仕訳番号。</summary>
     public string EntryNumber { get; private set; } = string.Empty;
 
+    /// <summary>仕訳の日付。</summary>
     public DateOnly EntryDate { get; private set; }
 
+    /// <summary>摘要。</summary>
     public string Description { get; private set; } = string.Empty;
 
+    /// <summary>仕訳の行。</summary>
     public List<JournalLine> Lines { get; private set; } = [];
 
+    /// <summary>借方の合計。</summary>
     public decimal TotalDebit => Lines.Sum(l => l.Debit);
 
+    /// <summary>貸方の合計。</summary>
     public decimal TotalCredit => Lines.Sum(l => l.Credit);
 
+    /// <summary>仕訳を作る。金額が0の行は除き、貸借が一致することを確かめる。</summary>
+    /// <param name="number">仕訳番号。</param>
+    /// <param name="date">仕訳の日付。</param>
+    /// <param name="description">摘要。</param>
+    /// <param name="lines">仕訳の行。</param>
+    /// <returns>作成した仕訳。</returns>
     public static JournalEntry Create(string number, DateOnly date, string description, IEnumerable<JournalLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -87,6 +119,10 @@ public class JournalEntry : AuditableEntity
     }
 
     /// <summary>この仕訳を打ち消す赤仕訳を作る。</summary>
+    /// <param name="number">赤仕訳の番号。</param>
+    /// <param name="date">赤仕訳の日付。</param>
+    /// <param name="description">摘要。</param>
+    /// <returns>作成した赤仕訳。</returns>
     public JournalEntry Reverse(string number, DateOnly date, string description)
         => new() { EntryNumber = number, EntryDate = date, Description = description, Lines = Lines.Select(l => l.Negate()).ToList() };
 }

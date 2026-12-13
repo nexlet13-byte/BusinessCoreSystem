@@ -11,6 +11,12 @@ namespace BusinessCore.Application.Billing;
 /// <param name="LastBilled">直近の請求額。まだ締めていなければ null。</param>
 /// <param name="ReceivedSince">直近の締めの後の（まだ請求書に載せていない）入金。</param>
 /// <param name="NextClosingDate">次の締日。都度締めは null。</param>
+/// <param name="BillingCode">請求先の得意先コード。</param>
+/// <param name="BillingName">請求先の名称。</param>
+/// <param name="ScheduleLabel">締日の表示。</param>
+/// <param name="LastClosingDate">直近の締日。</param>
+/// <param name="LastDueDate">直近の支払期限。</param>
+/// <param name="UnbilledSales">まだ請求していない売上（税込）。</param>
 public sealed record CustomerBalance(
     string BillingCode, string BillingName, string ScheduleLabel, decimal Receivable,
     DateOnly? LastClosingDate, decimal? LastBilled, DateOnly? LastDueDate, decimal ReceivedSince, decimal UnbilledSales,
@@ -20,9 +26,15 @@ public sealed record CustomerBalance(
     public decimal? UnpaidBilled => LastBilled - ReceivedSince;
 }
 
+/// <summary>請求先の取引状況の照会。</summary>
+/// <param name="db">データベース。</param>
+/// <param name="timeProvider">現在時刻の提供元。</param>
 public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timeProvider)
 {
     /// <summary>請求先がある得意先は、請求先の状況を返す。得意先がなければ null。</summary>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>取引状況（得意先がなければ null）。</returns>
     public async Task<CustomerBalance?> GetAsync(int customerId, CancellationToken ct = default)
     {
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == customerId, ct);

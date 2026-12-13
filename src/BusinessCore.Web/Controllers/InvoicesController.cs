@@ -16,6 +16,14 @@ namespace BusinessCore.Web.Controllers;
 public sealed class InvoicesController(
     InvoiceService service, ClosingService closing, MasterLookupService lookup, TimeProvider timeProvider) : AppController
 {
+    /// <summary>請求書の一覧画面を表示する。</summary>
+    /// <param name="invoiceNumber">請求書番号。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="from">期間の開始日。</param>
+    /// <param name="to">期間の終了日。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(
         string? invoiceNumber, string? customerCode, DateOnly? from, DateOnly? to, int page = 1, CancellationToken ct = default)
     {
@@ -34,8 +42,16 @@ public sealed class InvoicesController(
         return View(result);
     }
 
+    /// <summary>請求書の詳細画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
+    /// <summary>請求書の PDF を返す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求書の PDF。</returns>
     [HttpGet]
     public async Task<IActionResult> Pdf(int id, CancellationToken ct)
     {
@@ -53,6 +69,10 @@ public sealed class InvoicesController(
     }
 
     /// <summary>締める前の確認。締日を指定すると対象を表示する。</summary>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="customerCode">得意先コード（指定した場合はその請求先だけ）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>締める前の確認画面。</returns>
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Closing(DateOnly? closingDate, string? customerCode, CancellationToken ct)
@@ -75,6 +95,12 @@ public sealed class InvoicesController(
         return View(candidates);
     }
 
+    /// <summary>選んだ請求先を締める。</summary>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="customerIds">締める請求先の Id。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Close(DateOnly closingDate, int[] customerIds, string? customerCode, CancellationToken ct)
@@ -91,9 +117,16 @@ public sealed class InvoicesController(
     }
 
     /// <summary>締めた直後の結果。作った請求書の一覧と、まとめた PDF を表示する。</summary>
+    /// <param name="ids">作った請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>締めた結果の画面。</returns>
     [HttpGet]
     public async Task<IActionResult> Closed(int[] ids, CancellationToken ct) => View(await service.ListAsync(ids, ct));
 
+    /// <summary>複数の請求書をまとめた PDF を返す。</summary>
+    /// <param name="ids">請求書の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>請求書をまとめた PDF。</returns>
     [HttpGet]
     public async Task<IActionResult> BatchPdf(int[] ids, CancellationToken ct)
     {
@@ -110,6 +143,11 @@ public sealed class InvoicesController(
         }
     }
 
+    /// <summary>請求締めを取り消す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Cancel(int id, string rowVersion, CancellationToken ct)
@@ -126,6 +164,10 @@ public sealed class InvoicesController(
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>検索条件の得意先を画面に渡す。</summary>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SetCustomerAsync(string? customerCode, CancellationToken ct)
     {
         ViewBag.CustomerCode = customerCode;

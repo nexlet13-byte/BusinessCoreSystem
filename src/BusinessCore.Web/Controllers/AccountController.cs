@@ -10,15 +10,22 @@ using Microsoft.Extensions.Options;
 
 namespace BusinessCore.Web.Controllers;
 
+/// <summary>ログインの画面。</summary>
 public sealed class AccountController(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
     IOptions<DemoOptions> demoOptions) : Controller
 {
+    /// <summary>ログイン画面を表示する。</summary>
+    /// <param name="returnUrl">ログイン後に戻る URL。</param>
+    /// <returns>画面。</returns>
     [AllowAnonymous]
     [HttpGet]
     public IActionResult Login(string? returnUrl = null) => View(BuildLoginModel(new LoginViewModel { ReturnUrl = returnUrl }));
 
+    /// <summary>ログインする。</summary>
+    /// <param name="model">入力内容。</param>
+    /// <returns>処理の結果の画面。</returns>
     [AllowAnonymous]
     [HttpPost]
     public async Task<IActionResult> Login(LoginViewModel model)
@@ -42,6 +49,9 @@ public sealed class AccountController(
     }
 
     /// <summary>デモユーザーとしてパスワードなしでログインする（デモ環境のみ）。</summary>
+    /// <param name="userName">ログインするデモユーザー名。</param>
+    /// <param name="returnUrl">ログイン後に戻る URL。</param>
+    /// <returns>成功したら移動先への転送。失敗したらログイン画面。</returns>
     [AllowAnonymous]
     [HttpPost]
     public async Task<IActionResult> DemoLogin(string userName, string? returnUrl = null)
@@ -61,6 +71,8 @@ public sealed class AccountController(
         return RedirectToLocal(returnUrl);
     }
 
+    /// <summary>ログアウトする。</summary>
+    /// <returns>処理の結果の画面。</returns>
     [HttpPost]
     public async Task<IActionResult> Logout()
     {
@@ -68,10 +80,15 @@ public sealed class AccountController(
         return RedirectToAction(nameof(Login));
     }
 
+    /// <summary>権限がない場合の画面を表示する。</summary>
+    /// <returns>画面。</returns>
     [AllowAnonymous]
     [HttpGet]
     public IActionResult AccessDenied() => View();
 
+    /// <summary>ログイン画面の表示内容を整える。</summary>
+    /// <param name="model">入力内容。</param>
+    /// <returns>ログイン画面の表示内容。</returns>
     private LoginViewModel BuildLoginModel(LoginViewModel model)
     {
         model.DemoEnabled = demoOptions.Value.Enabled;
@@ -81,6 +98,9 @@ public sealed class AccountController(
         return model;
     }
 
+    /// <summary>アプリ内の URL に移動する（外部の URL はホームにする）。</summary>
+    /// <param name="returnUrl">ログイン後に戻る URL。</param>
+    /// <returns>画面。</returns>
     private IActionResult RedirectToLocal(string? returnUrl)
         => Url.IsLocalUrl(returnUrl) ? Redirect(returnUrl) : RedirectToAction("Index", "Home");
 }

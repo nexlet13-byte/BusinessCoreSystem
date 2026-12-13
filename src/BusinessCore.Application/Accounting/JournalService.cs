@@ -7,9 +7,15 @@ using Microsoft.EntityFrameworkCore;
 namespace BusinessCore.Application.Accounting;
 
 /// <summary>仕訳帳の照会。</summary>
+/// <param name="db">データベース。</param>
 public sealed class JournalService(IAppDbContext db)
 {
     /// <summary>日付の新しい順（同じ日は番号の降順）。</summary>
+    /// <param name="from">開始日。</param>
+    /// <param name="to">終了日。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>仕訳の1ページ分。</returns>
     public async Task<PagedResult<JournalView>> SearchAsync(DateOnly? from, DateOnly? to, int page, CancellationToken ct = default)
     {
         var query = db.JournalEntries.AsNoTracking().Include(j => j.Lines).AsQueryable();
@@ -29,6 +35,10 @@ public sealed class JournalService(IAppDbContext db)
         return new PagedResult<JournalView>(views, result.Page, result.PageSize, result.TotalCount);
     }
 
+    /// <summary>仕訳番号で仕訳を探す。</summary>
+    /// <param name="number">仕訳番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>仕訳（なければ null）。</returns>
     public async Task<JournalView?> FindByNumberAsync(string number, CancellationToken ct = default)
     {
         var entry = await db.JournalEntries.AsNoTracking().Include(j => j.Lines)
@@ -37,6 +47,9 @@ public sealed class JournalService(IAppDbContext db)
     }
 
     /// <summary>仕訳の明細に、勘定科目と補助（得意先）の名称を付ける。</summary>
+    /// <param name="entries">仕訳。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面表示用の仕訳。</returns>
     public async Task<IReadOnlyList<JournalView>> ToViewsAsync(IReadOnlyList<JournalEntry> entries, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entries);

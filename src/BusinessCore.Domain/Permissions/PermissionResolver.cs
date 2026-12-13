@@ -9,6 +9,10 @@ public static class PermissionResolver
     /// 操作ごとに、社員の上書き（許可・禁止）があればそれ、なければ部署の権限を使う。照会を禁止した機能は、まるごと使えない。
     /// 最後に、登録・変更か取消があれば照会も許可にする。
     /// </summary>
+    /// <param name="feature">対象の機能。</param>
+    /// <param name="department">部署の権限（未設定は null）。</param>
+    /// <param name="employee">社員の上書き（未設定は null）。</param>
+    /// <returns>実際に使える権限。</returns>
     public static PermissionSet Resolve(PermissionFeature feature, PermissionSet? department, PermissionOverride? employee)
     {
         var baseSet = department ?? PermissionSet.None;
@@ -27,6 +31,9 @@ public static class PermissionResolver
     }
 
     /// <summary>すべての機能の権限を決める。管理者は <see cref="Full"/> を使う。</summary>
+    /// <param name="department">機能ごとの部署の権限。</param>
+    /// <param name="employee">機能ごとの社員の上書き。</param>
+    /// <returns>機能ごとの実際に使える権限。</returns>
     public static IReadOnlyDictionary<PermissionFeature, PermissionSet> ResolveAll(
         IReadOnlyDictionary<PermissionFeature, PermissionSet> department,
         IReadOnlyDictionary<PermissionFeature, PermissionOverride> employee)
@@ -42,10 +49,13 @@ public static class PermissionResolver
     }
 
     /// <summary>管理者：すべての機能で、設定できる操作をすべて許可する。</summary>
+    /// <returns> 機能ごとの権限。</returns>
     public static IReadOnlyDictionary<PermissionFeature, PermissionSet> Full()
         => PermissionFeatures.All.ToDictionary(f => f, f => PermissionSet.Full.Normalize(f));
 
     /// <summary>部署の設定を確認する（設定できない操作が入っていないか）。</summary>
+    /// <param name="feature">対象の機能。</param>
+    /// <param name="set">部署の権限。</param>
     public static void ValidateDepartment(PermissionFeature feature, PermissionSet set)
     {
         if ((set.Edit && !PermissionFeatures.Supports(feature, PermissionLevel.Edit))
@@ -58,6 +68,8 @@ public static class PermissionResolver
     /// <summary>
     /// 社員の上書きを確認する。照会を禁止しながら、登録・変更か取消が使える設定は矛盾するので受け付けない。
     /// </summary>
+    /// <param name="feature">対象の機能。</param>
+    /// <param name="employee">社員の上書き。</param>
     public static void ValidateEmployee(PermissionFeature feature, PermissionOverride employee)
     {
         if ((employee.Edit == true && !PermissionFeatures.Supports(feature, PermissionLevel.Edit))

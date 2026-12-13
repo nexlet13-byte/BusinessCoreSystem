@@ -23,6 +23,9 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
     private readonly Dictionary<string, (int Id, decimal Price)> _products = [];
     private readonly Dictionary<string, int> _employees = [];
 
+    /// <summary>デモ用の取引データを作る。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task SeedAsync(CancellationToken ct = default)
     {
         if (await DbAsync(db => db.SalesOrders.AnyAsync(ct))
@@ -36,6 +39,9 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         LogSeeded();
     }
 
+    /// <summary>デモ用のマスタを用意する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedMastersAsync(CancellationToken ct)
     {
         await DbAsync(async db =>
@@ -118,6 +124,9 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         });
     }
 
+    /// <summary>受注から請求締めまでの取引を作る。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedTransactionsAsync(CancellationToken ct)
     {
         var today = timeProvider.Today();
@@ -222,6 +231,13 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         });
     }
 
+    /// <summary>受注を登録する。</summary>
+    /// <param name="customer">得意先コード。</param>
+    /// <param name="date">受注日。</param>
+    /// <param name="destinationCode">納入先コード（なければ null）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="lines">商品コードと数量。</param>
+    /// <returns>受注の Id。</returns>
     private Task<int> OrderAsync(
         string customer, DateOnly date, string? destinationCode, CancellationToken ct, params (string Code, int Quantity)[] lines)
         => RunAsync<SalesOrderService, int>(async service =>
@@ -252,6 +268,11 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         });
 
     /// <summary>受注の行の順に数量を指定して出荷する。</summary>
+    /// <param name="orderId">受注の Id。</param>
+    /// <param name="date">出荷日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="quantities">受注の行ごとの出荷数量。</param>
+    /// <returns>出荷・売上伝票の Id。</returns>
     private Task<int> ShipAsync(int orderId, DateOnly date, CancellationToken ct, params int[] quantities)
         => RunAsync<SalesSlipService, int>(service => service.CreateAsync(
             new SalesSlipInput
@@ -263,12 +284,22 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
             ct));
 
     /// <summary>受注して全量を出荷する。戻り値は出荷・売上伝票の Id。</summary>
+    /// <param name="customer">得意先コード。</param>
+    /// <param name="date">受注日と出荷日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="lines">商品コードと数量。</param>
+    /// <returns>出荷・売上伝票の Id。</returns>
     private async Task<int> SellAsync(string customer, DateOnly date, CancellationToken ct, params (string Code, int Quantity)[] lines)
     {
         var orderId = await OrderAsync(customer, date, null, ct, lines);
         return await ShipAsync(orderId, date, ct, lines.Select(l => l.Quantity).ToArray());
     }
 
+    /// <summary>請求締めを実行する。</summary>
+    /// <param name="date">締日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="customers">締める得意先コード。</param>
+    /// <returns>作成した請求書の件数。</returns>
     private Task<int> CloseAsync(DateOnly date, CancellationToken ct, params string[] customers)
         => RunAsync<ClosingService, int>(async service =>
         {
@@ -277,6 +308,13 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         });
 
     /// <summary>直近の請求額の <paramref name="ratio"/> 倍を入金する。手数料はその中から差し引く。</summary>
+    /// <param name="customer">得意先コード。</param>
+    /// <param name="date">入金日。</param>
+    /// <param name="method">入金の方法。</param>
+    /// <param name="ratio">直近の請求額に対する入金の割合。</param>
+    /// <param name="fee">手数料。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task ReceiveAsync(
         string customer, DateOnly date, LineBehavior method, decimal ratio, decimal fee, CancellationToken ct)
     {
@@ -312,6 +350,11 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
     }
 
     // 画面の1回の操作と同じように、操作ごとに新しいスコープ（DbContext）を使う。
+    /// <summary>新しいスコープでサービスを取り出して処理する。</summary>
+    /// <typeparam name="TService">サービスの型。</typeparam>
+    /// <typeparam name="TResult">結果の型。</typeparam>
+    /// <param name="action">実行する処理。</param>
+    /// <returns>処理の結果。</returns>
     private async Task<TResult> RunAsync<TService, TResult>(Func<TService, Task<TResult>> action)
         where TService : notnull
     {
@@ -319,6 +362,10 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         return await action(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
+    /// <summary>新しいスコープのデータベースで処理する。</summary>
+    /// <typeparam name="TResult">結果の型。</typeparam>
+    /// <param name="action">実行する処理。</param>
+    /// <returns>処理の結果。</returns>
     private Task<TResult> DbAsync<TResult>(Func<BusinessCoreDbContext, Task<TResult>> action)
         => RunAsync(action);
 

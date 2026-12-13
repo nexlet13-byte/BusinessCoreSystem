@@ -12,12 +12,15 @@ public sealed class PostalAddressLookup : IPostalAddressLookup
 {
     private readonly Lazy<Dictionary<string, string>> _addresses = new(Load);
 
+    /// <inheritdoc/>
     public string? Find(string? postalCode)
     {
         var digits = new string((postalCode ?? string.Empty).Normalize(NormalizationForm.FormKC).Where(char.IsAsciiDigit).ToArray());
         return digits.Length == 7 ? _addresses.Value.GetValueOrDefault(digits) : null;
     }
 
+    /// <summary>郵便番号と住所の対応表を読み込む。</summary>
+    /// <returns>郵便番号ごとの住所。</returns>
     private static Dictionary<string, string> Load()
     {
         var assembly = typeof(PostalAddressLookup).Assembly;

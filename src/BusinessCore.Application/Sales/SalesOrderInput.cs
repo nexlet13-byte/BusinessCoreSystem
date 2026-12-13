@@ -12,57 +12,72 @@ public sealed class SalesOrderInput
     /// <summary>変更中の受注（合計のプレビューで使う）。保存先は URL の Id で決める。</summary>
     public int? OrderId { get; set; }
 
+    /// <summary>得意先の Id。</summary>
     [Display(Name = "得意先")]
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }
 
+    /// <summary>納入先マスタの Id。</summary>
     [Display(Name = "納入先")]
     public int? DeliveryDestinationId { get; set; }
 
+    /// <summary>納入先名。</summary>
     [Display(Name = "納入先名")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? DeliveryName { get; set; }
 
+    /// <summary>納入先の郵便番号。</summary>
     [Display(Name = "郵便番号")]
     [RegularExpression(@"^\d{3}-?\d{4}$", ErrorMessage = "{0}は 123-4567 の形式で入力してください。")]
     public string? DeliveryPostalCode { get; set; }
 
+    /// <summary>納入先の住所。</summary>
     [Display(Name = "納入先住所")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? DeliveryAddress { get; set; }
 
+    /// <summary>納入先の電話番号。</summary>
     [Display(Name = "納入先電話番号")]
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? DeliveryPhone { get; set; }
 
+    /// <summary>受注日。</summary>
     [Display(Name = "受注日")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [DataType(DataType.Date)]
     public DateOnly? OrderDate { get; set; }
 
+    /// <summary>希望納期。</summary>
     [Display(Name = "希望納期")]
     [DataType(DataType.Date)]
     public DateOnly? RequestedDeliveryDate { get; set; }
 
+    /// <summary>担当者（社員）の Id。</summary>
     [Display(Name = "担当者")]
     public int? StaffEmployeeId { get; set; }
 
+    /// <summary>備考。</summary>
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 
+    /// <summary>明細。</summary>
     public List<SalesOrderLineInput> Lines { get; set; } = [];
 
     /// <summary>手入力の消費税（計算単位が「伝票」の得意先のみ）。</summary>
     public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
 
+    /// <summary>画面を開いた時点の行バージョン。</summary>
     public string? RowVersion { get; set; }
 }
 
+/// <summary>手入力した消費税額の入力。</summary>
 public sealed class TaxAdjustmentInput
 {
+    /// <summary>税区分。</summary>
     public TaxCategory TaxCategory { get; set; }
 
+    /// <summary>消費税額。</summary>
     [Display(Name = "消費税額")]
     public decimal? TaxAmount { get; set; }
 }
@@ -71,6 +86,10 @@ public sealed class TaxAdjustmentInput
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class ProductOrNameAttribute : ValidationAttribute
 {
+    /// <summary>商品か品名が入力されているかを確かめる。</summary>
+    /// <param name="value">商品の Id。</param>
+    /// <param name="validationContext">検証の対象。</param>
+    /// <returns>検証の結果。</returns>
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
         ArgumentNullException.ThrowIfNull(validationContext);
@@ -80,8 +99,10 @@ public sealed class ProductOrNameAttribute : ValidationAttribute
     }
 }
 
+/// <summary>受注の明細1行分の入力。</summary>
 public sealed class SalesOrderLineInput
 {
+    /// <summary>区分の Id。</summary>
     [Display(Name = "区分")]
     public int? LineCategoryId { get; set; }
 
@@ -93,10 +114,12 @@ public sealed class SalesOrderLineInput
     [ProductOrName]
     public int? ProductId { get; set; }
 
+    /// <summary>品名。</summary>
     [Display(Name = "品名")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? ProductName { get; set; }
 
+    /// <summary>単位。</summary>
     [Display(Name = "単位")]
     [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Unit { get; set; }
@@ -111,6 +134,7 @@ public sealed class SalesOrderLineInput
     [Range(typeof(decimal), "0.001", "999999.999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? ConversionQuantity { get; set; }
 
+    /// <summary>税区分。</summary>
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
@@ -124,11 +148,13 @@ public sealed class SalesOrderLineInput
     [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? RelatedSlipNumber { get; set; }
 
+    /// <summary>数量。</summary>
     [Display(Name = "数量")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [Range(typeof(decimal), "0.01", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Quantity { get; set; }
 
+    /// <summary>単価。</summary>
     [Display(Name = "単価")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]

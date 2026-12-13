@@ -11,57 +11,70 @@ namespace BusinessCore.Application.Masters.Company;
 /// <summary>自社情報の入力。適格請求書の発行者欄に印字される。</summary>
 public sealed class CompanyProfileInput
 {
+    /// <summary>会社名。</summary>
     [Display(Name = "会社名")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>会社名のカナ。</summary>
     [Display(Name = "会社名カナ")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? NameKana { get; set; }
 
+    /// <summary>代表者の役職。</summary>
     [Display(Name = "代表者の役職")]
     [StringLength(30, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? RepresentativeTitle { get; set; }
 
+    /// <summary>代表者の氏名。</summary>
     [Display(Name = "代表者名")]
     [StringLength(50, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? RepresentativeName { get; set; }
 
+    /// <summary>適格請求書発行事業者の登録番号。</summary>
     [Display(Name = "登録番号")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [StringLength(20)]
     public string InvoiceRegistrationNumber { get; set; } = string.Empty;
 
+    /// <summary>郵便番号。</summary>
     [Display(Name = "郵便番号")]
     [RegularExpression(@"^\d{3}-?\d{4}$", ErrorMessage = "{0}は 123-4567 の形式で入力してください。")]
     public string? PostalCode { get; set; }
 
+    /// <summary>住所。</summary>
     [Display(Name = "住所")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Address { get; set; }
 
+    /// <summary>住所の2行目（建物名など）。</summary>
     [Display(Name = "住所2（建物名など）")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Address2 { get; set; }
 
+    /// <summary>FAX番号。</summary>
     [Display(Name = "FAX番号")]
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Fax { get; set; }
 
+    /// <summary>メールアドレス。</summary>
     [Display(Name = "メールアドレス")]
     [EmailAddress(ErrorMessage = "{0}の形式が正しくありません。")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Email { get; set; }
 
+    /// <summary>入金予定日が休日の場合の扱い。</summary>
     [Display(Name = "入金日が休日の場合")]
     [EnumDataType(typeof(HolidayAdjustment))]
     public HolidayAdjustment HolidayAdjustment { get; set; } = HolidayAdjustment.Next;
 
+    /// <summary>決算月。</summary>
     [Display(Name = "決算月")]
     [Range(1, 12, ErrorMessage = "{0}を選択してください。")]
     public int FiscalClosingMonth { get; set; } = 3;
 
+    /// <summary>帳票の印影欄の形式。</summary>
     [Display(Name = "帳票の印影")]
     [EnumDataType(typeof(ReportSealLayout))]
     public ReportSealLayout SealLayout { get; set; } = ReportSealLayout.CompanySealOnly;
@@ -69,31 +82,42 @@ public sealed class CompanyProfileInput
     /// <summary>登録済みの社印（表示用）。</summary>
     public int? SealImageId { get; set; }
 
+    /// <summary>電話番号。</summary>
     [Display(Name = "電話番号")]
     [StringLength(20, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Phone { get; set; }
 
+    /// <summary>振込先。</summary>
     [Display(Name = "振込先")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? BankAccount { get; set; }
 
+    /// <summary>消費税の端数処理。</summary>
     [Display(Name = "消費税の端数処理")]
     [EnumDataType(typeof(RoundingMode))]
     public RoundingMode TaxRounding { get; set; } = RoundingMode.Floor;
 
+    /// <summary>消費税の計算単位。</summary>
     [Display(Name = "消費税の計算単位")]
     [EnumDataType(typeof(TaxCalculationUnit))]
     public TaxCalculationUnit TaxCalculationUnit { get; set; } = TaxCalculationUnit.Invoice;
 
+    /// <summary>金額の端数処理。</summary>
     [Display(Name = "金額の端数処理")]
     [EnumDataType(typeof(RoundingMode))]
     public RoundingMode AmountRounding { get; set; } = RoundingMode.Floor;
 
+    /// <summary>画面を開いた時点の行バージョン。</summary>
     public string? RowVersion { get; set; }
 }
 
+/// <summary>自社情報の照会と更新。</summary>
+/// <param name="db">データベース。</param>
 public sealed class CompanyProfileService(IAppDbContext db)
 {
+    /// <summary>編集画面の入力内容を返す（未登録なら空の内容）。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入力内容。</returns>
     public async Task<CompanyProfileInput> GetForEditAsync(CancellationToken ct = default)
     {
         var p = await db.CompanyProfiles.AsNoTracking().OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
@@ -127,6 +151,10 @@ public sealed class CompanyProfileService(IAppDbContext db)
         };
     }
 
+    /// <summary>自社情報を登録または更新する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task UpdateAsync(CompanyProfileInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);

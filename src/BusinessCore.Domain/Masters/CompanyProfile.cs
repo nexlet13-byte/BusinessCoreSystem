@@ -6,29 +6,37 @@ namespace BusinessCore.Domain.Masters;
 /// <summary>自社情報（帳票の発行者欄）。1件だけ持つ。</summary>
 public class CompanyProfile : AuditableEntity
 {
+    /// <summary>会社名。</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>会社名のカナ。</summary>
     public string? NameKana { get; set; }
 
     /// <summary>代表者の役職（例：代表取締役）。</summary>
     public string? RepresentativeTitle { get; set; }
 
+    /// <summary>代表者の氏名。</summary>
     public string? RepresentativeName { get; set; }
 
     /// <summary>適格請求書発行事業者の登録番号。</summary>
     public string InvoiceRegistrationNumber { get; set; } = string.Empty;
 
+    /// <summary>郵便番号。</summary>
     public string? PostalCode { get; set; }
 
+    /// <summary>住所。</summary>
     public string? Address { get; set; }
 
     /// <summary>住所の2行目（建物名など）。</summary>
     public string? Address2 { get; set; }
 
+    /// <summary>電話番号。</summary>
     public string? Phone { get; set; }
 
+    /// <summary>FAX番号。</summary>
     public string? Fax { get; set; }
 
+    /// <summary>メールアドレス。</summary>
     public string? Email { get; set; }
 
     /// <summary>振込先（請求書に印字する）。</summary>

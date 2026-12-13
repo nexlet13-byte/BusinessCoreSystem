@@ -3,10 +3,15 @@ namespace BusinessCore.Application.Abstractions;
 /// <summary>伝票の種類。</summary>
 public enum DocumentType
 {
+    /// <summary>受注。</summary>
     SalesOrder,
+    /// <summary>出荷・売上伝票。</summary>
     SalesSlip,
+    /// <summary>仕訳。</summary>
     Journal,
+    /// <summary>請求書。</summary>
     Invoice,
+    /// <summary>入金。</summary>
     Receipt,
 }
 
@@ -16,5 +21,9 @@ public enum DocumentType
 /// </summary>
 public interface IDocumentNumberGenerator
 {
+    /// <summary>次の伝票番号を採番する。</summary>
+    /// <param name="type">伝票の種類。</param>
+    /// <param name="cancellationToken">キャンセル通知。</param>
+    /// <returns>伝票番号。</returns>
     Task<string> NextAsync(DocumentType type, CancellationToken cancellationToken = default);
 }

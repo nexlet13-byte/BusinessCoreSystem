@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BusinessCore.Infrastructure.Persistence.Configurations;
 
+/// <summary>登録の送信の記録（二重登録の防止）のテーブル定義。</summary>
 internal sealed class SubmissionRecordConfiguration : IEntityTypeConfiguration<SubmissionRecord>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<SubmissionRecord> builder)
     {
         builder.ToTable("SubmissionRecords", t => t.HasComment("登録の送信の記録（二重登録の防止）"));

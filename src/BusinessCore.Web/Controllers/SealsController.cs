@@ -12,6 +12,10 @@ public sealed class SealsController(SealService service, IOptions<DemoOptions> d
 {
     private const long RequestLimit = 1024 * 1024;
 
+    /// <summary>印影の画像を返す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>印影の画像。見つからなければ 404。</returns>
     [HttpGet]
     public async Task<IActionResult> Image(int id, CancellationToken ct)
     {
@@ -27,12 +31,19 @@ public sealed class SealsController(SealService service, IOptions<DemoOptions> d
         return File(image.Content, image.ContentType);
     }
 
+    /// <summary>社印を登録する。</summary>
+    /// <param name="file">画像ファイル。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Company, PermissionLevel.Edit)]
     [HttpPost]
     [RequestSizeLimit(RequestLimit)]
     public Task<IActionResult> UploadCompany(IFormFile? file, CancellationToken ct)
         => UploadAsync(file, bytes => service.SetCompanySealAsync(bytes, ct), "社印を登録しました。", "Edit", "Company", ct);
 
+    /// <summary>社印を削除する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Company, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> DeleteCompany(CancellationToken ct)
@@ -47,11 +58,18 @@ public sealed class SealsController(SealService service, IOptions<DemoOptions> d
         return RedirectToAction("Edit", "Company");
     }
 
+    /// <summary>自分の担当者印を登録する。</summary>
+    /// <param name="file">画像ファイル。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [HttpPost]
     [RequestSizeLimit(RequestLimit)]
     public Task<IActionResult> UploadMine(IFormFile? file, CancellationToken ct)
         => UploadAsync(file, bytes => service.SetMySealAsync(bytes, ct), "担当者印を登録しました。", "Index", "MySeal", ct);
 
+    /// <summary>自分の担当者印を削除する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [HttpPost]
     public async Task<IActionResult> DeleteMine(CancellationToken ct)
     {
@@ -65,6 +83,14 @@ public sealed class SealsController(SealService service, IOptions<DemoOptions> d
         return RedirectToAction("Index", "MySeal");
     }
 
+    /// <summary>画像を確かめて保存し、元の画面に戻る。</summary>
+    /// <param name="file">画像ファイル。</param>
+    /// <param name="save">画像を保存する処理。</param>
+    /// <param name="message">成功時のメッセージ。</param>
+    /// <param name="action">戻る画面のアクション名。</param>
+    /// <param name="controller">戻る画面のコントローラー名。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> UploadAsync(
         IFormFile? file, Func<byte[], Task> save, string message, string action, string controller, CancellationToken ct)
     {

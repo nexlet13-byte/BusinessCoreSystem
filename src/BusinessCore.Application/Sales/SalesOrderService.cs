@@ -10,10 +10,20 @@ using Microsoft.EntityFrameworkCore;
 namespace BusinessCore.Application.Sales;
 
 /// <summary>受注の登録・変更・取消・照会。</summary>
+/// <param name="db">データベース。</param>
+/// <param name="numbers">伝票番号の採番。</param>
+/// <param name="timeProvider">現在時刻の提供元。</param>
+/// <param name="currentUser">ログイン中のユーザー。</param>
+/// <param name="lineSpecs">明細の組み立て。</param>
+/// <param name="submissions">二重登録の防止。</param>
 public sealed class SalesOrderService(
     IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, ICurrentUser currentUser, LineSpecBuilder lineSpecs,
     SubmissionGuard submissions)
 {
+    /// <summary>受注を検索する。</summary>
+    /// <param name="search">検索条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public Task<PagedResult<SalesOrderListItem>> SearchAsync(SalesOrderSearch search, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(search);
@@ -64,6 +74,10 @@ public sealed class SalesOrderService(
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
 
+    /// <summary>受注の詳細を返す。</summary>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>詳細。</returns>
     public async Task<SalesOrderDetail> GetDetailAsync(int id, CancellationToken ct = default)
     {
         var order = await FindAsync(db.SalesOrders.AsNoTracking(), id, ct);
@@ -96,21 +110,31 @@ public sealed class SalesOrderService(
     }
 
     /// <summary>一覧を開いたときの検索条件。受注日は1ヵ月前から当日まで。</summary>
+    /// <returns> 検索条件。</returns>
     public SalesOrderSearch DefaultSearch()
     {
         var today = timeProvider.Today();
         return new SalesOrderSearch(From: today.AddMonths(-1), To: today);
     }
 
+    /// <summary>新規登録の画面の初期値を作る。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入力内容。</returns>
     public async Task<SalesOrderInput> NewInputAsync(CancellationToken ct = default)
         => new() { OrderDate = timeProvider.Today(), StaffEmployeeId = await MyEmployeeIdAsync(ct), Lines = [new SalesOrderLineInput()] };
 
     /// <summary>ログインユーザーに紐づく社員。紐づけがなければ null。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>社員の Id（紐づけがなければ null）。</returns>
     private Task<int?> MyEmployeeIdAsync(CancellationToken ct)
         => db.Employees.Where(e => e.UserName == currentUser.UserName && e.IsActive)
             .Select(e => (int?)e.Id)
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>変更の画面の入力内容を返す。</summary>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注番号と入力内容。</returns>
     public async Task<(string OrderNumber, SalesOrderInput Input)> GetForEditAsync(int id, CancellationToken ct = default)
     {
         var order = await FindAsync(db.SalesOrders.AsNoTracking(), id, ct);
@@ -153,6 +177,10 @@ public sealed class SalesOrderService(
         });
     }
 
+    /// <summary>受注を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注の Id。</returns>
     public async Task<int> CreateAsync(SalesOrderInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -173,6 +201,11 @@ public sealed class SalesOrderService(
             () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.SalesOrder, () => order.Id, ct);
     }
 
+    /// <summary>受注を変更する。</summary>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task UpdateAsync(int id, SalesOrderInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -185,6 +218,11 @@ public sealed class SalesOrderService(
         await SaveWithConcurrencyCheckAsync(order, input.RowVersion, ct);
     }
 
+    /// <summary>受注を取り消す。</summary>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task CancelAsync(int id, string rowVersion, CancellationToken ct = default)
     {
         var order = await FindAsync(db.SalesOrders, id, ct);
@@ -193,10 +231,15 @@ public sealed class SalesOrderService(
     }
 
     /// <summary>受注の入力で選べる区分（コード順）。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
     public Task<IReadOnlyList<LineCategory>> LineCategoriesAsync(CancellationToken ct = default)
         => lineSpecs.CategoriesAsync(SlipKind.SalesOrder, ct);
 
     /// <summary>受注の変更で選べる区分。無効にした区分でも、その受注の明細がすでに使っているものは残す。</summary>
+    /// <param name="orderId">受注の Id（新規は null）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
     public async Task<IReadOnlyList<LineCategory>> LineCategoriesAsync(int? orderId, CancellationToken ct = default)
     {
         if (orderId is not { } id)
@@ -209,6 +252,12 @@ public sealed class SalesOrderService(
     }
 
     /// <summary>明細の受注残を失注にする（<paramref name="restore"/> なら取り消す）。</summary>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="lineNo">行番号。</param>
+    /// <param name="restore">失注を取り消すなら true。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task SetLostAsync(int id, int lineNo, bool restore, string rowVersion, CancellationToken ct = default)
     {
         var order = await FindAsync(db.SalesOrders, id, ct);
@@ -228,6 +277,9 @@ public sealed class SalesOrderService(
 
 
     /// <summary>入力中の明細から合計を計算する（画面のプレビュー用）。入力が済んでいない行は無視する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>合計と税額。</returns>
     public async Task<SalesOrderTotals> PreviewTotalsAsync(SalesOrderInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -246,6 +298,11 @@ public sealed class SalesOrderService(
     }
 
 
+    /// <summary>入力内容を確かめて受注に反映する。</summary>
+    /// <param name="order">反映先。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task ApplyAsync(SalesOrder order, SalesOrderInput input, CancellationToken ct)
     {
         var customerId = input.CustomerId ?? throw new DomainException("得意先を選択してください。");
@@ -278,6 +335,11 @@ public sealed class SalesOrderService(
     /// 納入先を決める。マスタを選んだ場合も、画面で直した名称や住所を優先する。
     /// マスタを選ばず名称だけ入力した場合は直送先。どちらもなければ得意先に納める。
     /// </summary>
+    /// <param name="order">受注。</param>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>納入先（得意先に納める場合は null）。</returns>
     private async Task<DeliveryInfo?> ResolveDeliveryAsync(
         SalesOrder order, int customerId, SalesOrderInput input, CancellationToken ct)
     {
@@ -319,12 +381,19 @@ public sealed class SalesOrderService(
     /// 受注に使う設定。登録済みの受注は、得意先を変えない限り受注した時点の設定のまま。
     /// 新しい受注と得意先を変えた受注は、現在のマスタから決める。
     /// </summary>
+    /// <param name="order">受注（新規は null）。</param>
+    /// <param name="customer">得意先。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>税と端数処理の設定。</returns>
     private async Task<TradeSettings> SettingsForAsync(SalesOrder? order, Customer? customer, CancellationToken ct)
         => order is { Id: > 0 } && order.CustomerId == customer?.Id
             ? order.Settings
             : await ResolveSettingsAsync(customer, ct);
 
     /// <summary>得意先に請求先があれば、請求先の設定で税と端数を計算する。</summary>
+    /// <param name="customer">得意先。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>税と端数処理の設定。</returns>
     private async Task<TradeSettings> ResolveSettingsAsync(Customer? customer, CancellationToken ct)
     {
         var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
@@ -334,16 +403,29 @@ public sealed class SalesOrderService(
         return TradeSettings.Resolve(company, billing);
     }
 
+    /// <summary>手入力された消費税額を、税区分ごとにまとめる。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <returns>税区分ごとの消費税額。</returns>
     private static Dictionary<TaxCategory, decimal> EnteredTax(SalesOrderInput input)
         => input.TaxAdjustments
             .Where(a => a.TaxAmount.HasValue)
             .GroupBy(a => a.TaxCategory)
             .ToDictionary(g => g.Key, g => g.Last().TaxAmount!.Value);
 
+    /// <summary>明細と税の調整を含めて受注を読み込む。</summary>
+    /// <param name="query">受注の問い合わせ。</param>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>受注。</returns>
     private static async Task<SalesOrder> FindAsync(IQueryable<SalesOrder> query, int id, CancellationToken ct)
         => await query.Include(o => o.Lines).Include(o => o.TaxAdjustments).SingleOrDefaultAsync(o => o.Id == id, ct)
             ?? throw NotFoundException.For<SalesOrder>(id);
 
+    /// <summary>行バージョンを確かめて保存する。</summary>
+    /// <param name="order">受注。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SaveWithConcurrencyCheckAsync(SalesOrder order, string? rowVersion, CancellationToken ct)
     {
         db.SetOriginalRowVersion(order, rowVersion);

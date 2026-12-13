@@ -13,11 +13,18 @@ public sealed class LookupController(
     MasterLookupService service, IPostalAddressLookup addresses, CustomerBalanceService balances) : AppController
 {
     /// <summary>入力画面に出す、得意先の取引状況（HTML）。</summary>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>取引状況の部分ビュー。</returns>
     [HttpGet]
     public async Task<IActionResult> Balance(int customerId, CancellationToken ct)
         => !CanLookup(LookupType.Customer) ? Forbid() : await balances.GetAsync(customerId, ct) is { } balance ? PartialView("_CustomerBalance", balance) : NotFound();
 
     /// <summary>換算数量を変えたときの単価（金額の計算はサーバーだけで行う）。</summary>
+    /// <param name="price">いまの単価。</param>
+    /// <param name="conversion">いまの換算数量。</param>
+    /// <param name="newConversion">新しい換算数量。</param>
+    /// <returns>換算後の単価（JSON）。</returns>
     [HttpGet]
     public IActionResult ConvertedPrice(decimal price, decimal conversion, decimal newConversion)
     {
@@ -42,16 +49,34 @@ public sealed class LookupController(
         }
     }
 
+    /// <summary>郵便番号から住所を返す。</summary>
+    /// <param name="postalCode">郵便番号。</param>
+    /// <returns>住所（JSON）。</returns>
     [HttpGet]
     public IActionResult Address(string? postalCode)
         => addresses.Find(postalCode) is { } address ? Json(new { address }) : NotFound();
 
+    /// <summary>虫眼鏡の検索結果を返す。</summary>
+    /// <param name="type">マスタの種類。</param>
+    /// <param name="keyword">検索の文字列。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="includeInactive">無効なものも表示するか。</param>
+    /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>検索結果の部分ビュー。</returns>
     [HttpGet]
     public async Task<IActionResult> Search(
         LookupType type, string? keyword, int page = 1, bool includeInactive = false, int? parentId = null,
         CancellationToken ct = default)
         => !CanLookup(type) ? Forbid() : Json(await service.SearchAsync(type, keyword, page, includeInactive, parentId, ct));
 
+    /// <summary>入力したコードに一致するマスタを返す。</summary>
+    /// <param name="type">マスタの種類。</param>
+    /// <param name="code">コード。</param>
+    /// <param name="includeInactive">無効なものも表示するか。</param>
+    /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一致したマスタ（JSON）。</returns>
     [HttpGet]
     public async Task<IActionResult> ByCode(
         LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
@@ -66,6 +91,8 @@ public sealed class LookupController(
     }
 
     /// <summary>その種類のマスタを照会できるか。伝票・入金の入力画面を使える人は、選ぶために検索できる。</summary>
+    /// <param name="type">マスタの種類。</param>
+    /// <returns>照会できれば true。</returns>
     private bool CanLookup(LookupType type)
     {
         var feature = type switch

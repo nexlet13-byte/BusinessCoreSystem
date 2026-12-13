@@ -10,6 +10,11 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.Ledgers, PermissionLevel.View)]
 public sealed class TrialBalanceController(LedgerService service) : AppController
 {
+    /// <summary>試算表の画面を表示する。</summary>
+    /// <param name="from">期間の開始日。</param>
+    /// <param name="to">期間の終了日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         ViewBag.From = from;

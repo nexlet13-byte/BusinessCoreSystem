@@ -3,6 +3,8 @@ using BusinessCore.Domain.Common;
 namespace BusinessCore.Domain.Tax;
 
 /// <summary>税区分と税率の組み合わせ。</summary>
+/// <param name="Category">税区分。</param>
+/// <param name="Rate">税率（0.10 は10%）。</param>
 public sealed record TaxRate(TaxCategory Category, decimal Rate)
 {
     /// <summary>帳票表示用のラベル（例：「10%」「8%（軽減）」）。</summary>
@@ -27,6 +29,10 @@ public static class TaxRateTable
         (new DateOnly(2019, 10, 1), 0.10m, 0.08m),
     ];
 
+    /// <summary>指定した日に適用される税率を返す。</summary>
+    /// <param name="category">税区分。</param>
+    /// <param name="date">取引日。</param>
+    /// <returns>税区分と税率の組み合わせ。</returns>
     public static TaxRate Get(TaxCategory category, DateOnly date)
     {
         if (category == TaxCategory.Exempt)

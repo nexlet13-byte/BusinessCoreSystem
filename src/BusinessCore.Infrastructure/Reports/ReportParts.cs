@@ -8,8 +8,10 @@ namespace BusinessCore.Infrastructure.Reports;
 /// <summary>帳票に共通の部品（フォントの登録、発行者と印影欄）。</summary>
 internal static class ReportParts
 {
+    /// <summary>帳票で使うフォント名。</summary>
     public const string FontName = "Noto Sans JP";
 
+    /// <summary>帳票の描画ライブラリのライセンスと、フォントを設定する。</summary>
     static ReportParts()
     {
         // 年間売上100万米ドル未満の組織と個人は Community ライセンスで利用できる。
@@ -30,6 +32,10 @@ internal static class ReportParts
     }
 
     /// <summary>発行者の情報と、社印・担当者印の欄。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="issuer">発行者。</param>
+    /// <param name="staffName">担当者名。</param>
+    /// <param name="seals">印影。</param>
     public static void Issuer(IContainer container, DeliveryNoteIssuer issuer, string? staffName, DeliveryNoteSeals seals)
     {
         container.Column(column =>

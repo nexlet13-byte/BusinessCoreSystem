@@ -6,11 +6,14 @@ using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Billing;
 
+/// <summary>請求書の状態。</summary>
 public enum InvoiceStatus
 {
+    /// <summary>発行済み。</summary>
     [Display(Name = "発行")]
     Issued = 1,
 
+    /// <summary>締めを取り消した。</summary>
     [Display(Name = "締め取消")]
     Cancelled = 9,
 }
@@ -31,26 +34,41 @@ public enum InvoiceTaxBasis
 /// <summary>請求書の税率ごとの金額と消費税。</summary>
 public class InvoiceTax
 {
+    /// <summary>主キー。</summary>
     public int Id { get; set; }
 
+    /// <summary>請求書の Id。</summary>
     public int InvoiceId { get; set; }
 
+    /// <summary>税区分。</summary>
     public TaxCategory TaxCategory { get; set; }
 
+    /// <summary>税率（0.10 は10%）。</summary>
     public decimal TaxRate { get; set; }
 
+    /// <summary>この税率の税抜金額。</summary>
     public decimal AmountExcludingTax { get; set; }
 
+    /// <summary>この税率の消費税額。</summary>
     public decimal TaxAmount { get; set; }
 }
 
 /// <summary>締めの内容（まだ保存しない計算結果）。画面の確認と、請求書の作成で同じ計算を使う。</summary>
+/// <param name="PreviousAmount">前回請求額。</param>
+/// <param name="ReceiptAmount">締め期間の入金額。</param>
+/// <param name="SalesAmount">締め期間の売上（税抜）。</param>
+/// <param name="TaxAmount">消費税額。</param>
+/// <param name="TaxAdjustment">請求単位の消費税と伝票の消費税の合計との差。</param>
+/// <param name="Taxes">税率ごとの金額と消費税。</param>
+/// <param name="TaxBasis">消費税の根拠。</param>
 public sealed record ClosingSummary(
     decimal PreviousAmount, decimal ReceiptAmount, decimal SalesAmount, decimal TaxAmount, decimal TaxAdjustment,
     IReadOnlyList<InvoiceTax> Taxes, InvoiceTaxBasis TaxBasis)
 {
+    /// <summary>繰越額。</summary>
     public decimal CarriedOver => PreviousAmount - ReceiptAmount;
 
+    /// <summary>今回請求額。</summary>
     public decimal BilledAmount => CarriedOver + SalesAmount + TaxAmount;
 
     /// <summary>
@@ -58,6 +76,11 @@ public sealed record ClosingSummary(
     /// 請求単位の売上は、税率ごとに合計してから消費税を1回だけ端数処理し、伝票の税額との差を調整額にする。
     /// 伝票単位と明細単位の売上は、伝票の税額をそのまま合計する。
     /// </summary>
+    /// <param name="previousAmount">前回請求額。</param>
+    /// <param name="slips">締め対象の売上伝票。</param>
+    /// <param name="receipts">締め対象の入金。</param>
+    /// <param name="rounding">消費税の端数処理方法。</param>
+    /// <returns>締めの計算結果。</returns>
     public static ClosingSummary Calculate(
         decimal previousAmount, IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts, RoundingMode rounding)
     {
@@ -111,15 +134,18 @@ public sealed record ClosingSummary(
 /// </summary>
 public class Invoice : AuditableEntity
 {
+    /// <summary>EF Core が読み込むためのコンストラクタ。</summary>
     private Invoice()
     {
     }
 
+    /// <summary>請求書番号。</summary>
     public string InvoiceNumber { get; private set; } = string.Empty;
 
     /// <summary>請求先。</summary>
     public int CustomerId { get; private set; }
 
+    /// <summary>締日。</summary>
     public DateOnly ClosingDate { get; private set; }
 
     /// <summary>締め期間の開始日（前回の締日の翌日）。初回は null。</summary>
@@ -128,43 +154,65 @@ public class Invoice : AuditableEntity
     /// <summary>入金予定日（支払期限）。</summary>
     public DateOnly DueDate { get; private set; }
 
+    /// <summary>都度締めの請求書か。</summary>
     public bool IsPerTransaction { get; private set; }
 
+    /// <summary>請求書の状態。</summary>
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.Issued;
 
+    /// <summary>前回請求額。</summary>
     public decimal PreviousAmount { get; private set; }
 
+    /// <summary>締め期間の入金額。</summary>
     public decimal ReceiptAmount { get; private set; }
 
+    /// <summary>締め期間の売上（税抜）。</summary>
     public decimal SalesAmount { get; private set; }
 
+    /// <summary>消費税額。</summary>
     public decimal TaxAmount { get; private set; }
 
     /// <summary>請求単位の消費税と、伝票の消費税の合計との差。仕訳で調整する。</summary>
     public decimal TaxAdjustment { get; private set; }
 
+    /// <summary>消費税の根拠。</summary>
     public InvoiceTaxBasis TaxBasis { get; private set; }
 
+    /// <summary>繰越額。</summary>
     public decimal CarriedOver => PreviousAmount - ReceiptAmount;
 
     /// <summary>今回請求額。</summary>
     public decimal BilledAmount => CarriedOver + SalesAmount + TaxAmount;
 
+    /// <summary>税率ごとの金額と消費税。</summary>
     public List<InvoiceTax> Taxes { get; private set; } = [];
 
     /// <summary>消費税の差額の調整仕訳。差がなければ null。</summary>
     public JournalEntry? JournalEntry { get; private set; }
 
+    /// <summary>調整仕訳の Id。</summary>
     public int? JournalEntryId { get; private set; }
 
     /// <summary>締めを取り消したときの、調整仕訳の赤仕訳。</summary>
     public JournalEntry? CancelJournalEntry { get; private set; }
 
+    /// <summary>赤仕訳の Id。</summary>
     public int? CancelJournalEntryId { get; private set; }
 
     /// <summary>
     /// 締めて請求書を作る。対象の売上と入金には、この請求書を関連づける（二重に請求しないため）。
     /// </summary>
+    /// <param name="number">請求書番号。</param>
+    /// <param name="customerId">請求先の得意先の Id。</param>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="periodFrom">締め期間の開始日（初回は null）。</param>
+    /// <param name="dueDate">入金予定日。</param>
+    /// <param name="isPerTransaction">都度締めか。</param>
+    /// <param name="summary">締めの計算結果。</param>
+    /// <param name="slips">締め対象の売上伝票。</param>
+    /// <param name="receipts">締め対象の入金。</param>
+    /// <param name="createAdjustment">消費税の調整仕訳を作る処理。</param>
+    /// <returns>作成した請求書。</returns>
     public static Invoice Close(
         string number,
         int customerId,
@@ -226,6 +274,9 @@ public class Invoice : AuditableEntity
     }
 
     /// <summary>締めを取り消し、売上と入金を未請求に戻す。</summary>
+    /// <param name="slips">この請求書の売上伝票。</param>
+    /// <param name="receipts">この請求書の入金。</param>
+    /// <param name="reverseJournal">赤仕訳を作る処理。</param>
     public void Cancel(
         IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts, Func<JournalEntry, JournalEntry> reverseJournal)
     {

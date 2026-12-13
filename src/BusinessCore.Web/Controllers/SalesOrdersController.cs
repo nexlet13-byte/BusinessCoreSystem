@@ -16,6 +16,17 @@ namespace BusinessCore.Web.Controllers;
 public sealed class SalesOrdersController(SalesOrderService service, SalesSlipService slips, MasterLookupService lookup)
     : AppController
 {
+    /// <summary>受注の一覧画面を表示する。</summary>
+    /// <param name="orderNumber">受注番号。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="status">状態。</param>
+    /// <param name="from">期間の開始日。</param>
+    /// <param name="to">期間の終了日。</param>
+    /// <param name="deliveryName">納入先の名称。</param>
+    /// <param name="searched">検索ボタンから開いたか。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(
         string? orderNumber, string? customerCode, SalesOrderStatus? status, DateOnly? from, DateOnly? to,
         string? deliveryName = null, bool searched = false, int page = 1, CancellationToken ct = default)
@@ -42,6 +53,10 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return View(result);
     }
 
+    /// <summary>受注の詳細画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
         var detail = await service.GetDetailAsync(id, ct);
@@ -49,10 +64,17 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return View(detail);
     }
 
+    /// <summary>受注の登録画面を表示する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct) => await FormViewAsync("Create", await service.NewInputAsync(ct), ct);
 
+    /// <summary>受注を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(SalesOrderInput input, CancellationToken ct)
@@ -68,6 +90,10 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>受注の編集画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
@@ -86,6 +112,11 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         }
     }
 
+    /// <summary>受注を変更する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Edit(int id, SalesOrderInput input, CancellationToken ct)
@@ -103,6 +134,11 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>受注を取り消す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Cancel(int id, string rowVersion, CancellationToken ct)
@@ -121,6 +157,12 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
 
 
     /// <summary>明細の受注残を失注にする、または取り消す。</summary>
+    /// <param name="id">受注の Id。</param>
+    /// <param name="lineNo">行番号。</param>
+    /// <param name="restore">失注を取り消すなら true。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>詳細画面への転送。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Lose(int id, int lineNo, bool restore, string rowVersion, CancellationToken ct)
@@ -138,6 +180,9 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     }
 
     /// <summary>入力中の明細の合計と消費税（Ajax）。税計算はサーバー側だけで行う。</summary>
+    /// <param name="input">入力中の受注。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>合計と消費税（JSON）。</returns>
     [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> PreviewTotals(SalesOrderInput input, CancellationToken ct)
@@ -147,11 +192,17 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipSe
     }
 
     /// <summary>何も入力していない明細行を取り除いて、入力チェックをやり直す。</summary>
+    /// <param name="input">入力内容。</param>
     private void RemoveBlankLines(SalesOrderInput input)
     {
         RemoveBlankLines(input.Lines, l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName), input);
     }
 
+    /// <summary>選択肢を用意して受注の入力画面を表示する。</summary>
+    /// <param name="viewName">表示するビュー名。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> FormViewAsync(string viewName, SalesOrderInput input, CancellationToken ct)
     {
         if (input.Lines.Count == 0)

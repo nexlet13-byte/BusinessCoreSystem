@@ -8,10 +8,12 @@ public sealed class DirectSaleInput
     /// <summary>登録画面ごとの送信番号。同じ番号の2回目の送信は、二重に登録しない。</summary>
     public Guid? SubmissionToken { get; set; }
 
+    /// <summary>得意先の Id。</summary>
     [Display(Name = "得意先")]
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? CustomerId { get; set; }
 
+    /// <summary>売上日。</summary>
     [Display(Name = "売上日")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [DataType(DataType.Date)]
@@ -22,11 +24,14 @@ public sealed class DirectSaleInput
     [DataType(DataType.Date)]
     public DateOnly? BillingDate { get; set; }
 
+    /// <summary>備考。</summary>
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 
+    /// <summary>明細。</summary>
     public List<SalesOrderLineInput> Lines { get; set; } = [];
 
+    /// <summary>手入力した消費税額。</summary>
     public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
 }

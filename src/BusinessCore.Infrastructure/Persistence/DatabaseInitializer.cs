@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BusinessCore.Infrastructure.Persistence;
 
+/// <summary>起動時のデータベースの準備。</summary>
 public static partial class DatabaseInitializer
 {
     [LoggerMessage(Level = LogLevel.Error, Message = "デモ用の取引データを作成できませんでした。")]
@@ -17,6 +18,10 @@ public static partial class DatabaseInitializer
     /// Database:SeedSampleData … サンプルの得意先・商品を入れる（デモ環境用）。
     /// Database:SeedDemoData … 受注から請求までのデモ用の取引を入れる（受注が1件もない場合だけ）。
     /// </summary>
+    /// <param name="services">サービスの提供元。</param>
+    /// <param name="configuration">アプリの設定。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public static async Task InitializeDatabaseAsync(this IServiceProvider services, IConfiguration configuration, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(configuration);

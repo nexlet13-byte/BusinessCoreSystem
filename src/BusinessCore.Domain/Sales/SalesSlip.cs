@@ -13,6 +13,7 @@ public enum SalesSlipStatus
     [Display(Name = "未検収")]
     AwaitingAcceptance = 1,
 
+    /// <summary>売上を計上した。</summary>
     [Display(Name = "売上計上")]
     Posted = 2,
 
@@ -26,6 +27,10 @@ public enum SalesSlipStatus
 }
 
 /// <summary>訂正後の明細（元の伝票の行番号ごと）。数量0は行の削除。調整の行は <paramref name="Amount"/> だけを使う。</summary>
+/// <param name="LineNo">元の伝票の行番号。</param>
+/// <param name="Quantity">訂正後の数量（0は行の削除）。</param>
+/// <param name="UnitPrice">訂正後の単価。</param>
+/// <param name="Amount">直接指定する金額（指定しない場合は null）。</param>
 public sealed record SlipLineCorrection(int LineNo, decimal Quantity, decimal UnitPrice, decimal? Amount = null);
 
 /// <summary>
@@ -34,16 +39,19 @@ public sealed record SlipLineCorrection(int LineNo, decimal Quantity, decimal Un
 /// </summary>
 public class SalesSlip : AuditableEntity
 {
+    /// <summary>伝票番号。</summary>
     public string SlipNumber { get; private set; } = string.Empty;
 
     /// <summary>出荷元の受注。直接売上は null。</summary>
     public int? SalesOrderId { get; private set; }
 
+    /// <summary>得意先の Id。</summary>
     public int CustomerId { get; private set; }
 
     /// <summary>請求先（出荷した時点。請求先がなければ得意先自身）。売掛金の相手先。</summary>
     public int BillingCustomerId { get; private set; }
 
+    /// <summary>出荷日。</summary>
     public DateOnly ShipmentDate { get; private set; }
 
     /// <summary>起票日（伝票を起こした日）。</summary>
@@ -68,6 +76,7 @@ public class SalesSlip : AuditableEntity
         => Status == SalesSlipStatus.Posted && !IsReversal && SalesDate is not null && InvoiceId is null && Invoice is null;
 
     /// <summary>未請求の伝票の請求日を変える（次の締めに回すなど）。</summary>
+    /// <param name="date">新しい請求日。</param>
     public void ChangeBillingDate(DateOnly date)
     {
         if (InvoiceId is not null || Invoice is not null)
@@ -97,65 +106,99 @@ public class SalesSlip : AuditableEntity
     /// <summary>売上の計上日。未計上は null。</summary>
     public DateOnly? SalesDate { get; private set; }
 
+    /// <summary>売上の計上基準。</summary>
     public RevenueRecognitionBasis RecognitionBasis { get; private set; }
 
+    /// <summary>伝票の状態。</summary>
     public SalesSlipStatus Status { get; private set; }
 
     /// <summary>赤伝の場合、打ち消した元の伝票。</summary>
     public int? ReversalOfId { get; private set; }
 
+    /// <summary>赤伝かどうか。</summary>
     public bool IsReversal => ReversalOfId is not null;
 
     /// <summary>訂正後の伝票の場合、訂正した元の伝票。</summary>
     public int? CorrectionOfId { get; private set; }
 
     // 受注した時点の設定を引き継ぐ。
+    /// <summary>消費税の端数処理をする単位。</summary>
     public TaxCalculationUnit TaxUnit { get; private set; }
 
+    /// <summary>消費税の端数処理。</summary>
     public RoundingMode TaxRounding { get; private set; }
 
+    /// <summary>金額の端数処理。</summary>
     public RoundingMode AmountRounding { get; private set; }
 
+    /// <summary>この伝票の計算に使う設定。</summary>
     public TradeSettings Settings => new(TaxUnit, TaxRounding, AmountRounding);
 
+    /// <summary>担当者（社員）の Id。</summary>
     public int? StaffEmployeeId { get; private set; }
 
+    /// <summary>担当者の部署の Id。</summary>
     public int? DepartmentId { get; private set; }
 
+    /// <summary>納入先名（null は得意先に納める）。</summary>
     public string? DeliveryName { get; private set; }
 
+    /// <summary>納入先の郵便番号。</summary>
     public string? DeliveryPostalCode { get; private set; }
 
+    /// <summary>納入先の住所。</summary>
     public string? DeliveryAddress { get; private set; }
 
+    /// <summary>納入先の電話番号。</summary>
     public string? DeliveryPhone { get; private set; }
 
+    /// <summary>備考。</summary>
     public string? Note { get; private set; }
 
+    /// <summary>税抜の合計金額。</summary>
     public decimal AmountExcludingTax { get; private set; }
 
+    /// <summary>消費税額の合計。</summary>
     public decimal TaxAmount { get; private set; }
 
+    /// <summary>税込の合計金額。</summary>
     public decimal AmountIncludingTax => AmountExcludingTax + TaxAmount;
 
     /// <summary>この伝票を請求した請求書。未請求は null。</summary>
     public Billing.Invoice? Invoice { get; internal set; }
 
+    /// <summary>請求した請求書の Id。</summary>
     public int? InvoiceId { get; internal set; }
 
     /// <summary>売上の仕訳。未計上は null。</summary>
     public JournalEntry? JournalEntry { get; private set; }
 
+    /// <summary>売上の仕訳の Id。</summary>
     public int? JournalEntryId { get; private set; }
 
+    /// <summary>伝票の明細。</summary>
     public List<SalesSlipLine> Lines { get; private set; } = [];
 
+    /// <summary>税率ごとの金額と消費税。</summary>
     public List<SalesSlipTax> Taxes { get; private set; } = [];
 
     /// <summary>
     /// 受注から出荷する。<paramref name="quantities"/> は受注の行番号ごとの出荷数量（0の行は出荷しない）。
     /// 受注の出荷済数量と状態も進める。
     /// </summary>
+    /// <param name="number">伝票番号。</param>
+    /// <param name="order">出荷する受注。</param>
+    /// <param name="quantities">受注の行番号ごとの出荷数量。</param>
+    /// <param name="shipmentDate">出荷日。</param>
+    /// <param name="basis">売上の計上基準。</param>
+    /// <param name="billingCustomerId">請求先の得意先の Id。</param>
+    /// <param name="enteredTax">手入力した消費税額。</param>
+    /// <param name="note">備考。</param>
+    /// <param name="issueDate">起票日（省略すると出荷日）。</param>
+    /// <param name="deliveryDate">納品日（省略すると出荷日）。</param>
+    /// <param name="billingDate">請求日の指定。</param>
+    /// <param name="units">受注と違う単位で出荷する行の単位。</param>
+    /// <returns>作成した伝票。</returns>
     public static SalesSlip Ship(
         string number,
         SalesOrder order,
@@ -275,6 +318,10 @@ public class SalesSlip : AuditableEntity
     /// 出荷する分の金額。受注の明細を一度で全部出荷する場合は受注の金額（直接変えた金額を含む）、
     /// 分割する場合は出荷数量×単価。
     /// </summary>
+    /// <param name="source">受注の明細。</param>
+    /// <param name="quantity">出荷する数量。</param>
+    /// <param name="rounding">金額の端数処理方法。</param>
+    /// <returns>出荷する分の金額。</returns>
     public static decimal ShipmentAmount(SalesOrderLine source, decimal quantity, RoundingMode rounding)
         => ShipmentAmount(source, quantity, unit: null, rounding);
 
@@ -283,6 +330,11 @@ public class SalesSlip : AuditableEntity
     /// 受注の明細を一度で全部出荷するなら、単位が違っても受注の金額（直接変えた金額を含む）。
     /// 違う単位で分割するなら、基準単位あたりの単価に基づいて、最後に1回だけ端数処理する（単価の丸めで金額が減らない）。
     /// </summary>
+    /// <param name="source">受注の明細。</param>
+    /// <param name="quantity">出荷する数量。</param>
+    /// <param name="unit">受注と違う単位（同じ単位なら null）。</param>
+    /// <param name="rounding">金額の端数処理方法。</param>
+    /// <returns>出荷する分の金額。</returns>
     public static decimal ShipmentAmount(SalesOrderLine source, decimal quantity, ShipmentUnit? unit, RoundingMode rounding)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -301,6 +353,18 @@ public class SalesSlip : AuditableEntity
     }
 
     /// <summary>受注を通さない直接売上。登録したら <see cref="Post"/> で計上する。</summary>
+    /// <param name="number">伝票番号。</param>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="billingCustomerId">請求先の得意先の Id。</param>
+    /// <param name="salesDate">売上日。</param>
+    /// <param name="settings">税と端数処理の設定。</param>
+    /// <param name="lines">明細の内容。</param>
+    /// <param name="staffEmployeeId">担当する社員の Id。</param>
+    /// <param name="departmentId">担当する部署の Id。</param>
+    /// <param name="enteredTax">手入力した消費税額。</param>
+    /// <param name="note">備考。</param>
+    /// <param name="billingDate">請求日の指定。</param>
+    /// <returns>作成した伝票。</returns>
     public static SalesSlip Direct(
         string number,
         int customerId,
@@ -381,6 +445,10 @@ public class SalesSlip : AuditableEntity
     }
 
     /// <summary>明細の数量・単価・金額を決める。調整の行は、指定した金額（±）だけを使う。</summary>
+    /// <param name="line">値を設定する明細。</param>
+    /// <param name="quantity">数量。</param>
+    /// <param name="unitPrice">単価。</param>
+    /// <param name="amount">直接指定する金額。</param>
     private void SetValues(SalesSlipLine line, decimal quantity, decimal unitPrice, decimal? amount)
     {
         var no = line.LineNo;
@@ -425,12 +493,16 @@ public class SalesSlip : AuditableEntity
     }
 
     /// <summary>指定した日の税率で、この伝票の消費税を計算する。</summary>
+    /// <param name="date">税率を決める日付。</param>
+    /// <param name="enteredTax">手入力した消費税額。</param>
+    /// <returns>税率ごとの金額と消費税。</returns>
     public IReadOnlyList<SalesTaxLine> CalculateTax(DateOnly date, IReadOnlyDictionary<TaxCategory, decimal>? enteredTax)
         => SalesTax.Calculate(
             Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, date))), Settings, enteredTax,
             Lines.GroupBy(l => l.TaxCategory).ToDictionary(g => g.Key, g => g.Sum(l => l.TaxDelta)));
 
     /// <summary>手入力した消費税（消費税調整の額を除く）。</summary>
+    /// <returns>税区分ごとの手入力した消費税額。</returns>
     private Dictionary<TaxCategory, decimal> EnteredTaxes()
         => Taxes.Where(t => t.IsAdjusted).ToDictionary(t => t.TaxCategory, t => t.TaxAmount - t.AdjustmentAmount);
 
@@ -438,6 +510,8 @@ public class SalesSlip : AuditableEntity
     /// 売上を計上する。仕訳は <paramref name="createJournal"/> で金額が確定してから作る。
     /// 税率は計上日で決め、出荷時に手入力した消費税が範囲外になった場合は自動計算にする。
     /// </summary>
+    /// <param name="salesDate">計上日。</param>
+    /// <param name="createJournal">仕訳を作る処理。</param>
     public void Post(DateOnly salesDate, Func<SalesSlip, JournalEntry> createJournal)
     {
         ArgumentNullException.ThrowIfNull(createJournal);
@@ -473,6 +547,11 @@ public class SalesSlip : AuditableEntity
     /// 計上した売上を赤伝で取り消す。この伝票は変更せずに状態だけを変え、金額をマイナスにした赤伝と赤仕訳を返す。
     /// 出荷した数量は受注残に戻す。
     /// </summary>
+    /// <param name="number">赤伝の番号。</param>
+    /// <param name="date">赤伝の日付。</param>
+    /// <param name="order">出荷元の受注（直接売上は null）。</param>
+    /// <param name="reverseJournal">赤仕訳を作る処理。</param>
+    /// <returns>作成した赤伝。</returns>
     public SalesSlip Reverse(string number, DateOnly date, SalesOrder? order, Func<JournalEntry, JournalEntry> reverseJournal)
     {
         ArgumentNullException.ThrowIfNull(reverseJournal);
@@ -545,6 +624,13 @@ public class SalesSlip : AuditableEntity
     /// 請求前の伝票を訂正する。元の伝票を打ち消す赤伝と、訂正後の黒伝を、元の計上日で作る。
     /// 変えられるのは数量・単価・金額だけで、数量を0にした行は削除する。請求後の訂正は調整の区分を使う。
     /// </summary>
+    /// <param name="redNumber">赤伝の番号。</param>
+    /// <param name="correctedNumber">訂正後の伝票の番号。</param>
+    /// <param name="corrections">行ごとの訂正内容。</param>
+    /// <param name="order">出荷元の受注（直接売上は null）。</param>
+    /// <param name="reverseJournal">赤仕訳を作る処理。</param>
+    /// <param name="createJournal">訂正後の売上の仕訳を作る処理。</param>
+    /// <returns>赤伝と訂正後の伝票。</returns>
     public (SalesSlip Red, SalesSlip Corrected) Correct(
         string redNumber,
         string correctedNumber,
@@ -679,6 +765,7 @@ public class SalesSlip : AuditableEntity
     }
 
     /// <summary>計上前（未検収）の出荷を取り消す。仕訳はないので赤伝は作らない。</summary>
+    /// <param name="order">出荷元の受注（直接売上は null）。</param>
     public void CancelShipment(SalesOrder? order)
     {
         if (Status != SalesSlipStatus.AwaitingAcceptance || InvoiceId is not null || Invoice is not null)
@@ -690,6 +777,8 @@ public class SalesSlip : AuditableEntity
         Status = SalesSlipStatus.Cancelled;
     }
 
+    /// <summary>出荷した数量を受注残に戻す。</summary>
+    /// <param name="order">出荷元の受注（直接売上は null）。</param>
     private void ReturnToOrder(SalesOrder? order)
     {
         if (SalesOrderId is null)
@@ -704,6 +793,8 @@ public class SalesSlip : AuditableEntity
         }
     }
 
+    /// <summary>税額の計算結果を、伝票の税率ごとの行と合計に反映する。</summary>
+    /// <param name="taxes">税率ごとの計算結果。</param>
     private void ApplyTax(IReadOnlyList<SalesTaxLine> taxes)
     {
         foreach (var tax in taxes)

@@ -9,9 +9,13 @@ using Microsoft.EntityFrameworkCore;
 namespace BusinessCore.Application.Sales;
 
 /// <summary>入力した明細を、区分に応じて伝票の明細にする（受注と直接売上で共通）。</summary>
+/// <param name="db">データベース。</param>
 public sealed class LineSpecBuilder(IAppDbContext db)
 {
     /// <summary>入力で選べる区分（コード順）。</summary>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
     public async Task<IReadOnlyList<LineCategory>> CategoriesAsync(SlipKind kind, CancellationToken ct = default)
         => await db.LineCategories.AsNoTracking()
             .Where(c => c.SlipKind == kind && c.IsActive)
@@ -22,6 +26,10 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     /// 受注の変更で選べる区分。有効な区分に加えて、無効にした区分でも、変更前の明細がすでに使っているものは残す
     /// （既存の明細を残したまま変更できるように）。
     /// </summary>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="existing">変更前の明細。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
     public async Task<IReadOnlyList<LineCategory>> CategoriesForAsync(
         SlipKind kind, IReadOnlyList<SalesOrderLine> existing, CancellationToken ct = default)
     {
@@ -30,7 +38,12 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         return all.Where(c => c.IsActive || existing.Any(l => l.Behavior == c.Behavior && l.CategoryName == c.Name)).ToList();
     }
 
+    /// <summary>入力した明細を、伝票の明細の内容にする。</summary>
+    /// <param name="input">入力した明細。</param>
+    /// <param name="kind">伝票の種類。</param>
     /// <param name="existing">変更前の明細。同じ商品は、当時の商品名・単位・税区分を引き継ぐ。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票の明細の内容。</returns>
     public async Task<List<SalesOrderLineSpec>> BuildAsync(
         IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing, CancellationToken ct = default)
     {
@@ -116,6 +129,14 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     /// 商品の行の単位と換算数量。単位の指定がなければ基準単位。
     /// 基準単位の換算数量は1。ほかの単位は、入力した換算数量（空ならマスタの値）。
     /// </summary>
+    /// <param name="line">入力した明細。</param>
+    /// <param name="lineNo">行番号（エラーメッセージ用）。</param>
+    /// <param name="before">同じ商品の変更前の明細。</param>
+    /// <param name="baseUnit">基準単位。</param>
+    /// <param name="productId">商品の Id。</param>
+    /// <param name="extraUnits">商品の追加の単位。</param>
+    /// <param name="units">単位の Id と名称。</param>
+    /// <returns>単位と換算数量。</returns>
     private static (string Unit, decimal Conversion) ChooseUnit(
         SalesOrderLineInput line, int lineNo, SalesOrderLine? before, string baseUnit, int productId,
         IReadOnlyList<ProductUnit> extraUnits, Dictionary<int, string> units)
@@ -147,6 +168,10 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     }
 
     /// <summary>入力中の消費税調整の行の額（税区分ごと）。</summary>
+    /// <param name="input">入力中の明細。</param>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>税区分ごとの調整額。</returns>
     public async Task<IReadOnlyDictionary<TaxCategory, decimal>> TaxDeltasAsync(
         IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, CancellationToken ct = default)
     {
@@ -159,6 +184,13 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     }
 
     /// <summary>入力中の明細の金額と税率（合計のプレビュー用）。入力が済んでいない行は無視する。</summary>
+    /// <param name="input">入力中の明細。</param>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="existing">変更前の明細。</param>
+    /// <param name="rounding">金額の端数処理。</param>
+    /// <param name="date">税率を決める日付。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>税計算の対象の明細。</returns>
     public async Task<IReadOnlyList<TaxableLine>> PreviewAsync(
         IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing,
         RoundingMode rounding, DateOnly date, CancellationToken ct = default)
@@ -195,6 +227,10 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     }
 
     /// <summary>区分の指定がなければ通常の明細。</summary>
+    /// <param name="line">入力した明細。</param>
+    /// <param name="categories">選べる区分。</param>
+    /// <param name="kind">伝票の種類。</param>
+    /// <returns>区分の扱いと名称。</returns>
     private static (LineBehavior Behavior, string Name) CategoryOf(
         SalesOrderLineInput line, IReadOnlyList<LineCategory> categories, SlipKind kind)
         => categories.FirstOrDefault(c => c.Id == line.LineCategoryId) is { } category

@@ -7,6 +7,10 @@ namespace BusinessCore.Application.Reports;
 /// <summary>伝票の明細を、納品書と請求書の行にする。</summary>
 public static class ReportLines
 {
+    /// <summary>売上伝票の明細を、帳票の行にする。</summary>
+    /// <param name="line">伝票の明細。</param>
+    /// <param name="productCode">商品コード。</param>
+    /// <returns>帳票の行。</returns>
     public static DeliveryNoteLine From(SalesSlipLine line, string productCode)
     {
         ArgumentNullException.ThrowIfNull(line);

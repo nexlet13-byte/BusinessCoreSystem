@@ -6,16 +6,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Masters.Customers;
 
+/// <summary>得意先一覧の1行。</summary>
+/// <param name="Id">主キー。</param>
+/// <param name="Code">得意先コード。</param>
+/// <param name="Name">得意先名。</param>
+/// <param name="Phone">電話番号。</param>
+/// <param name="ClosingDayLabel">締日の表示。</param>
+/// <param name="RevenueRecognitionBasis">売上の計上基準。</param>
+/// <param name="IsActive">有効か。</param>
 public sealed record CustomerListItem(
     int Id, string Code, string Name, string? Phone, string ClosingDayLabel, RevenueRecognitionBasis RevenueRecognitionBasis, bool IsActive);
 
+/// <summary>得意先の検索条件。</summary>
+/// <param name="Keyword">コード・名称・カナの一部。</param>
+/// <param name="IncludeInactive">無効なものも含めるか。</param>
+/// <param name="Page">ページ番号。</param>
 public sealed record CustomerSearch(string? Keyword = null, bool IncludeInactive = false, int Page = 1);
 
 /// <summary>
 /// 得意先マスタの管理。得意先は伝票から参照されるため物理削除せず、「有効」フラグで無効化する。
 /// </summary>
+/// <param name="db">データベース。</param>
 public sealed class CustomerService(IAppDbContext db)
 {
+    /// <summary>得意先を検索する。</summary>
+    /// <param name="search">検索条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public async Task<PagedResult<CustomerListItem>> SearchAsync(CustomerSearch search, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(search);
@@ -51,6 +68,10 @@ public sealed class CustomerService(IAppDbContext db)
         return new PagedResult<CustomerListItem>(items, page.Page, page.PageSize, page.TotalCount);
     }
 
+    /// <summary>編集画面の入力内容を返す。</summary>
+    /// <param name="id">得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入力内容。</returns>
     public async Task<CustomerInput> GetForEditAsync(int id, CancellationToken ct = default)
     {
         var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
@@ -58,6 +79,10 @@ public sealed class CustomerService(IAppDbContext db)
         return CustomerInput.From(customer);
     }
 
+    /// <summary>得意先を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>登録した Id。</returns>
     public async Task<int> CreateAsync(CustomerInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -71,6 +96,11 @@ public sealed class CustomerService(IAppDbContext db)
         return customer.Id;
     }
 
+    /// <summary>得意先を更新する。</summary>
+    /// <param name="id">得意先の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task UpdateAsync(int id, CustomerInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -96,6 +126,10 @@ public sealed class CustomerService(IAppDbContext db)
     }
 
     /// <summary>請求先は1段まで（請求先の請求先は作らない）。</summary>
+    /// <param name="billingId">指定した請求先の Id。</param>
+    /// <param name="customer">対象の得意先。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task EnsureBillingCustomerAsync(int? billingId, Customer customer, CancellationToken ct)
     {
         if (billingId is null)
@@ -125,6 +159,11 @@ public sealed class CustomerService(IAppDbContext db)
         }
     }
 
+    /// <summary>得意先コードが重複していないかを確かめる。</summary>
+    /// <param name="code">得意先コード。</param>
+    /// <param name="excludeId">確認から除く Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task EnsureCodeIsUniqueAsync(string code, int? excludeId, CancellationToken ct)
     {
         var normalized = code.Trim().ToUpperInvariant();

@@ -11,6 +11,9 @@
     <PackageVersion Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="$(AspNetCoreVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="$(AspNetCoreVersion)" />
   </ItemGroup>
+  <ItemGroup Label="静的解析">
+    <PackageVersion Include="StyleCop.Analyzers" Version="1.2.0-beta.556" />
+  </ItemGroup>
   <ItemGroup Label="帳票">
     <PackageVersion Include="QuestPDF" Version="2026.9.2" />
   </ItemGroup>

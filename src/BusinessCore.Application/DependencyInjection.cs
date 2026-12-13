@@ -16,8 +16,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.Application;
 
+/// <summary>アプリケーション層のサービス登録。</summary>
 public static class DependencyInjection
 {
+    /// <summary>アプリケーション層のサービスを登録する。</summary>
+    /// <param name="services">サービスの登録先。</param>
+    /// <returns>続けて登録できるように、引数の <paramref name="services"/> を返す。</returns>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);

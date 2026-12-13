@@ -28,6 +28,10 @@ public sealed partial class DataSeeder(
         ("accounting@demo.local", "経理 一郎", null, "経理部", "請求・入金・仕訳・勘定科目を担当します（部署の権限）"),
     ];
 
+    /// <summary>初期データを投入する。</summary>
+    /// <param name="includeSampleData">サンプルのマスタも入れるか。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task SeedAsync(bool includeSampleData, CancellationToken ct = default)
     {
         await SeedRolesAndUsersAsync();
@@ -46,6 +50,8 @@ public sealed partial class DataSeeder(
         }
     }
 
+    /// <summary>ロールとデモユーザーを登録する。</summary>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedRolesAndUsersAsync()
     {
         foreach (var role in new[] { Roles.Admin })
@@ -83,6 +89,9 @@ public sealed partial class DataSeeder(
         }
     }
 
+    /// <summary>勘定科目を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedAccountsAsync(CancellationToken ct)
     {
         // 簿記2級の範囲で使う主な勘定科目。IsSystem=true は仕訳の自動生成で使う科目。
@@ -140,6 +149,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>自社情報を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedCompanyProfileAsync(CancellationToken ct)
     {
         if (await db.CompanyProfiles.AnyAsync(ct))
@@ -165,6 +177,8 @@ public sealed partial class DataSeeder(
     }
 
     /// <summary>デモユーザーに紐づく社員と部署。社員に紐づいていないデモユーザーの分だけ追加する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedEmployeesAsync(CancellationToken ct)
     {
         (string UserName, string Code, string DepartmentCode, string DepartmentName)[] employees =
@@ -204,6 +218,8 @@ public sealed partial class DataSeeder(
     /// デモの部署の標準の権限。以前のロール（営業・経理・管理）の動きを再現する。
     /// 部署に権限が1件もないときだけ入れる（画面で変えた設定を上書きしない）。
     /// </summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedAccessRulesAsync(CancellationToken ct)
     {
         const PermissionLevel v = PermissionLevel.View;
@@ -254,6 +270,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>受注の区分を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedLineCategoriesAsync(CancellationToken ct)
     {
         if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.SalesOrder, ct))
@@ -276,6 +295,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>売上の区分を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedSalesCategoriesAsync(CancellationToken ct)
     {
         var existing = await db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales).ToListAsync(ct);
@@ -304,6 +326,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>入金の区分を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedReceiptCategoriesAsync(CancellationToken ct)
     {
         if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt, ct))
@@ -332,6 +357,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>祝日を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedHolidaysAsync(CancellationToken ct)
     {
         if (await db.Holidays.AnyAsync(ct))
@@ -343,6 +371,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>単位を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedUnitsAsync(CancellationToken ct)
     {
         if (await db.Units.AnyAsync(ct))
@@ -355,6 +386,9 @@ public sealed partial class DataSeeder(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>サンプルの得意先と商品を登録する。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedSampleMastersAsync(CancellationToken ct)
     {
         if (!await db.Customers.AnyAsync(ct))
@@ -381,6 +415,8 @@ public sealed partial class DataSeeder(
     }
 
     /// <summary>ケース売りのデモ。まだ販売単位を登録していない商品に、ケースを足す。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task SeedSampleProductUnitsAsync(CancellationToken ct)
     {
         if (await db.ProductUnits.AnyAsync(ct))

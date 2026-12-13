@@ -7,13 +7,30 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Masters.Products;
 
+/// <summary>商品一覧の1行。</summary>
+/// <param name="Id">主キー。</param>
+/// <param name="Code">商品コード。</param>
+/// <param name="Name">商品名。</param>
+/// <param name="Unit">単位名。</param>
+/// <param name="UnitPrice">標準単価。</param>
+/// <param name="TaxCategory">税区分。</param>
+/// <param name="IsActive">有効か。</param>
 public sealed record ProductListItem(int Id, string Code, string Name, string Unit, decimal UnitPrice, TaxCategory TaxCategory, bool IsActive);
 
+/// <summary>商品の検索条件。</summary>
+/// <param name="Keyword">コードか名称の一部。</param>
+/// <param name="IncludeInactive">無効なものも含めるか。</param>
+/// <param name="Page">ページ番号。</param>
 public sealed record ProductSearch(string? Keyword = null, bool IncludeInactive = false, int Page = 1);
 
 /// <summary>商品マスタの管理。得意先と同じく、物理削除せずに無効化する。</summary>
+/// <param name="db">データベース。</param>
 public sealed class ProductService(IAppDbContext db)
 {
+    /// <summary>商品を検索する。</summary>
+    /// <param name="search">検索条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧の1ページ分。</returns>
     public Task<PagedResult<ProductListItem>> SearchAsync(ProductSearch search, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(search);
@@ -38,6 +55,10 @@ public sealed class ProductService(IAppDbContext db)
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
 
+    /// <summary>編集画面の入力内容を返す。</summary>
+    /// <param name="id">商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入力内容。</returns>
     public async Task<ProductInput> GetForEditAsync(int id, CancellationToken ct = default)
     {
         var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
@@ -50,6 +71,10 @@ public sealed class ProductService(IAppDbContext db)
         return input;
     }
 
+    /// <summary>商品と単位を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>登録した Id。</returns>
     public async Task<int> CreateAsync(ProductInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -66,6 +91,11 @@ public sealed class ProductService(IAppDbContext db)
         return product.Id;
     }
 
+    /// <summary>商品と単位を更新する。</summary>
+    /// <param name="id">商品の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     public async Task UpdateAsync(int id, ProductInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -97,6 +127,10 @@ public sealed class ProductService(IAppDbContext db)
     }
 
     /// <summary>追加の単位を確認し、空の行を除いた一覧にする。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="currentUnitIds">登録済みの単位の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>保存する単位の一覧。</returns>
     private async Task<List<ProductUnitInput>> PrepareUnitsAsync(
         ProductInput input, IReadOnlyCollection<int> currentUnitIds, CancellationToken ct)
     {
@@ -128,6 +162,10 @@ public sealed class ProductService(IAppDbContext db)
         return rows;
     }
 
+    /// <summary>登録済みの単位を、入力した単位の一覧に合わせる。</summary>
+    /// <param name="product">商品。</param>
+    /// <param name="existing">登録済みの単位。</param>
+    /// <param name="rows">入力した単位。</param>
     private void SyncUnits(Product product, List<ProductUnit> existing, List<ProductUnitInput> rows)
     {
         var byUnit = existing.ToDictionary(u => u.UnitId);
@@ -158,6 +196,9 @@ public sealed class ProductService(IAppDbContext db)
         db.ProductUnits.RemoveRange(existing.Where(u => !kept.Contains(u.UnitId)));
     }
 
+    /// <summary>新しい商品に単位を追加する。</summary>
+    /// <param name="product">商品。</param>
+    /// <param name="rows">入力した単位。</param>
     private void AddUnits(Product product, List<ProductUnitInput> rows)
     {
         db.ProductUnits.AddRange(rows.Select((r, i) => new ProductUnit
@@ -171,6 +212,10 @@ public sealed class ProductService(IAppDbContext db)
     }
 
     /// <summary>無効な単位は新しく選べない（登録済みの商品がそのまま使うのはよい）。</summary>
+    /// <param name="unitId">選んだ単位の Id。</param>
+    /// <param name="currentUnitId">いま使っている単位の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task EnsureUnitIsSelectableAsync(int? unitId, int? currentUnitId, CancellationToken ct)
     {
         if (!await db.Units.AnyAsync(u => u.Id == unitId && (u.IsActive || u.Id == currentUnitId), ct))
@@ -179,6 +224,11 @@ public sealed class ProductService(IAppDbContext db)
         }
     }
 
+    /// <summary>商品コードが重複していないかを確かめる。</summary>
+    /// <param name="code">商品コード。</param>
+    /// <param name="excludeId">確認から除く Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
     private async Task EnsureCodeIsUniqueAsync(string code, int? excludeId, CancellationToken ct)
     {
         var normalized = code.Trim().ToUpperInvariant();

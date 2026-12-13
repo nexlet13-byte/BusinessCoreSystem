@@ -11,64 +11,91 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Infrastructure.Persistence;
 
+/// <summary>アプリケーションのデータベース（ASP.NET Core Identity を含む）。</summary>
+/// <param name="options">接続などの設定。</param>
 public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> options)
     : IdentityDbContext<AppUser>(options), IAppDbContext
 {
+    /// <inheritdoc/>
     public DbSet<Customer> Customers => Set<Customer>();
 
+    /// <inheritdoc/>
     public DbSet<Product> Products => Set<Product>();
+    /// <inheritdoc/>
     public DbSet<ProductUnit> ProductUnits => Set<ProductUnit>();
 
+    /// <inheritdoc/>
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
 
+    /// <inheritdoc/>
     public DbSet<Account> Accounts => Set<Account>();
 
+    /// <inheritdoc/>
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
 
+    /// <inheritdoc/>
     public DbSet<SalesSlip> SalesSlips => Set<SalesSlip>();
 
+    /// <inheritdoc/>
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
 
+    /// <inheritdoc/>
     public DbSet<Invoice> Invoices => Set<Invoice>();
 
+    /// <inheritdoc/>
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
+    /// <inheritdoc/>
     public DbSet<SealImage> SealImages => Set<SealImage>();
 
+    /// <inheritdoc/>
     public DbSet<DeliveryDestination> DeliveryDestinations => Set<DeliveryDestination>();
 
+    /// <inheritdoc/>
     public DbSet<Department> Departments => Set<Department>();
 
+    /// <inheritdoc/>
     public DbSet<Holiday> Holidays => Set<Holiday>();
 
+    /// <inheritdoc/>
     public DbSet<LineCategory> LineCategories => Set<LineCategory>();
 
+    /// <inheritdoc/>
     public DbSet<Employee> Employees => Set<Employee>();
 
+    /// <inheritdoc/>
     public DbSet<DepartmentAccessRule> DepartmentAccessRules => Set<DepartmentAccessRule>();
 
+    /// <inheritdoc/>
     public DbSet<EmployeeAccessRule> EmployeeAccessRules => Set<EmployeeAccessRule>();
 
+    /// <inheritdoc/>
     public DbSet<SubmissionRecord> SubmissionRecords => Set<SubmissionRecord>();
 
+    /// <inheritdoc/>
     public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();
 
+    /// <inheritdoc/>
     public DbSet<TEntity> CodeMasters<TEntity>()
         where TEntity : CodeMaster
         => Set<TEntity>();
 
+    /// <inheritdoc/>
     public DbSet<TEntity> EntitySet<TEntity>()
         where TEntity : class
         => Set<TEntity>();
 
+    /// <inheritdoc/>
     public void MarkModified<TEntity>(TEntity entity)
         where TEntity : AuditableEntity
         => Entry(entity).Property(e => e.UpdatedAt).IsModified = true;
 
+    /// <inheritdoc/>
     public void SetOriginalRowVersion<TEntity>(TEntity entity, byte[] rowVersion)
         where TEntity : class
         => Entry(entity).Property("RowVersion").OriginalValue = rowVersion;
 
+    /// <inheritdoc/>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -77,6 +104,7 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
         configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
     }
 
+    /// <inheritdoc/>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

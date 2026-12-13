@@ -9,6 +9,7 @@ namespace BusinessCore.Infrastructure.Reports;
 /// <summary>請求書の PDF（A4縦、繰越方式）。</summary>
 public sealed class InvoiceRenderer : IInvoiceRenderer
 {
+    /// <inheritdoc/>
     public byte[] Render(InvoiceModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -16,6 +17,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
         return CreateDocument(model).GeneratePdf();
     }
 
+    /// <inheritdoc/>
     public byte[] Render(IReadOnlyList<InvoiceModel> models)
     {
         ArgumentNullException.ThrowIfNull(models);
@@ -23,9 +25,15 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
         return Document.Merge(models.Select(CreateDocument)).UseOriginalPageNumbers().GeneratePdf();
     }
 
+    /// <summary>請求書1件分の文書を作る。</summary>
+    /// <param name="model">請求書の内容。</param>
+    /// <returns>文書。</returns>
     private static Document CreateDocument(InvoiceModel model)
         => Document.Create(document => document.Page(page => Compose(page, model)));
 
+    /// <summary>1ページの内容を組み立てる。</summary>
+    /// <param name="page">ページ。</param>
+    /// <param name="model">請求書の内容。</param>
     private static void Compose(PageDescriptor page, InvoiceModel model)
     {
         page.Size(PageSizes.A4);
@@ -74,6 +82,9 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
         });
     }
 
+    /// <summary>宛名の欄を描く。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">請求書の内容。</param>
     private static void Recipient(IContainer container, InvoiceModel model)
         => container.Column(column =>
         {
@@ -96,6 +107,8 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
         });
 
     /// <summary>前回請求額から今回請求額までの繰越の計算。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">請求書の内容。</param>
     private static void Balance(IContainer container, InvoiceModel model)
         => container.Table(table =>
         {
@@ -129,6 +142,9 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             }
         });
 
+    /// <summary>伝票と入金の明細の表を描く。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">請求書の内容。</param>
     private static void Details(IContainer container, InvoiceModel model)
         => container.Table(table =>
         {
@@ -191,6 +207,9 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
         });
 
 
+    /// <summary>消費税と振込先の欄を描く。</summary>
+    /// <param name="container">描画先。</param>
+    /// <param name="model">請求書の内容。</param>
     private static void Summary(IContainer container, InvoiceModel model)
         => container.Row(row =>
         {

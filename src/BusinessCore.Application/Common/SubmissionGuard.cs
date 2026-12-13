@@ -8,11 +8,17 @@ namespace BusinessCore.Application.Common;
 /// 二重登録の防止。登録画面の送信番号を伝票と同じ保存で記録し、同じ番号の2回目は登録せずに登録済みの伝票を返す。
 /// 送信番号がない（画面を通さない）送信は、制限しない。
 /// </summary>
+/// <param name="db">データベース。</param>
 public sealed class SubmissionGuard(IAppDbContext db)
 {
+    /// <summary>送信番号の一意インデックス名。</summary>
     private const string IndexName = "IX_SubmissionRecords_Token";
 
     /// <summary>この送信番号で登録済みの伝票の Id。なければ null。</summary>
+    /// <param name="token">送信番号。</param>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>登録済みの伝票の Id（なければ null）。</returns>
     public async Task<int?> FindAsync(Guid? token, SubmissionKind kind, CancellationToken ct = default)
     {
         if (token is not { } value)
@@ -38,6 +44,9 @@ public sealed class SubmissionGuard(IAppDbContext db)
     }
 
     /// <summary>伝票の保存と一緒に、送信番号を記録する。</summary>
+    /// <param name="token">送信番号。</param>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="documentNumber">登録した伝票の番号。</param>
     public void Record(Guid? token, SubmissionKind kind, string documentNumber)
     {
         if (token is { } value)
@@ -49,6 +58,12 @@ public sealed class SubmissionGuard(IAppDbContext db)
     /// <summary>
     /// 保存して、伝票の Id を返す。ほぼ同時に同じ送信番号が届いて先に登録されていた場合は、先に登録された伝票の Id を返す。
     /// </summary>
+    /// <param name="save">保存の処理。</param>
+    /// <param name="token">送信番号。</param>
+    /// <param name="kind">伝票の種類。</param>
+    /// <param name="id">保存後の伝票の Id を返す処理。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>伝票の Id。</returns>
     public async Task<int> SaveAsync(Func<Task> save, Guid? token, SubmissionKind kind, Func<int> id, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(save);

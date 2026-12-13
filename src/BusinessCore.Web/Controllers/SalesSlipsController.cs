@@ -17,6 +17,17 @@ namespace BusinessCore.Web.Controllers;
 public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteService deliveryNotes, MasterLookupService lookup)
     : AppController
 {
+    /// <summary>出荷・売上の一覧画面を表示する。</summary>
+    /// <param name="slipNumber">伝票番号。</param>
+    /// <param name="orderNumber">受注番号。</param>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="status">状態。</param>
+    /// <param name="from">期間の開始日。</param>
+    /// <param name="to">期間の終了日。</param>
+    /// <param name="searched">検索ボタンから開いたか。</param>
+    /// <param name="page">ページ番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Index(
         string? slipNumber, string? orderNumber, string? customerCode, SalesSlipStatus? status, DateOnly? from, DateOnly? to,
         bool searched = false, int page = 1, CancellationToken ct = default)
@@ -42,9 +53,16 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return View(result);
     }
 
+    /// <summary>出荷・売上の詳細画面を表示する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
     /// <summary>請求前の伝票の訂正。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>訂正画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Correct(int id, CancellationToken ct)
@@ -62,6 +80,11 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         }
     }
 
+    /// <summary>訂正を登録する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Correct(int id, SlipCorrectionInput input, CancellationToken ct)
@@ -78,10 +101,16 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>受注を通さない直接売上。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>直接売上の登録画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
     public Task<IActionResult> Direct(CancellationToken ct) => DirectViewAsync(service.NewDirectInput(), ct);
 
+    /// <summary>直接売上を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Direct(DirectSaleInput input, CancellationToken ct)
@@ -98,6 +127,10 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>直接売上の合計と消費税を返す（Ajax）。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>合計と消費税（JSON）。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> PreviewDirect(DirectSaleInput input, CancellationToken ct)
@@ -106,12 +139,17 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return PartialView("_Totals", await service.PreviewDirectAsync(input, ct));
     }
 
+    /// <summary>直接売上の画面の選択肢を用意する。</summary>
     private void SetDirectViewData()
     {
         ViewBag.TotalsEditable = true;
         ViewBag.TotalsNote = "得意先の現在の設定で計算し、登録した時点の金額で固定します。";
     }
 
+    /// <summary>直接売上の画面を表示する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> DirectViewAsync(DirectSaleInput input, CancellationToken ct)
     {
         if (input.Lines.Count == 0)
@@ -130,6 +168,9 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>納品書（控・受領書つき）の PDF。ブラウザで開いて印刷する。</summary>
+    /// <param name="id">伝票の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>納品書の PDF。</returns>
     [HttpGet]
     public async Task<IActionResult> DeliveryNote(int id, CancellationToken ct)
     {
@@ -147,6 +188,10 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>出荷する受注を指定して、出荷の画面を開く。指定がなければ受注番号の入力画面。</summary>
+    /// <param name="orderId">受注の Id。</param>
+    /// <param name="orderNumber">受注番号（受注の Id の指定がない場合）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>出荷の登録画面、または受注番号の入力画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Create(int? orderId, string? orderNumber, CancellationToken ct)
@@ -173,6 +218,10 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         }
     }
 
+    /// <summary>出荷・売上を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> Create(SalesSlipInput input, CancellationToken ct)
@@ -188,6 +237,9 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     }
 
     /// <summary>入力中の出荷の合計と消費税（Ajax）。</summary>
+    /// <param name="input">入力中の出荷。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>合計と消費税（JSON）。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public async Task<IActionResult> PreviewTotals(SalesSlipInput input, CancellationToken ct)
@@ -196,12 +248,24 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return PartialView("_Totals", await service.PreviewAsync(input, ct));
     }
 
+    /// <summary>検収日で売上を計上する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="date">日付。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public Task<IActionResult> Accept(int id, DateOnly? date, string rowVersion, CancellationToken ct)
         => ActAsync(
             id, date, d => service.AcceptAsync(id, d, rowVersion, ct), "検収を登録し、売上を計上しました。");
 
+    /// <summary>伝票を赤伝で取り消す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="date">日付。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> Reverse(int id, DateOnly? date, string rowVersion, CancellationToken ct)
@@ -212,11 +276,22 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
             () => redId);
     }
 
+    /// <summary>請求日を変更する。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="date">日付。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpPost]
     public Task<IActionResult> BillingDate(int id, DateOnly? date, string rowVersion, CancellationToken ct)
         => ActAsync(id, date, d => service.ChangeBillingDateAsync(id, d, rowVersion, ct), "請求日を変更しました。");
 
+    /// <summary>未検収の出荷を取り消す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Cancel)]
     [HttpPost]
     public async Task<IActionResult> CancelShipment(int id, string rowVersion, CancellationToken ct)
@@ -233,6 +308,13 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>日付を指定する操作を実行して、詳細画面に戻る。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="date">日付。</param>
+    /// <param name="action">日付を受け取る業務処理。</param>
+    /// <param name="message">成功時のメッセージ。</param>
+    /// <param name="redirectTo">成功後の移動先の伝票の Id を返す処理。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> ActAsync(
         int id, DateOnly? date, Func<DateOnly, Task> action, string message, Func<int>? redirectTo = null)
     {
@@ -253,15 +335,22 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>入力エラーをまとめてエラーメッセージにする。</summary>
     private void SetErrorFromModelState()
         => TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
 
+    /// <summary>合計欄の表示に使う情報を用意する。</summary>
     private void SetTotalsViewData()
     {
         ViewBag.TotalsEditable = true;
         ViewBag.TotalsNote = "受注した時点の設定で計算します。";
     }
 
+    /// <summary>選択肢を用意して出荷・売上の入力画面を表示する。</summary>
+    /// <param name="source">出荷する受注の内容。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
     private async Task<IActionResult> FormViewAsync(ShipSource source, SalesSlipInput input, CancellationToken ct)
     {
         ViewBag.Source = source;
