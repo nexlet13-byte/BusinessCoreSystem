@@ -37,7 +37,10 @@
     $("form[method='post']").removeData("submitting").find("[type='submit']").removeClass("disabled");
   });
 
-  // 消費税の計算単位が明細単位（指定なしで会社が明細単位の場合を含む）のとき、注意を表示する。
+  /**
+   * 消費税の計算単位が明細単位のとき、注意を表示する。
+   * 消費税の計算単位が明細単位（指定なしで会社が明細単位の場合を含む）のとき、注意を表示する。
+   */
   function toggleTaxUnitWarning() {
     $(".js-tax-unit").each(function () {
       var unit = this.value || this.dataset.companyUnit;
@@ -51,6 +54,7 @@
   // 確認ダイアログ：data-confirm="メッセージ" を持つボタンは、モーダルで確認してから送信する。
   var pendingButton = null;
 
+  // 確認が済んでいなければ、送信を止めてモーダルを出す。
   $(document).on("click", "button[data-confirm]", function (event) {
     var button = this;
     if (button.dataset.confirmed === "true") {
@@ -63,6 +67,7 @@
     bootstrap.Modal.getOrCreateInstance(document.getElementById("confirmModal")).show();
   });
 
+  // モーダルで OK を押したら、元のボタンを押し直す。
   $(document).on("click", "#confirmModalOk", function () {
     bootstrap.Modal.getOrCreateInstance(document.getElementById("confirmModal")).hide();
     if (pendingButton) {

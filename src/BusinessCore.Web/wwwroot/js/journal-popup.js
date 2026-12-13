@@ -7,6 +7,7 @@
     }
     const body = modalElement.querySelector('.modal-body');
 
+    // 仕訳番号のリンクを押したら、内容を読み込んでモーダルに表示する。
     document.addEventListener('click', async function (event) {
         const link = event.target.closest('a.js-journal');
         // Ctrl などを押した場合は、ブラウザーの通常の動き（別のタブで開くなど）にする。

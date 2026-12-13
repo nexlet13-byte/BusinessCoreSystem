@@ -6,7 +6,9 @@
   var $body = $("#receiptLines tbody");
   var maxLines = Number($form.data("maxLines"));
 
-  // 行の追加・削除で、name・id の添字を 0 から振り直す。
+  /**
+   * 行の追加・削除で、name・id の添字を 0 から振り直す。
+   */
   function reindex() {
     $body.children("tr").each(function (index) {
       $(this).find("[name], [id], [data-valmsg-for]").each(function () {
@@ -27,6 +29,9 @@
     $body.find(".js-remove-line").prop("disabled", $body.children("tr").length <= 1);
   }
 
+  /**
+   * 明細の金額の合計を表示する。
+   */
   function total() {
     var sum = $body.find(".js-amount").toArray().reduce(function (acc, input) {
       return acc + window.MoneyInput.toNumber(input.value);
@@ -34,6 +39,7 @@
     $("[data-total=receipt]").text(sum.toLocaleString("ja-JP") + " 円");
   }
 
+  // 行を追加して、区分のコード欄にカーソルを移す。
   $("#addLine").on("click", function () {
     var index = $body.children("tr").length;
     $body.append($.parseHTML($.trim($("#lineTemplate").html().replace(/__index__/g, index))));
@@ -41,12 +47,14 @@
     $body.children("tr").last().find(".js-category-code").trigger("focus").trigger("select");
   });
 
+  // 行を削除して、添字と合計を直す。
   $body.on("click", ".js-remove-line", function () {
     $(this).closest("tr").remove();
     reindex();
     total();
   });
 
+  // 課税の区分のときだけ、税区分の欄を表示する。
   $body.on("change", ".js-category", function () {
     var taxed = String($(this).find("option:selected").data("taxed")) === "1";
     $(this).closest("tr").find(".js-tax-select").toggleClass("invisible", !taxed);

@@ -10,10 +10,19 @@
   var FIELDS = "input:not([type='hidden']):not([type='file']), select, textarea, button[type='submit']";
   var waiting = false;
 
+  /**
+   * フォームの中で、Enter で移動する対象の項目を画面の順に返す。
+   * @param {jQuery} $form 対象のフォーム。
+   * @returns {jQuery} 表示中で入力できる項目。
+   */
   function fields($form) {
     return $form.find(FIELDS).filter(":visible:enabled:not([readonly]):not([tabindex='-1'])");
   }
 
+  /**
+   * 項目にカーソルを移し、入力欄なら内容を全選択する。
+   * @param {HTMLElement|undefined} element 移動先。なければ何もしない。
+   */
   function focus(element) {
     if (!element) {
       return;
@@ -25,7 +34,13 @@
     }
   }
 
-  // data-enter-skip の欄は、Enter で進むときに飛ばす（Shift+Enter や Tab では移れる）。
+  /**
+   * 現在の項目から、前後の項目へ移る。
+   * data-enter-skip の欄は、Enter で進むときに飛ばす（Shift+Enter や Tab では移れる）。
+   * @param {jQuery} $form 対象のフォーム。
+   * @param {HTMLElement} element 現在の項目。
+   * @param {number} step 進む数（1 は次、-1 は前）。
+   */
   function move($form, element, step) {
     var $all = fields($form);
     var index = Math.max(0, $all.index(element) + step);
@@ -35,7 +50,11 @@
     focus($all.get(index));
   }
 
-  // 明細より後ろの最初の項目（消費税の調整欄、登録ボタンなど）へ移る。
+  /**
+   * 明細より後ろの最初の項目（消費税の調整欄、登録ボタンなど）へ移る。
+   * @param {jQuery} $form 対象のフォーム。
+   * @param {jQuery} $lines 明細の tbody。
+   */
   function leaveLines($form, $lines) {
     var table = $lines.closest("table")[0];
     var next = fields($form).filter(function () {
@@ -44,6 +63,11 @@
     focus(next);
   }
 
+  /**
+   * Enter で次へ進む。明細の行では、コードの確定・明細の終了・行の追加も行う。
+   * @param {jQuery} $form 対象のフォーム。
+   * @param {HTMLElement} element 現在の項目。
+   */
   function forward($form, element) {
     var $element = $(element);
     var $lines = $($form.data("enterLines"));
@@ -93,6 +117,7 @@
     move($form, element, 1);
   }
 
+  // Enter / Shift+Enter の受け付け。
   $(document).on("keydown", "form[data-enter-nav]", function (event) {
     if (event.key !== "Enter" || event.ctrlKey || event.altKey || event.metaKey) {
       return;

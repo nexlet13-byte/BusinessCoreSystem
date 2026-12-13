@@ -2,6 +2,9 @@
 (function ($) {
   "use strict";
 
+  /**
+   * 締め方と入金予定の決め方の選択に合わせて、入力欄の表示を切り替える。
+   */
   function update() {
     var perTransaction = $(".js-closing-type").val() === "2";
     var daysAfter = $(".js-payment-term").val() === "2";

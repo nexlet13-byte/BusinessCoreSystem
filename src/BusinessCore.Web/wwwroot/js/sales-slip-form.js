@@ -6,6 +6,9 @@
   var timer = null;
   var request = null;
 
+  /**
+   * 入力中の内容をサーバーに送り、合計欄を描き直す。
+   */
   function preview() {
     if (request) {
       request.abort();
@@ -27,6 +30,9 @@
       });
   }
 
+  /**
+   * 入力が止まってから、合計を計算し直す（続けて打つ間は呼ばない）。
+   */
   function schedule() {
     clearTimeout(timer);
     timer = setTimeout(preview, 300);
@@ -55,6 +61,7 @@
     $select.attr("data-conversion", after);
   });
 
+  // 数量や調整額が変わったら、合計を計算し直す。
   $form.on("input change", ".js-recalculate", schedule);
   $form.on("change", ".js-tax-adjust", schedule);
 })(jQuery);

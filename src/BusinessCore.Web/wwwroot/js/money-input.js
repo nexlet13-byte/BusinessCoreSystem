@@ -6,11 +6,21 @@
 
   var SELECTOR = "input.js-money";
 
+  /**
+   * カンマを外し、全角の数字や記号を半角にする。
+   * @param {*} value 入力値。
+   * @returns {string} カンマのない文字列。
+   */
   function plain(value) {
     // 全角の数字や記号で打っても、半角にする。
     return String(value == null ? "" : value).normalize("NFKC").replace(/,/g, "").trim();
   }
 
+  /**
+   * 3桁ごとにカンマを入れる。
+   * @param {*} value 入力値。
+   * @returns {string} カンマ区切りの文字列。
+   */
   function withCommas(value) {
     var text = plain(value);
     var match = /^(-?)(\d+)(\.\d*)?$/.exec(text);
@@ -18,21 +28,30 @@
     return match ? match[1] + match[2].replace(/\B(?=(\d{3})+$)/g, ",") + (match[3] || "") : text;
   }
 
+  /**
+   * 入力中でない欄を、カンマ区切りにする。
+   * @param {HTMLInputElement} element 金額の入力欄。
+   */
   function format(element) {
     if (element !== document.activeElement) {
       element.value = withCommas(element.value);
     }
   }
 
+  /**
+   * 画面のすべての金額欄を、カンマ区切りにする。
+   */
   function formatAll() {
     $(SELECTOR).each(function () { format(this); });
   }
 
+  // 入力を始めるときは、カンマを外す。
   $(document).on("focus", SELECTOR, function () {
     if (!this.readOnly) {
       this.value = plain(this.value);
     }
   });
+  // 入力を終えたら、カンマを付ける。
   $(document).on("blur", SELECTOR, function () {
     this.value = withCommas(this.value);
   });
@@ -51,6 +70,11 @@
   }
 
   window.MoneyInput = {
+    /**
+     * 金額欄の値を数値にする（画面のほかのスクリプト用）。
+     * @param {*} value 入力値。
+     * @returns {number} 数値。数値でなければ 0。
+     */
     toNumber: function (value) { return Number(plain(value)) || 0; }
   };
 
