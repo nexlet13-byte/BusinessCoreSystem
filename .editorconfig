@@ -42,3 +42,20 @@ dotnet_diagnostic.CA1707.severity = none
 [**/Migrations/*.cs]
 generated_code = true
 dotnet_diagnostic.CA1861.severity = none
+
+# StyleCop は XML コメントの検査にだけ使う（書き方の規約は上の設定と .NET の解析に任せる）
+[src/**.cs]
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpacingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.ReadabilityRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.OrderingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.NamingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.MaintainabilityRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.LayoutRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpecialRules.severity = none
+# 日本語のコメントに合わない英語前提の規則（文末のピリオド、"Gets or sets" で始める）と、ファイルヘッダーは使わない
+dotnet_diagnostic.SA1623.severity = none
+dotnet_diagnostic.SA1629.severity = none
+dotnet_diagnostic.SA1633.severity = none
+dotnet_diagnostic.SA1642.severity = none
+dotnet_diagnostic.SA1643.severity = none
+dotnet_diagnostic.SA1649.severity = none

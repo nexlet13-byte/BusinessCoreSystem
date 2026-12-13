@@ -6,22 +6,33 @@ using BusinessCore.Domain.Tax;
 namespace BusinessCore.Domain.Billing;
 
 /// <summary>入金明細の入力。値引きと売上割引は税区分を指定する。</summary>
+/// <param name="Behavior">区分の扱い。</param>
+/// <param name="CategoryName">区分の名称。</param>
+/// <param name="Amount">金額。</param>
+/// <param name="TaxCategory">税区分（値引き・売上割引のみ）。</param>
+/// <param name="Note">備考。</param>
 public sealed record ReceiptLineSpec(
     LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null);
 
 /// <summary>入金明細。金額は売掛金を消し込む額（取消はマイナス）。</summary>
 public class ReceiptLine
 {
+    /// <summary>主キー。</summary>
     public int Id { get; set; }
 
+    /// <summary>入金の Id。</summary>
     public int ReceiptId { get; set; }
 
+    /// <summary>行番号。</summary>
     public int LineNo { get; set; }
 
+    /// <summary>区分の扱い。</summary>
     public LineBehavior Behavior { get; set; }
 
+    /// <summary>区分の名称（登録した時点）。</summary>
     public string CategoryName { get; set; } = string.Empty;
 
+    /// <summary>金額（取消はマイナス）。</summary>
     public decimal Amount { get; set; }
 
     /// <summary>値引き・売上割引の税区分。それ以外は null。</summary>
@@ -30,6 +41,7 @@ public class ReceiptLine
     /// <summary>金額に含まれる消費税（値引き・売上割引は仮受消費税を戻す）。</summary>
     public decimal TaxAmount { get; set; }
 
+    /// <summary>備考。</summary>
     public string? Note { get; set; }
 }
 
@@ -40,22 +52,27 @@ public class ReceiptLine
 /// </summary>
 public class Receipt : AuditableEntity
 {
+    /// <summary>明細の最大行数。</summary>
     public const int MaxLines = 20;
 
+    /// <summary>EF Core が読み込むためのコンストラクタ。</summary>
     private Receipt()
     {
     }
 
+    /// <summary>入金番号。</summary>
     public string ReceiptNumber { get; private set; } = string.Empty;
 
     /// <summary>請求先（売掛金の相手先）。</summary>
     public int CustomerId { get; private set; }
 
+    /// <summary>入金日。</summary>
     public DateOnly ReceiptDate { get; private set; }
 
     /// <summary>消し込む売掛金の合計（明細の合計）。</summary>
     public decimal Total { get; private set; }
 
+    /// <summary>備考。</summary>
     public string? Note { get; private set; }
 
     /// <summary>赤伝の場合、打ち消した元の入金。</summary>
@@ -67,14 +84,26 @@ public class Receipt : AuditableEntity
     /// <summary>この入金を載せた請求書。</summary>
     public Invoice? Invoice { get; internal set; }
 
+    /// <summary>この入金を載せた請求書の Id。</summary>
     public int? InvoiceId { get; internal set; }
 
+    /// <summary>入金の仕訳。</summary>
     public JournalEntry? JournalEntry { get; private set; }
 
+    /// <summary>入金の仕訳の Id。</summary>
     public int? JournalEntryId { get; private set; }
 
+    /// <summary>入金の明細。</summary>
     public List<ReceiptLine> Lines { get; private set; } = [];
 
+    /// <summary>入金を登録して、仕訳を作る。</summary>
+    /// <param name="number">入金番号。</param>
+    /// <param name="customerId">請求先の得意先の Id。</param>
+    /// <param name="date">入金日。</param>
+    /// <param name="lines">入金の明細。</param>
+    /// <param name="note">備考。</param>
+    /// <param name="createJournal">仕訳を作る処理。</param>
+    /// <returns>登録した入金。</returns>
     public static Receipt Register(
         string number, int customerId, DateOnly date, IReadOnlyList<ReceiptLineSpec> lines, string? note,
         Func<Receipt, JournalEntry> createJournal)
@@ -109,6 +138,11 @@ public class Receipt : AuditableEntity
         return receipt;
     }
 
+    /// <summary>入金を取り消す赤伝と赤仕訳を作る。</summary>
+    /// <param name="number">赤伝の番号。</param>
+    /// <param name="date">取消の日付。</param>
+    /// <param name="reverseJournal">赤仕訳を作る処理。</param>
+    /// <returns>取消の赤伝。</returns>
     public Receipt Reverse(string number, DateOnly date, Func<JournalEntry, JournalEntry> reverseJournal)
     {
         ArgumentNullException.ThrowIfNull(reverseJournal);
@@ -145,6 +179,11 @@ public class Receipt : AuditableEntity
         };
     }
 
+    /// <summary>入力を確かめて、入金の明細を作る。</summary>
+    /// <param name="spec">入力された明細。</param>
+    /// <param name="lineNo">行番号。</param>
+    /// <param name="date">入金日。</param>
+    /// <returns>入金の明細。</returns>
     private static ReceiptLine CreateLine(ReceiptLineSpec spec, int lineNo, DateOnly date)
     {
         if (!spec.Behavior.IsReceipt())

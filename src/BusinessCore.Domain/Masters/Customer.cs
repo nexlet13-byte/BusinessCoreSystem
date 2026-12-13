@@ -6,28 +6,37 @@ namespace BusinessCore.Domain.Masters;
 /// <summary>得意先マスタ。</summary>
 public class Customer : AuditableEntity, IActivatable
 {
+    /// <summary>得意先コード。</summary>
     public string Code { get; set; } = string.Empty;
 
+    /// <summary>得意先名。</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>得意先名のカナ。</summary>
     public string? NameKana { get; set; }
 
     /// <summary>帳票の敬称（御中／様）。</summary>
     public string Honorific { get; set; } = "御中";
 
+    /// <summary>郵便番号。</summary>
     public string? PostalCode { get; set; }
 
+    /// <summary>住所。</summary>
     public string? Address { get; set; }
 
+    /// <summary>電話番号。</summary>
     public string? Phone { get; set; }
 
+    /// <summary>締め方。</summary>
     public ClosingType ClosingType { get; set; } = ClosingType.Monthly;
 
     /// <summary>日付締めの締日（<see cref="ClosingDay"/> の値）。都度締めは空。</summary>
     public List<int> ClosingDayValues { get; set; } = [ClosingDay.EndOfMonthValue];
 
+    /// <summary>締め方と締日から作る締めの予定。</summary>
     public ClosingSchedule ClosingSchedule => ClosingSchedule.Create(ClosingType, ClosingDayValues);
 
+    /// <summary>入金予定日の決め方。</summary>
     public PaymentTermType PaymentTerm { get; set; } = PaymentTermType.MonthAndDay;
 
     /// <summary>「締日から○日後」の日数。</summary>
@@ -39,6 +48,7 @@ public class Customer : AuditableEntity, IActivatable
     /// <summary>入金予定日（1〜28、99=末日）。</summary>
     public int PaymentDayValue { get; set; } = ClosingDay.EndOfMonthValue;
 
+    /// <summary>売上の計上基準。</summary>
     public RevenueRecognitionBasis RevenueRecognitionBasis { get; set; } = RevenueRecognitionBasis.Shipment;
 
     /// <summary>帳票の印影欄の形式。null は指定なし（会社の設定を使う）。</summary>
@@ -62,9 +72,12 @@ public class Customer : AuditableEntity, IActivatable
     /// <summary>入金予定日が休日の場合の扱い。null は指定なし（会社の設定）。</summary>
     public HolidayAdjustment? HolidayAdjustment { get; set; }
 
+    /// <summary>有効かどうか。無効にした得意先は、新しい伝票では選べない。</summary>
     public bool IsActive { get; set; } = true;
 
     /// <summary>締日から入金予定日（請求書の支払期限）を求める。例：末日締め翌月末払い。</summary>
+    /// <param name="closingDate">締日。</param>
+    /// <returns>入金予定日。</returns>
     public DateOnly PaymentDueDateFor(DateOnly closingDate)
     {
         if (PaymentTerm == PaymentTermType.DaysAfterClosing)
@@ -77,6 +90,10 @@ public class Customer : AuditableEntity, IActivatable
     }
 
     /// <summary>入金予定日が休日なら、得意先（指定なしは会社）の設定で営業日にする。</summary>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="calendar">営業日の判定。</param>
+    /// <param name="companyDefault">得意先が指定しない場合の、休日の扱い。</param>
+    /// <returns>休日を調整した入金予定日。</returns>
     public DateOnly PaymentDueDateFor(DateOnly closingDate, WorkingDayCalendar calendar, HolidayAdjustment companyDefault)
     {
         ArgumentNullException.ThrowIfNull(calendar);

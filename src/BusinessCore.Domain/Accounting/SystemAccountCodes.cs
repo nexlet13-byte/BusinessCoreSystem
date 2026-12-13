@@ -3,23 +3,42 @@ namespace BusinessCore.Domain.Accounting;
 /// <summary>仕訳の自動生成で使う勘定科目コード。</summary>
 public static class SystemAccountCodes
 {
+    /// <summary>現金。</summary>
     public const string Cash = "1110";
+    /// <summary>普通預金。</summary>
     public const string OrdinaryDeposit = "1130";
+    /// <summary>売掛金。</summary>
     public const string AccountsReceivable = "1210";
+    /// <summary>電子記録債権。</summary>
     public const string ElectronicallyRecordedReceivables = "1220";
+    /// <summary>受取手形。</summary>
     public const string NotesReceivable = "1230";
+    /// <summary>貸倒引当金。</summary>
     public const string AllowanceForDoubtfulAccounts = "1290";
+    /// <summary>商品。</summary>
     public const string Merchandise = "1310";
+    /// <summary>仮払消費税。</summary>
     public const string ProvisionalTaxPaid = "1410";
+    /// <summary>買掛金。</summary>
     public const string AccountsPayable = "2110";
+    /// <summary>仮受消費税。</summary>
     public const string ProvisionalTaxReceived = "2210";
+    /// <summary>売上。</summary>
     public const string Sales = "4110";
+    /// <summary>売上原価。</summary>
     public const string CostOfSales = "5110";
+    /// <summary>仕入。</summary>
     public const string Purchases = "5120";
+    /// <summary>支払手数料（振込手数料）。</summary>
     public const string BankCharges = "5410";
+    /// <summary>売上割引。</summary>
     public const string SalesCashDiscount = "5420";
+    /// <summary>雑損失。</summary>
     public const string MiscellaneousLoss = "5990";
+    /// <summary>雑収入。</summary>
     public const string MiscellaneousIncome = "4910";
+    /// <summary>前受金。</summary>
     public const string AdvancesReceived = "2230";
+    /// <summary>繰越利益剰余金。</summary>
     public const string RetainedEarnings = "3120";
 }

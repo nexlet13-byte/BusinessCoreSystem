@@ -3,34 +3,54 @@ namespace BusinessCore.Domain.Permissions;
 /// <summary>権限を付ける機能（画面のまとまり）。値はDBに保存するので、変更しない。</summary>
 public enum PermissionFeature
 {
+    /// <summary>得意先・納入先。</summary>
     Customers = 1,
+    /// <summary>商品。</summary>
     Products = 2,
+    /// <summary>単位・明細の区分。</summary>
     Units = 3,
+    /// <summary>部署・社員。</summary>
     OrganizationMasters = 4,
+    /// <summary>休日。</summary>
     Holidays = 5,
+    /// <summary>会社。</summary>
     Company = 6,
+    /// <summary>受注。</summary>
     SalesOrders = 7,
+    /// <summary>出荷・売上。</summary>
     SalesSlips = 8,
+    /// <summary>請求。</summary>
     Invoices = 9,
+    /// <summary>入金。</summary>
     Receipts = 10,
+    /// <summary>仕訳・元帳・試算表。</summary>
     Ledgers = 11,
+    /// <summary>勘定科目。</summary>
     Accounts = 12,
+    /// <summary>権限設定。</summary>
     Permissions = 13,
 }
 
 /// <summary>権限の操作。登録・変更か取消を許可すると、照会も使える。</summary>
 public enum PermissionLevel
 {
+    /// <summary>照会。</summary>
     View = 1,
+    /// <summary>登録・変更。</summary>
     Edit = 2,
+    /// <summary>取消。</summary>
     Cancel = 3,
 }
 
 /// <summary>機能ごとの表示名と、設定できる操作。</summary>
 public static class PermissionFeatures
 {
+    /// <summary>すべての機能。</summary>
     public static IReadOnlyList<PermissionFeature> All { get; } = Enum.GetValues<PermissionFeature>();
 
+    /// <summary>機能の表示名を返す。</summary>
+    /// <param name="feature">機能。</param>
+    /// <returns>表示名（定義のない値は、そのままの文字列）。</returns>
     public static string Label(PermissionFeature feature) => feature switch
     {
         PermissionFeature.Customers => "得意先・納入先",
@@ -49,6 +69,9 @@ public static class PermissionFeatures
         _ => feature.ToString(),
     };
 
+    /// <summary>操作の表示名を返す。</summary>
+    /// <param name="level">操作。</param>
+    /// <returns>表示名。</returns>
     public static string Label(PermissionLevel level) => level switch
     {
         PermissionLevel.View => "照会",
@@ -57,6 +80,9 @@ public static class PermissionFeatures
     };
 
     /// <summary>この機能で設定できる操作か（仕訳や勘定科目には登録・取消がない）。</summary>
+    /// <param name="feature">機能。</param>
+    /// <param name="level">操作。</param>
+    /// <returns>設定できる操作なら true。</returns>
     public static bool Supports(PermissionFeature feature, PermissionLevel level) => level switch
     {
         PermissionLevel.View => true,

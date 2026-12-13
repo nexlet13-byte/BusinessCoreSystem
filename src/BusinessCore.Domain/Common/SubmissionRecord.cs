@@ -3,8 +3,11 @@ namespace BusinessCore.Domain.Common;
 /// <summary>二重登録を防ぐ対象の種類。</summary>
 public enum SubmissionKind
 {
+    /// <summary>受注の登録。</summary>
     SalesOrder = 1,
+    /// <summary>出荷・売上伝票の登録。</summary>
     SalesSlip = 2,
+    /// <summary>入金の登録。</summary>
     Receipt = 3,
 }
 
@@ -14,8 +17,10 @@ public enum SubmissionKind
 /// </summary>
 public class SubmissionRecord : AuditableEntity
 {
+    /// <summary>登録画面ごとに発行する送信番号。</summary>
     public Guid Token { get; set; }
 
+    /// <summary>登録した伝票の種類。</summary>
     public SubmissionKind Kind { get; set; }
 
     /// <summary>登録した伝票の番号。</summary>

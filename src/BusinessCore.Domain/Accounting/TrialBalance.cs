@@ -3,6 +3,9 @@ using BusinessCore.Domain.Common;
 namespace BusinessCore.Domain.Accounting;
 
 /// <summary>勘定科目ごとの借方と貸方の合計。</summary>
+/// <param name="AccountId">勘定科目の Id。</param>
+/// <param name="Debit">借方の合計。</param>
+/// <param name="Credit">貸方の合計。</param>
 public readonly record struct AccountSum(int AccountId, decimal Debit, decimal Credit)
 {
     /// <summary>差引（借方がプラス）。</summary>
@@ -12,22 +15,32 @@ public readonly record struct AccountSum(int AccountId, decimal Debit, decimal C
 /// <summary>
 /// 試算表の1科目分。前期繰越は差引（借方がプラス）で持ち、合計と残高は繰越を含める。
 /// </summary>
+/// <param name="Account">勘定科目。</param>
+/// <param name="Carried">前期繰越の差引（借方がプラス）。</param>
+/// <param name="PeriodDebit">期間内の借方の合計。</param>
+/// <param name="PeriodCredit">期間内の貸方の合計。</param>
 public sealed record TrialBalanceRow(Account Account, decimal Carried, decimal PeriodDebit, decimal PeriodCredit)
 {
+    /// <summary>繰越を含む借方の合計。</summary>
     public decimal DebitTotal => PeriodDebit + Math.Max(Carried, 0);
 
+    /// <summary>繰越を含む貸方の合計。</summary>
     public decimal CreditTotal => PeriodCredit + Math.Max(-Carried, 0);
 
+    /// <summary>差引（借方がプラス）。</summary>
     public decimal Net => DebitTotal - CreditTotal;
 
+    /// <summary>借方残高（貸方残なら0）。</summary>
     public decimal DebitBalance => Math.Max(Net, 0);
 
+    /// <summary>貸方残高（借方残なら0）。</summary>
     public decimal CreditBalance => Math.Max(-Net, 0);
 
     /// <summary>この科目に表示する内容があるか。</summary>
     public bool HasActivity => Carried != 0 || PeriodDebit != 0 || PeriodCredit != 0;
 }
 
+/// <summary>合計残高試算表の作成。</summary>
 public static class TrialBalance
 {
     /// <summary>
@@ -39,6 +52,7 @@ public static class TrialBalance
     /// <param name="priorYears">期首より前の合計。</param>
     /// <param name="earlierInYear">期首から期間の開始日の前日までの合計。</param>
     /// <param name="period">期間内の合計。</param>
+    /// <returns> 表示順に並べた科目ごとの行。</returns>
     public static IReadOnlyList<TrialBalanceRow> Calculate(
         IReadOnlyList<Account> accounts,
         IReadOnlyList<AccountSum> priorYears,
@@ -79,6 +93,9 @@ public static class TrialBalance
             .ToList();
     }
 
+    /// <summary>収益・費用の区分かどうかを返す。</summary>
+    /// <param name="category">勘定科目の区分。</param>
+    /// <returns>収益か費用なら true。</returns>
     private static bool IsProfitAndLoss(AccountCategory category)
         => category is AccountCategory.Revenue or AccountCategory.Expense;
 }

@@ -6,6 +6,11 @@ namespace BusinessCore.Domain.Sales;
 /// <summary>伝票の税率ごとの金額と消費税。</summary>
 /// <param name="CalculatedTax">設定どおりに自動計算した消費税。</param>
 /// <param name="EnteredTax">手入力した消費税（伝票単位のみ）。</param>
+/// <param name="TaxRate">税率。</param>
+/// <param name="AmountExcludingTax">税抜金額。</param>
+/// <param name="Adjustable">消費税を手入力できるか（計算単位が伝票で、課税の税率）。</param>
+/// <param name="Error">手入力した消費税が受け付けられない理由（問題がなければ null）。</param>
+/// <param name="Warning">受け付けるが確認してほしい内容（なければ null）。</param>
 public sealed record SalesTaxLine(
     TaxRate TaxRate, decimal AmountExcludingTax, decimal CalculatedTax, decimal? EnteredTax,
     bool Adjustable, string? Error, string? Warning)
@@ -17,6 +22,7 @@ public sealed record SalesTaxLine(
     public decimal TaxAmount => (Adjustable && Error is null ? EnteredTax ?? CalculatedTax : CalculatedTax) + AdditionalTax;
 }
 
+/// <summary>伝票の消費税の計算。</summary>
 public static class SalesTax
 {
     /// <summary>
@@ -24,6 +30,11 @@ public static class SalesTax
     /// 打ち間違いを防ぐため、自動計算との差は「その税率の明細行数」円まで
     /// （相手が明細ごとに丸めていても、この幅に収まる）。
     /// </summary>
+    /// <param name="lines">伝票の明細。</param>
+    /// <param name="settings">取引条件（計算単位と端数処理）。</param>
+    /// <param name="entered">税区分ごとの手入力した消費税額。</param>
+    /// <param name="additional">消費税調整の行で加減する、税区分ごとの額。</param>
+    /// <returns>税率ごとの金額と消費税。</returns>
     public static IReadOnlyList<SalesTaxLine> Calculate(
         IEnumerable<TaxableLine> lines, TradeSettings settings, IReadOnlyDictionary<TaxCategory, decimal>? entered = null,
         IReadOnlyDictionary<TaxCategory, decimal>? additional = null)
@@ -49,6 +60,11 @@ public static class SalesTax
             .ToList();
     }
 
+    /// <summary>手入力した消費税額を確かめる。</summary>
+    /// <param name="calculated">自動計算の結果。</param>
+    /// <param name="entered">手入力した消費税額。</param>
+    /// <param name="lineCount">その税率の明細の行数。</param>
+    /// <returns>受け付けられない場合のエラーと、確認してほしい場合の警告（どちらも、なければ null）。</returns>
     private static (string? Error, string? Warning) Check(TaxSummary calculated, decimal entered, int lineCount)
     {
         var label = calculated.TaxRate.Label;
