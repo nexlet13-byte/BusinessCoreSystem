@@ -3,8 +3,6 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
-    <!-- 依存する DLL を出力先にコピーする。ないと、カバレッジの計測が Infrastructure を読み込めず、対象から外れる。 -->
-    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,5 +28,15 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\docs\sql\check-references.sql" LogicalName="check-references.sql" />
   </ItemGroup>
+
+  <!-- カバレッジの計測（coverlet）は、Infrastructure が参照する次の DLL を出力先で探す。ASP.NET の共有フレームワークにあって
+       出力先にはコピーされないため、なければ Infrastructure が計測の対象から黙って外れる。実行には使わない。 -->
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.0]" />
+  </ItemGroup>
+  <Target Name="CopyAssembliesForCoverage" AfterTargets="Build">
+    <Copy SourceFiles="$(NuGetPackageRoot)microsoft.extensions.logging.abstractions/10.0.0/lib/net10.0/Microsoft.Extensions.Logging.Abstractions.dll"
+          DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>
