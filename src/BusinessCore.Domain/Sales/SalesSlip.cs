@@ -155,6 +155,13 @@ public class SalesSlip : AuditableEntity
     /// <summary>備考。</summary>
     public string? Note { get; private set; }
 
+    /// <summary>出荷した時点の、納品書に印字するマスタの内容（JSON）。</summary>
+    public string? PrintSnapshot { get; private set; }
+
+    /// <summary>納品書に印字するマスタの内容を残す。</summary>
+    /// <param name="snapshot">印字する内容（JSON）。</param>
+    public void RecordPrintSnapshot(string? snapshot) => PrintSnapshot = snapshot;
+
     /// <summary>税抜の合計金額。</summary>
     public decimal AmountExcludingTax { get; private set; }
 
@@ -673,6 +680,8 @@ public class SalesSlip : AuditableEntity
             DeliveryAddress = DeliveryAddress,
             DeliveryPhone = DeliveryPhone,
             Note = Note,
+            // 訂正は同じ出荷の直しなので、出荷した時点の内容を引き継ぐ。
+            PrintSnapshot = PrintSnapshot,
         };
 
         var changed = false;

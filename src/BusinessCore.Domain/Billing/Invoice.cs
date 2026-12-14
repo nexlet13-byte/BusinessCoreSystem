@@ -134,6 +134,13 @@ public sealed record ClosingSummary(
 /// </summary>
 public class Invoice : AuditableEntity
 {
+    /// <summary>締めた時点の、請求書に印字するマスタの内容（JSON）。</summary>
+    public string? PrintSnapshot { get; private set; }
+
+    /// <summary>請求書に印字するマスタの内容を残す。</summary>
+    /// <param name="snapshot">印字する内容（JSON）。</param>
+    public void RecordPrintSnapshot(string? snapshot) => PrintSnapshot = snapshot;
+
     /// <summary>EF Core が読み込むためのコンストラクタ。</summary>
     private Invoice()
     {

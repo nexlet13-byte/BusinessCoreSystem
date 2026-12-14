@@ -1,6 +1,7 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
@@ -30,7 +31,10 @@ public sealed record ClosingCandidate(
 /// </summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
-public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator numbers)
+/// <param name="currentUser">ログイン中のユーザー。</param>
+/// <param name="prints">印字するマスタの内容。</param>
+public sealed class ClosingService(
+    IAppDbContext db, IDocumentNumberGenerator numbers, ICurrentUser currentUser, PrintSnapshotFactory prints)
 {
     /// <summary>締める前の確認の一覧を作る。</summary>
     /// <param name="closingDate">締日。</param>
@@ -186,6 +190,10 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
                             JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], amount, customer.Id),
                             JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], amount),
                         ]));
+
+                // 締めた時点の会社と得意先の内容を残す（再発行しても変わらないように）。
+                var print = await prints.ForInvoiceAsync(customer.Id, currentUser.UserName, slips, ct);
+                invoice.RecordPrintSnapshot(print?.ToJson());
 
                 db.Invoices.Add(invoice);
                 created.Add(invoice);

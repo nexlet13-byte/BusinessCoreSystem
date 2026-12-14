@@ -1,4 +1,5 @@
 using System.Net;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
@@ -75,6 +76,61 @@ public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IClassFixture<B
 
     private Task<DeliveryNoteModel> ModelAsync(int slipId)
         => QueryAsync(services => services.GetRequiredService<DeliveryNoteService>().BuildAsync(slipId));
+
+    /// <summary>会社の情報、得意先の名称と住所、商品コードを変える。</summary>
+    private Task<int> ChangeMastersAsync(int customerId, string suffix)
+        => DbAsync(async db =>
+        {
+            var company = await db.CompanyProfiles.FirstAsync();
+            company.Name = $"新社名{suffix}";
+            company.Address = $"新住所{suffix}";
+            company.BankAccount = $"新しい振込先{suffix}";
+            var customer = await db.Customers.SingleAsync(c => c.Id == customerId);
+            customer.Name = $"改名{suffix}";
+            customer.Address = $"移転先{suffix}";
+            var filter = await db.Products.SingleAsync(p => p.Code.StartsWith("P-2003"));
+            filter.Code = $"P-2003{suffix}";
+            return await db.SaveChangesAsync();
+        });
+
+    private Task<int> CustomerIdAsync(int slipId)
+        => DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.CustomerId).SingleAsync());
+
+    [Fact]
+    public async Task 出荷と締めの後にマスタを変えても納品書と請求書は当時の内容で印字する()
+    {
+        var (_, slipId) = await ShipAsync(new Customer { Code = "T-SNAP", Name = "当時の名前", Address = "当時の住所", ClosingDayValues = [31] });
+        var customerId = await CustomerIdAsync(slipId);
+        var shipped = await ModelAsync(slipId);
+
+        await ChangeMastersAsync(customerId, "A");
+
+        var reprinted = await ModelAsync(slipId);
+        Assert.Equal(shipped.Issuer, reprinted.Issuer);
+        Assert.Equal(("当時の名前", "当時の住所"), (reprinted.CustomerName, reprinted.CustomerAddress));
+        Assert.Equal(shipped.Lines.Select(l => l.ProductCode), reprinted.Lines.Select(l => l.ProductCode));
+
+        // 締めは、締めた時点（改名した後）の内容を残す。
+        var accounting = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await accounting.DemoLoginAsync("accounting@demo.local");
+        var (_, token) = await accounting.GetFormAsync("/Receipts/Create");
+        await accounting.PostFormAsync("/Invoices/Close", token, new Dictionary<string, string>
+        {
+            ["closingDate"] = "2027-01-31",
+            ["customerIds"] = $"{customerId}",
+        });
+        var invoiceId = await DbAsync(db => db.Invoices.Where(i => i.CustomerId == customerId).Select(i => i.Id).SingleAsync());
+
+        await ChangeMastersAsync(customerId, "B");
+
+        var invoice = await QueryAsync(services => services.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
+        Assert.Equal(("改名A", "移転先A"), (invoice.CustomerName, invoice.CustomerAddress));
+        Assert.Equal(("新社名A", "新住所A", "新しい振込先A"), (invoice.Issuer.Name, invoice.Issuer.Address, invoice.BankAccount));
+
+        // 内容を保存していない伝票（この機能より前の登録）は、今のマスタで印字する。
+        await DbAsync(db => db.Database.ExecuteSqlAsync($"UPDATE SalesSlips SET PrintSnapshot = NULL WHERE Id = {slipId}"));
+        Assert.Equal("改名B", (await ModelAsync(slipId)).CustomerName);
+    }
 
     [Fact]
     public async Task 納品書のPDFを3枚出力する()

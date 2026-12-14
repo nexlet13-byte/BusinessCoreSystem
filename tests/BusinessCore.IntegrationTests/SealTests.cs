@@ -37,7 +37,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
     }
 
     [Fact]
-    public async Task 社印を差し替えると古い画像は残らない()
+    public async Task 社印を差し替えても古い画像は残る()
     {
         var client = await ClientAsync("accounting@demo.local");
         var (_, token) = await client.GetFormAsync("/Company/Edit");
@@ -47,7 +47,8 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
 
         var imageId = await QueryAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
         Assert.NotNull(imageId);
-        Assert.Equal(1, await QueryAsync(db => db.SealImages.CountAsync()));
+        // 発行済みの帳票が当時の印影を使うので、差し替え前の画像も残る。
+        Assert.Equal(2, await QueryAsync(db => db.SealImages.CountAsync()));
         var response = await client.GetAsync(new Uri($"/Seals/Image/{imageId}", UriKind.Relative));
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(Png.Length + 1, (await response.Content.ReadAsByteArrayAsync()).Length);
