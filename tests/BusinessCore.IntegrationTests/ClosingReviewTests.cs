@@ -335,4 +335,67 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
         Assert.Equal((115m, 105m, 230m), (next.PreviousAmount, next.SalesAmount, next.BilledAmount));
         Assert.True(next.IsPerTransaction);
     }
+
+    [Fact]
+    public async Task 締日の変更で区切りが変わると端数は請求書ごとに処理し残高は請求額と一致する()
+    {
+        var client = await ClientAsync();
+
+        // 105円（10%）は消費税10.5円。伝票は1枚ずつ切り捨てて10円、請求書はまとめて1回だけ切り捨てる。
+        async Task<Customer> ChangedAsync(string code)
+        {
+            var customer = await CustomerAsync(new Customer { Code = code, Name = "端数の確認", ClosingDayValues = [20] });
+            await ShipAsync(client, customer, "2027-01-10");
+            await ShipAsync(client, customer, "2027-01-15");
+            await CloseAsync(client, "2027-01-20", customer.Id);
+            await ShipAsync(client, customer, "2027-01-25");
+            await ShipAsync(client, customer, "2027-02-05");
+            await ChangeScheduleAsync(customer.Id, ClosingType.Monthly, ClosingDay.EndOfMonthValue);
+            return customer;
+        }
+
+        // 1回目の請求書は 21円（伝票の合計20円との差の1円を調整）。
+        var split = await ChangedAsync("T-FRC1");
+        var merged = await ChangedAsync("T-FRC2");
+        var first = Assert.Single(await InvoicesAsync(split.Id));
+        Assert.Equal((21m, 1m, 231m), (first.TaxAmount, first.TaxAdjustment, first.BilledAmount));
+
+        // 1月と2月を別々に締めると、端数は請求書ごとに切り捨てて、調整はない。
+        await CloseAsync(client, "2027-01-31", split.Id);
+        await CloseAsync(client, "2027-02-28", split.Id);
+        var splitLast = (await InvoicesAsync(split.Id))[^1];
+        Assert.Equal((10m, 0m, 461m), (splitLast.TaxAmount, splitLast.TaxAdjustment, splitLast.BilledAmount));
+        Assert.Equal(splitLast.BilledAmount, await ReceivableAsync(split.Id));
+
+        // まとめて締めると、21円になって1円を調整する。
+        await CloseAsync(client, "2027-02-28", merged.Id);
+        var mergedLast = (await InvoicesAsync(merged.Id))[^1];
+        Assert.Equal((21m, 1m, 462m), (mergedLast.TaxAmount, mergedLast.TaxAdjustment, mergedLast.BilledAmount));
+        Assert.Equal(mergedLast.BilledAmount, await ReceivableAsync(merged.Id));
+    }
+
+    [Fact]
+    public async Task 端数の調整がある締めを締日の変更後に取り消すと調整も戻る()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-FRC3", Name = "調整の取消", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await ShipAsync(client, customer, "2027-01-15");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Equal(231m, await ReceivableAsync(customer.Id));
+        await ShipAsync(client, customer, "2027-01-25");
+        await ChangeScheduleAsync(customer.Id, ClosingType.Monthly, ClosingDay.EndOfMonthValue);
+
+        var first = Assert.Single(await InvoicesAsync(customer.Id));
+        var (html, token) = await client.GetFormAsync($"/Invoices/Details/{first.Id}");
+        await client.PostFormAsync($"/Invoices/Cancel/{first.Id}", token, new Dictionary<string, string> { ["rowVersion"] = ValueOf(html, "rowVersion") });
+
+        // 調整の1円が消えて、伝票の合計（115円×3枚）に戻る。
+        Assert.Equal(345m, await ReceivableAsync(customer.Id));
+
+        await CloseAsync(client, "2027-01-31", customer.Id);
+        var again = (await InvoicesAsync(customer.Id))[1];
+        Assert.Equal((31m, 1m, 346m), (again.TaxAmount, again.TaxAdjustment, again.BilledAmount));
+        Assert.Equal(again.BilledAmount, await ReceivableAsync(customer.Id));
+    }
 }
