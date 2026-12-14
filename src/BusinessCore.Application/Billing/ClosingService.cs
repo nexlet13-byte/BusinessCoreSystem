@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BusinessCore.Application.Billing;
 
 /// <summary>締める前の確認の1行。</summary>
-/// <param name="Warning">締日でない日付で1社だけ締める場合などの注意。</param>
+/// <param name="Warning">臨時の締め（指定した日が締日でない）の注意。注意のある行は、初めはチェックしない。</param>
 /// <param name="Blocked">締められない理由。</param>
 /// <param name="CustomerId">請求先の Id。</param>
 /// <param name="Code">得意先コード。</param>
@@ -25,7 +25,7 @@ public sealed record ClosingCandidate(
     DateOnly DueDate, string? Warning, string? Blocked);
 
 /// <summary>
-/// 請求締め（繰越方式）。締日が合う請求先をまとめて締めるのが基本で、1社だけを指定して締めることもできる。
+/// 請求締め（繰越方式）。締日が合う請求先をまとめて締めるのが基本で、得意先コードの範囲を指定して締めることもできる。
 /// 締めは1回の保存でまとめて反映する（途中で失敗したら、どの請求書も作らない）。
 /// </summary>
 /// <param name="db">データベース。</param>
@@ -34,25 +34,41 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
 {
     /// <summary>締める前の確認の一覧を作る。</summary>
     /// <param name="closingDate">締日。</param>
-    /// <param name="customerCode">1社だけ締める場合の得意先コード。</param>
+    /// <param name="customerCodeFrom">得意先コードの開始。空なら下限なし。</param>
+    /// <param name="customerCodeTo">得意先コードの終了。空なら上限なし。開始と終了が両方とも空なら、締日が合う請求先だけを対象にする。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>締めの候補。</returns>
     public async Task<IReadOnlyList<ClosingCandidate>> PreviewAsync(
-        DateOnly closingDate, string? customerCode, CancellationToken ct = default)
+        DateOnly closingDate, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct = default)
     {
-        var code = MasterLookupService.NormalizeCode(customerCode);
-        var single = code.Length > 0;
+        var from = MasterLookupService.NormalizeCode(customerCodeFrom);
+        var to = MasterLookupService.NormalizeCode(customerCodeTo);
+        // 範囲を指定した場合は、締日でない得意先も臨時の締めとして出す。
+        var ranged = from.Length > 0 || to.Length > 0;
+        // 開始と終了が同じなら1社の指定。締めるものがなくても、理由を付けて出す。
+        var single = from.Length > 0 && from == to;
+        if (from.Length > 0 && to.Length > 0 && string.CompareOrdinal(from, to) > 0)
+        {
+            throw new DomainException("得意先コードは、開始が終了より後にならないように指定してください。");
+        }
 
         var query = BillingCustomers.Query(db).AsNoTracking();
-        if (single)
+        if (from.Length > 0)
         {
-            query = query.Where(c => c.Code == code);
+            query = query.Where(c => string.Compare(c.Code, from) >= 0);
+        }
+
+        if (to.Length > 0)
+        {
+            query = query.Where(c => string.Compare(c.Code, to) <= 0);
         }
 
         var customers = await query.OrderBy(c => c.Code).ToListAsync(ct);
-        if (single && customers.Count == 0)
+        if (ranged && customers.Count == 0)
         {
-            throw new DomainException($"請求先の得意先「{code}」はありません（請求先を持つ得意先は、請求先で締めます）。");
+            throw new DomainException(single
+                ? $"請求先の得意先「{from}」はありません（請求先を持つ得意先は、請求先で締めます）。"
+                : "指定した範囲に、請求先の得意先はありません。");
         }
 
         var context = await LoadContextAsync(ct);
@@ -61,7 +77,7 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
         {
             var schedule = customer.ClosingSchedule;
             var isClosingDay = schedule.ClosingDateFor(closingDate) == closingDate;
-            if (!single && !isClosingDay)
+            if (!ranged && !isClosingDay)
             {
                 continue;
             }

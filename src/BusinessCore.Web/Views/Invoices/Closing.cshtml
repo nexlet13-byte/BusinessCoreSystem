@@ -1,16 +1,20 @@
+@using System.Globalization
 @using BusinessCore.Application.Billing
 @using BusinessCore.Application.Lookup
 @model IReadOnlyList<ClosingCandidate>?
 @{
     ViewData["Title"] = "請求締め";
     var closingDate = (DateOnly)ViewBag.ClosingDate;
-    var customer = (LookupItem?)ViewBag.Customer;
-    var customerCode = (string?)ViewBag.CustomerCode;
-    var customerField = new LookupFieldViewModel("得意先", customer, InputName: "customerCode", Value: customerCode);
+    var customerFrom = (LookupItem?)ViewBag.CustomerFrom;
+    var customerTo = (LookupItem?)ViewBag.CustomerTo;
+    var customerCodeFrom = (string?)ViewBag.CustomerCodeFrom;
+    var customerCodeTo = (string?)ViewBag.CustomerCodeTo;
+    var fromField = new LookupFieldViewModel("得意先（開始）", customerFrom, InputName: "customerCodeFrom", Value: customerCodeFrom);
+    var toField = new LookupFieldViewModel("得意先（終了）", customerTo, InputName: "customerCodeTo", Value: customerCodeTo);
 }
 
 <h1 class="h3 mb-1">請求締め</h1>
-<p class="text-muted small mb-3">締日を指定すると、その日が締日の請求先をまとめて表示します。1社だけ締める場合は請求先を指定します。</p>
+<p class="text-muted small mb-3">締日を指定すると、その日が締日の請求先をまとめて表示します。得意先コードの範囲を指定すると、締日でない請求先も臨時締めとして表示します（1社だけなら開始と終了に同じコードを指定）。</p>
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 
@@ -19,11 +23,18 @@
         <label class="form-label small mb-1" for="closingDate">締日</label>
         <input type="date" id="closingDate" name="closingDate" value="@closingDate.ToString("yyyy-MM-dd")" class="form-control" required />
     </div>
-    <div class="col-lg-6">
-        <span class="form-label small mb-1 d-block">請求先（1社だけ締める場合）</span>
+    <div class="col-lg-4">
+        <span class="form-label small mb-1 d-block">得意先コード（開始）</span>
         <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
-            <input type="hidden" class="js-lookup-id" value="@customer?.Id" />
-            <partial name="_LookupField" model="customerField" />
+            <input type="hidden" class="js-lookup-id" value="@customerFrom?.Id" />
+            <partial name="_LookupField" model="fromField" />
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <span class="form-label small mb-1 d-block">得意先コード（終了）</span>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@customerTo?.Id" />
+            <partial name="_LookupField" model="toField" />
         </div>
     </div>
     <div class="col-auto">
@@ -41,12 +52,17 @@
     {
         <form asp-action="Close" method="post">
             <input type="hidden" name="closingDate" value="@closingDate.ToString("yyyy-MM-dd")" />
-            <input type="hidden" name="customerCode" value="@customerCode" />
+            <input type="hidden" name="customerCodeFrom" value="@customerCodeFrom" />
+            <input type="hidden" name="customerCodeTo" value="@customerCodeTo" />
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle">
                     <thead class="table-light">
                         <tr>
-                            <th>締める</th>
+                            <th class="text-nowrap">
+                                <input type="checkbox" class="form-check-input js-close-all" id="closeAll" autocomplete="off"
+                                       disabled="@Model.All(c => c.Blocked is not null)" />
+                                <label class="form-check-label ms-1" for="closeAll">締める</label>
+                            </th>
                             <th>請求先</th>
                             <th class="text-end">前回請求額</th>
                             <th class="text-end">入金額</th>
@@ -62,8 +78,9 @@
                         {
                             <tr>
                                 <td>
-                                    <input type="checkbox" class="form-check-input" name="customerIds" value="@c.CustomerId"
-                                           aria-label="@c.Name を締める" checked="@(c.Blocked is null)" disabled="@(c.Blocked is not null)" />
+                                    <input type="checkbox" class="form-check-input js-close-target" name="customerIds" value="@c.CustomerId"
+                                           data-amount="@c.Summary.BilledAmount.ToString("0.##", CultureInfo.InvariantCulture)" autocomplete="off"
+                                           aria-label="@c.Name を締める" checked="@(c.Blocked is null && c.Warning is null)" disabled="@(c.Blocked is not null)" />
                                 </td>
                                 <td>
                                     <span class="font-monospace small text-muted">@c.Code</span> @c.Name
@@ -89,7 +106,8 @@
                     </tbody>
                 </table>
             </div>
-            <button type="submit" class="btn btn-primary" disabled="@Model.All(c => c.Blocked is not null)"
+            <p class="mb-2" id="closeSummary" aria-live="polite"></p>
+            <button type="submit" class="btn btn-primary js-close-submit" disabled="@Model.All(c => c.Blocked is not null)"
                     data-confirm="@closingDate.ToString("yyyy/MM/dd") で締めて請求書を作ります。よろしいですか？">選択した請求先を締める</button>
         </form>
     }
@@ -99,4 +117,5 @@
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/closing.js" asp-append-version="true"></script>
 }

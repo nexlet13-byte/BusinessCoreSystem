@@ -94,6 +94,38 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
             select l.Debit - l.Credit).SumAsync());
 
     [Fact]
+    public async Task 得意先コードの範囲で締めの対象を出し臨時締めは初めはチェックしない()
+    {
+        var client = await ClientAsync();
+        var onDay = await CustomerAsync(new Customer { Code = "T-RNG1", Name = "締日の会社", ClosingDayValues = [20] });
+        var offDay = await CustomerAsync(new Customer { Code = "T-RNG2", Name = "臨時の会社", ClosingDayValues = [25] });
+        var outside = await CustomerAsync(new Customer { Code = "T-RNG3", Name = "範囲外の会社", ClosingDayValues = [20] });
+        foreach (var customer in new[] { onDay, offDay, outside })
+        {
+            await ShipAsync(client, customer, "2027-01-10");
+        }
+
+        static string CheckBoxOf(string html, Customer customer)
+            => Regex.Match(html, $"<input[^>]*name=\"customerIds\" value=\"{customer.Id}\"[^>]*>").Value;
+
+        var ranged = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCodeFrom=t-rng1&customerCodeTo=T-RNG2");
+        Assert.Contains("checked=", CheckBoxOf(ranged, onDay), StringComparison.Ordinal);
+        Assert.NotEmpty(CheckBoxOf(ranged, offDay));
+        Assert.DoesNotContain("checked=", CheckBoxOf(ranged, offDay), StringComparison.Ordinal);
+        Assert.Empty(CheckBoxOf(ranged, outside));
+
+        // 範囲を指定しなければ、締日が合う請求先だけが出る。
+        var all = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20");
+        Assert.NotEmpty(CheckBoxOf(all, onDay));
+        Assert.NotEmpty(CheckBoxOf(all, outside));
+        Assert.Empty(CheckBoxOf(all, offDay));
+
+        var reversed = WebUtility.HtmlDecode(
+            await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCodeFrom=T-RNG2&customerCodeTo=T-RNG1"));
+        Assert.Contains("開始が終了より後", reversed, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 締めて入金し次の締めで繰り越し取り消してやり直せる()
     {
         var client = await ClientAsync();
@@ -103,7 +135,7 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
         await ShipAsync(client, customer, "2027-01-20");
         await ShipAsync(client, customer, "2027-01-21"); // 次の締め
 
-        var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCode=T-BILL");
+        var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCodeFrom=T-BILL&customerCodeTo=T-BILL");
         Assert.Contains("data-billed=\"T-BILL\">346<", preview, StringComparison.Ordinal);
 
         var closed = await CloseAsync(client, "2027-01-20", customer.Id);

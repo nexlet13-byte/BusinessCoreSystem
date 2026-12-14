@@ -27,32 +27,34 @@ InvoicesController
 
 ## P1. 締めの画面を表示する
 
-`InvoicesController.Closing(DateOnly? closingDate, string? customerCode)`
+`InvoicesController.Closing(DateOnly? closingDate, string? customerCodeFrom, string? customerCodeTo)`
 
 | 手順 | 処理 |
 |---|---|
 | 1 | 権限「請求：登録・変更」がなければ、アクセス拒否の画面 |
 | 2 | 締日の欄の値を決める。`closingDate` があればその値、なければ今日（日本時間） |
-| 3 | `customerCode` が空でなければ、得意先を検索して名称を表示する（無効な得意先も対象。見つからなければ名称は空） |
+| 3 | `customerCodeFrom`・`customerCodeTo` が空でなければ、得意先を検索して名称を表示する（無効な得意先も対象。見つからなければ名称は空） |
 | 4 | **`closingDate` がない場合**：一覧なしで画面を表示して終了（開いた直後） |
 | 5 | **`closingDate` がある場合**：`PreviewAsync`（P2）を呼ぶ |
 | 6 | `DomainException` が出たら、メッセージを画面上部に表示する（一覧なし） |
 
 ## P2. 締める対象を作る
 
-`ClosingService.PreviewAsync(DateOnly closingDate, string? customerCode)`
+`ClosingService.PreviewAsync(DateOnly closingDate, string? customerCodeFrom, string? customerCodeTo)`
 
 戻り値：`ClosingCandidate`（一覧の1行）の並び。DB は更新しない。
 
 ```text
-1. code ← customerCode を正規化（全角→半角、前後の空白を除去、大文字。null は空文字）
-2. single ← code が空でない                      // 1社指定かどうか
-3. customers ← 請求先になる得意先（S1）。single なら Code = code に絞る。コード順
-4. single かつ customers が0件 → 例外 E-01
+1. from, to ← customerCodeFrom, customerCodeTo を正規化（全角→半角、前後の空白を除去、大文字。null は空文字）
+2. ranged ← from か to が空でない                // 範囲の指定があるか
+   single ← from が空でなく、to と同じ           // 1社の指定か
+   from と to が両方あり、from が to より後 → 例外 E-11
+3. customers ← 請求先になる得意先（S1）。from があれば Code ≧ from、to があれば Code ≦ to に絞る。コード順
+4. ranged かつ customers が0件 → 例外 E-01
 5. 共通情報を読み込む（S2）
 6. customers の各 customer について：
    6-1. isClosingDay ← 締日の判定（S3）
-   6-2. !single かつ !isClosingDay → この得意先を飛ばす
+   6-2. !ranged かつ !isClosingDay → この得意先を飛ばす
    6-3. target ← 対象の伝票・入金（S4）
    6-4. last   ← 前回の請求書（S5）
    6-5. summary ← Calculate(last の今回請求額（なければ0）, target.伝票, target.入金, 端数処理)   // P4
@@ -69,13 +71,13 @@ InvoicesController
 7. 行の並びを返す
 ```
 
-画面では、`blocked` がある行はチェックできません。`blocked` がなければ、初めからチェックします。`warning` は `blocked` がない行だけに表示します。
+画面では、`blocked` がある行はチェックできません。`blocked` も `warning` もなければ、初めからチェックします（臨時締めの行はチェックしません）。`warning` は `blocked` がない行だけに表示します。
 
 ## P3. 締める
 
 ### Controller
 
-`InvoicesController.Close(DateOnly closingDate, int[] customerIds, string? customerCode)`
+`InvoicesController.Close(DateOnly closingDate, int[] customerIds, string? customerCodeFrom, string? customerCodeTo)`
 
 | 手順 | 処理 |
 |---|---|
