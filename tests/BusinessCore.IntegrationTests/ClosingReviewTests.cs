@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using BusinessCore.Application.Billing;
+using BusinessCore.Domain.Tax;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
@@ -397,5 +399,82 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
         var again = (await InvoicesAsync(customer.Id))[1];
         Assert.Equal((31m, 1m, 346m), (again.TaxAmount, again.TaxAdjustment, again.BilledAmount));
         Assert.Equal(again.BilledAmount, await ReceivableAsync(customer.Id));
+    }
+
+    /// <summary>得意先の端数処理（消費税と金額）を、後から切り上げに変える。</summary>
+    private Task<int> ChangeRoundingToCeilingAsync(int customerId)
+        => DbAsync(async db =>
+        {
+            var customer = await db.Customers.SingleAsync(c => c.Id == customerId);
+            customer.TaxRounding = RoundingMode.Ceiling;
+            customer.AmountRounding = RoundingMode.Ceiling;
+            return await db.SaveChangesAsync();
+        });
+
+    /// <summary>105円を3回出荷して締める（切り捨て：315円、消費税31円、請求額346円）。</summary>
+    private async Task<Customer> ClosedWithThreeSlipsAsync(HttpClient client, string code)
+    {
+        var customer = await CustomerAsync(new Customer { Code = code, Name = "端数処理の変更", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await ShipAsync(client, customer, "2027-01-12");
+        await ShipAsync(client, customer, "2027-01-15");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        return customer;
+    }
+
+    [Fact]
+    public async Task 締めた後に端数処理を変えても締めた請求書と伝票と残高は変わらない()
+    {
+        var client = await ClientAsync();
+        var customer = await ClosedWithThreeSlipsAsync(client, "T-RND1");
+
+        await ChangeRoundingToCeilingAsync(customer.Id);
+
+        var invoice = Assert.Single(await InvoicesAsync(customer.Id));
+        Assert.Equal((315m, 31m, 346m), (invoice.SalesAmount, invoice.TaxAmount, invoice.BilledAmount));
+        Assert.Equal(346m, await ReceivableAsync(customer.Id));
+
+        // 再発行する請求書も、締めたときの金額のまま。
+        await using var scope = factory.Services.CreateAsyncScope();
+        var model = await scope.ServiceProvider.GetRequiredService<InvoiceService>().BuildAsync(invoice.Id);
+        Assert.Equal((31m, 346m), (model.TaxAmount, model.BilledAmount));
+
+        var slips = await DbAsync(db => db.SalesSlips.AsNoTracking().Where(s => s.CustomerId == customer.Id).ToListAsync());
+        Assert.All(slips, s => Assert.Equal((RoundingMode.Floor, 10m), (s.TaxRounding, s.TaxAmount)));
+    }
+
+    [Fact]
+    public async Task 未請求の伝票は端数処理を変えると次の締めで新しい設定になる()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-RND2", Name = "未請求の端数", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await ShipAsync(client, customer, "2027-01-12");
+        await ShipAsync(client, customer, "2027-01-15");
+
+        await ChangeRoundingToCeilingAsync(customer.Id);
+        await CloseAsync(client, "2027-01-20", customer.Id);
+
+        // 伝票は作ったときの切り捨て（10円×3）のまま。請求書は締める時点の切り上げ（31.5→32円）で、差の2円を調整する。
+        var invoice = Assert.Single(await InvoicesAsync(customer.Id));
+        Assert.Equal((32m, 2m, 347m), (invoice.TaxAmount, invoice.TaxAdjustment, invoice.BilledAmount));
+        Assert.Equal(347m, await ReceivableAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task 端数処理を変えた後に取り消して締め直すと新しい設定の金額になる()
+    {
+        var client = await ClientAsync();
+        var customer = await ClosedWithThreeSlipsAsync(client, "T-RND3");
+        await ChangeRoundingToCeilingAsync(customer.Id);
+
+        var first = Assert.Single(await InvoicesAsync(customer.Id));
+        var (html, token) = await client.GetFormAsync($"/Invoices/Details/{first.Id}");
+        await client.PostFormAsync($"/Invoices/Cancel/{first.Id}", token, new Dictionary<string, string> { ["rowVersion"] = ValueOf(html, "rowVersion") });
+        await CloseAsync(client, "2027-01-20", customer.Id);
+
+        var again = (await InvoicesAsync(customer.Id))[1];
+        Assert.Equal((32m, 347m), (again.TaxAmount, again.BilledAmount));
+        Assert.Equal(347m, await ReceivableAsync(customer.Id));
     }
 }
