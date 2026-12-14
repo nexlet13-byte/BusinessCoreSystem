@@ -48,9 +48,10 @@ InvoicesController
 1. from, to ← customerCodeFrom, customerCodeTo を正規化（全角→半角、前後の空白を除去、大文字。null は空文字）
 2. ranged ← from か to が空でない                // 範囲の指定があるか
    single ← from が空でなく、to と同じ           // 1社の指定か
-   from と to が両方あり、from が to より後 → 例外 E-11
 3. customers ← 請求先になる得意先（S1）。from があれば Code ≧ from、to があれば Code ≦ to に絞る。コード順
-4. ranged かつ customers が0件 → 例外 E-01
+4. ranged かつ customers が0件：
+     from と to を入れ替えると得意先がある → 例外 E-11     // 指定の順が逆。前後は DB の並び順で判定
+     それ以外                             → 例外 E-01
 5. 共通情報を読み込む（S2）
 6. customers の各 customer について：
    6-1. isClosingDay ← 締日の判定（S3）
@@ -61,7 +62,7 @@ InvoicesController
    6-6. hasActivity ← 伝票が1件以上
                       または 入金が1件以上
                       または（都度締めでない かつ summary.今回請求額 ≠ 0）
-   6-7. !single かつ !hasActivity → この得意先を飛ばす
+   6-7. !hasActivity かつ（!single または 無効な得意先） → この得意先を飛ばす
    6-8. blocked（締められない理由）を決める。上から順に、最初に当てはまったもの
           !hasActivity                               → "締める売上・入金・残高がありません。"
           日付締め かつ last の締日 ≧ closingDate      → "yyyy/MM/dd まで締め済みです。"
@@ -126,6 +127,7 @@ InvoicesController
           e. periodFrom ← 都度締め：date ／ 日付締め：lastDate の翌日（なければ null）
           f. invoice ← Invoice.Close(...)                                    // P5
              入金予定日は invoiceDate から計算する（S6）
+             請求書に印字するマスタの内容を、invoice に保存する
           g. invoice を追加し、created に加える
           h. 次の組のために引き継ぐ
                previous ← invoice の今回請求額
