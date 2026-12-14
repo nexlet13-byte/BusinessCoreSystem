@@ -97,6 +97,26 @@ public sealed class LookupModalTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 請求先を変えると残高が移らない警告を表示し戻すと消える()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Customers?keyword=C0001");
+        await page.Locator("a[href^='/Customers/Edit/']").First.ClickAsync();
+
+        var warning = page.Locator(".js-billing-warning");
+        var code = page.Locator(".js-billing .js-lookup-code");
+        await Assertions.Expect(warning).ToBeHiddenAsync();
+
+        await code.FillAsync("C0002");
+        await code.PressAsync("Tab");
+        await Assertions.Expect(warning).ToBeVisibleAsync();
+
+        await code.FillAsync(string.Empty);
+        await code.PressAsync("Tab");
+        await Assertions.Expect(warning).ToBeHiddenAsync();
+    }
+
+    [Fact]
     public async Task 受注番号の検索では件数が多いのでページを送れる()
     {
         var page = await app.OpenAsAsync();

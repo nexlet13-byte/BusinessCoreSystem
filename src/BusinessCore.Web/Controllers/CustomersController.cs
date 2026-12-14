@@ -69,7 +69,9 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
         ViewBag.Id = id;
-        return await FormViewAsync(await service.GetForEditAsync(id, ct), ct);
+        var input = await service.GetForEditAsync(id, ct);
+        ViewBag.BillingImpact = await service.GetBillingChangeImpactAsync(id, ct);
+        return await FormViewAsync(input, ct);
     }
 
     /// <summary>得意先を変更する。</summary>
@@ -84,6 +86,7 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
             ViewBag.Id = id;
+            ViewBag.BillingImpact = await service.GetBillingChangeImpactAsync(id, ct);
             return await FormViewAsync(input, ct);
         }
 
