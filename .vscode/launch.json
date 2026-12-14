@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "アプリをデバッグ（Edge を開く）",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/BusinessCore.Web/bin/Debug/net10.0/BusinessCore.Web.dll",
+      "cwd": "${workspaceFolder}/src/BusinessCore.Web",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5219"
+      },
+      // アプリが起動したら Edge を開く。このブラウザーでは、JavaScript のブレークポイントでも止まる。
+      "serverReadyAction": {
+        "action": "debugWithEdge",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
+        "webRoot": "${workspaceFolder}/src/BusinessCore.Web/wwwroot"
+      }
+    }
+  ]
+}
