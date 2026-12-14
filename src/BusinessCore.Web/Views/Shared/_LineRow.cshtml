@@ -7,6 +7,7 @@
     var category = categories.FirstOrDefault(c => c.Id == Model.LineCategoryId) ?? categories.FirstOrDefault();
     var free = category is not null && !category.Behavior.UsesProduct();
     var adjustment = category is not null && category.Behavior.IsAdjustment();
+    var returned = category?.Behavior == LineBehavior.Return;
     string Hidden(bool hide) => hide ? "d-none" : "";
 }
 
@@ -26,7 +27,8 @@
         </div>
     </td>
     <td>
-        <div class="js-lookup js-product-part @Hidden(free)" data-type="product">
+        @* 返品の行は、販売をやめた（無効な）商品も選べる。 *@
+        <div class="js-lookup js-product-part @Hidden(free)" data-type="product" @(returned ? "data-include-inactive" : "")>
             <input type="hidden" asp-for="ProductId" class="js-lookup-id" />
             <partial name="_LookupField" model='new LookupFieldViewModel("商品", selected, true)' />
         </div>

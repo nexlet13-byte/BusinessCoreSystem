@@ -196,6 +196,8 @@
     var free = String($option.data("free")) === "1";
     $row.find(".js-product-part").toggleClass("d-none", free);
     $row.find(".js-free-part").toggleClass("d-none", !free);
+    // 返品の行は、販売をやめた（無効な）商品も検索できる。
+    $row.find(".js-lookup.js-product-part").attr("data-include-inactive", String($option.data("behavior")) === "6" ? "" : null);
     // 品名の初期値は区分名。打ち直した品名は残す。
     var $name = $row.find("input[name$='.ProductName']");
     var isDefault = !$name.val() || $(this).find("option").filter(function () { return $(this).data("name") === $name.val(); }).length > 0;

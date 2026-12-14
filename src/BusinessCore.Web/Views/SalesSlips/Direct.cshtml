@@ -24,7 +24,7 @@
         <div class="card-body row g-3">
             <div class="col-md-7">
                 <label asp-for="CustomerId" class="form-label required"></label>
-                <div class="js-lookup js-customer" data-type="customer">
+                <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
                     <input type="hidden" asp-for="CustomerId" class="js-lookup-id" />
                     <partial name="_LookupField" model="customer" />
                 </div>

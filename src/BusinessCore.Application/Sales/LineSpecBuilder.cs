@@ -103,7 +103,8 @@ public sealed class LineSpecBuilder(IAppDbContext db)
             seen[productId] = nth + 1;
             var sameProduct = existing.Where(l => l.ProductId == productId).OrderBy(l => l.LineNo).ToList();
             var product = products.GetValueOrDefault(productId);
-            if (nth >= sameProduct.Count && product is not { IsActive: true })
+            // 販売をやめた（無効な）商品でも、返品は受け付ける。
+            if (nth >= sameProduct.Count && (product is null || (!product.IsActive && behavior != LineBehavior.Return)))
             {
                 throw new DomainException($"{index + 1}行目：選択した商品は使えません。");
             }
