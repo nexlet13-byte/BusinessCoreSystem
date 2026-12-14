@@ -153,7 +153,7 @@ dotnet test
 
 ## コードの静的解析
 
-- **C#**：.NET の標準の分析と StyleCop（XML コメントの抜け）を `dotnet build` で検査し、警告はエラーにします。
+- **C#**：.NET の標準の分析と StyleCop（XML コメントの抜け）を `dotnet build` で検査し、警告はエラーにします。ただし XML コメントの指摘は、手元では警告、CI ではエラーです。
 - **JavaScript**：ESLint で、JSDoc の抜けと、未定義の変数などの間違いを警告します。ビルドと CI は失敗にしません（Node.js はこの検査だけで使い、アプリの実行には不要です）。
 
 ```bash

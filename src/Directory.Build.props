@@ -4,6 +4,11 @@
     <!-- StyleCop の XML コメントの検査には、コメントの解析（ドキュメント出力）が必要 -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+  <!-- XML コメントの指摘は、手元では警告（試しに書いたコードをすぐ動かせるように）、CI ではエラーにする。
+       CI かどうかは環境変数 CI で判定する（GitHub Actions は true を設定する）。 -->
+  <PropertyGroup Condition="'$(CI)' != 'true'">
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS1570;CS1571;CS1572;CS1573;CS1574;CS1587;CS1591;SA1600;SA1601;SA1602;SA1603;SA1604;SA1605;SA1606;SA1607;SA1608;SA1609;SA1610;SA1611;SA1612;SA1613;SA1614;SA1615;SA1616;SA1617;SA1618;SA1619;SA1620;SA1621;SA1622;SA1623;SA1624;SA1625;SA1626;SA1627;SA1648;SA1650;SA1651</WarningsNotAsErrors>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StyleCop.Analyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" />
