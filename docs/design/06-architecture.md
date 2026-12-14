@@ -88,10 +88,11 @@ flowchart TD
 
 | 種類 | 対象 | 方法 |
 |---|---|---|
-| 単体テスト（231件） | ドメインの業務ルール | xUnit |
-| 結合テスト（141件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 単体テスト（253件） | ドメインの業務ルール | xUnit |
+| 結合テスト（205件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| ブラウザテスト（28件） | 画面の JavaScript の動き（虫眼鏡、Enter 移動、区分の切り替え、合計の再計算） | Playwright |
 
-画面の JavaScript の動き（虫眼鏡、Enter 移動）は自動テストに含まれておらず、ブラウザで確認している。
+画面の見た目（レイアウト）は自動テストの対象外で、ブラウザで確認している。
 
 ## CI と運用
 

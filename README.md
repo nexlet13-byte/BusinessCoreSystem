@@ -5,8 +5,8 @@
 日商簿記の学習内容を、**動く業務システム**として実装しているポートフォリオです。
 画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
 
-- 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Testcontainers / GitHub Actions
-- 規模：単体テスト 231 件、結合テスト 141 件（本物の SQL Server で、画面の送信から DB まで）
+- 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Playwright / Testcontainers / GitHub Actions
+- 規模：単体テスト 253 件、結合テスト 205 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 28 件（画面の JavaScript の動き）
 - デモ：公開サイトはありません。[手元で起動](#ローカルで動かす)すると、ログイン画面の「デモユーザーでログイン」ボタンで、パスワードなしで試せます。
 
 ## 特徴
@@ -15,7 +15,7 @@
 - **訂正は赤黒処理**：確定した伝票は消さず、赤伝と訂正後の伝票で直します。監査証跡が残ります。
 - **部署と社員ごとの権限**：機能ごとに「照会・登録/変更・取消」を、部署の標準と社員ごとの上書きで決めます。営業部は会社情報を、経理部は得意先を変更できません。
 - **現場の入力に合わせた画面**：伝票を見ながら Enter だけで打てます。ケース売り・バラ売りの単位換算、分割出荷、直接売上、返品・値引きにも対応します。
-- **テストと設計書**：業務ルールを単体テスト、画面から DB までを結合テストで固定しています。設計書は [docs/design/](docs/design/README.md) にあります。
+- **テストと設計書**：業務ルールを単体テスト、画面から DB までを結合テスト、画面の操作をブラウザテストで固定しています。設計書は [docs/design/](docs/design/README.md) にあります。
 
 ## 画面
 
@@ -107,12 +107,14 @@ src/
 tests/
   BusinessCore.Domain.Tests/        単体テスト
   BusinessCore.IntegrationTests/    本物の SQL Server でアプリ全体を動かす結合テスト
+  BusinessCore.BrowserTests/        ブラウザから画面を操作するテスト（Playwright）
 ```
 
 ### 設計で決めたこと
 
 - **確定した伝票は削除しない**：訂正は赤黒処理（マイナス伝票で取り消して作り直す）にして、監査証跡を残す。マスタも物理削除せず「無効」にする。
-- **伝票は当時の内容を保つ**：商品名・単位、担当者の部署、納入先の名称と住所は、受注した時点の値を保存する。後でマスタを変えても過去の伝票は変わらない。
+- **伝票は当時の内容を保つ**：商品名・単位、担当者の部署、納入先の名称と住所は、受注した時点の値を保存する。後でマスタを変えても過去の伝票は変わらない。納品書は出荷した時点、請求書は締めた時点の会社・得意先の内容と印影を保存し、再発行しても同じ内容で印字する。
+- **取引をやめた相手や商品も後処理はできる**：無効にした得意先は新しい受注と売上を止めるが、出荷済みの分の請求と入金、返品と値引きはできる。無効にした商品も返品には選べる。
 - **楽観ロックと二重送信の防止**：全テーブルに `rowversion` を持たせ、他の人が先に更新していたら上書きしない。登録画面には一度だけ使える送信番号を持たせ、連打やブラウザーの再送で伝票が二重にならないよう、サーバーと DB の一意制約で守る。
 - **監査項目**：作成者・更新者・日時を、保存時に EF Core のインターセプターで自動で記録する。
 - **業務日付は日本時間**：クラウドのサーバーは UTC で動くことが多いため、日付は `Asia/Tokyo` に変換して求める（UTC のままだと 0〜9時の取引が前日になる）。
@@ -143,11 +145,18 @@ dotnet run --project src/BusinessCore.Web
 ## テスト
 
 ```bash
-# 単体テスト＋結合テスト（結合テストは Testcontainers で SQL Server のコンテナを起動。Docker が必要）
+# 全テスト（結合テストとブラウザテストは Testcontainers で SQL Server のコンテナを起動。Docker が必要）
+# ブラウザテストの初回は、ビルドしてから Playwright のブラウザを入れます
+dotnet build
+pwsh tests/BusinessCore.BrowserTests/bin/Debug/net10.0/playwright.ps1 install chromium
 dotnet test
+```
 
-# Docker がない Windows では、LocalDB を使って結合テストを動かせます
+Docker がない Windows では、LocalDB と、インストール済みの Edge で動かせます（PowerShell）。
+
+```powershell
 $env:BUSINESSCORE_TEST_CONNECTION = "Server=(localdb)\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True"
+$env:BROWSER_CHANNEL = "msedge"
 dotnet test
 ```
 
