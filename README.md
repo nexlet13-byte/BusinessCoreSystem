@@ -151,6 +151,18 @@ $env:BUSINESSCORE_TEST_CONNECTION = "Server=(localdb)\MSSQLLocalDB;Trusted_Conne
 dotnet test
 ```
 
+## コードの静的解析
+
+- **C#**：.NET の標準の分析と StyleCop（XML コメントの抜け）を `dotnet build` で検査し、警告はエラーにします。
+- **JavaScript**：ESLint で、JSDoc の抜けと、未定義の変数などの間違いを警告します。ビルドと CI は失敗にしません（Node.js はこの検査だけで使い、アプリの実行には不要です）。
+
+```bash
+npm ci
+npm run lint
+```
+
+VS Code では、拡張機能の ESLint を入れると、編集中に警告が表示されます。
+
 ## 帳票とライセンス
 
 郵便番号からの住所検索は、日本郵便の[郵便番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html)（日本郵便は著作権を主張せず、自由に配布できる）を同梱しています。更新は `tools/build-postal-data.js` で作り直します。

@@ -1,0 +1,14 @@
+{
+  "name": "business-core-system-lint",
+  "private": true,
+  "description": "画面の JavaScript の静的解析（アプリのビルドには使わない）",
+  "scripts": {
+    "lint": "eslint src/BusinessCore.Web/wwwroot/js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-jsdoc": "^65.8.2",
+    "globals": "^17.15.0"
+  }
+}

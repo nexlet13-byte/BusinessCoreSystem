@@ -8,7 +8,7 @@
 
   /**
    * カンマを外し、全角の数字や記号を半角にする。
-   * @param {*} value 入力値。
+   * @param {string|number|null|undefined} value 入力値。
    * @returns {string} カンマのない文字列。
    */
   function plain(value) {
@@ -18,7 +18,7 @@
 
   /**
    * 3桁ごとにカンマを入れる。
-   * @param {*} value 入力値。
+   * @param {string|number|null|undefined} value 入力値。
    * @returns {string} カンマ区切りの文字列。
    */
   function withCommas(value) {
@@ -72,7 +72,7 @@
   window.MoneyInput = {
     /**
      * 金額欄の値を数値にする（画面のほかのスクリプト用）。
-     * @param {*} value 入力値。
+     * @param {string|number|null|undefined} value 入力値。
      * @returns {number} 数値。数値でなければ 0。
      */
     toNumber: function (value) { return Number(plain(value)) || 0; }
