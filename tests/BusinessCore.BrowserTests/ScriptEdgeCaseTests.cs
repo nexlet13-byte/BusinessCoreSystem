@@ -9,6 +9,50 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
     private static ILocator Customer(IPage page) => page.Locator(".js-customer .js-lookup-code");
 
     [Fact]
+    public async Task 検索画面を閉じた後に届いた結果は使わない()
+    {
+        var page = await app.OpenAsAsync();
+        var delay = false;
+        await page.RouteAsync("**/Lookup/Search*", async route =>
+        {
+            if (delay)
+            {
+                await Task.Delay(2000);
+            }
+
+            try
+            {
+                await route.ContinueAsync();
+            }
+            catch (PlaywrightException)
+            {
+                // 画面が中止した通信は、続けられなくてよい。
+            }
+        });
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        var modal = page.Locator("#lookupModal");
+        await page.Locator(".js-customer .js-lookup-open").ClickAsync();
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]").First).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+
+        // 1件に絞れるキーワードで Enter を押し、結果が届く前に閉じる。
+        delay = true;
+        await page.Locator("#lookupKeyword").FillAsync("C0001");
+        await page.Locator("#lookupKeyword").PressAsync("Enter");
+        await modal.Locator(".btn-close").ClickAsync();
+        await Assertions.Expect(modal).ToBeHiddenAsync();
+        delay = false;
+        await page.WaitForTimeoutAsync(3000);
+
+        // 閉じた欄には何も入らず、次に開いた検索画面は開いたままになる。
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToBeEmptyAsync();
+        await page.Locator(".js-staff .js-lookup-open").ClickAsync();
+        await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
+        await page.WaitForTimeoutAsync(1000);
+        await Assertions.Expect(modal).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task 返品の行の商品検索は無効な商品も対象にする()
     {
         var page = await app.OpenAsAsync();

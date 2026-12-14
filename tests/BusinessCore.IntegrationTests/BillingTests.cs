@@ -126,6 +126,26 @@ public class BillingTests(BusinessCoreWebFactory factory) : IClassFixture<Busine
     }
 
     [Fact]
+    public async Task ハイフンを含むコードの範囲は一覧の並びの順で指定できる()
+    {
+        var client = await ClientAsync();
+        var first = await CustomerAsync(new Customer { Code = "T-HY1", Name = "ハイフンなし", ClosingDayValues = [20] });
+        var second = await CustomerAsync(new Customer { Code = "T-HY-2", Name = "ハイフンあり", ClosingDayValues = [20] });
+        foreach (var customer in new[] { first, second })
+        {
+            await ShipAsync(client, customer, "2027-01-10");
+        }
+
+        // データベースの並びは T-HY1、T-HY-2（文字コード順とは逆）。
+        var html = WebUtility.HtmlDecode(
+            await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCodeFrom=T-HY1&customerCodeTo=T-HY-2"));
+
+        Assert.DoesNotContain("開始が終了より後", html, StringComparison.Ordinal);
+        Assert.Contains($"value=\"{first.Id}\"", html, StringComparison.Ordinal);
+        Assert.Contains($"value=\"{second.Id}\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 締めて入金し次の締めで繰り越し取り消してやり直せる()
     {
         var client = await ClientAsync();

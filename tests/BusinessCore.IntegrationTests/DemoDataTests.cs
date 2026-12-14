@@ -1,3 +1,4 @@
+using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Sales;
@@ -47,6 +48,9 @@ public class DemoDataTests(BusinessCoreWebFactory factory) : IClassFixture<Busin
             Assert.NotNull(s.StaffEmployeeId);
             Assert.NotNull(s.DepartmentId);
         });
+        // 納品書にも担当者が印字される。
+        var note = await scope.ServiceProvider.GetRequiredService<DeliveryNoteService>().BuildAsync(direct[0].Id);
+        Assert.False(string.IsNullOrEmpty(note.StaffName));
 
         Assert.True(await db.Invoices.CountAsync() >= 6);
         Assert.True(await db.Receipts.CountAsync() >= 5);
