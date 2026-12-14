@@ -17,7 +17,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -255,6 +255,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)")
                         .HasComment("前回請求額");
+
+                    b.Property<string>("PrintSnapshot")
+                        .HasColumnType("nvarchar(max)")
+                        .HasComment("締めた時点の、請求書に印字するマスタの内容（JSON）");
 
                     b.Property<decimal>("ReceiptAmount")
                         .HasPrecision(18)
@@ -1794,6 +1798,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Note")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PrintSnapshot")
+                        .HasColumnType("nvarchar(max)")
+                        .HasComment("出荷した時点の、納品書に印字するマスタの内容（JSON）");
 
                     b.Property<int>("RecognitionBasis")
                         .HasColumnType("int")

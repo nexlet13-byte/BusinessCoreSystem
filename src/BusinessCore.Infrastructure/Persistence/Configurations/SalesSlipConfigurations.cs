@@ -58,6 +58,7 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.HasOne<SalesSlip>().WithOne().HasForeignKey<SalesSlip>(s => s.ReversalOfId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(s => s.JournalEntry).WithOne().HasForeignKey<SalesSlip>(s => s.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(s => s.InvoiceId).HasComment("請求した請求書（null=未請求）");
+        builder.Property(s => s.PrintSnapshot).HasComment("出荷した時点の、納品書に印字するマスタの内容（JSON）");
         builder.HasOne(s => s.Invoice).WithMany().HasForeignKey(s => s.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(s => new { s.BillingCustomerId, s.InvoiceId });
         builder.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SalesSlipId).OnDelete(DeleteBehavior.Cascade);

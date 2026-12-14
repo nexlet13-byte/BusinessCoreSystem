@@ -3,6 +3,7 @@ using BusinessCore.Application.Billing;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
@@ -22,9 +23,10 @@ namespace BusinessCore.Application.Sales;
 /// <param name="lineSpecs">明細の組み立て。</param>
 /// <param name="currentUser">ログイン中のユーザー。</param>
 /// <param name="submissions">二重登録の防止。</param>
+/// <param name="prints">印字するマスタの内容。</param>
 public sealed class SalesSlipService(
     IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, JournalService journals,
-    LineSpecBuilder lineSpecs, ICurrentUser currentUser, SubmissionGuard submissions)
+    LineSpecBuilder lineSpecs, ICurrentUser currentUser, SubmissionGuard submissions, PrintSnapshotFactory prints)
 {
     /// <summary>出荷・売上伝票を検索する。</summary>
     /// <param name="search">検索条件。</param>
@@ -225,6 +227,7 @@ public sealed class SalesSlipService(
             await PostAsync(slip, slip.PlannedSalesDate, ct);
         }
 
+        await RecordPrintSnapshotAsync(slip, ct);
         db.SalesSlips.Add(slip);
         // 受注残が変わるので受注も更新し、同じ受注の同時出荷を行バージョンで防ぐ。
         db.MarkModified(order);
@@ -337,11 +340,19 @@ public sealed class SalesSlipService(
         CheckBillingDate(input.BillingDate, date);
         await PostAsync(slip, date, ct);
 
+        await RecordPrintSnapshotAsync(slip, ct);
         db.SalesSlips.Add(slip);
         submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
         return await submissions.SaveAsync(
             () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
     }
+
+    /// <summary>出荷した時点の会社と得意先の内容を伝票に残す（納品書を再発行しても変わらないように）。</summary>
+    /// <param name="slip">登録する伝票。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    private async Task RecordPrintSnapshotAsync(SalesSlip slip, CancellationToken ct)
+        => slip.RecordPrintSnapshot((await prints.ForSlipAsync(slip, ct))?.ToJson());
 
     /// <summary>請求日が計上日より前でないかを確かめる。</summary>
     /// <param name="billingDate">請求日の指定。</param>

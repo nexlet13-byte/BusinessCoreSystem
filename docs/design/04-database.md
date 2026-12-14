@@ -349,6 +349,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | DeliveryDate | date |  |  | 納品日 |
 | IssueDate | date |  |  | 起票日 |
 | CorrectionOfId | int | ○ | FK → SalesSlips | 訂正後の伝票の場合の元の伝票 |
+| PrintSnapshot | nvarchar(max) | ○ |  | 出荷した時点の、納品書に印字するマスタの内容（JSON） |
 
 一意制約：(JournalEntryId)、(ReversalOfId)、(SlipNumber)
 
@@ -414,6 +415,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxBasis | int |  |  | 消費税の根拠（1=請求単位、2=伝票単位、3=その他） |
 | JournalEntryId | int | ○ | FK → JournalEntries | 消費税の調整仕訳 |
 | CancelJournalEntryId | int | ○ | FK → JournalEntries | 締め取消の赤仕訳 |
+| PrintSnapshot | nvarchar(max) | ○ |  | 締めた時点の、請求書に印字するマスタの内容（JSON） |
 
 一意制約：(CancelJournalEntryId)、(InvoiceNumber)、(JournalEntryId)、(CustomerId, ClosingDate)（状態が「発行」で、都度締めでないものだけ。取り消した請求書と都度締めは除く）
 

@@ -79,6 +79,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.TaxBasis).HasComment("消費税の根拠（1=請求単位、2=伝票単位、3=その他）");
         builder.Property(i => i.JournalEntryId).HasComment("消費税の調整仕訳");
         builder.Property(i => i.CancelJournalEntryId).HasComment("締め取消の赤仕訳");
+        builder.Property(i => i.PrintSnapshot).HasComment("締めた時点の、請求書に印字するマスタの内容（JSON）");
         builder.Ignore(i => i.CarriedOver);
         builder.Ignore(i => i.BilledAmount);
 

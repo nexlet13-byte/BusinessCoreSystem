@@ -6,7 +6,6 @@ using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
-using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,7 +65,9 @@ public sealed record InvoiceDetail(
 /// <param name="db">データベース。</param>
 /// <param name="journals">仕訳の照会。</param>
 /// <param name="renderer">PDF の描画。</param>
-public sealed class InvoiceService(IAppDbContext db, JournalService journals, IInvoiceRenderer renderer)
+/// <param name="prints">印字するマスタの内容。</param>
+public sealed class InvoiceService(
+    IAppDbContext db, JournalService journals, IInvoiceRenderer renderer, PrintSnapshotFactory prints)
 {
     /// <summary>請求書を検索する。</summary>
     /// <param name="invoiceNumber">請求書番号の一部。</param>
@@ -210,38 +211,28 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
             throw new DomainException("締めを取り消した請求書は発行できません。");
         }
 
-        var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct)
-            ?? throw new DomainException("先に会社の情報を登録してください。");
-        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == invoice.CustomerId, ct);
-
         var slips = await db.SalesSlips.AsNoTracking().Include(s => s.Lines)
             .Where(s => s.InvoiceId == id)
             .OrderBy(s => s.SalesDate).ThenBy(s => s.SlipNumber)
             .ToListAsync(ct);
-        var customerIds = slips.Select(s => s.CustomerId).Distinct().ToList();
-        var customerNames = await db.Customers.Where(c => customerIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var receipts = await db.Receipts.AsNoTracking().Include(r => r.Lines)
             .Where(r => r.InvoiceId == id)
             .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
             .ToListAsync(ct);
 
-        // 担当者印は、請求書を作った社員の印を使う。
-        var staffBox = (customer.SealLayout ?? company.SealLayout) == ReportSealLayout.WithStaffSeal;
-        var staff = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.UserName == invoice.CreatedBy, ct);
-        var representative = string.Join('　', new[] { company.RepresentativeTitle, company.RepresentativeName }
-            .Where(v => !string.IsNullOrWhiteSpace(v)));
+        // 締めた時点の内容を印字する。保存していない請求書（この機能より前の締め）は、今のマスタを使う。
+        var print = PrintSnapshot.Parse(invoice.PrintSnapshot)
+            ?? await prints.ForInvoiceAsync(invoice.CustomerId, invoice.CreatedBy, slips, ct)
+            ?? throw new DomainException("先に会社の情報を登録してください。");
 
         return new InvoiceModel(
             invoice.InvoiceNumber, invoice.ClosingDate, invoice.PeriodFrom, invoice.DueDate,
-            customer.Code, customer.Name, customer.Honorific, customer.PostalCode, customer.Address,
-            new DeliveryNoteIssuer(
-                company.Name, company.InvoiceRegistrationNumber, representative.Length == 0 ? null : representative,
-                company.PostalCode, company.Address, company.Address2, company.Phone, company.Fax),
-            company.BankAccount, staff?.Name,
+            print.CustomerCode, print.CustomerName, print.Honorific, print.CustomerPostalCode, print.CustomerAddress,
+            print.Issuer, print.BankAccount, print.StaffName,
             invoice.PreviousAmount, invoice.ReceiptAmount, invoice.CarriedOver, invoice.SalesAmount, invoice.TaxAmount,
             invoice.BilledAmount,
             slips.Select(s => new InvoiceModelSlip(
-                s.SlipNumber, s.SalesDate!.Value, s.CustomerId == customer.Id ? null : customerNames[s.CustomerId],
+                s.SlipNumber, s.SalesDate!.Value, s.CustomerId == invoice.CustomerId ? null : print.CustomerNames.GetValueOrDefault(s.CustomerId),
                 s.Lines.OrderBy(l => l.LineNo)
                     .Select(l => ReportLines.From(l, string.Empty))
                     .ToList())).ToList(),
@@ -255,7 +246,7 @@ public sealed class InvoiceService(IAppDbContext db, JournalService journals, II
                 .ToList(),
             invoice.TaxBasis,
             new DeliveryNoteSeals(
-                await SealAsync(company.SealImageId, ct), staffBox, staffBox ? await SealAsync(staff?.SealImageId, ct) : null));
+                await SealAsync(print.CompanySealImageId, ct), print.StaffBox, await SealAsync(print.StaffSealImageId, ct)));
     }
 
     /// <summary>明細と仕訳を含めて請求書を読み込む。</summary>
