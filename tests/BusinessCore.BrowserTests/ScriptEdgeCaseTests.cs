@@ -111,7 +111,10 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
 
             edited = true;
             await code.PressAsync("Enter");
-            await page.Locator("#orderLines tbody tr").First.Locator("input[name$='.Quantity']").FillAsync("3");
+            // 商品の確認が終わって数量に移るまで待つ（確認中の Enter は無視されるため）。
+            var quantity = page.Locator("#orderLines tbody tr").First.Locator("input[name$='.Quantity']");
+            await Assertions.Expect(quantity).ToBeFocusedAsync();
+            await quantity.FillAsync("3");
 
             // 得意先を替えると、納入先は入れ直しになる。
             await Customer(page).FillAsync("C0002");

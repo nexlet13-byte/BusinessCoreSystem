@@ -16,6 +16,8 @@ window.MasterLookup = (function ($) {
   var timer = null;
   var shownKeyword = null; // 表示中の一覧を検索したキーワード
   var chooseWhenShown = false;
+  var shown = false; // 検索画面が開ききっているか
+  var choosing = false; // 項目を決定して、閉じている途中か
 
   // hidden の Id も入力チェックの対象にする（jQuery Validation は既定で hidden を無視する）。
   if ($.validator) {
@@ -234,20 +236,40 @@ window.MasterLookup = (function ($) {
    */
   function choose(index) {
     var item = items[index];
-    if (!item) {
+    if (!item || choosing) {
       return;
     }
+    choosing = true;
     var $field = current;
     $modal.one("hidden.bs.modal", function () {
+      choosing = false;
       select($field, item);
       $field.trigger("lookup:chosen");
     });
+    // 開くアニメーションの途中の hide() は Bootstrap に無視されるので、開ききってから閉じる。
+    if (shown) {
+      hide();
+    } else {
+      $modal.one("shown.bs.modal", hide);
+    }
+  }
+
+  /**
+   * 検索画面を閉じる。
+   */
+  function hide() {
     bootstrap.Modal.getOrCreateInstance($modal[0]).hide();
   }
 
   // 検索画面が開いたら、キーワード欄にカーソルを置く。
   $modal.on("shown.bs.modal", function () {
+    shown = true;
     $keyword.trigger("focus");
+  });
+
+  // 閉じ始めたら、開ききった状態ではなくなる。
+  $modal.on("hide.bs.modal", function () {
+    shown = false;
   });
 
   // キーワードを打ち終わるのを少し待ってから検索する。
