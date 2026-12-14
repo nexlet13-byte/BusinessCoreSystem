@@ -62,31 +62,34 @@ public sealed class LookupController(
     /// <param name="page">ページ番号。</param>
     /// <param name="includeInactive">無効なものも表示するか。</param>
     /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="outstanding">得意先の場合に、無効な得意先を残っているものがある場合に限る画面。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>検索結果の部分ビュー。</returns>
     [HttpGet]
     public async Task<IActionResult> Search(
         LookupType type, string? keyword, int page = 1, bool includeInactive = false, int? parentId = null,
-        CancellationToken ct = default)
-        => !CanLookup(type) ? Forbid() : Json(await service.SearchAsync(type, keyword, page, includeInactive, parentId, ct));
+        OutstandingFor outstanding = OutstandingFor.None, CancellationToken ct = default)
+        => !CanLookup(type) ? Forbid() : Json(await service.SearchAsync(type, keyword, page, includeInactive, parentId, outstanding, ct));
 
     /// <summary>入力したコードに一致するマスタを返す。</summary>
     /// <param name="type">マスタの種類。</param>
     /// <param name="code">コード。</param>
     /// <param name="includeInactive">無効なものも表示するか。</param>
     /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="outstanding">得意先の場合に、無効な得意先を残っているものがある場合に限る画面。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>一致したマスタ（JSON）。</returns>
     [HttpGet]
     public async Task<IActionResult> ByCode(
-        LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
+        LookupType type, string? code, bool includeInactive = false, int? parentId = null,
+        OutstandingFor outstanding = OutstandingFor.None, CancellationToken ct = default)
     {
         if (!CanLookup(type))
         {
             return Forbid();
         }
 
-        var item = await service.FindByCodeAsync(type, code, includeInactive, parentId, ct);
+        var item = await service.FindByCodeAsync(type, code, includeInactive, parentId, outstanding, ct);
         return item is null ? NotFound() : Json(item);
     }
 

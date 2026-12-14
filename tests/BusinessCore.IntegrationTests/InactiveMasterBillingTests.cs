@@ -91,6 +91,13 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
         });
     }
 
+    /// <summary>無効な得意先を含めて、コードで確定する。outstanding は入金・締めの画面の指定。</summary>
+    private static async Task<HttpStatusCode> LookupAsync(HttpClient client, string code, string? outstanding)
+    {
+        var url = $"/Lookup/ByCode?type=Customer&code={code}&includeInactive=true&outstanding={outstanding}";
+        return (await client.GetAsync(new Uri(url, UriKind.Relative))).StatusCode;
+    }
+
     [Fact]
     public async Task 無効にした得意先でも受注済みの出荷と締めと請求書の発行と入金ができる()
     {
@@ -106,6 +113,8 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
         var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20");
         Assert.Contains("data-billed=\"T-OFFC\">231<", preview, StringComparison.Ordinal);
         await CloseAsync(client, "2027-01-20", customer.Id);
+        // 残高があるので、入金の画面の候補に出る。
+        Assert.Equal(HttpStatusCode.OK, await LookupAsync(client, "T-OFFC", "Receipt"));
 
         var invoice = await DbAsync(db => db.Invoices.AsNoTracking().SingleAsync(i => i.CustomerId == customer.Id));
         var pdf = await client.GetAsync(new Uri($"/Invoices/Pdf/{invoice.Id}", UriKind.Relative));
@@ -120,7 +129,18 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
             ["Lines[0].LineCategoryId"] = $"{transfer}",
             ["Lines[0].Amount"] = "231",
         }));
+        // 残高が0になると入金の候補から外れる。入金をまだ請求書に載せていないので、締めの候補には出る。
+        Assert.Equal(HttpStatusCode.NotFound, await LookupAsync(client, "T-OFFC", "Receipt"));
+        Assert.Equal(HttpStatusCode.OK, await LookupAsync(client, "T-OFFC", "Closing"));
         await CloseAsync(client, "2027-02-20", customer.Id);
+
+        // 締め終わると締めの候補からも外れ、1社を指定しても一覧に出ない。過去の伝票を探す画面では選べる。
+        Assert.Equal(HttpStatusCode.NotFound, await LookupAsync(client, "T-OFFC", "Closing"));
+        Assert.Equal(HttpStatusCode.OK, await LookupAsync(client, "T-OFFC", null));
+        var after = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-03-20&customerCodeFrom=T-OFFC&customerCodeTo=T-OFFC");
+        Assert.DoesNotContain("name=\"customerIds\"", after, StringComparison.Ordinal);
+        var search = await client.GetStringAsync("/Lookup/Search?type=Customer&keyword=T-OFFC&includeInactive=true&outstanding=Closing");
+        Assert.DoesNotContain("T-OFFC", search, StringComparison.Ordinal);
         Assert.Equal(0m, await DbAsync(db => db.Invoices.Where(i => i.CustomerId == customer.Id)
             .OrderByDescending(i => i.ClosingDate).Select(i => i.PreviousAmount - i.ReceiptAmount + i.SalesAmount + i.TaxAmount).FirstAsync()));
 

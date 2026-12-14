@@ -2,7 +2,9 @@ using System.Linq.Expressions;
 using System.Text;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
+using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,6 +32,19 @@ public enum LookupType
 
     /// <summary>納入先。parentId で得意先を絞る。</summary>
     Destination,
+}
+
+/// <summary>無効な得意先を、残っているものがある場合だけ候補にする画面。</summary>
+public enum OutstandingFor
+{
+    /// <summary>絞り込まない（過去の伝票を探す画面など）。</summary>
+    None,
+
+    /// <summary>入金の入力：売掛金の残高か、これから売上になる未検収の伝票がある得意先。</summary>
+    Receipt,
+
+    /// <summary>請求締め：売掛金の残高か、まだ請求していない伝票・入金がある得意先。</summary>
+    Closing,
 }
 
 /// <summary>商品に販売できる単位。換算数量は、その単位1つが基準単位いくつか。</summary>
@@ -83,11 +98,12 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
     /// <param name="page">ページ番号。</param>
     /// <param name="includeInactive">無効なものも含めるか。</param>
     /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="outstanding">得意先の場合に、無効な得意先を残っているものがある場合に限る画面。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>一覧の1ページ分。</returns>
     public async Task<PagedResult<LookupItem>> SearchAsync(
         LookupType type, string? keyword, int page, bool includeInactive = false, int? parentId = null,
-        CancellationToken ct = default)
+        OutstandingFor outstanding = OutstandingFor.None, CancellationToken ct = default)
     {
         var k = keyword?.Trim();
         var code = NormalizeCode(keyword);
@@ -138,7 +154,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
 
         if (type == LookupType.Customer)
         {
-            var customers = db.Customers.AsNoTracking().Where(c => includeInactive || c.IsActive);
+            var customers = Customers(includeInactive, outstanding);
             if (!string.IsNullOrEmpty(k))
             {
                 customers = customers.Where(c => c.Code.Contains(code) || c.Name.Contains(k) || (c.NameKana != null && c.NameKana.Contains(k)));
@@ -164,10 +180,12 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
     /// <param name="code">コード。</param>
     /// <param name="includeInactive">無効なものも含めるか。</param>
     /// <param name="parentId">納入先の場合の得意先の Id。</param>
+    /// <param name="outstanding">得意先の場合に、無効な得意先を残っているものがある場合に限る画面。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>一致した1件（なければ null）。</returns>
     public async Task<LookupItem?> FindByCodeAsync(
-        LookupType type, string? code, bool includeInactive = false, int? parentId = null, CancellationToken ct = default)
+        LookupType type, string? code, bool includeInactive = false, int? parentId = null,
+        OutstandingFor outstanding = OutstandingFor.None, CancellationToken ct = default)
     {
         if (type == LookupType.Destination)
         {
@@ -210,8 +228,8 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
 
         if (type == LookupType.Customer)
         {
-            return await db.Customers.AsNoTracking()
-                .Where(c => (includeInactive || c.IsActive) && c.Code == normalized)
+            return await Customers(includeInactive, outstanding)
+                .Where(c => c.Code == normalized)
                 .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
                 .FirstOrDefaultAsync(ct);
         }
@@ -219,6 +237,32 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         var product = await db.Products.AsNoTracking()
             .FirstOrDefaultAsync(p => (includeInactive || p.IsActive) && p.Code == normalized, ct);
         return product is null ? null : (await ToItemsAsync([product], ct))[0];
+    }
+
+    /// <summary>候補にする得意先。無効な得意先は、指定した画面で処理するものが残っている場合だけにする。</summary>
+    /// <param name="includeInactive">無効な得意先も対象にするか。</param>
+    /// <param name="outstanding">残っているものを判定する画面。</param>
+    /// <returns>得意先の問い合わせ。</returns>
+    private IQueryable<Customer> Customers(bool includeInactive, OutstandingFor outstanding)
+    {
+        var customers = db.Customers.AsNoTracking().Where(c => includeInactive || c.IsActive);
+        if (outstanding == OutstandingFor.None)
+        {
+            return customers;
+        }
+
+        var closing = outstanding == OutstandingFor.Closing;
+        return customers.Where(c => c.IsActive
+            // 売掛金の残高が0でない。
+            || (from entry in db.JournalEntries
+                from line in entry.Lines
+                join account in db.Accounts on line.AccountId equals account.Id
+                where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == c.Id
+                select line.Debit - line.Credit).Sum() != 0
+            // 入金の画面では、検収で売上になる前の伝票。締めの画面では、まだ請求していない伝票と入金。
+            || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null
+                && (s.Status == SalesSlipStatus.AwaitingAcceptance || (closing && s.Status != SalesSlipStatus.Cancelled)))
+            || (closing && db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null)));
     }
 
     /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>
