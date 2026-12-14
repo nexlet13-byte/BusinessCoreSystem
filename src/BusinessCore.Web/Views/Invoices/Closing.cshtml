@@ -25,14 +25,14 @@
     </div>
     <div class="col-lg-4">
         <span class="form-label small mb-1 d-block">得意先コード（開始）</span>
-        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive data-outstanding="closing">
             <input type="hidden" class="js-lookup-id" value="@customerFrom?.Id" />
             <partial name="_LookupField" model="fromField" />
         </div>
     </div>
     <div class="col-lg-4">
         <span class="form-label small mb-1 d-block">得意先コード（終了）</span>
-        <div class="js-lookup js-customer" data-type="customer" data-include-inactive>
+        <div class="js-lookup js-customer" data-type="customer" data-include-inactive data-outstanding="closing">
             <input type="hidden" class="js-lookup-id" value="@customerTo?.Id" />
             <partial name="_LookupField" model="toField" />
         </div>

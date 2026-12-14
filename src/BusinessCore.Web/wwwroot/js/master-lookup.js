@@ -1,3 +1,13 @@
+// コード入力＋虫眼鏡のマスタ検索。
+// 画面側は .js-lookup[data-type] の中に、hidden の .js-lookup-id と _LookupField を置く。
+// 選択・解除は、コンテナの "lookup:selected" / "lookup:cleared" イベントで受け取る。
+// コンテナの data 属性:
+//   data-include-inactive … 無効なマスタも対象にする（過去の伝票を探す検索条件）
+//   data-outstanding="receipt|closing" … 無効な得意先は、入金・締めの対象が残っている場合だけにする
+//   data-free             … 自由入力。コードの確定はせず、検索画面から値を入れるだけ（受注番号）
+//   data-code-header / data-name-header … 検索画面の列見出し
+//   data-parent           … 親の Id を持つ要素のセレクター（納入先は得意先で絞る）
+//   data-value="name"     … 自由入力の欄で、コードではなく名称を入れる
 /**
  * 検索画面の1件分のデータ（種類によって、追加の項目がある）。
  * @typedef {{id: number, code: string, name: string}} LookupItem
@@ -30,6 +40,14 @@ window.MasterLookup = (function ($) {
    */
   function includeInactive($field) {
     return $field.is("[data-include-inactive]");
+  }
+
+  /**
+   * @param {jQuery} $field 検索欄（.js-lookup）。
+   * @returns {string} 無効な得意先を絞り込む画面の種類。指定がなければ空文字。
+   */
+  function outstanding($field) {
+    return $field.data("outstanding") || "";
   }
 
   /**
@@ -133,7 +151,7 @@ window.MasterLookup = (function ($) {
 
     var deferred = $.Deferred();
     $field.data("pending", { code: code, promise: deferred.promise() });
-    var request = { type: $field.data("type"), code: code, includeInactive: includeInactive($field), parentId: parentId($field) };
+    var request = { type: $field.data("type"), code: code, includeInactive: includeInactive($field), parentId: parentId($field), outstanding: outstanding($field) };
     $.getJSON($modal.data("codeUrl"), request)
       .done(function (item) {
         // 応答を待つ間に入力が変わっていたら、古い応答は捨てる。
@@ -184,7 +202,7 @@ window.MasterLookup = (function ($) {
     var keyword = $keyword.val();
     var query = {
       type: current.data("type"), keyword: keyword, page: page,
-      includeInactive: includeInactive(current), parentId: parentId(current)
+      includeInactive: includeInactive(current), parentId: parentId(current), outstanding: outstanding(current)
     };
     request = $.getJSON($modal.data("searchUrl"), query)
       .done(function (result) {

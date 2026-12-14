@@ -89,7 +89,8 @@ public sealed class ClosingService(IAppDbContext db, IDocumentNumberGenerator nu
             // 都度締めは、新しい売上・入金がなければ締めない（繰越だけの請求書を作らない）。
             var hasActivity = target.Slips.Count > 0 || target.Receipts.Count > 0
                 || (customer.ClosingType != ClosingType.PerTransaction && summary.BilledAmount != 0);
-            if (!single && !hasActivity)
+            // 取引をやめた（無効な）得意先は、締めるものがなければ、1社を指定しても出さない。
+            if (!hasActivity && (!single || !customer.IsActive))
             {
                 continue;
             }
