@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Infrastructure.Persistence;
@@ -239,5 +241,98 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
 
         var adjustment = await DbAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == IdFrom(response)));
         Assert.Equal(customer.Id, adjustment.BillingCustomerId);
+    }
+
+    /// <summary>得意先の締め方を、後から変更する。</summary>
+    private Task<int> ChangeScheduleAsync(int customerId, ClosingType type, params int[] days)
+        => DbAsync(async db =>
+        {
+            var customer = await db.Customers.SingleAsync(c => c.Id == customerId);
+            customer.ClosingType = type;
+            customer.ClosingDayValues = [.. days];
+            return await db.SaveChangesAsync();
+        });
+
+    private Task<List<Invoice>> InvoicesAsync(int customerId)
+        => DbAsync(db => db.Invoices.AsNoTracking().Where(i => i.CustomerId == customerId).OrderBy(i => i.InvoiceNumber).ToListAsync());
+
+    private Task<decimal> ReceivableAsync(int customerId)
+        => DbAsync(db => (
+            from j in db.JournalEntries
+            from l in j.Lines
+            join a in db.Accounts on l.AccountId equals a.Id
+            where a.Code == SystemAccountCodes.AccountsReceivable && l.CustomerId == customerId
+            select l.Debit - l.Credit).SumAsync());
+
+    [Fact]
+    public async Task 締めた後に締日を変えても残高と過去の請求書は変わらず次の締めに未請求が全部入る()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-CHG1", Name = "締日の変更", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        await ShipAsync(client, customer, "2027-01-25");
+        var before = Assert.Single(await InvoicesAsync(customer.Id));
+        var receivable = await ReceivableAsync(customer.Id);
+
+        await ChangeScheduleAsync(customer.Id, ClosingType.Monthly, ClosingDay.EndOfMonthValue);
+
+        Assert.Equal(receivable, await ReceivableAsync(customer.Id));
+        var unchanged = Assert.Single(await InvoicesAsync(customer.Id));
+        Assert.Equal((before.ClosingDate, before.DueDate, before.BilledAmount), (unchanged.ClosingDate, unchanged.DueDate, unchanged.BilledAmount));
+
+        await CloseAsync(client, "2027-01-31", customer.Id);
+        var next = (await InvoicesAsync(customer.Id))[1];
+        Assert.Equal(new DateOnly(2027, 1, 21), next.PeriodFrom);
+        Assert.Equal((115m, 105m, 230m), (next.PreviousAmount, next.SalesAmount, next.BilledAmount));
+        Assert.Equal(receivable, next.BilledAmount);
+
+        // 締日を早い日に戻しても、前回の締日以前では締められない。
+        await ChangeScheduleAsync(customer.Id, ClosingType.Monthly, 20);
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        Assert.Equal(2, await InvoiceCountAsync(customer.Id));
+        await CloseAsync(client, "2027-02-20", customer.Id);
+        var third = (await InvoicesAsync(customer.Id))[2];
+        Assert.Equal((new DateOnly(2027, 2, 1), 230m, 230m), (third.PeriodFrom!.Value, third.PreviousAmount, third.BilledAmount));
+    }
+
+    [Fact]
+    public async Task 締日を変えた後に締めを取り消すと新しい締日で締め直せる()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-CHG2", Name = "変更後の取消", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        await ShipAsync(client, customer, "2027-01-25");
+        await ChangeScheduleAsync(customer.Id, ClosingType.Monthly, ClosingDay.EndOfMonthValue);
+
+        var first = Assert.Single(await InvoicesAsync(customer.Id));
+        var (html, token) = await client.GetFormAsync($"/Invoices/Details/{first.Id}");
+        await client.PostFormAsync($"/Invoices/Cancel/{first.Id}", token, new Dictionary<string, string> { ["rowVersion"] = ValueOf(html, "rowVersion") });
+        await CloseAsync(client, "2027-01-31", customer.Id);
+
+        var again = (await InvoicesAsync(customer.Id))[1];
+        Assert.Null(again.PeriodFrom);
+        Assert.Equal((0m, 210m, 231m), (again.PreviousAmount, again.SalesAmount, again.BilledAmount));
+    }
+
+    [Fact]
+    public async Task 日付締めから都度締めに変えると次の伝票の請求書に繰越が入る()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-CHG3", Name = "都度への変更", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        await ChangeScheduleAsync(customer.Id, ClosingType.PerTransaction);
+
+        // 新しい売上も入金もない間は、繰越だけの請求書を作らない。
+        await CloseAsync(client, "2027-01-22", customer.Id);
+        Assert.Equal(1, await InvoiceCountAsync(customer.Id));
+
+        await ShipAsync(client, customer, "2027-01-25");
+        await CloseAsync(client, "2027-01-25", customer.Id);
+        var next = (await InvoicesAsync(customer.Id))[1];
+        Assert.Equal((115m, 105m, 230m), (next.PreviousAmount, next.SalesAmount, next.BilledAmount));
+        Assert.True(next.IsPerTransaction);
     }
 }
