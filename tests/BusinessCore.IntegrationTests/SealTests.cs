@@ -43,6 +43,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
         var (_, token) = await client.GetFormAsync("/Company/Edit");
 
         await UploadAsync(client, "/Seals/UploadCompany", token, Png);
+        var oldId = await QueryAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
         await UploadAsync(client, "/Seals/UploadCompany", token, [.. Png, 4]);
 
         var imageId = await QueryAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
@@ -52,6 +53,9 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
         var response = await client.GetAsync(new Uri($"/Seals/Image/{imageId}", UriKind.Relative));
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(Png.Length + 1, (await response.Content.ReadAsByteArrayAsync()).Length);
+        // 差し替え前の画像は、画面からは取得できない。
+        var old = await client.GetAsync(new Uri($"/Seals/Image/{oldId}", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
     }
 
     [Fact]

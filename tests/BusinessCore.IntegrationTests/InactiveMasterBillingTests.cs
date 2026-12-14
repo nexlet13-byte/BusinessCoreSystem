@@ -98,6 +98,24 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
     }
 
     [Fact]
+    public async Task 検収前の伝票だけの無効な得意先は締めの候補に出さず入金の候補には出す()
+    {
+        var client = await ClientAsync();
+        var customer = await AddAsync(new Customer
+        {
+            Code = "T-OFFA", Name = "検収の会社", ClosingDayValues = [20],
+            RevenueRecognitionBasis = RevenueRecognitionBasis.Acceptance,
+        });
+        var orderId = await OrderAsync(client, customer, "2027-01-05");
+        await ShipAsync(client, orderId, "2027-01-06");
+        await DbAsync(db => db.Customers.Where(c => c.Id == customer.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.IsActive, false)));
+
+        Assert.Equal(HttpStatusCode.NotFound, await LookupAsync(client, "T-OFFA", "closing"));
+        Assert.Equal(HttpStatusCode.OK, await LookupAsync(client, "T-OFFA", "receipt"));
+    }
+
+    [Fact]
     public async Task 無効にした商品は返品の行にだけ選べる()
     {
         var client = await ClientAsync();

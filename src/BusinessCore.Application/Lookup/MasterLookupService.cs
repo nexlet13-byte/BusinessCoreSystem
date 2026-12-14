@@ -259,9 +259,11 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
                 join account in db.Accounts on line.AccountId equals account.Id
                 where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == c.Id
                 select line.Debit - line.Credit).Sum() != 0
-            // 入金の画面では、検収で売上になる前の伝票。締めの画面では、まだ請求していない伝票と入金。
+            // 入金の画面では、検収で売上になる前の伝票。締めの画面では、締めの対象になる未請求の伝票と入金。
             || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null
-                && (s.Status == SalesSlipStatus.AwaitingAcceptance || (closing && s.Status != SalesSlipStatus.Cancelled)))
+                && (closing
+                    ? s.BillingDate != null && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed)
+                    : s.Status == SalesSlipStatus.AwaitingAcceptance))
             || (closing && db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null)));
     }
 

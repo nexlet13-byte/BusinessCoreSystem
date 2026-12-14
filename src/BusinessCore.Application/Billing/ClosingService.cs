@@ -51,11 +51,6 @@ public sealed class ClosingService(
         var ranged = from.Length > 0 || to.Length > 0;
         // 開始と終了が同じなら1社の指定。締めるものがなくても、理由を付けて出す。
         var single = from.Length > 0 && from == to;
-        if (from.Length > 0 && to.Length > 0 && string.CompareOrdinal(from, to) > 0)
-        {
-            throw new DomainException("得意先コードは、開始が終了より後にならないように指定してください。");
-        }
-
         var query = BillingCustomers.Query(db).AsNoTracking();
         if (from.Length > 0)
         {
@@ -70,6 +65,14 @@ public sealed class ClosingService(
         var customers = await query.OrderBy(c => c.Code).ToListAsync(ct);
         if (ranged && customers.Count == 0)
         {
+            // コードの前後は、一覧の並びと同じくデータベースの並び順で判定する（ハイフンを含むコードは、文字コード順と違う）。
+            // 開始と終了を入れ替えると得意先があるなら、指定の順が逆。
+            if (!single && from.Length > 0 && to.Length > 0 && await BillingCustomers.Query(db)
+                    .AnyAsync(c => string.Compare(c.Code, to) >= 0 && string.Compare(c.Code, from) <= 0, ct))
+            {
+                throw new DomainException("得意先コードは、開始が終了より後にならないように指定してください。");
+            }
+
             throw new DomainException(single
                 ? $"請求先の得意先「{from}」はありません（請求先を持つ得意先は、請求先で締めます）。"
                 : "指定した範囲に、請求先の得意先はありません。");

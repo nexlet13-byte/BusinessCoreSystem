@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
+using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
@@ -210,12 +211,18 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                 ct);
         });
         // バッチ（ログインユーザーなし）で作った直接売上には担当と部署が入らないので、デモの営業担当者を設定する。
-        await DbAsync(async db =>
+        // 納品書に印字する内容は登録の時点で保存されているので、担当者を入れた後で作り直す。
+        await using (var scope = scopes.CreateAsyncScope())
         {
+            var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
             var staff = await db.Employees.SingleAsync(e => e.Code == "E002", ct);
-            return await db.SalesSlips.Where(s => s.Id == directSaleId).ExecuteUpdateAsync(
+            await db.SalesSlips.Where(s => s.Id == directSaleId).ExecuteUpdateAsync(
                 u => u.SetProperty(s => s.StaffEmployeeId, staff.Id).SetProperty(s => s.DepartmentId, staff.DepartmentId), ct);
-        });
+            var slip = await db.SalesSlips.Include(s => s.Lines).SingleAsync(s => s.Id == directSaleId, ct);
+            var print = await scope.ServiceProvider.GetRequiredService<PrintSnapshotFactory>().ForSlipAsync(slip, ct);
+            slip.RecordPrintSnapshot(print?.ToJson());
+            await db.SaveChangesAsync(ct);
+        }
 
         var lost = await OrderAsync("C0006", Day(thisMonth, 8), null, ct, ("P-2001", 6));
         await RunAsync<SalesOrderService, bool>(async s =>

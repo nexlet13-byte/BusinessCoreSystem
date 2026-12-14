@@ -285,9 +285,15 @@ window.MasterLookup = (function ($) {
     $keyword.trigger("focus");
   });
 
-  // 閉じ始めたら、開ききった状態ではなくなる。
+  // 閉じ始めたら、開ききった状態ではなくなる。検索は中止する
+  // （閉じた後に届いた結果で項目が決定され、次に開いた検索画面が閉じたり、前の欄に値が入ったりしないように）。
   $modal.on("hide.bs.modal", function () {
     shown = false;
+    chooseWhenShown = false;
+    clearTimeout(timer);
+    if (request) {
+      request.abort();
+    }
   });
 
   // キーワードを打ち終わるのを少し待ってから検索する。

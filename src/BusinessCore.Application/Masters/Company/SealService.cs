@@ -15,7 +15,7 @@ public sealed record SealContent(byte[] Content, string ContentType);
 /// <param name="ImageId">印影画像の Id（未登録は null）。</param>
 public sealed record MySeal(string? EmployeeName, int? ImageId);
 
-/// <summary>社印と担当者印の登録・削除・取得。差し替えた古い画像は削除する。</summary>
+/// <summary>社印と担当者印の登録・削除・取得。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="currentUser">ログイン中のユーザー。</param>
 /// <remarks>差し替えや削除をしても、画像の行は残す。発行済みの帳票が、当時の印影で再発行できるようにするため。</remarks>
@@ -96,13 +96,18 @@ public sealed class SealService(IAppDbContext db, ICurrentUser currentUser)
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>印影の画像を返す。</summary>
+    /// <summary>
+    /// 画面に表示する印影の画像を返す。返すのは、今の社印と、ログインユーザーの今の担当者印だけ
+    /// （差し替えや削除の前の画像は残っているが、帳票の再発行にだけ使う）。
+    /// </summary>
     /// <param name="id">画像の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>画像の内容（なければ null）。</returns>
     public Task<SealContent?> GetImageAsync(int id, CancellationToken ct = default)
         => db.SealImages.AsNoTracking()
-            .Where(i => i.Id == id)
+            .Where(i => i.Id == id
+                && (db.CompanyProfiles.Any(c => c.SealImageId == id)
+                    || db.Employees.Any(e => e.UserName == currentUser.UserName && e.SealImageId == id)))
             .Select(i => new SealContent(i.Content, i.ContentType))
             .FirstOrDefaultAsync(ct);
 }
