@@ -184,6 +184,17 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                 table.Cell().Element(Cell).AlignRight().Text($"{receipt.Amount:N0}");
             }
 
+            if (model.Migration is { } migration)
+            {
+                table.Cell().Element(Cell).Text($"{migration.To:yy/MM/dd}");
+                table.Cell().Element(Cell).Text(string.Empty);
+                table.Cell().Element(Cell).Text($"移行前の売上（{migration.From:M/d}～{migration.To:M/d}・税込）");
+                table.Cell().Element(Cell).Text(string.Empty);
+                table.Cell().Element(Cell).Text(string.Empty);
+                table.Cell().Element(Cell).Text(string.Empty);
+                table.Cell().Element(Cell).AlignRight().Text($"{migration.Sales:N0}");
+            }
+
             foreach (var slip in model.Slips)
             {
                 for (var i = 0; i < slip.Lines.Count; i++)
@@ -217,6 +228,10 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             {
                 column.Spacing(3);
                 column.Item().Text("明細の金額は税抜です。");
+                if (model.Migration is not null)
+                {
+                    column.Item().Text("移行前の売上は税込で、今回の内訳には含みません。");
+                }
                 if (model.Slips.Any(s => s.Lines.Any(l => l.IsReducedRate)))
                 {
                     column.Item().Text("※は軽減税率の対象です。");
@@ -253,7 +268,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                 }
 
                 table.Cell().Element(Cell).Text("合計").Bold();
-                table.Cell().Element(Cell).AlignRight().Text(model.SalesAmount.ToString("N0")).Bold();
+                table.Cell().Element(Cell).AlignRight().Text((model.SalesAmount - (model.Migration?.Sales ?? 0)).ToString("N0")).Bold();
                 table.Cell().Element(Cell).AlignRight().Text(model.TaxAmount.ToString("N0")).Bold();
             });
         });

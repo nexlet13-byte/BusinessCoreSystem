@@ -91,10 +91,12 @@ public sealed class ClosingService(
 
             var target = await TargetAsync(db.SalesSlips.AsNoTracking(), db.Receipts.AsNoTracking(), customer.Id, closingDate, ct);
             var last = await LastInvoiceAsync(customer.Id, ct);
+            var opening = await OpeningAsync(customer.Id, last, ct);
             var summary = ClosingSummary.Calculate(
-                last?.BilledAmount ?? 0, target.Slips, target.Receipts, context.Rounding(customer));
+                last?.BilledAmount ?? opening?.BillingBalance ?? 0, target.Slips, target.Receipts, context.Rounding(customer),
+                opening?.Migration);
             // 都度締めは、新しい売上・入金がなければ締めない（繰越だけの請求書を作らない）。
-            var hasActivity = target.Slips.Count > 0 || target.Receipts.Count > 0
+            var hasActivity = target.Slips.Count > 0 || target.Receipts.Count > 0 || summary.Migration is not null
                 || (customer.ClosingType != ClosingType.PerTransaction && summary.BilledAmount != 0);
             // 取引をやめた（無効な）得意先は、締めるものがなければ、1社を指定しても出さない。
             if (!hasActivity && (!single || !customer.IsActive))
@@ -103,6 +105,7 @@ public sealed class ClosingService(
             }
 
             var blocked = !hasActivity ? "締める売上・入金・残高がありません。"
+                : closingDate <= opening?.CutoverDate ? CutoverMessage(opening.CutoverDate)
                 : schedule.Type == ClosingType.Monthly && last?.ClosingDate >= closingDate
                     ? $"{last.ClosingDate:yyyy/MM/dd} まで締め済みです。"
                     : null;
@@ -154,7 +157,15 @@ public sealed class ClosingService(
                 db.MarkModified(last);
             }
 
-            var previous = last?.BilledAmount ?? 0;
+            var opening = await OpeningAsync(customer.Id, last, ct, tracking: true);
+            if (opening is not null)
+            {
+                // 開始残高も保存の条件に入れる（同時に取り消されたら保存させない）。
+                db.MarkModified(opening);
+            }
+
+            var previous = last?.BilledAmount ?? opening?.BillingBalance ?? 0;
+            var migration = opening?.Migration;
             var perTransaction = customer.ClosingType == ClosingType.PerTransaction;
 
             if (!perTransaction && last?.ClosingDate >= closingDate)
@@ -162,7 +173,12 @@ public sealed class ClosingService(
                 throw new DomainException($"{customer.Name}は {last.ClosingDate:yyyy/MM/dd} まで締め済みです。");
             }
 
-            if (target.Slips.Count == 0 && target.Receipts.Count == 0 && (previous == 0 || perTransaction))
+            if (closingDate <= opening?.CutoverDate)
+            {
+                throw new DomainException($"{customer.Name}は、{CutoverMessage(opening.CutoverDate)}");
+            }
+
+            if (target.Slips.Count == 0 && target.Receipts.Count == 0 && migration is null && (previous == 0 || perTransaction))
             {
                 throw new DomainException($"{customer.Name}には締める売上・入金・残高がありません。");
             }
@@ -180,12 +196,13 @@ public sealed class ClosingService(
                 var invoiceDate = perTransaction
                     ? new[] { date, lastDate ?? date, receipts.Select(r => r.ReceiptDate).DefaultIfEmpty(date).Max() }.Max()
                     : date;
-                var summary = ClosingSummary.Calculate(previous, slips, receipts, context.Rounding(customer));
+                var summary = ClosingSummary.Calculate(previous, slips, receipts, context.Rounding(customer), migration);
                 var journalNumber = summary.TaxAdjustment != 0 ? await numbers.NextAsync(DocumentType.Journal, ct) : string.Empty;
                 var invoiceNumber = await numbers.NextAsync(DocumentType.Invoice, ct);
 
                 var invoice = Invoice.Close(
-                    invoiceNumber, customer.Id, invoiceDate, perTransaction ? date : lastDate?.AddDays(1), context.DueDate(customer, invoiceDate),
+                    invoiceNumber, customer.Id, invoiceDate,
+                    perTransaction ? date : lastDate?.AddDays(1) ?? opening?.ClosingDate.AddDays(1), context.DueDate(customer, invoiceDate),
                     perTransaction, summary, slips, receipts,
                     amount => JournalEntry.Create(
                         journalNumber, invoiceDate, $"消費税の調整 {invoiceNumber}",
@@ -203,6 +220,7 @@ public sealed class ClosingService(
                 previous = invoice.BilledAmount;
                 lastDate = invoiceDate;
                 receipts = [];
+                migration = null;
             }
         }
 
@@ -295,6 +313,24 @@ public sealed class ClosingService(
             .Where(i => i.CustomerId == customerId && i.Status == InvoiceStatus.Issued)
             .OrderByDescending(i => i.ClosingDate).ThenByDescending(i => i.InvoiceNumber)
             .FirstOrDefaultAsync(ct);
+
+    /// <summary>最初の締めに使う開始残高を返す。締めた請求書があれば、使い終わっているので null。</summary>
+    /// <param name="customerId">請求先の Id。</param>
+    /// <param name="last">請求先の一番新しい請求書。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <param name="tracking">変更を追跡するか。</param>
+    /// <returns>開始残高（使わなければ null）。</returns>
+    private async Task<OpeningBalance?> OpeningAsync(int customerId, Invoice? last, CancellationToken ct, bool tracking = false)
+        => last is not null
+            ? null
+            : await (tracking ? db.OpeningBalances : db.OpeningBalances.AsNoTracking())
+                .FirstOrDefaultAsync(o => o.CustomerId == customerId && o.Status == OpeningBalanceStatus.Active, ct);
+
+    /// <summary>切替日以前の締日では締められないことを伝える文。</summary>
+    /// <param name="cutoverDate">開始残高の切替日。</param>
+    /// <returns>エラーの文。</returns>
+    private static string CutoverMessage(DateOnly cutoverDate)
+        => $"開始残高の切替日（{cutoverDate:yyyy/MM/dd}）より後の締日で締めてください。";
 
     /// <summary>請求の変更を保存し、同時更新や二重の締めを分かるエラーにする。</summary>
     /// <param name="ct">キャンセル通知。</param>

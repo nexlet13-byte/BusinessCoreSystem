@@ -247,6 +247,24 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("消費税の調整仕訳");
 
+                    b.Property<DateOnly?>("MigrationFrom")
+                        .HasColumnType("date")
+                        .HasComment("移行前の期間の開始日");
+
+                    b.Property<decimal>("MigrationReceipts")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("移行前の入金（入金額に含む）");
+
+                    b.Property<decimal>("MigrationSales")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("移行前の売上（税込。今回売上額に含む）");
+
+                    b.Property<DateOnly?>("MigrationTo")
+                        .HasColumnType("date")
+                        .HasComment("移行前の期間の終了日");
+
                     b.Property<DateOnly?>("PeriodFrom")
                         .HasColumnType("date")
                         .HasComment("締め期間の開始日（null=初回）");
@@ -359,6 +377,94 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("InvoiceTaxes", null, t =>
                         {
                             t.HasComment("請求書の税率ごとの消費税");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.OpeningBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("BillingBalance")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("請求残高");
+
+                    b.Property<int?>("CancelJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("取消の赤仕訳");
+
+                    b.Property<DateOnly>("ClosingDate")
+                        .HasColumnType("date")
+                        .HasComment("基準日（前のシステムで最後に締めた日）");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int")
+                        .HasComment("請求先");
+
+                    b.Property<DateOnly>("CutoverDate")
+                        .HasColumnType("date")
+                        .HasComment("切替日（月末）");
+
+                    b.Property<int?>("JournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("開始残高の仕訳");
+
+                    b.Property<decimal>("MonthEndBalance")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("月末残高");
+
+                    b.Property<decimal>("ReceivedAfterClosing")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("基準日の翌日から切替日までの入金");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=有効、9=取消）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CancelJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("CustomerId")
+                        .IsUnique()
+                        .HasFilter("[Status] = 1");
+
+                    b.HasIndex("JournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[JournalEntryId] IS NOT NULL");
+
+                    b.ToTable("OpeningBalances", null, t =>
+                        {
+                            t.HasComment("得意先の開始残高");
                         });
                 });
 
@@ -2301,6 +2407,29 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("InvoiceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.OpeningBalance", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Billing.OpeningBalance", "CancelJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "JournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Billing.OpeningBalance", "JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CancelJournalEntry");
+
+                    b.Navigation("JournalEntry");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.Receipt", b =>

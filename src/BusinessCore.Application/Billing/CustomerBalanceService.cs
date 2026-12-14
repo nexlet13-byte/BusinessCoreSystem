@@ -65,17 +65,23 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             .Where(s => s.BillingCustomerId == id && s.InvoiceId == null && s.SalesDate != null)
             .SumAsync(s => s.AmountExcludingTax + s.TaxAmount, ct);
 
+        // まだ締めていなければ、開始残高の請求残高を、直近の請求額として扱う。
+        var opening = last is not null ? null : await db.OpeningBalances.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.CustomerId == id && o.Status == OpeningBalanceStatus.Active, ct);
+
         DateOnly? next = null;
         if (customer.ClosingType == ClosingType.Monthly)
         {
             // 今日が締日で、すでに締めていれば、その次の締日。
             var today = timeProvider.Today();
-            var from = last is not null && last.ClosingDate >= today ? last.ClosingDate.AddDays(1) : today;
+            var closed = last?.ClosingDate ?? opening?.CutoverDate;
+            var from = closed >= today ? closed.Value.AddDays(1) : today;
             next = customer.ClosingSchedule.ClosingDateFor(from);
         }
 
         return new CustomerBalance(
             customer.Code, customer.Name, customer.ClosingSchedule.Label, receivable,
-            last?.ClosingDate, last?.BilledAmount, last?.DueDate, received, unbilled, next);
+            last?.ClosingDate ?? opening?.ClosingDate, last?.BilledAmount ?? opening?.BillingBalance, last?.DueDate,
+            received + (opening?.ReceivedAfterClosing ?? 0), unbilled, next);
     }
 }

@@ -15,6 +15,12 @@ public sealed record InvoiceModelSlip(string SlipNumber, DateOnly SalesDate, str
 /// <param name="Amount">金額。</param>
 public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, string Description, decimal Amount);
 
+/// <summary>請求書に1行で印字する、移行前の売上（開始残高を載せた請求書だけ）。</summary>
+/// <param name="From">期間の開始日。</param>
+/// <param name="To">期間の終了日。</param>
+/// <param name="Sales">売上（税込）。</param>
+public sealed record InvoiceModelMigration(DateOnly From, DateOnly To, decimal Sales);
+
 /// <summary>請求書（繰越方式）に印字する内容。</summary>
 /// <param name="InvoiceNumber">請求書番号。</param>
 /// <param name="ClosingDate">締日。</param>
@@ -39,13 +45,14 @@ public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, string Descriptio
 /// <param name="Taxes">税率ごとの金額。</param>
 /// <param name="TaxBasis">消費税の根拠。</param>
 /// <param name="Seals">印影。</param>
+/// <param name="Migration">移行前の売上。なければ null。</param>
 public sealed record InvoiceModel(
     string InvoiceNumber, DateOnly ClosingDate, DateOnly? PeriodFrom, DateOnly DueDate,
     string CustomerCode, string CustomerName, string Honorific, string? CustomerPostalCode, string? CustomerAddress,
     DeliveryNoteIssuer Issuer, string? BankAccount, string? StaffName,
     decimal PreviousAmount, decimal ReceiptAmount, decimal CarriedOver, decimal SalesAmount, decimal TaxAmount, decimal BilledAmount,
     IReadOnlyList<InvoiceModelSlip> Slips, IReadOnlyList<InvoiceModelReceipt> Receipts, IReadOnlyList<DeliveryNoteTax> Taxes,
-    InvoiceTaxBasis TaxBasis, DeliveryNoteSeals Seals);
+    InvoiceTaxBasis TaxBasis, DeliveryNoteSeals Seals, InvoiceModelMigration? Migration = null);
 
 /// <summary>請求書の PDF を作る。</summary>
 public interface IInvoiceRenderer

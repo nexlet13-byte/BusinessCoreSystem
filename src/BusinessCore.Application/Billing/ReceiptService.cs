@@ -176,6 +176,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         }
 
         var date = input.ReceiptDate ?? throw new DomainException("入金日を入力してください。");
+        await OpeningBalances.EnsureAfterCutoverAsync(db, customer.Id, date, ct);
         var categories = await CategoriesAsync(ct);
         var specs = input.Lines
             .Select((line, index) =>

@@ -671,6 +671,7 @@ public sealed class SalesSlipService(
     /// <returns>非同期の処理。</returns>
     private async Task PostAsync(SalesSlip slip, DateOnly salesDate, CancellationToken ct)
     {
+        await OpeningBalances.EnsureAfterCutoverAsync(db, slip.BillingCustomerId, salesDate, ct);
         var accounts = await SalesAccountsAsync(ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 

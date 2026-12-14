@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,9 @@ internal static class BillingCustomers
             || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.BillingDate != null
                 && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed))
             || db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null)
+            // まだ締めに使っていない開始残高（月末残高が0でも、請求残高は最初の締めに必要）。
+            || (db.OpeningBalances.Any(o => o.CustomerId == c.Id && o.Status == OpeningBalanceStatus.Active)
+                && !db.Invoices.Any(i => i.CustomerId == c.Id && i.Status == InvoiceStatus.Issued))
             || (from entry in db.JournalEntries
                 from line in entry.Lines
                 join account in db.Accounts on line.AccountId equals account.Id
