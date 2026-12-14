@@ -477,4 +477,53 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
         Assert.Equal((32m, 347m), (again.TaxAmount, again.BilledAmount));
         Assert.Equal(347m, await ReceivableAsync(customer.Id));
     }
+
+    private Task<int> ChangeBillingCustomerAsync(int customerId, int? billingCustomerId)
+        => DbAsync(async db =>
+        {
+            (await db.Customers.SingleAsync(c => c.Id == customerId)).BillingCustomerId = billingCustomerId;
+            return await db.SaveChangesAsync();
+        });
+
+    [Fact]
+    public async Task 締めた後に請求先を付けると締めた残高は元の得意先に残り新しい売上は請求先に入る()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-BIL1", Name = "後から本社払い", ClosingDayValues = [20] });
+        var billing = await CustomerAsync(new Customer { Code = "T-BIL1H", Name = "本社", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+
+        await ChangeBillingCustomerAsync(customer.Id, billing.Id);
+        await ShipAsync(client, customer, "2027-02-10");
+
+        // 締めた請求書と残高は元の得意先のまま。新しい売上は請求先の残高になる。
+        Assert.Equal(115m, Assert.Single(await InvoicesAsync(customer.Id)).BilledAmount);
+        Assert.Equal((115m, 115m), (await ReceivableAsync(customer.Id), await ReceivableAsync(billing.Id)));
+
+        // 次の締め。元の得意先は繰越だけ、請求先は新しい売上だけ。
+        await CloseAsync(client, "2027-02-20", customer.Id, billing.Id);
+        var old = (await InvoicesAsync(customer.Id))[1];
+        Assert.Equal((115m, 0m, 115m), (old.PreviousAmount, old.SalesAmount, old.BilledAmount));
+        var head = Assert.Single(await InvoicesAsync(billing.Id));
+        Assert.Equal((0m, 105m, 115m), (head.PreviousAmount, head.SalesAmount, head.BilledAmount));
+    }
+
+    [Fact]
+    public async Task 請求先を別の会社に変えると変更前の伝票は前の請求先に請求する()
+    {
+        var client = await ClientAsync();
+        var first = await CustomerAsync(new Customer { Code = "T-BIL2A", Name = "前の請求先", ClosingDayValues = [20] });
+        var second = await CustomerAsync(new Customer { Code = "T-BIL2B", Name = "後の請求先", ClosingDayValues = [20] });
+        var customer = await CustomerAsync(new Customer { Code = "T-BIL2", Name = "支店", BillingCustomerId = first.Id });
+        await ShipAsync(client, customer, "2027-01-10");
+
+        await ChangeBillingCustomerAsync(customer.Id, second.Id);
+        await ShipAsync(client, customer, "2027-01-15");
+        await CloseAsync(client, "2027-01-20", first.Id, second.Id);
+
+        Assert.Equal(115m, Assert.Single(await InvoicesAsync(first.Id)).BilledAmount);
+        Assert.Equal(115m, Assert.Single(await InvoicesAsync(second.Id)).BilledAmount);
+        Assert.Equal(0, await InvoiceCountAsync(customer.Id));
+    }
 }
