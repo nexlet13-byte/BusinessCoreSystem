@@ -53,7 +53,7 @@
 | `POST /SalesSlips/PreviewDirect` | 入力中の直接売上の合計欄（HTML） |
 | `GET /Lookup/Balance` | 得意先の取引状況（HTML） |
 | `GET /Lookup/Address` | 郵便番号から住所（該当なしは 404。ログインしていれば使える） |
-| `GET /Seals/Image/{id}` | 印影の画像 |
+| `GET /Seals/Image/{id}` | 印影の画像（今の社印と、自分の今の担当者印だけ） |
 
 ## 画面遷移（受注）
 
