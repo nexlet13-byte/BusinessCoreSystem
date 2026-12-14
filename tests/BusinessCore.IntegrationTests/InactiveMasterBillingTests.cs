@@ -1,7 +1,5 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using BusinessCore.Application.Sales;
-using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -99,6 +97,53 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
     }
 
     [Fact]
+    public async Task 無効にした得意先には売上は登録できないが返品と値引きは登録できる()
+    {
+        var client = await ClientAsync();
+        var customer = await AddAsync(new Customer { Code = "T-OFFR", Name = "返品の会社", ClosingDayValues = [20], IsActive = false });
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+
+        async Task<HttpResponseMessage> DirectAsync(LineBehavior behavior)
+        {
+            var category = await DbAsync(db => db.LineCategories
+                .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+            var (_, token) = await client.GetFormAsync("/SalesSlips/Direct");
+            var fields = new Dictionary<string, string>
+            {
+                ["CustomerId"] = $"{customer.Id}",
+                ["SalesDate"] = "2027-01-10",
+                ["Lines[0].LineCategoryId"] = $"{category}",
+                ["Lines[0].Quantity"] = "1",
+                ["Lines[0].UnitPrice"] = "105",
+            };
+            // 値引きは商品を選ばず、品名を送る（画面では区分名が初期値として入る）。
+            if (behavior == LineBehavior.Discount)
+            {
+                fields["Lines[0].ProductName"] = "値引き";
+            }
+            else
+            {
+                fields["Lines[0].ProductId"] = $"{productId}";
+            }
+
+            return await client.PostFormAsync("/SalesSlips/Direct", token, fields);
+        }
+
+        // 通常の売上は、入力画面に戻ってエラーになる。
+        var normal = await DirectAsync(LineBehavior.Normal);
+        Assert.Equal(HttpStatusCode.OK, normal.StatusCode);
+        Assert.Contains("無効な得意先です", WebUtility.HtmlDecode(await normal.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+
+        IdFrom(await DirectAsync(LineBehavior.Return));
+        IdFrom(await DirectAsync(LineBehavior.Discount));
+
+        // 返品と値引きで残高がマイナスになるので、締めの対象になる。
+        await CloseAsync(client, "2027-01-20", customer.Id);
+        var invoice = await DbAsync(db => db.Invoices.AsNoTracking().SingleAsync(i => i.CustomerId == customer.Id));
+        Assert.Equal(-210m, invoice.SalesAmount);
+    }
+
+    [Fact]
     public async Task 無効にした得意先でも受注済みの出荷と締めと請求書の発行と入金ができる()
     {
         var client = await ClientAsync();
@@ -143,12 +188,6 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
         Assert.DoesNotContain("T-OFFC", search, StringComparison.Ordinal);
         Assert.Equal(0m, await DbAsync(db => db.Invoices.Where(i => i.CustomerId == customer.Id)
             .OrderByDescending(i => i.ClosingDate).Select(i => i.PreviousAmount - i.ReceiptAmount + i.SalesAmount + i.TaxAmount).FirstAsync()));
-
-        // 新しい直接売上は登録できない。
-        await using var scope = factory.Services.CreateAsyncScope();
-        var slips = scope.ServiceProvider.GetRequiredService<SalesSlipService>();
-        await Assert.ThrowsAsync<DomainException>(() => slips.CreateDirectAsync(
-            new DirectSaleInput { CustomerId = customer.Id, SalesDate = new DateOnly(2027, 2, 1) }));
     }
 
     [Fact]

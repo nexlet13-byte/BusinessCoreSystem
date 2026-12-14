@@ -5,6 +5,7 @@ using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
@@ -311,13 +312,19 @@ public sealed class SalesSlipService(
         }
 
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
-        if (customer is not { IsActive: true })
+        if (customer is null)
         {
             throw new DomainException("選択した得意先は使えません。");
         }
 
         var date = input.SalesDate ?? throw new DomainException("売上日を入力してください。");
         var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], ct);
+        // 取引をやめた（無効な）得意先には、新しい売上は登録できないが、取引後の返品や値引きは処理できるようにする。
+        if (!customer.IsActive && !specs.All(s => s.Behavior.IsNegative() || (s.Behavior.IsAdjustment() && s.Amount < 0)))
+        {
+            throw new DomainException($"「{customer.Name}」は無効な得意先です。返品・値引き・割戻しと、マイナスの調整だけ登録できます。");
+        }
+
         var staff = await db.Employees.AsNoTracking()
             .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
         var billingId = await BillingIdForAsync(customer, specs.Select(s => s.RelatedSlipNumber), ct);
