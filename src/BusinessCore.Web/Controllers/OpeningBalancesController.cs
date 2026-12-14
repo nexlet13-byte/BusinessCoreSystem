@@ -13,6 +13,9 @@ namespace BusinessCore.Web.Controllers;
 public sealed class OpeningBalancesController(
     OpeningBalanceService service, MasterLookupService lookup, TimeProvider timeProvider) : AppController
 {
+    /// <summary>取り込むリクエストの大きさの上限（ファイルの上限に、送信の付加情報の分を足す）。</summary>
+    private const int ImportRequestLimit = 2 * 1024 * 1024;
+
     /// <summary>開始残高の一覧画面を表示する。</summary>
     /// <param name="page">ページ番号。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -53,6 +56,56 @@ public sealed class OpeningBalancesController(
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>CSV の取り込み画面を表示する。</summary>
+    /// <returns>画面。</returns>
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
+    [HttpGet]
+    public IActionResult Import() => ImportView(null);
+
+    /// <summary>取り込み用の雛形の CSV を返す。</summary>
+    /// <param name="cutoverDate">切替日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>CSV ファイル。切替日が誤っていれば取り込み画面。</returns>
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
+    [HttpGet]
+    public async Task<IActionResult> Template(DateOnly cutoverDate, CancellationToken ct)
+    {
+        byte[] content = [];
+        if (!await TryExecuteAsync(async () => content = await service.TemplateAsync(cutoverDate, ct)))
+        {
+            return ImportView(null);
+        }
+
+        return File(content, "text/csv", $"opening-balances-{cutoverDate:yyyyMMdd}.csv");
+    }
+
+    /// <summary>CSV の開始残高を取り込む。</summary>
+    /// <param name="file">CSV ファイル。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>成功したら一覧、誤りがあれば取り込み画面。</returns>
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
+    [HttpPost]
+    [RequestSizeLimit(ImportRequestLimit)]
+    public async Task<IActionResult> Import(IFormFile? file, CancellationToken ct)
+    {
+        byte[] content = [];
+        if (file is not null)
+        {
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream, ct);
+            content = stream.ToArray();
+        }
+
+        OpeningBalanceImportResult? result = null;
+        if (!await TryExecuteAsync(async () => result = await service.ImportAsync(content, ct)) || result!.Errors.Count > 0)
+        {
+            return ImportView(result?.Errors);
+        }
+
+        SetSuccessMessage($"{result.Created} 件を登録しました（金額が空の行 {result.Skipped} 件は飛ばしました）。");
+        return RedirectToAction(nameof(Index));
+    }
+
     /// <summary>開始残高を取り消す。</summary>
     /// <param name="id">対象の Id。</param>
     /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
@@ -72,6 +125,16 @@ public sealed class OpeningBalancesController(
         }
 
         return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>取り込み画面を表示する。</summary>
+    /// <param name="errors">取り込めなかった行。なければ null。</param>
+    /// <returns>取り込み画面。</returns>
+    private ViewResult ImportView(IReadOnlyList<OpeningBalanceImportError>? errors)
+    {
+        var today = timeProvider.Today();
+        ViewBag.CutoverDate = new DateOnly(today.Year, today.Month, 1).AddDays(-1);
+        return View("Import", errors);
     }
 
     /// <summary>選んでいる請求先の名称を添えて、登録画面を表示する。</summary>

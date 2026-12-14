@@ -1,9 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
@@ -65,7 +68,7 @@ public sealed record OpeningBalanceListItem(
     decimal BillingBalance, decimal ReceivedAfterClosing, decimal MonthEndBalance, OpeningBalanceStatus Status,
     bool IsBilled, string RowVersion);
 
-/// <summary>得意先の開始残高の登録と取消。</summary>
+/// <summary>得意先の開始残高の登録（画面と CSV の取り込み）と取消。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
 public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGenerator numbers)
@@ -107,6 +110,180 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
         ArgumentNullException.ThrowIfNull(input);
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct)
             ?? throw new DomainException("請求先を選択してください。");
+        var balance = await AddAsync(customer, input, await AccountsAsync(ct), ct);
+        await SaveNewAsync(ct);
+        return balance.Id;
+    }
+
+    /// <summary>
+    /// 取り込み用の雛形を作る。開始残高を登録できる請求先を並べ、切替日と、締日から求めた基準日を入れておく。
+    /// </summary>
+    /// <param name="cutoverDate">切替日（月末）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>CSV ファイルの中身。</returns>
+    public async Task<byte[]> TemplateAsync(DateOnly cutoverDate, CancellationToken ct = default)
+    {
+        if (cutoverDate.AddDays(1).Day != 1)
+        {
+            throw new DomainException("切替日には月末の日付を入力してください。");
+        }
+
+        var customers = await db.Customers.AsNoTracking()
+            .Where(c => c.BillingCustomerId == null
+                && !db.OpeningBalances.Any(o => o.CustomerId == c.Id && o.Status == OpeningBalanceStatus.Active)
+                && !db.Invoices.Any(i => i.CustomerId == c.Id && i.Status == InvoiceStatus.Issued))
+            .OrderBy(c => c.Code)
+            .ToListAsync(ct);
+
+        var rows = customers.Select(c =>
+        {
+            var schedule = c.ClosingSchedule;
+            // 基準日は、切替日と同じ月の最後の締日。都度締めは切替日。
+            var closingDate = schedule.Type == ClosingType.PerTransaction
+                ? cutoverDate
+                : schedule.Days.Max(d => d.ClosingDateOf(cutoverDate.Year, cutoverDate.Month));
+            return (IEnumerable<string>)
+            [
+                Csv.Text(c.Code), Csv.Text(c.Name), schedule.Label,
+                closingDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+                cutoverDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+                string.Empty, string.Empty, string.Empty,
+            ];
+        });
+        return Csv.Write(rows.Prepend(OpeningBalanceCsv.Header));
+    }
+
+    /// <summary>
+    /// CSV の開始残高をまとめて登録する。すべての行を確かめ、誤りが1行でもあれば1件も登録しない。
+    /// </summary>
+    /// <param name="content">CSV ファイルの中身。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>取り込みの結果。</returns>
+    public async Task<OpeningBalanceImportResult> ImportAsync(byte[] content, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var rows = ReadRows(content);
+        var accounts = await AccountsAsync(ct);
+        var errors = new List<OpeningBalanceImportError>();
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        var created = 0;
+        var skipped = 0;
+
+        for (var i = 1; i < rows.Count; i++)
+        {
+            var values = rows[i];
+            // Excel で行を消すと、区切りだけの行が残ることがある。
+            if (values.All(string.IsNullOrWhiteSpace))
+            {
+                continue;
+            }
+
+            string Field(int index) => index < values.Count ? values[index] : string.Empty;
+            var code = MasterLookupService.NormalizeCode(Field(0)).TrimStart('\'');
+            try
+            {
+                if (!OpeningBalanceCsv.TryParseAmount(Field(5), out var billing)
+                    || !OpeningBalanceCsv.TryParseAmount(Field(6), out var received)
+                    || !OpeningBalanceCsv.TryParseAmount(Field(7), out var monthEnd))
+                {
+                    throw new DomainException("金額は数値で入力してください。");
+                }
+
+                // 残高がない請求先（雛形のまま、または0）は飛ばす。
+                if ((billing ?? 0) == 0 && (received ?? 0) == 0 && (monthEnd ?? 0) == 0)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (!codes.Add(code))
+                {
+                    throw new DomainException("同じ請求先の行が、ファイルの中に2つあります。");
+                }
+
+                var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Code == code, ct)
+                    ?? throw new DomainException("このコードの得意先はありません（Excel で先頭の0が消えていないか確認してください）。");
+                var input = new OpeningBalanceInput
+                {
+                    CustomerId = customer.Id,
+                    ClosingDate = OpeningBalanceCsv.ParseDate(Field(3))
+                        ?? throw new DomainException("基準日は 2026/12/20 の形で入力してください。"),
+                    CutoverDate = OpeningBalanceCsv.ParseDate(Field(4))
+                        ?? throw new DomainException("切替日は 2026/12/31 の形で入力してください。"),
+                    BillingBalance = billing ?? throw new DomainException("請求残高を入力してください。"),
+                    ReceivedAfterClosing = received,
+                    MonthEndBalance = monthEnd ?? throw new DomainException("月末残高を入力してください。"),
+                };
+                await AddAsync(customer, input, accounts, ct);
+                created++;
+            }
+            catch (DomainException ex)
+            {
+                errors.Add(new OpeningBalanceImportError(i + 1, code, ex.Message));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            // 保存しないので、途中まで追加した分も登録されない。
+            return new OpeningBalanceImportResult(0, skipped, errors);
+        }
+
+        if (created == 0)
+        {
+            throw new DomainException("取り込む行がありません。残高を入力してください。");
+        }
+
+        await SaveNewAsync(ct);
+        return new OpeningBalanceImportResult(created, skipped, errors);
+    }
+
+    /// <summary>CSV を行に分けて、ファイル全体の形式を確かめる。</summary>
+    /// <param name="content">CSV ファイルの中身。</param>
+    /// <returns>見出しを含む行の一覧。</returns>
+    private static IReadOnlyList<IReadOnlyList<string>> ReadRows(byte[] content)
+    {
+        if (content.Length == 0)
+        {
+            throw new DomainException("取り込む CSV ファイルを選んでください。");
+        }
+
+        if (content.Length > OpeningBalanceCsv.MaxBytes)
+        {
+            throw new DomainException("ファイルが大きすぎます（1MB まで）。");
+        }
+
+        var rows = Csv.Parse(Csv.Decode(content));
+        if (rows.Count == 0 || !rows[0].Select(v => v.Trim()).SequenceEqual(OpeningBalanceCsv.Header))
+        {
+            throw new DomainException($"1行目の見出しが違います。雛形の見出し（{string.Join(",", OpeningBalanceCsv.Header)}）のまま取り込んでください。");
+        }
+
+        if (rows.Count - 1 > OpeningBalanceCsv.MaxRows)
+        {
+            throw new DomainException($"行が多すぎます（{OpeningBalanceCsv.MaxRows:N0}行まで）。ファイルを分けてください。");
+        }
+
+        return rows;
+    }
+
+    /// <summary>仕訳で使う勘定科目の Id を読み込む。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>勘定科目コードと Id。</returns>
+    private async Task<Dictionary<string, int>> AccountsAsync(CancellationToken ct)
+        => await db.Accounts.AsNoTracking()
+            .Where(a => a.Code == SystemAccountCodes.AccountsReceivable || a.Code == SystemAccountCodes.OpeningBalance)
+            .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+
+    /// <summary>開始残高を確かめて追加する（保存はしない）。画面の登録と CSV の取り込みで、同じ規則を使う。</summary>
+    /// <param name="customer">請求先。</param>
+    /// <param name="input">入力内容。</param>
+    /// <param name="accounts">仕訳で使う勘定科目。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>追加した開始残高。</returns>
+    private async Task<OpeningBalance> AddAsync(
+        Customer customer, OpeningBalanceInput input, Dictionary<string, int> accounts, CancellationToken ct)
+    {
         if (customer.BillingCustomerId is not null)
         {
             throw new DomainException($"「{customer.Name}」には請求先があります。開始残高は請求先に登録してください。");
@@ -116,13 +293,9 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
         var cutoverDate = input.CutoverDate ?? throw new DomainException("切替日を入力してください。");
         await EnsureNoTransactionsAsync(customer.Id, customer.Name, cutoverDate, ct);
 
-        var accounts = await db.Accounts.AsNoTracking()
-            .Where(a => a.Code == SystemAccountCodes.AccountsReceivable || a.Code == SystemAccountCodes.OpeningBalance)
-            .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
         var journalNumber = input.MonthEndBalance is not (null or 0)
             ? await numbers.NextAsync(DocumentType.Journal, ct)
             : string.Empty;
-
         var balance = OpeningBalance.Register(
             customer.Id, closingDate, cutoverDate,
             input.BillingBalance ?? 0, input.ReceivedAfterClosing ?? 0, input.MonthEndBalance ?? 0,
@@ -134,16 +307,22 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
                 ]));
 
         db.OpeningBalances.Add(balance);
+        return balance;
+    }
+
+    /// <summary>追加した開始残高を保存し、二重の登録を分かるエラーにする。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    private async Task SaveNewAsync(CancellationToken ct)
+    {
         try
         {
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("IX_OpeningBalances_CustomerId", StringComparison.Ordinal) == true)
         {
-            throw new DomainException("この請求先の開始残高は、他のユーザーが先に登録しました。一覧を確認してください。");
+            throw new DomainException("開始残高を、他のユーザーが先に登録しました。一覧を確認してください。");
         }
-
-        return balance.Id;
     }
 
     /// <summary>開始残高を取り消す。請求締めに使った後は取り消せない。</summary>

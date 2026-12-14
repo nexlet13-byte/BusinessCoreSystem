@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Sales;
@@ -214,6 +215,136 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
             return await db.SaveChangesAsync();
         });
         await Assert.ThrowsAsync<DomainException>(() => RegisterAsync(child.Id, 700, 0, 700));
+    }
+
+    private const string Header = "請求先コード,請求先名,締め方,基準日,切替日,請求残高,締日後の入金,月末残高";
+
+    private Task<OpeningBalanceImportResult> ImportAsync(byte[] content)
+        => WithAsync(sp => sp.GetRequiredService<OpeningBalanceService>().ImportAsync(content));
+
+    private Task<OpeningBalanceImportResult> ImportRowsAsync(params string[] rows)
+        => ImportAsync(Encoding.UTF8.GetBytes(string.Join("\r\n", rows.Prepend(Header))));
+
+    private Task<int> CountAsync(params int[] customerIds)
+        => DbAsync(db => db.OpeningBalances.CountAsync(o => customerIds.Contains(o.CustomerId)));
+
+    private async Task<string> TemplateTextAsync()
+    {
+        var template = await WithAsync(sp => sp.GetRequiredService<OpeningBalanceService>().TemplateAsync(Cutover));
+        // Excel が UTF-8 と分かるように、BOM を付ける。
+        Assert.Equal(Encoding.UTF8.GetPreamble(), template[..3]);
+        return Encoding.UTF8.GetString(template[3..]);
+    }
+
+    [Fact]
+    public async Task 雛形に金額を入れてShiftJISでもUTF8でも取り込める()
+    {
+        var first = await CustomerAsync("T-CSV1");
+        var second = await CustomerAsync("T-CSV2");
+        var third = await CustomerAsync("T-CSV3");
+
+        var text = await TemplateTextAsync();
+        Assert.StartsWith(Header, text, StringComparison.Ordinal);
+        // 基準日には、切替日と同じ月の最後の締日が入る。
+        Assert.Contains("T-CSV1,移行の会社T-CSV1,20日締め,2026/12/20,2026/12/31,,,", text, StringComparison.Ordinal);
+
+        // Excel で金額を入れて Shift_JIS で保存した形。桁区切りと全角の数字も受け付け、空の行は飛ばす。
+        var edited = text
+            .Replace("T-CSV1,移行の会社T-CSV1,20日締め,2026/12/20,2026/12/31,,,", "T-CSV1,移行の会社T-CSV1,20日締め,2026/12/20,2026/12/31,\"10,000\",4000,８５００", StringComparison.Ordinal)
+            .Replace("T-CSV2,移行の会社T-CSV2,20日締め,2026/12/20,2026/12/31,,,", "t-csv2,,,2026-12-20,2026-12-31,-300,,-300", StringComparison.Ordinal);
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var result = await ImportAsync(Encoding.GetEncoding(932).GetBytes(edited));
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(2, result.Created);
+        Assert.True(result.Skipped >= 1);
+        Assert.Equal(8_500m, await ReceivableAsync(first));
+        Assert.Equal(-300m, await ReceivableAsync(second));
+        Assert.Equal(0, await CountAsync(third));
+
+        // 登録済みの請求先は、次の雛形に出ない。BOM 付き UTF-8 もそのまま取り込める。
+        Assert.DoesNotContain("T-CSV1,", await TemplateTextAsync(), StringComparison.Ordinal);
+        var utf8 = Encoding.UTF8.GetPreamble()
+            .Concat(Encoding.UTF8.GetBytes($"{Header}\n T-CSV3 ,,,2026/12/31,2026/12/31,500,,500\n,,,,,,,\n"))
+            .ToArray();
+        Assert.Equal(1, (await ImportAsync(utf8)).Created);
+        Assert.Equal(500m, await ReceivableAsync(third));
+    }
+
+    [Fact]
+    public async Task 誤りが1行でもあれば1件も登録せず全部の誤りを返す()
+    {
+        var ok = await CustomerAsync("T-CSV4");
+        var other = await CustomerAsync("T-CSV5");
+        var registered = await CustomerAsync("T-CSV6");
+        await CustomerAsync("T-CSV9");
+        await RegisterAsync(registered, 100, 0, 100);
+
+        var result = await ImportRowsAsync(
+            "T-CSV4,,,2026/12/20,2026/12/31,1000,,1000",
+            "NONE,,,2026/12/20,2026/12/31,1000,,1000",
+            "T-CSV4,,,2026/12/20,2026/12/31,1000,,1000",
+            "T-CSV6,,,2026/12/20,2026/12/31,1000,,1000",
+            "T-CSV5,,,12月20日,2026/12/31,1000,,1000",
+            "T-CSV5X,,,2026/12/20,2026/12/31,abc,,1000",
+            "T-CSV9,,,2026/12/20,2026/12/31,1000,,");
+
+        Assert.Equal(0, result.Created);
+        Assert.Equal([3, 4, 5, 6, 7, 8], result.Errors.Select(e => e.Line));
+        Assert.Contains("月末残高", result.Errors[^1].Message, StringComparison.Ordinal);
+        Assert.Equal(0, await CountAsync(ok, other));
+        Assert.Equal(0m, await ReceivableAsync(ok));
+        Assert.Equal(100m, await ReceivableAsync(registered));
+    }
+
+    [Theory]
+    [InlineData("", "ファイルを選んで")]
+    [InlineData("コード,残高\r\nT-CSV7,100", "見出しが違います")]
+    [InlineData("請求先コード,請求先名,締め方,基準日,切替日,請求残高,締日後の入金,月末残高\r\nT-CSV7,,,,,,,", "取り込む行がありません")]
+    public async Task ファイル全体の誤りは断る(string content, string message)
+    {
+        var ex = await Assert.ThrowsAsync<DomainException>(() => ImportAsync(Encoding.UTF8.GetBytes(content)));
+
+        Assert.Contains(message, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 画面から雛形を取得して取り込め営業は取り込めない()
+    {
+        var customerId = await CustomerAsync("T-CSV8");
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("accounting@demo.local");
+
+        var template = await client.GetAsync(new Uri("/OpeningBalances/Template?cutoverDate=2026-12-31", UriKind.Relative));
+        Assert.Equal("text/csv", template.Content.Headers.ContentType?.MediaType);
+        var invalid = await client.GetStringAsync(new Uri("/OpeningBalances/Template?cutoverDate=2026-12-30", UriKind.Relative));
+        Assert.Contains("月末の日付", WebUtility.HtmlDecode(invalid), StringComparison.Ordinal);
+
+        async Task<HttpResponseMessage> UploadAsync(string row)
+        {
+            var (_, token) = await client.GetFormAsync("/OpeningBalances/Import");
+            using var form = new MultipartFormDataContent
+            {
+                { new StringContent(token), "__RequestVerificationToken" },
+                { new ByteArrayContent(Encoding.UTF8.GetBytes($"{Header}\r\n{row}")), "file", "balances.csv" },
+            };
+            return await client.PostAsync(new Uri("/OpeningBalances/Import", UriKind.Relative), form);
+        }
+
+        var failed = await UploadAsync("T-CSV8,,,2026/12/20,2026/12/30,100,,100");
+        Assert.Equal(HttpStatusCode.OK, failed.StatusCode);
+        Assert.Contains("1件も登録していません", WebUtility.HtmlDecode(await failed.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+
+        var imported = await UploadAsync("T-CSV8,,,2026/12/20,2026/12/31,100,,100");
+        Assert.Equal(HttpStatusCode.Redirect, imported.StatusCode);
+        Assert.Equal(100m, await ReceivableAsync(customerId));
+
+        var sales = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await sales.DemoLoginAsync("sales@demo.local");
+        foreach (var url in new[] { "/OpeningBalances/Import", "/OpeningBalances/Template?cutoverDate=2026-12-31" })
+        {
+            Assert.Equal(HttpStatusCode.Redirect, (await sales.GetAsync(new Uri(url, UriKind.Relative))).StatusCode);
+        }
     }
 
     [Fact]
