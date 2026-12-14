@@ -121,7 +121,7 @@
 
   /**
    * 納入先の名称・郵便番号・住所・電話を入れる。
-   * @param {Object|null} item 選んだ納入先（name・postalCode・address・phone）。null なら空にする。
+   * @param {{name: string, postalCode: string, address: string, phone: string}|null} item 選んだ納入先。null なら空にする。
    */
   function fillDelivery(item) {
     $form.find("[name='DeliveryName']").val(item ? item.name : "");
