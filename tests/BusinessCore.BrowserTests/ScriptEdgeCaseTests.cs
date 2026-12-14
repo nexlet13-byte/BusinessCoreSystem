@@ -9,6 +9,30 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
     private static ILocator Customer(IPage page) => page.Locator(".js-customer .js-lookup-code");
 
     [Fact]
+    public async Task 返品の行の商品検索は無効な商品も対象にする()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Direct");
+        var row = page.Locator("#orderLines tbody tr").First;
+
+        async Task<string> LookupUrlAsync(string category, string code)
+        {
+            await row.Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = category });
+            var request = await page.RunAndWaitForRequestAsync(
+                async () =>
+                {
+                    await row.Locator(".js-lookup-code").FillAsync(code);
+                    await row.Locator(".js-lookup-code").PressAsync("Tab");
+                },
+                r => r.Url.Contains("code=" + code, StringComparison.Ordinal));
+            return request.Url;
+        }
+
+        Assert.Contains("includeInactive=true", await LookupUrlAsync("返品", "P-1001"), StringComparison.Ordinal);
+        Assert.Contains("includeInactive=false", await LookupUrlAsync("売上", "P-2003"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 伝票単位の得意先では消費税を直接入力でき入力中の位置は保たれる()
     {
         var page = await app.OpenAsAsync();

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Tax;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -94,6 +95,40 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClass
     {
         var url = $"/Lookup/ByCode?type=Customer&code={code}&includeInactive=true&outstanding={outstanding}";
         return (await client.GetAsync(new Uri(url, UriKind.Relative))).StatusCode;
+    }
+
+    [Fact]
+    public async Task 無効にした商品は返品の行にだけ選べる()
+    {
+        var client = await ClientAsync();
+        var customer = await AddAsync(new Customer { Code = "T-RETP", Name = "返品する会社", ClosingDayValues = [20] });
+        var sold = await DbAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.Code == "P-2003"));
+        var product = await AddAsync(new Product
+        {
+            Code = "T-END", Name = "販売をやめた商品", UnitId = sold.UnitId, UnitPrice = 100, TaxCategory = TaxCategory.Standard, IsActive = false,
+        });
+
+        async Task<HttpResponseMessage> DirectAsync(LineBehavior behavior)
+        {
+            var category = await DbAsync(db => db.LineCategories
+                .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+            var (_, token) = await client.GetFormAsync("/SalesSlips/Direct");
+            return await client.PostFormAsync("/SalesSlips/Direct", token, new Dictionary<string, string>
+            {
+                ["CustomerId"] = $"{customer.Id}",
+                ["SalesDate"] = "2027-01-10",
+                ["Lines[0].LineCategoryId"] = $"{category}",
+                ["Lines[0].ProductId"] = $"{product.Id}",
+                ["Lines[0].Quantity"] = "1",
+                ["Lines[0].UnitPrice"] = "100",
+            });
+        }
+
+        var normal = await DirectAsync(LineBehavior.Normal);
+        Assert.Equal(HttpStatusCode.OK, normal.StatusCode);
+        Assert.Contains("選択した商品は使えません", WebUtility.HtmlDecode(await normal.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+
+        IdFrom(await DirectAsync(LineBehavior.Return));
     }
 
     [Fact]
