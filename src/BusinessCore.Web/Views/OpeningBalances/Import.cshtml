@@ -68,8 +68,12 @@
                 <input type="file" id="file" name="file" accept=".csv,text/csv" class="form-control" required />
             </div>
             <div class="col-auto">
-                <button type="submit" class="btn btn-primary">取り込む</button>
+                <button type="submit" class="btn btn-primary" id="importButton" data-confirm="切替日と基準日を確認しましたか？ この内容で開始残高を登録します。">取り込む</button>
             </div>
         </form>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/opening-balance-import.js" asp-append-version="true"></script>
+}
