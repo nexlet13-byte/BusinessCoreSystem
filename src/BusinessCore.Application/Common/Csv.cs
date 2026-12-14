@@ -1,4 +1,5 @@
 using System.Text;
+using BusinessCore.Domain.Common;
 
 namespace BusinessCore.Application.Common;
 
@@ -87,6 +88,12 @@ public static class Csv
             {
                 value.Append(c);
             }
+        }
+
+        // 閉じていないと、後ろの行がすべて1つの値になり、行が黙って消える。
+        if (quoted)
+        {
+            throw new DomainException($"{rows.Count + 1}行目からの引用符（\"）が閉じられていません。");
         }
 
         // 最後の行に改行がない場合。

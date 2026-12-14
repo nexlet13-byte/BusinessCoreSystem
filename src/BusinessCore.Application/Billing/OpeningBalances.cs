@@ -10,16 +10,15 @@ internal static class OpeningBalances
 {
     /// <summary>取引の日付が、開始残高の切替日より後であることを確認する。</summary>
     /// <param name="db">データベース。</param>
-    /// <param name="billingCustomerId">請求先の得意先の Id。</param>
+    /// <param name="customerIds">取引の得意先と請求先の Id（請求先を付け替えた後も、前の残高と重ならないように両方を見る）。</param>
     /// <param name="date">取引の日付。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    public static async Task EnsureAfterCutoverAsync(IAppDbContext db, int billingCustomerId, DateOnly date, CancellationToken ct)
+    public static async Task EnsureAfterCutoverAsync(IAppDbContext db, int[] customerIds, DateOnly date, CancellationToken ct)
     {
         var cutover = await db.OpeningBalances
-            .Where(o => o.CustomerId == billingCustomerId && o.Status == OpeningBalanceStatus.Active)
-            .Select(o => (DateOnly?)o.CutoverDate)
-            .FirstOrDefaultAsync(ct);
+            .Where(o => customerIds.Contains(o.CustomerId) && o.Status == OpeningBalanceStatus.Active)
+            .MaxAsync(o => (DateOnly?)o.CutoverDate, ct);
         if (date <= cutover)
         {
             throw new DomainException(

@@ -77,6 +77,21 @@ public class OpeningBalance : AuditableEntity
             ? new OpeningMigration(ClosingDate.AddDays(1), CutoverDate, MigrationSales, ReceivedAfterClosing)
             : null;
 
+    /// <summary>切替日が、年の打ち間違いでない月末の日付であることを確認する。</summary>
+    /// <param name="cutoverDate">切替日。</param>
+    public static void EnsureCutoverDate(DateOnly cutoverDate)
+    {
+        if (cutoverDate.Year is < 2000 or > 2099)
+        {
+            throw new DomainException("切替日の年を確認してください。");
+        }
+
+        if (cutoverDate.Day != DateTime.DaysInMonth(cutoverDate.Year, cutoverDate.Month))
+        {
+            throw new DomainException("切替日には月末の日付を入力してください。");
+        }
+    }
+
     /// <summary>開始残高を登録する。</summary>
     /// <param name="customerId">請求先の得意先の Id。</param>
     /// <param name="closingDate">基準日。</param>
@@ -96,10 +111,7 @@ public class OpeningBalance : AuditableEntity
         Func<decimal, JournalEntry> createJournal)
     {
         ArgumentNullException.ThrowIfNull(createJournal);
-        if (cutoverDate.AddDays(1).Day != 1)
-        {
-            throw new DomainException("切替日には月末の日付を入力してください。");
-        }
+        EnsureCutoverDate(cutoverDate);
 
         if (closingDate > cutoverDate || closingDate.Year != cutoverDate.Year || closingDate.Month != cutoverDate.Month)
         {

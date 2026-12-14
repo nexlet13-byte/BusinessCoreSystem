@@ -123,10 +123,7 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
     /// <returns>CSV ファイルの中身。</returns>
     public async Task<byte[]> TemplateAsync(DateOnly cutoverDate, CancellationToken ct = default)
     {
-        if (cutoverDate.AddDays(1).Day != 1)
-        {
-            throw new DomainException("切替日には月末の日付を入力してください。");
-        }
+        OpeningBalance.EnsureCutoverDate(cutoverDate);
 
         var customers = await db.Customers.AsNoTracking()
             .Where(c => c.BillingCustomerId == null
@@ -182,6 +179,13 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
             var code = MasterLookupService.NormalizeCode(Field(0)).TrimStart('\'');
             try
             {
+                // 桁区切りのカンマが引用符で囲まれていないと、列がずれて違う金額になる。
+                if (values.Count < OpeningBalanceCsv.Header.Count || values.Count > rows[0].Count
+                    || values.Skip(OpeningBalanceCsv.Header.Count).Any(v => !string.IsNullOrWhiteSpace(v)))
+                {
+                    throw new DomainException("列の数が見出しと違います。金額の桁区切りのカンマがある場合は、取り除いてください。");
+                }
+
                 if (!OpeningBalanceCsv.TryParseAmount(Field(5), out var billing)
                     || !OpeningBalanceCsv.TryParseAmount(Field(6), out var received)
                     || !OpeningBalanceCsv.TryParseAmount(Field(7), out var monthEnd))
@@ -254,7 +258,11 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
         }
 
         var rows = Csv.Parse(Csv.Decode(content));
-        if (rows.Count == 0 || !rows[0].Select(v => v.Trim()).SequenceEqual(OpeningBalanceCsv.Header))
+        // Excel で右の列に触れてから保存すると、見出しの後ろに空の列が付く。
+        var header = rows.Count == 0
+            ? []
+            : rows[0].Select(v => v.Trim()).Reverse().SkipWhile(v => v.Length == 0).Reverse();
+        if (!header.SequenceEqual(OpeningBalanceCsv.Header))
         {
             throw new DomainException($"1行目の見出しが違います。雛形の見出し（{string.Join(",", OpeningBalanceCsv.Header)}）のまま取り込んでください。");
         }

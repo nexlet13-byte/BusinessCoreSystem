@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Masters.Customers;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
@@ -106,6 +107,8 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
         var before = await WithAsync(sp => sp.GetRequiredService<CustomerBalanceService>().GetAsync(customerId));
         Assert.Equal(10_000m, before!.LastBilled);
         Assert.Equal(6_000m, before.UnpaidBilled);
+        // 請求の未回収と未請求の売上の合計が、売掛金の残高になる。
+        Assert.Equal(2_500m, before.UnbilledSales);
 
         await SaleAsync(customerId, new DateOnly(2027, 1, 10));
         await ReceiptAsync(customerId, new DateOnly(2027, 1, 15), 1_000);
@@ -306,6 +309,85 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
         var ex = await Assert.ThrowsAsync<DomainException>(() => ImportAsync(Encoding.UTF8.GetBytes(content)));
 
         Assert.Contains(message, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("T-CSVA,,,2026/12/20,2026/12/31,1,000,0,2,000", "列の数")]
+    [InlineData("T-CSVA,,,2026/12/20,2026/12/31,100,,100,999", "列の数")]
+    [InlineData("T-CSVA,,,2026/12/20,2026/12/31,100,100", "列の数")]
+    [InlineData("T-CSVA,,,2026/12/20,2026/12/31,1.000,,1.000", "数値")]
+    [InlineData("T-CSVA,,,9999/12/31,9999/12/31,100,,100", "年を確認")]
+    public async Task 列のずれや打ち間違いの金額と年は取り込まない(string row, string message)
+    {
+        if (!await DbAsync(db => db.Customers.AnyAsync(c => c.Code == "T-CSVA")))
+        {
+            await CustomerAsync("T-CSVA");
+        }
+
+        var result = await ImportRowsAsync(row);
+
+        Assert.Equal(0, result.Created);
+        Assert.Contains(message, Assert.Single(result.Errors).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 閉じていない引用符は後ろの行を飛ばさず全体を断る()
+    {
+        var customerId = await CustomerAsync("T-CSVB");
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => ImportRowsAsync(
+            "T-CSVB,,,2026/12/20,2026/12/31,100,,100",
+            "\"T-CSVC,,,2026/12/20,2026/12/31,200,,200",
+            "T-CSVD,,,2026/12/20,2026/12/31,300,,300"));
+
+        Assert.Contains("閉じられていません", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, await CountAsync(customerId));
+    }
+
+    [Fact]
+    public async Task 見出しの後ろの空の列と引用符を含む名称は取り込める()
+    {
+        var customerId = await CustomerAsync("T-CSVE");
+        var csv = $"{Header},\r\nT-CSVE,\"\"\"A\"\",B\",,2026/12/20,2026/12/31,100,,100.00,";
+
+        var result = await ImportAsync(Encoding.UTF8.GetBytes(csv));
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(100m, await ReceivableAsync(customerId));
+    }
+
+    [Fact]
+    public async Task 大きすぎるファイルと行が多すぎるファイルは断る()
+    {
+        var large = await Assert.ThrowsAsync<DomainException>(() => ImportAsync(new byte[(1024 * 1024) + 1]));
+        var many = await Assert.ThrowsAsync<DomainException>(() => ImportRowsAsync([.. Enumerable.Repeat("X", 5001)]));
+
+        Assert.Contains("大きすぎます", large.Message, StringComparison.Ordinal);
+        Assert.Contains("多すぎます", many.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 締めるまで請求先は変えられず付け替えても切替日以前の売上は登録できない()
+    {
+        var parent = await CustomerAsync("T-OB10");
+        var child = await CustomerAsync("T-OB11");
+        await RegisterAsync(child, 700, 0, 700);
+        Task<int> ChangeAsync(int? billingId) => WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<CustomerService>();
+            var input = await service.GetForEditAsync(child);
+            input.BillingCustomerId = billingId;
+            await service.UpdateAsync(child, input);
+            return 0;
+        });
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => ChangeAsync(parent));
+        Assert.Contains("請求先は変更できません", ex.Message, StringComparison.Ordinal);
+
+        // 締めた後は変更できる。得意先の開始残高は、請求先を付けた後も切替日以前の売上を止める。
+        await CloseAsync(FirstClosing, child);
+        await ChangeAsync(parent);
+        await Assert.ThrowsAsync<DomainException>(() => SaleAsync(child, Cutover));
     }
 
     [Fact]

@@ -55,6 +55,13 @@ internal static class OpeningBalanceCsv
             return true;
         }
 
+        // 「1.000」のような区切りの打ち間違いを、1円にしない。
+        var point = text.IndexOf('.', StringComparison.Ordinal);
+        if (point >= 0 && text.Length - point - 1 > 2)
+        {
+            return false;
+        }
+
         if (!decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
             || Math.Abs(parsed) > 999_999_999_999m)
         {

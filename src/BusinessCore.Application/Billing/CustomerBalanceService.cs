@@ -82,6 +82,7 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
         return new CustomerBalance(
             customer.Code, customer.Name, customer.ClosingSchedule.Label, receivable,
             last?.ClosingDate ?? opening?.ClosingDate, last?.BilledAmount ?? opening?.BillingBalance, last?.DueDate,
-            received + (opening?.ReceivedAfterClosing ?? 0), unbilled, next);
+            received + (opening?.ReceivedAfterClosing ?? 0),
+            unbilled + (opening?.MigrationSales ?? 0), next);
     }
 }
