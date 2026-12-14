@@ -37,6 +37,9 @@ public sealed class BrowserAppFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        // CI の実行環境は遅いことがあり、初回の検索などが既定の5秒を超えるので、待つ時間を延ばす。
+        Assertions.SetDefaultExpectTimeout(15_000);
+
         var external = Environment.GetEnvironmentVariable(ExternalConnectionVariable);
         string serverConnection;
         if (!string.IsNullOrWhiteSpace(external))

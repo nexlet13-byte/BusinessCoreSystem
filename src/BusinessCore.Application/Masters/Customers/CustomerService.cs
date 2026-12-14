@@ -1,7 +1,9 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
+using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Masters.Customers;
@@ -22,6 +24,17 @@ public sealed record CustomerListItem(
 /// <param name="IncludeInactive">無効なものも含めるか。</param>
 /// <param name="Page">ページ番号。</param>
 public sealed record CustomerSearch(string? Keyword = null, bool IncludeInactive = false, int Page = 1);
+
+/// <summary>請求先を変更しても移らない、得意先の残高と未請求の伝票。</summary>
+/// <param name="CurrentBillingCustomerId">保存されている請求先の Id（指定なしは null）。</param>
+/// <param name="Receivable">得意先自身の売掛金の残高。</param>
+/// <param name="UnbilledSlipCount">まだ請求していない伝票の枚数（出荷取消は除く）。</param>
+/// <param name="UnbilledAmount">まだ請求していない伝票の税込金額の合計。</param>
+public sealed record BillingChangeImpact(int? CurrentBillingCustomerId, decimal Receivable, int UnbilledSlipCount, decimal UnbilledAmount)
+{
+    /// <summary>知らせる必要があるか。</summary>
+    public bool HasRemaining => Receivable != 0 || UnbilledSlipCount > 0;
+}
 
 /// <summary>
 /// 得意先マスタの管理。得意先は伝票から参照されるため物理削除せず、「有効」フラグで無効化する。
@@ -66,6 +79,31 @@ public sealed class CustomerService(IAppDbContext db)
                 c.RevenueRecognitionBasis, c.IsActive))
             .ToList();
         return new PagedResult<CustomerListItem>(items, page.Page, page.PageSize, page.TotalCount);
+    }
+
+    /// <summary>請求先を変更しても移らない、残高と未請求の伝票を調べる。</summary>
+    /// <param name="id">得意先の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>残高と未請求の伝票。得意先がなければ null。</returns>
+    public async Task<BillingChangeImpact?> GetBillingChangeImpactAsync(int id, CancellationToken ct = default)
+    {
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (customer is null)
+        {
+            return null;
+        }
+
+        var receivable = await (
+            from entry in db.JournalEntries
+            from line in entry.Lines
+            join account in db.Accounts on line.AccountId equals account.Id
+            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == id
+            select line.Debit - line.Credit).SumAsync(ct);
+        var unbilled = db.SalesSlips.Where(s => s.CustomerId == id && s.InvoiceId == null && s.Status != SalesSlipStatus.Cancelled);
+
+        return new BillingChangeImpact(
+            customer.BillingCustomerId, receivable,
+            await unbilled.CountAsync(ct), await unbilled.SumAsync(s => s.AmountExcludingTax + s.TaxAmount, ct));
     }
 
     /// <summary>編集画面の入力内容を返す。</summary>

@@ -97,6 +97,41 @@ public sealed class LookupModalTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 請求先を変えると残高が移らない警告を表示し戻すと消える()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Customers?keyword=C0001");
+        await page.Locator("a[href^='/Customers/Edit/']").First.ClickAsync();
+
+        var warning = page.Locator(".js-billing-warning");
+        var code = page.Locator(".js-billing .js-lookup-code");
+        await Assertions.Expect(warning).ToBeHiddenAsync();
+
+        await code.FillAsync("C0002");
+        await code.PressAsync("Tab");
+        await Assertions.Expect(warning).ToBeVisibleAsync();
+
+        await code.FillAsync(string.Empty);
+        await code.PressAsync("Tab");
+        await Assertions.Expect(warning).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task 検索画面が開く途中で選んでも閉じて値が入る()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+
+        // アニメーションを長くして、開ききる前に選ぶ操作を確実に起こす。
+        await page.AddStyleTagAsync(new() { Content = ".modal.fade, .modal.fade .modal-dialog { transition-duration: 2s !important; }" });
+        await page.Locator(".js-customer .js-lookup-open").ClickAsync();
+        await page.Locator("#lookupResults tr[data-index]").First.DispatchEventAsync("click");
+
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
+    }
+
+    [Fact]
     public async Task 受注番号の検索では件数が多いのでページを送れる()
     {
         var page = await app.OpenAsAsync();

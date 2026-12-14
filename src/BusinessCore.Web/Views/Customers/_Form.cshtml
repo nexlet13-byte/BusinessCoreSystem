@@ -1,6 +1,7 @@
 @model BusinessCore.Application.Masters.Customers.CustomerInput
 @{
     var company = (BusinessCore.Application.Masters.Company.CompanyProfileInput)ViewBag.Company;
+    var impact = (BusinessCore.Application.Masters.Customers.BillingChangeImpact?)ViewBag.BillingImpact;
     var billing = new LookupFieldViewModel("請求先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.BillingItem);
 }
 
@@ -57,6 +58,22 @@
                 <partial name="_LookupField" model="billing" />
             </div>
             <div class="form-text">この得意先に請求する場合は空欄。指定すると、締日・支払条件・消費税と端数処理は請求先の設定を使います。</div>
+            @if (impact is { HasRemaining: true })
+            {
+                <div class="alert alert-warning small mt-2 mb-0 d-none js-billing-warning" data-original="@impact.CurrentBillingCustomerId" role="alert">
+                    <strong>請求先を変更しても、次のものは移りません。</strong>
+                    <ul class="mb-0">
+                        @if (impact.Receivable != 0)
+                        {
+                            <li>この得意先の売掛金の残高 <span data-impact="receivable">@impact.Receivable.ToString("N0")</span> 円（この得意先への入金で消し込みます）</li>
+                        }
+                        @if (impact.UnbilledSlipCount > 0)
+                        {
+                            <li>未請求の伝票 <span data-impact="slips">@impact.UnbilledSlipCount</span> 枚、税込 @impact.UnbilledAmount.ToString("N0") 円（出荷した時点の請求先に請求します）</li>
+                        }
+                    </ul>
+                </div>
+            }
         </div>
         <div class="w-100 m-0"></div>
         <div class="col-md-3">
