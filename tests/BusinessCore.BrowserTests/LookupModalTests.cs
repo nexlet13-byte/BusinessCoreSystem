@@ -71,6 +71,32 @@ public sealed class LookupModalTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 請求締めは全選択と全解除ができ選んだ件数を表示する()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Invoices/Closing?closingDate=2030-01-15&customerCodeFrom=0&customerCodeTo=ZZZZ");
+
+        var all = page.Locator(".js-close-all");
+        var targets = page.Locator(".js-close-target:enabled");
+        var summary = page.Locator("#closeSummary");
+        var submit = page.Locator(".js-close-submit");
+        await Assertions.Expect(targets.First).ToBeVisibleAsync();
+        var count = await targets.CountAsync();
+
+        await all.CheckAsync();
+        await Assertions.Expect(summary).ToContainTextAsync($"選択：{count} 件");
+        await Assertions.Expect(submit).ToBeEnabledAsync();
+
+        await all.UncheckAsync();
+        await Assertions.Expect(summary).ToContainTextAsync("選択：0 件　今回請求額の合計：0 円");
+        await Assertions.Expect(submit).ToBeDisabledAsync();
+
+        await targets.First.CheckAsync();
+        await Assertions.Expect(summary).ToContainTextAsync("選択：1 件");
+        await Assertions.Expect(submit).ToBeEnabledAsync();
+    }
+
+    [Fact]
     public async Task 受注番号の検索では件数が多いのでページを送れる()
     {
         var page = await app.OpenAsAsync();

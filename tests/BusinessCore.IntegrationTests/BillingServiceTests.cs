@@ -36,7 +36,7 @@ public class BillingServiceTests(BusinessCoreWebFactory factory) : IClassFixture
             var start = DateOnly.FromDateTime(DateTime.Today).AddDays(-150);
             for (var i = 0; i < 160; i++)
             {
-                await closing.PreviewAsync(start.AddDays(i), null);
+                await closing.PreviewAsync(start.AddDays(i), null, null);
             }
 
             // 得意先を指定すると、締日でなくても臨時の締めとして出る。締め済み・対象なしの理由も付く。
@@ -45,14 +45,16 @@ public class BillingServiceTests(BusinessCoreWebFactory factory) : IClassFixture
             {
                 foreach (var offset in new[] { -120, -60, -30, -1, 0, 10 })
                 {
-                    var candidates = await closing.PreviewAsync(DateOnly.FromDateTime(DateTime.Today).AddDays(offset), code.ToLowerInvariant());
+                    var candidates = await closing.PreviewAsync(DateOnly.FromDateTime(DateTime.Today).AddDays(offset), code.ToLowerInvariant(), code);
                     messages.UnionWith(candidates.Select(c => c.Blocked));
                     messages.UnionWith(candidates.Select(c => c.Warning));
                 }
             }
 
             Assert.Contains(messages, m => m is not null);
-            await Assert.ThrowsAsync<DomainException>(() => closing.PreviewAsync(DateOnly.FromDateTime(DateTime.Today), "NO-SUCH"));
+            await Assert.ThrowsAsync<DomainException>(() => closing.PreviewAsync(DateOnly.FromDateTime(DateTime.Today), "NO-SUCH", "NO-SUCH"));
+            await Assert.ThrowsAsync<DomainException>(() => closing.PreviewAsync(DateOnly.FromDateTime(DateTime.Today), "ZZZ", null));
+            await Assert.ThrowsAsync<DomainException>(() => closing.PreviewAsync(DateOnly.FromDateTime(DateTime.Today), "C0002", "C0001"));
 
             await Assert.ThrowsAsync<DomainException>(() => closing.CloseAsync(DateOnly.FromDateTime(DateTime.Today), []));
             await Assert.ThrowsAsync<DomainException>(() => closing.CloseAsync(DateOnly.FromDateTime(DateTime.Today), [999999]));

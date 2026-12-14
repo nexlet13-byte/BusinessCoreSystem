@@ -70,21 +70,25 @@ public sealed class InvoicesController(
 
     /// <summary>締める前の確認。締日を指定すると対象を表示する。</summary>
     /// <param name="closingDate">締日。</param>
-    /// <param name="customerCode">得意先コード（指定した場合はその請求先だけ）。</param>
+    /// <param name="customerCodeFrom">得意先コードの開始。</param>
+    /// <param name="customerCodeTo">得意先コードの終了。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>締める前の確認画面。</returns>
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpGet]
-    public async Task<IActionResult> Closing(DateOnly? closingDate, string? customerCode, CancellationToken ct)
+    public async Task<IActionResult> Closing(DateOnly? closingDate, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct)
     {
         ViewBag.ClosingDate = closingDate ?? timeProvider.Today();
-        await SetCustomerAsync(customerCode, ct);
+        ViewBag.CustomerCodeFrom = customerCodeFrom;
+        ViewBag.CustomerCodeTo = customerCodeTo;
+        ViewBag.CustomerFrom = await FindCustomerAsync(customerCodeFrom, ct);
+        ViewBag.CustomerTo = await FindCustomerAsync(customerCodeTo, ct);
         IReadOnlyList<ClosingCandidate>? candidates = null;
         if (closingDate is { } date)
         {
             try
             {
-                candidates = await closing.PreviewAsync(date, customerCode, ct);
+                candidates = await closing.PreviewAsync(date, customerCodeFrom, customerCodeTo, ct);
             }
             catch (DomainException ex)
             {
@@ -98,18 +102,19 @@ public sealed class InvoicesController(
     /// <summary>選んだ請求先を締める。</summary>
     /// <param name="closingDate">締日。</param>
     /// <param name="customerIds">締める請求先の Id。</param>
-    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="customerCodeFrom">指定していた得意先コードの開始（画面に戻る場合に引き継ぐ）。</param>
+    /// <param name="customerCodeTo">指定していた得意先コードの終了。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>処理の結果の画面。</returns>
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpPost]
-    public async Task<IActionResult> Close(DateOnly closingDate, int[] customerIds, string? customerCode, CancellationToken ct)
+    public async Task<IActionResult> Close(DateOnly closingDate, int[] customerIds, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct)
     {
         IReadOnlyList<int> created = [];
         if (!await TryExecuteAsync(async () => created = await closing.CloseAsync(closingDate, customerIds, ct)))
         {
             TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-            return RedirectToAction(nameof(Closing), new { closingDate = closingDate.ToString("yyyy-MM-dd"), customerCode });
+            return RedirectToAction(nameof(Closing), new { closingDate = closingDate.ToString("yyyy-MM-dd"), customerCodeFrom, customerCodeTo });
         }
 
         SetSuccessMessage($"締めました。請求書 {created.Count} 件を発行しました。");
@@ -171,8 +176,15 @@ public sealed class InvoicesController(
     private async Task SetCustomerAsync(string? customerCode, CancellationToken ct)
     {
         ViewBag.CustomerCode = customerCode;
-        ViewBag.Customer = string.IsNullOrWhiteSpace(customerCode)
+        ViewBag.Customer = await FindCustomerAsync(customerCode, ct);
+    }
+
+    /// <summary>得意先コードに一致する得意先を探す（名称の表示用。無効な得意先も対象）。</summary>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一致した得意先。コードが空、または該当がなければ null。</returns>
+    private async Task<LookupItem?> FindCustomerAsync(string? customerCode, CancellationToken ct)
+        => string.IsNullOrWhiteSpace(customerCode)
             ? null
             : await lookup.FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
-    }
 }

@@ -151,7 +151,7 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
             return await db.SaveChangesAsync();
         });
 
-        var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCode=T-MOVE");
+        var preview = await client.GetStringAsync("/Invoices/Closing?closingDate=2027-01-20&customerCodeFrom=T-MOVE&customerCodeTo=T-MOVE");
         Assert.Contains("T-MOVE", preview, StringComparison.Ordinal);
         await CloseAsync(client, "2027-01-20", customer.Id);
         Assert.Equal(115m, (await DbAsync(db => db.Invoices.AsNoTracking().SingleAsync(i => i.CustomerId == customer.Id))).BilledAmount);
