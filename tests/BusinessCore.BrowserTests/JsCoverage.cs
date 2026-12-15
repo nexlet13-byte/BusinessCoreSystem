@@ -58,7 +58,12 @@ public sealed class JsCoverage
             }
 
             var name = new Uri(url).AbsolutePath;
-            var source = (string)Get(entry, "Source")!;
+            // ブラウザが閉じる途中などで、スクリプトの中身を取れないことがある。その場合は数えない（片付けで落ちないように）。
+            if (Get(entry, "Source") is not string source)
+            {
+                continue;
+            }
+
             var counts = new int[source.Length];
             Array.Fill(counts, -1);
             var ranges = new List<(int Start, int End, int Count, bool FunctionRoot)>();
