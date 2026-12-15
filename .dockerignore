@@ -1,0 +1,13 @@
+# イメージのビルドに送らないもの（ビルド結果、テスト、画面の検査用ツール、Git の履歴など）
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+node_modules/
+tests/
+tools/
+docs/
+.git/
+.github/
+TestResults/
+CoverageReport/

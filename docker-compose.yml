@@ -1,10 +1,35 @@
-# Windows の LocalDB が使えない環境（Mac / Linux）向けの SQL Server。
-#   docker compose up -d
-# 起動後、接続文字列を差し替えてアプリを起動する:
+# アプリと SQL Server をまとめて起動する。ブラウザで http://localhost:8080 を開く。
+#   docker compose up -d --build
+# 止めるとき（データは残る）:  docker compose down
+# データも消すとき:            docker compose down -v
+#
+# SQL Server だけ起動して、アプリは dotnet run で動かす場合（Mac / Linux の開発）:
+#   docker compose up -d sqlserver
 #   ConnectionStrings__BusinessCore="Server=localhost,1433;Database=BusinessCoreSystem;User Id=sa;Password=BusinessCore_Local_Dev_1!;TrustServerCertificate=True" \
 #   dotnet run --project src/BusinessCore.Web
-# ※ パスワードはローカル開発専用の値です。本番では使わないでください。
+#
+# ※ パスワードと、ログイン画面の「デモユーザーでログイン」はローカルで試す専用の設定です。
+#   誰でもアクセスできる環境では使わないでください。
 services:
+  web:
+    build: .
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__BusinessCore: "Server=sqlserver;Database=BusinessCoreSystem;User Id=sa;Password=BusinessCore_Local_Dev_1!;MultipleActiveResultSets=true;TrustServerCertificate=True"
+      # 起動時にデータベースを作り、サンプルのマスタとデモ用の取引（受注から請求まで）を入れる。
+      Database__MigrateOnStartup: "true"
+      Database__SeedSampleData: "true"
+      Database__SeedDemoData: "true"
+      Demo__Enabled: "true"
+      Demo__AllowImageUpload: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      # コンテナを作り直しても、ログインの暗号鍵が変わらないようにする。
+      - web-keys:/home/app/.aspnet/DataProtection-Keys
+
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
@@ -24,3 +49,4 @@ services:
 
 volumes:
   sqlserver-data:
+  web-keys:
