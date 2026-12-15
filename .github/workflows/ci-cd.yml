@@ -75,3 +75,13 @@ jobs:
         with:
           name: test-results
           path: TestResults
+
+  # Dockerfile が壊れていないかを確認する（イメージはどこにも公開しない）
+  docker-build:
+    name: コンテナのビルド
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: イメージのビルド
+        run: docker build --tag businesscore-web .

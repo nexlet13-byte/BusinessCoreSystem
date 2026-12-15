@@ -129,9 +129,23 @@ tests/
 
 業務フロー、画面、データベース（ER 図とテーブル定義）、業務ルール、方式の設計は [docs/design/](docs/design/README.md) にまとめています。
 
+## Docker で動かす
+
+Docker があれば、.NET も SQL Server も入れずに、アプリとデータベースをまとめて起動できます。
+
+```bash
+docker compose up -d --build
+```
+
+起動したら <http://localhost:8080> を開き、ログイン画面の「デモユーザーでログイン」から入ります。初回の起動は、データベースの作成とデモデータの登録のため、1〜2分かかります。
+
+- 起動時にマイグレーションを適用し、サンプルのマスタと、受注から請求までのデモ用の取引を入れます。
+- 止めるときは `docker compose down`（データは残ります）、データも消すときは `docker compose down -v` です。
+- パスワードと「デモユーザーでログイン」は、手元で試す専用の設定です。誰でもアクセスできる環境では使わないでください。
+
 ## ローカルで動かす
 
-必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）
+Docker を使わずに動かす場合。必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）
 
 ```bash
 dotnet tool restore
@@ -140,7 +154,7 @@ dotnet run --project src/BusinessCore.Web
 
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境の設定（`Demo:Enabled=true`）で使えます（既定は無効）。
 - 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。
-- LocalDB がない場合は `docker compose up -d` で SQL Server を起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
+- LocalDB がない場合は `docker compose up -d sqlserver` で SQL Server だけを起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
 
 ## テスト
 
