@@ -892,6 +892,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("帳票の印影（null=会社の設定）");
 
+                    b.Property<int?>("StaffEmployeeId")
+                        .HasColumnType("int")
+                        .HasComment("営業担当者（null=担当者なし）");
+
                     b.Property<int?>("TaxCalculationUnit")
                         .HasColumnType("int")
                         .HasComment("消費税の計算単位（null=会社の設定）");
@@ -913,6 +917,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("StaffEmployeeId");
 
                     b.ToTable("Customers", null, t =>
                         {
@@ -2482,6 +2488,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasOne("BusinessCore.Domain.Masters.Customer", null)
                         .WithMany()
                         .HasForeignKey("BillingCustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("StaffEmployeeId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

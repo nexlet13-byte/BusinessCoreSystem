@@ -104,6 +104,9 @@ public sealed class CustomersController(CustomerService service, CompanyProfileS
         ViewBag.BillingItem = input.BillingCustomerId is { } billingId
             ? (await lookup.GetByIdsAsync(LookupType.Customer, [billingId], ct)).GetValueOrDefault(billingId)
             : null;
+        ViewBag.StaffItem = input.StaffEmployeeId is { } staffId
+            ? (await lookup.GetByIdsAsync(LookupType.Employee, [staffId], ct)).GetValueOrDefault(staffId)
+            : null;
         return View(input);
     }
 

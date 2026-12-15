@@ -42,6 +42,8 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.HolidayAdjustment).HasComment("入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定）");
         builder.Property(c => c.BillingCustomerId).HasComment("請求先（null=この得意先に請求）");
         builder.HasOne<Customer>().WithMany().HasForeignKey(c => c.BillingCustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(c => c.StaffEmployeeId).HasComment("営業担当者（null=担当者なし）");
+        builder.HasOne<Employee>().WithMany().HasForeignKey(c => c.StaffEmployeeId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

@@ -10,6 +10,10 @@ SELECT N'Customers' AS TableName, N'BillingCustomerId' AS ColumnName, N'Customer
 FROM [Customers] AS x
 WHERE x.[BillingCustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[BillingCustomerId])
 UNION ALL
+SELECT N'Customers' AS TableName, N'StaffEmployeeId' AS ColumnName, N'Employees' AS ReferencedTable, x.[Id], x.[StaffEmployeeId] AS MissingValue
+FROM [Customers] AS x
+WHERE x.[StaffEmployeeId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Employees] AS r WHERE r.[Id] = x.[StaffEmployeeId])
+UNION ALL
 SELECT N'DeliveryDestinations' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
 FROM [DeliveryDestinations] AS x
 WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId])

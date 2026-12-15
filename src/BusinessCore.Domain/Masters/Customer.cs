@@ -69,6 +69,9 @@ public class Customer : AuditableEntity, IActivatable
     /// </summary>
     public int? BillingCustomerId { get; set; }
 
+    /// <summary>営業担当者の社員。null は担当者なし。残高一覧などを担当者別に見るために使う。</summary>
+    public int? StaffEmployeeId { get; set; }
+
     /// <summary>入金予定日が休日の場合の扱い。null は指定なし（会社の設定）。</summary>
     public HolidayAdjustment? HolidayAdjustment { get; set; }
 

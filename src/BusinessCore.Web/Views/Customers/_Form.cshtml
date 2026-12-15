@@ -3,6 +3,7 @@
     var company = (BusinessCore.Application.Masters.Company.CompanyProfileInput)ViewBag.Company;
     var impact = (BusinessCore.Application.Masters.Customers.BillingChangeImpact?)ViewBag.BillingImpact;
     var billing = new LookupFieldViewModel("請求先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.BillingItem);
+    var staff = new LookupFieldViewModel("営業担当者", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.StaffItem);
 }
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -44,6 +45,13 @@
             <label asp-for="Address" class="form-label"></label>
             <input asp-for="Address" class="form-control" />
             <span asp-validation-for="Address" class="text-danger small"></span>
+        </div>
+        <div class="col-md-7">
+            <label asp-for="StaffEmployeeId" class="form-label"></label>
+            <div class="js-lookup js-staff" data-type="employee">
+                <input type="hidden" asp-for="StaffEmployeeId" class="js-lookup-id" />
+                <partial name="_LookupField" model="staff" />
+            </div>
         </div>
     </div>
 </fieldset>

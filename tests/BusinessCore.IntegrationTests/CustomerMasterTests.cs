@@ -1,4 +1,5 @@
 using System.Net;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -129,6 +130,45 @@ public class CustomerMasterTests(BusinessCoreWebFactory factory) : IClassFixture
         var list = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Customers?keyword=T-", UriKind.Relative)));
         Assert.Contains("7日・14日・末日締め", list, StringComparison.Ordinal);
         Assert.Contains("都度締め", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 営業担当者は一覧に表示し無効な社員は新しく指定できない()
+    {
+        var client = await SalesClientAsync();
+        var (_, token) = await client.GetFormAsync("/Customers/Create");
+        var active = new Employee { Code = "T-S1", Name = "担当 花子" };
+        var retired = new Employee { Code = "T-S2", Name = "退職 太郎", IsActive = false };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+            db.Employees.AddRange(active, retired);
+            await db.SaveChangesAsync();
+        }
+
+        var form = Form("T-STAFF", "担当者の確認");
+        form["StaffEmployeeId"] = $"{retired.Id}";
+        var rejected = await client.PostFormAsync("/Customers/Create", token, form);
+        Assert.Contains("選択した営業担当者は使えません。", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+
+        form["StaffEmployeeId"] = $"{active.Id}";
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/Customers/Create", token, form)).StatusCode);
+        var list = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/Customers?keyword=T-STAFF", UriKind.Relative)));
+        Assert.Contains("担当 花子", list, StringComparison.Ordinal);
+
+        // 担当者が後から無効になっても、そのまま保存できる。
+        int id;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+            (await db.Employees.SingleAsync(e => e.Id == active.Id)).IsActive = false;
+            await db.SaveChangesAsync();
+            id = await db.Customers.Where(c => c.Code == "T-STAFF").Select(c => c.Id).SingleAsync();
+        }
+
+        var (html, editToken) = await client.GetFormAsync($"/Customers/Edit/{id}");
+        Assert.Contains("担当 花子", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync($"/Customers/Edit/{id}", editToken, form)).StatusCode);
     }
 
     [Fact]

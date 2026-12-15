@@ -50,6 +50,10 @@ public sealed class CustomerInput
     [Display(Name = "請求先")]
     public int? BillingCustomerId { get; set; }
 
+    /// <summary>営業担当者の社員の Id。</summary>
+    [Display(Name = "営業担当者")]
+    public int? StaffEmployeeId { get; set; }
+
     /// <summary>締め方。</summary>
     [Display(Name = "締め方")]
     [EnumDataType(typeof(ClosingType))]
@@ -124,6 +128,7 @@ public sealed class CustomerInput
         customer.Address = Address?.Trim();
         customer.Phone = Phone?.Trim();
         customer.BillingCustomerId = BillingCustomerId;
+        customer.StaffEmployeeId = StaffEmployeeId;
         customer.ClosingType = ClosingType;
         customer.ClosingDayValues = ClosingDays.OfType<int>().ToList();
         customer.PaymentTerm = PaymentTerm;
@@ -152,6 +157,7 @@ public sealed class CustomerInput
         Address = c.Address,
         Phone = c.Phone,
         BillingCustomerId = c.BillingCustomerId,
+        StaffEmployeeId = c.StaffEmployeeId,
         ClosingType = c.ClosingType,
         ClosingDays = c.ClosingDayValues.Select(v => (int?)v).ToList(),
         PaymentTerm = c.PaymentTerm,

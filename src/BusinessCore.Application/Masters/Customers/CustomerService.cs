@@ -16,8 +16,9 @@ namespace BusinessCore.Application.Masters.Customers;
 /// <param name="ClosingDayLabel">締日の表示。</param>
 /// <param name="RevenueRecognitionBasis">売上の計上基準。</param>
 /// <param name="IsActive">有効か。</param>
+/// <param name="StaffName">営業担当者の氏名。</param>
 public sealed record CustomerListItem(
-    int Id, string Code, string Name, string? Phone, string ClosingDayLabel, RevenueRecognitionBasis RevenueRecognitionBasis, bool IsActive);
+    int Id, string Code, string Name, string? Phone, string ClosingDayLabel, RevenueRecognitionBasis RevenueRecognitionBasis, bool IsActive, string? StaffName);
 
 /// <summary>得意先の検索条件。</summary>
 /// <param name="Keyword">コード・名称・カナの一部。</param>
@@ -70,13 +71,19 @@ public sealed class CustomerService(IAppDbContext db)
             .Where(c => billingIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, ct);
 
+        var staffIds = page.Items.Select(c => c.StaffEmployeeId).OfType<int>().Distinct().ToList();
+        var staff = await db.Employees.AsNoTracking()
+            .Where(e => staffIds.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id, e => e.Name, ct);
+
         var items = page.Items
             .Select(c => new CustomerListItem(
                 c.Id, c.Code, c.Name, c.Phone,
                 c.BillingCustomerId is { } id
                     ? $"請求先：{billing[id].Code}（{billing[id].ClosingSchedule.Label}）"
                     : c.ClosingSchedule.Label,
-                c.RevenueRecognitionBasis, c.IsActive))
+                c.RevenueRecognitionBasis, c.IsActive,
+                c.StaffEmployeeId is { } staffId ? staff.GetValueOrDefault(staffId) : null))
             .ToList();
         return new PagedResult<CustomerListItem>(items, page.Page, page.PageSize, page.TotalCount);
     }
@@ -126,6 +133,7 @@ public sealed class CustomerService(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(input);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: null, ct);
         await EnsureBillingCustomerAsync(input.BillingCustomerId, new Customer(), ct);
+        await EnsureStaffAsync(input.StaffEmployeeId, new Customer(), ct);
 
         var customer = new Customer();
         input.ApplyTo(customer);
@@ -146,6 +154,7 @@ public sealed class CustomerService(IAppDbContext db)
             ?? throw NotFoundException.For<Customer>(id);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: id, ct);
         await EnsureBillingCustomerAsync(input.BillingCustomerId, customer, ct);
+        await EnsureStaffAsync(input.StaffEmployeeId, customer, ct);
 
         input.ApplyTo(customer);
         if (input.RowVersion is not null)
@@ -194,6 +203,25 @@ public sealed class CustomerService(IAppDbContext db)
         if (customer.Id != 0 && await db.Customers.AnyAsync(c => c.BillingCustomerId == customer.Id, ct))
         {
             throw new DomainException("この得意先はほかの得意先の請求先になっているため、請求先を指定できません。");
+        }
+    }
+
+    /// <summary>営業担当者は在籍中の社員から選ぶ。設定済みの社員は、無効になっていてもそのまま残せる。</summary>
+    /// <param name="staffId">指定した社員の Id。</param>
+    /// <param name="customer">対象の得意先。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    private async Task EnsureStaffAsync(int? staffId, Customer customer, CancellationToken ct)
+    {
+        if (staffId is null)
+        {
+            return;
+        }
+
+        var staff = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == staffId, ct);
+        if (staff is null || (!staff.IsActive && customer.StaffEmployeeId != staffId))
+        {
+            throw new DomainException("選択した営業担当者は使えません。");
         }
     }
 
