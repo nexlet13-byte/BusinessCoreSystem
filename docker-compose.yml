@@ -10,9 +10,13 @@
 #
 # ※ パスワードと、ログイン画面の「デモユーザーでログイン」はローカルで試す専用の設定です。
 #   誰でもアクセスできる環境では使わないでください。
+# 日本語のフォルダ名でも起動できるよう、プロジェクト名を固定する。
+name: businesscore
+
 services:
   web:
     build: .
+    restart: on-failure
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -46,6 +50,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      # SQL Server が起動するまでの間の失敗は、再試行の回数に数えない。
+      start_period: 60s
 
 volumes:
   sqlserver-data:
