@@ -40,6 +40,7 @@
 | 得意先元帳（画面／CSV／PDF） | `/CustomerLedgers`、`/CustomerLedgers/Csv`、`/CustomerLedgers/Pdf` | 請求の照会 |
 | 請求一覧表（画面／CSV／PDF） | `/InvoiceSummary`、`/InvoiceSummary/Csv`、`/InvoiceSummary/Pdf` | 請求の照会 |
 | 売掛金残高一覧表（画面／CSV／PDF） | `/ReceivableBalances`、`/ReceivableBalances/Csv`、`/ReceivableBalances/Pdf` | 請求の照会 |
+| 売掛金年齢表（画面／CSV／PDF） | `/ReceivableAging`、`/ReceivableAging/Csv`、`/ReceivableAging/Pdf` | 請求の照会 |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
 
@@ -281,6 +282,15 @@ flowchart LR
 | 条件 | 年月（必須、初期値は当月）、担当者、請求先コードの範囲、担当者ごとの小計の有無 |
 | 列 | 請求先、前月末残高、当月売上（税抜）、消費税、入金の内訳（現金・振込、手形・電債、相殺、手数料、値引・割引、その他）、入金計、当月末残高、うち未請求 |
 | 画面・PDF | 合計行。小計を選ぶと担当者ごとの見出しと小計。見出しは各ページに繰り返す |
+| CSV | 表計算ソフトで加工するため、小計・合計の行は入れず、年月と担当者の列を付ける。BOM 付き UTF-8 |
+
+### 売掛金年齢表（A4縦）
+
+| 区分 | 内容 |
+|---|---|
+| 条件 | 年月（月末の残高を分ける。必須、初期値は当月）、担当者、請求先コードの範囲、担当者ごとの小計の有無 |
+| 列 | 請求先、当月、1か月前、2か月前、3か月以上前、合計 |
+| 画面・PDF | 合計行。小計を選ぶと担当者ごとの見出しと小計。内訳の0は空欄。見出しは各ページに繰り返す |
 | CSV | 表計算ソフトで加工するため、小計・合計の行は入れず、年月と担当者の列を付ける。BOM 付き UTF-8 |
 
 ### 納品書（A4縦）
