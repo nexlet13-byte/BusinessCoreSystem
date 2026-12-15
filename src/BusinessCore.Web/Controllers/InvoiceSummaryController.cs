@@ -92,6 +92,6 @@ public sealed class InvoiceSummaryController(
 
         return new InvoiceSummaryQuery(
             Date(input.From), Date(input.To), input.StaffCode, input.CustomerCodeFrom, input.CustomerCodeTo,
-            input.Subtotals, input.ExcludeZero);
+            input.Subtotals, input.ExcludeZero, input.HideCarryOver);
     }
 }

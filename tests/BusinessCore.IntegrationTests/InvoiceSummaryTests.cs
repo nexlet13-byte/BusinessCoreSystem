@@ -118,6 +118,35 @@ public class InvoiceSummaryTests(BusinessCoreWebFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task 繰越を表示しないと期間分の売上だけを出し売上のない請求書は省く()
+    {
+        var customerId = await CustomerAsync("T-IS06");
+        await SaleAsync(customerId, new(2027, 1, 5), 1_000);
+        await CloseAsync(new(2027, 1, 10), customerId);
+        await ReceiptAsync(customerId, new(2027, 1, 15), 1_100);
+        await CloseAsync(new(2027, 1, 20), customerId);
+
+        var model = await BuildAsync(Only("T-IS06") with { HideCarryOver = true, ExcludeZero = true });
+
+        Assert.False(model.ShowsCarryOver);
+        Assert.Equal(new DateOnly(2027, 1, 10), Assert.Single(Assert.Single(model.Groups).Rows).ClosingDate);
+        Assert.Equal(1_100m, model.Total.SalesWithTax);
+
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        const string Query = "from=2027-01-01&to=2027-01-31&customerCodeFrom=T-IS06&customerCodeTo=T-IS06&hideCarryOver=true&subtotals=true";
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/InvoiceSummary?{Query}", UriKind.Relative)));
+        Assert.Contains(">売上（税込）</th>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">前回請求額</th>", html, StringComparison.Ordinal);
+        var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/InvoiceSummary/Csv?{Query}", UriKind.Relative)));
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("締日,担当者コード,担当者名,請求先コード,請求先名,請求番号,売上（税抜）,消費税,売上（税込）,入金予定日,うち移行前の売上（税込）", rows[0]);
+        Assert.Contains(",1000,100,1100,", Assert.Single(rows[1..]), StringComparison.Ordinal);
+        var pdf = await client.GetByteArrayAsync(new Uri($"/InvoiceSummary/Pdf?{Query}", UriKind.Relative));
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
     public async Task 担当者で絞り込み小計を出す()
     {
         var staff = new Employee { Code = "T-IE1", Name = "一覧 担当" };

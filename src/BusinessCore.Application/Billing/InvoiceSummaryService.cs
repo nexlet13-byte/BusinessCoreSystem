@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Reports;
@@ -15,10 +15,11 @@ namespace BusinessCore.Application.Billing;
 /// <param name="CustomerCodeFrom">請求先コードの開始。</param>
 /// <param name="CustomerCodeTo">請求先コードの終了。</param>
 /// <param name="Subtotals">担当者ごとに小計を出すか。</param>
-/// <param name="ExcludeZero">今回請求額が0円以下の請求先を除くか。</param>
+/// <param name="ExcludeZero">今回請求額が0円以下の請求先を除くか（繰越を表示するとき）。</param>
+/// <param name="HideCarryOver">繰越を表示しないか。期間分の売上だけを出し、売上のない請求書は省く。</param>
 public sealed record InvoiceSummaryQuery(
     DateOnly From, DateOnly To, string? StaffCode = null, string? CustomerCodeFrom = null, string? CustomerCodeTo = null,
-    bool Subtotals = false, bool ExcludeZero = false);
+    bool Subtotals = false, bool ExcludeZero = false, bool HideCarryOver = false);
 
 /// <summary>締日の範囲の請求書を、請求先ごとに締めた順に並べた一覧表を作る。</summary>
 /// <param name="db">データベース。</param>
@@ -60,7 +61,12 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
             .ToList();
 
         // 途中の行だけを除くと合計が合わなくなるので、最後の請求書で判定して、請求先の行をまとめて除く。
-        if (query.ExcludeZero)
+        // 繰越を表示しないときは今回請求額を出さないので、代わりに売上のない請求書を省く。
+        if (query.HideCarryOver)
+        {
+            rows = rows.Where(r => r.Sales != 0 || r.Tax != 0).ToList();
+        }
+        else if (query.ExcludeZero)
         {
             rows = rows.GroupBy(r => r.CustomerCode).Where(g => g.Last().Billed > 0).SelectMany(g => g).ToList();
         }
@@ -68,7 +74,7 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
         var groups = ReportTargets.Group(rows, r => (r.StaffCode, r.StaffName), query.Subtotals)
             .Select(g => new InvoiceSummaryGroup(g.Label, g.Rows))
             .ToList();
-        return new InvoiceSummaryModel(query.From, query.To, targets.Description, groups);
+        return new InvoiceSummaryModel(query.From, query.To, targets.Description, groups, !query.HideCarryOver);
     }
 
     /// <summary>一覧表を CSV にする。表計算ソフトで加工できるように、小計と合計の行は入れない。</summary>
@@ -78,17 +84,21 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
     public async Task<byte[]> CreateCsvAsync(InvoiceSummaryQuery query, CancellationToken ct = default)
     {
         var model = await BuildAsync(query, ct);
+        // 繰越を表示しないときは、繰越に関わる列の代わりに、期間分の売上（税込）を出す。
+        var carry = model.ShowsCarryOver;
         string[] header =
         [
-            "締日", "担当者コード", "担当者名", "請求先コード", "請求先名", "請求番号", "前回請求額", "入金額", "繰越額",
-            "売上（税抜）", "消費税", "今回請求額", "入金予定日", "うち移行前の売上（税込）",
+            "締日", "担当者コード", "担当者名", "請求先コード", "請求先名", "請求番号",
+            .. carry ? (string[])["前回請求額", "入金額", "繰越額"] : [],
+            "売上（税抜）", "消費税", carry ? "今回請求額" : "売上（税込）", "入金予定日", "うち移行前の売上（税込）",
         ];
-        var lines = model.Groups.SelectMany(g => g.Rows).Select(r => new[]
-        {
+        var lines = model.Groups.SelectMany(g => g.Rows).Select(r => (string[])
+        [
             Date(r.ClosingDate), Csv.Text(r.StaffCode ?? ""), Csv.Text(r.StaffName ?? ""), Csv.Text(r.CustomerCode),
-            Csv.Text(r.CustomerName), Csv.Text(r.InvoiceNumber), Number(r.Previous), Number(r.Receipts), Number(r.CarriedOver),
-            Number(r.Sales), Number(r.Tax), Number(r.Billed), Date(r.DueDate), Number(r.MigrationSales),
-        });
+            Csv.Text(r.CustomerName), Csv.Text(r.InvoiceNumber),
+            .. carry ? (string[])[Number(r.Previous), Number(r.Receipts), Number(r.CarriedOver)] : [],
+            Number(r.Sales), Number(r.Tax), Number(carry ? r.Billed : r.SalesWithTax), Date(r.DueDate), Number(r.MigrationSales),
+        ]);
         return Csv.Write(new[] { header }.Concat(lines));
     }
 

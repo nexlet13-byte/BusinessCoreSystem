@@ -13,11 +13,14 @@
         ["customerCodeTo"] = input.CustomerCodeTo,
         ["subtotals"] = input.Subtotals ? "true" : "false",
         ["excludeZero"] = input.ExcludeZero ? "true" : "false",
+        ["hideCarryOver"] = input.HideCarryOver ? "true" : "false",
     };
+    var carry = Model?.ShowsCarryOver ?? true;
+    var columns = carry ? 10 : 7;
 }
 
 <h1 class="h3 mb-1">請求一覧表</h1>
-<p class="text-muted small mb-3">締日が指定の範囲の請求書を、請求先ごとに締めた順に表示します。小計と合計の「前回請求額」は請求先の最初の請求書、「今回請求額」は最後の請求書の分です。</p>
+<p class="text-muted small mb-3">締日が指定の範囲の請求書を、請求先ごとに締めた順に表示します。小計と合計の「前回請求額」は請求先の最初の請求書、「今回請求額」は最後の請求書の分です。「繰越を表示しない」を選ぶと、期間分の売上だけを表示し、売上のない請求書は省きます。</p>
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -39,7 +42,11 @@
         </div>
         <div class="form-check">
             <input type="checkbox" id="excludeZero" name="excludeZero" value="true" class="form-check-input" checked="@input.ExcludeZero" />
-            <label class="form-check-label" for="excludeZero">今回請求額が0円以下の請求先を除く</label>
+            <label class="form-check-label" for="excludeZero">今回請求額が0円以下の請求先を除く（繰越を表示するとき）</label>
+        </div>
+        <div class="form-check">
+            <input type="checkbox" id="hideCarryOver" name="hideCarryOver" value="true" class="form-check-input" checked="@input.HideCarryOver" />
+            <label class="form-check-label" for="hideCarryOver">繰越を表示しない</label>
         </div>
     </div>
     <div class="col-auto">
@@ -64,12 +71,15 @@
                     <th>請求先</th>
                     <th>締日</th>
                     <th>請求番号</th>
-                    <th class="text-end">前回請求額</th>
-                    <th class="text-end">入金額</th>
-                    <th class="text-end">繰越額</th>
+                    @if (carry)
+                    {
+                        <th class="text-end">前回請求額</th>
+                        <th class="text-end">入金額</th>
+                        <th class="text-end">繰越額</th>
+                    }
                     <th class="text-end">売上（税抜）</th>
                     <th class="text-end">消費税</th>
-                    <th class="text-end">今回請求額</th>
+                    <th class="text-end">@(carry ? "今回請求額" : "売上（税込）")</th>
                     <th class="text-end">入金予定日</th>
                 </tr>
             </thead>
@@ -78,7 +88,7 @@
                 {
                     if (group.Label is not null)
                     {
-                        <tr class="table-secondary"><th colspan="10">担当者：@group.Label</th></tr>
+                        <tr class="table-secondary"><th colspan="@columns">担当者：@group.Label</th></tr>
                     }
 
                     foreach (var row in group.Rows)
@@ -87,12 +97,15 @@
                             <td><span class="font-monospace">@row.CustomerCode</span> @row.CustomerName</td>
                             <td>@row.ClosingDate.ToString("yyyy/MM/dd")</td>
                             <td><a class="font-monospace" asp-controller="Invoices" asp-action="Details" asp-route-id="@row.InvoiceId">@row.InvoiceNumber</a></td>
-                            <td class="text-end">@row.Previous.ToString("N0")</td>
-                            <td class="text-end">@row.Receipts.ToString("N0")</td>
-                            <td class="text-end">@row.CarriedOver.ToString("N0")</td>
+                            @if (carry)
+                            {
+                                <td class="text-end">@row.Previous.ToString("N0")</td>
+                                <td class="text-end">@row.Receipts.ToString("N0")</td>
+                                <td class="text-end">@row.CarriedOver.ToString("N0")</td>
+                            }
                             <td class="text-end">@(row.MigrationSales != 0 ? "※" : "")@row.Sales.ToString("N0")</td>
                             <td class="text-end">@row.Tax.ToString("N0")</td>
-                            <td class="text-end">@row.Billed.ToString("N0")</td>
+                            <td class="text-end">@((carry ? row.Billed : row.SalesWithTax).ToString("N0"))</td>
                             <td class="text-end">@row.DueDate.ToString("yyyy/MM/dd")</td>
                         </tr>
                     }
@@ -107,7 +120,7 @@
                 }
                 @if (Model.IsEmpty)
                 {
-                    <tr><td colspan="10" class="text-center text-muted py-4">この条件の請求書はありません。</td></tr>
+                    <tr><td colspan="@columns" class="text-center text-muted py-4">この条件の請求書はありません。</td></tr>
                 }
             </tbody>
             @if (!Model.IsEmpty)
@@ -138,12 +151,16 @@
     // 小計・合計の金額の列を描く。
     void Cells(InvoiceSummaryAmounts a)
     {
-        <td class="text-end">@a.Previous.ToString("N0")</td>
-        <td class="text-end">@a.Receipts.ToString("N0")</td>
-        <td class="text-end">@a.CarriedOver.ToString("N0")</td>
+        if (carry)
+        {
+            <td class="text-end">@a.Previous.ToString("N0")</td>
+            <td class="text-end">@a.Receipts.ToString("N0")</td>
+            <td class="text-end">@a.CarriedOver.ToString("N0")</td>
+        }
+
         <td class="text-end">@a.Sales.ToString("N0")</td>
         <td class="text-end">@a.Tax.ToString("N0")</td>
-        <td class="text-end">@a.Billed.ToString("N0")</td>
+        <td class="text-end">@((carry ? a.Billed : a.SalesWithTax).ToString("N0"))</td>
         <td></td>
     }
 }

@@ -25,6 +25,9 @@ public sealed class InvoiceSummaryInput
 
     /// <summary>今回請求額が0円以下の請求先を除くか。</summary>
     public bool ExcludeZero { get; set; }
+
+    /// <summary>繰越を表示しないか。</summary>
+    public bool HideCarryOver { get; set; }
 }
 
 /// <summary>一覧表の条件のうち、担当者と請求先コードの範囲の入力欄。</summary>

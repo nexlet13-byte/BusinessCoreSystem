@@ -22,6 +22,9 @@ public sealed record InvoiceSummaryRow(
 {
     /// <summary>繰越額。</summary>
     public decimal CarriedOver => Previous - Receipts;
+
+    /// <summary>この請求書の分の売上（税込）。</summary>
+    public decimal SalesWithTax => Sales + Tax;
 }
 
 /// <summary>請求一覧表の小計・合計。</summary>
@@ -34,6 +37,9 @@ public sealed record InvoiceSummaryAmounts(decimal Previous, decimal Receipts, d
 {
     /// <summary>繰越額。</summary>
     public decimal CarriedOver => Previous - Receipts;
+
+    /// <summary>期間分の売上（税込）。</summary>
+    public decimal SalesWithTax => Sales + Tax;
 
     /// <summary>
     /// 行を合計する。同じ請求先の請求書が何枚もある場合、前回請求額は最初の1枚、今回請求額は最後の1枚だけを足す
@@ -66,7 +72,9 @@ public sealed record InvoiceSummaryGroup(string? Label, IReadOnlyList<InvoiceSum
 /// <param name="To">締日の終了。</param>
 /// <param name="Conditions">指定した条件（帳票の見出しに出す）。指定がなければ空。</param>
 /// <param name="Groups">担当者ごとのまとまり。</param>
-public sealed record InvoiceSummaryModel(DateOnly From, DateOnly To, string Conditions, IReadOnlyList<InvoiceSummaryGroup> Groups)
+/// <param name="ShowsCarryOver">前回請求額・入金額・繰越額・今回請求額を表示するか。しない場合は期間分の売上だけを出す。</param>
+public sealed record InvoiceSummaryModel(
+    DateOnly From, DateOnly To, string Conditions, IReadOnlyList<InvoiceSummaryGroup> Groups, bool ShowsCarryOver)
 {
     /// <summary>合計。</summary>
     public InvoiceSummaryAmounts Total => InvoiceSummaryAmounts.Sum(Groups.SelectMany(g => g.Rows));

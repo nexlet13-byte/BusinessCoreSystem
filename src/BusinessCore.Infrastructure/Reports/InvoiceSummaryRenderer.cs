@@ -8,9 +8,6 @@ namespace BusinessCore.Infrastructure.Reports;
 /// <summary>請求一覧表の PDF（A4横）。</summary>
 public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
 {
-    /// <summary>金額の列の見出し。</summary>
-    private static readonly string[] Headings = ["前回請求額", "入金額", "繰越額", "売上（税抜）", "消費税", "今回請求額"];
-
     /// <inheritdoc/>
     public byte[] Render(InvoiceSummaryModel model)
     {
@@ -42,6 +39,10 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
             }
         });
 
+        string[] headings = model.ShowsCarryOver
+            ? ["前回請求額", "入金額", "繰越額", "売上（税抜）", "消費税", "今回請求額"]
+            : ["売上（税抜）", "消費税", "売上（税込）"];
+
         page.Content().Column(content =>
         {
             content.Item().Table(table =>
@@ -51,7 +52,7 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
                     columns.RelativeColumn(2.6f);
                     columns.RelativeColumn(0.9f);
                     columns.RelativeColumn(1.1f);
-                    foreach (var _ in Headings)
+                    foreach (var _ in headings)
                     {
                         columns.RelativeColumn();
                     }
@@ -65,7 +66,7 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
                     header.Cell().Element(HeadingCell).Text("請求先");
                     header.Cell().Element(HeadingCell).Text("締日");
                     header.Cell().Element(HeadingCell).Text("請求番号");
-                    foreach (var heading in Headings)
+                    foreach (var heading in headings)
                     {
                         header.Cell().Element(HeadingCell).AlignRight().Text(heading);
                     }
@@ -77,21 +78,21 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
                 {
                     if (group.Label is not null)
                     {
-                        table.Cell().ColumnSpan((uint)Headings.Length + 4).Element(BodyCell).Text($"担当者：{group.Label}").Bold();
+                        table.Cell().ColumnSpan((uint)headings.Length + 4).Element(BodyCell).Text($"担当者：{group.Label}").Bold();
                     }
 
                     foreach (var row in group.Rows)
                     {
-                        Row(table, row);
+                        Row(table, row, model.ShowsCarryOver);
                     }
 
                     if (group.Label is not null)
                     {
-                        Total(table, "小計", group.Subtotal);
+                        Total(table, "小計", group.Subtotal, model.ShowsCarryOver);
                     }
                 }
 
-                Total(table, model.IsEmpty ? "該当なし" : "合計", model.Total);
+                Total(table, model.IsEmpty ? "該当なし" : "合計", model.Total, model.ShowsCarryOver);
             });
 
             if (model.HasMigration)
@@ -111,19 +112,20 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
     /// <summary>請求書を1行描く。</summary>
     /// <param name="table">表。</param>
     /// <param name="row">行。</param>
-    private static void Row(TableDescriptor table, InvoiceSummaryRow row)
+    /// <param name="carry">繰越に関わる列を出すか。</param>
+    private static void Row(TableDescriptor table, InvoiceSummaryRow row, bool carry)
     {
         table.Cell().Element(BodyCell).Text($"{row.CustomerCode} {row.CustomerName}");
         table.Cell().Element(BodyCell).Text($"{row.ClosingDate:yyyy/MM/dd}");
         table.Cell().Element(BodyCell).Text(row.InvoiceNumber);
-        foreach (var value in new[] { row.Previous, row.Receipts, row.CarriedOver })
+        foreach (var value in carry ? new[] { row.Previous, row.Receipts, row.CarriedOver } : [])
         {
             table.Cell().Element(BodyCell).AlignRight().Text($"{value:N0}");
         }
 
         table.Cell().Element(BodyCell).AlignRight().Text($"{(row.MigrationSales != 0 ? "※" : "")}{row.Sales:N0}");
         table.Cell().Element(BodyCell).AlignRight().Text($"{row.Tax:N0}");
-        table.Cell().Element(BodyCell).AlignRight().Text($"{row.Billed:N0}");
+        table.Cell().Element(BodyCell).AlignRight().Text($"{(carry ? row.Billed : row.SalesWithTax):N0}");
         table.Cell().Element(BodyCell).AlignRight().Text($"{row.DueDate:yyyy/MM/dd}");
     }
 
@@ -131,10 +133,13 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
     /// <param name="table">表。</param>
     /// <param name="label">行の見出し。</param>
     /// <param name="a">金額。</param>
-    private static void Total(TableDescriptor table, string label, InvoiceSummaryAmounts a)
+    /// <param name="carry">繰越に関わる列を出すか。</param>
+    private static void Total(TableDescriptor table, string label, InvoiceSummaryAmounts a, bool carry)
     {
         table.Cell().ColumnSpan(3).Element(TotalCell).Text(label).Bold();
-        foreach (var value in new[] { a.Previous, a.Receipts, a.CarriedOver, a.Sales, a.Tax, a.Billed })
+        foreach (var value in carry
+            ? new[] { a.Previous, a.Receipts, a.CarriedOver, a.Sales, a.Tax, a.Billed }
+            : [a.Sales, a.Tax, a.SalesWithTax])
         {
             table.Cell().Element(TotalCell).AlignRight().Text($"{value:N0}").Bold();
         }
