@@ -1,4 +1,5 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
@@ -28,14 +29,22 @@ internal sealed class ReportTargets
     /// <summary>社員の一覧（担当者の表示用）。</summary>
     private readonly Dictionary<int, Employee> _employees;
 
+    /// <summary>条件に合う得意先の Id。条件の指定がなければ null（全件）。</summary>
+    private readonly HashSet<int>? _customerIds;
+
     /// <summary>条件を作る。</summary>
     /// <param name="staff">絞り込む担当者。</param>
     /// <param name="from">請求先コードの開始。</param>
     /// <param name="to">請求先コードの終了。</param>
     /// <param name="employees">社員の一覧。</param>
     /// <param name="codeName">コードの呼び方。</param>
-    private ReportTargets(Employee? staff, string? from, string? to, Dictionary<int, Employee> employees, string codeName)
-        => (_staff, _from, _to, _employees, _codeName) = (staff, from, to, employees, codeName);
+    /// <param name="customerIds">条件に合う得意先の Id。</param>
+    private ReportTargets(
+        Employee? staff, string? from, string? to, Dictionary<int, Employee> employees, string codeName, HashSet<int>? customerIds)
+        => (_staff, _from, _to, _employees, _codeName, _customerIds) = (staff, from, to, employees, codeName, customerIds);
+
+    /// <summary>条件に合う得意先の Id。条件の指定がなければ null（絞り込まない）。データベースの検索の絞り込みに使う。</summary>
+    public IReadOnlySet<int>? CustomerIds => _customerIds;
 
     /// <summary>指定した条件（帳票の見出しに出す）。指定がなければ空。</summary>
     public string Description => string.Join("　", new[]
@@ -57,21 +66,48 @@ internal sealed class ReportTargets
         string codeName = "請求先")
     {
         var code = Normalize(staffCode);
+        var from = Normalize(customerCodeFrom);
+        var to = Normalize(customerCodeTo);
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
         var staff = code is null
             ? null
             : employees.Values.FirstOrDefault(e => e.Code == code)
                 ?? throw new DomainException($"社員コード「{code}」の社員がありません。");
-        return new ReportTargets(staff, Normalize(customerCodeFrom), Normalize(customerCodeTo), employees, codeName);
+
+        // コードの範囲は、一覧や請求締めと同じく、データベースの並び順で判定する（ハイフンを含むコードは、文字コード順と違う）。
+        HashSet<int>? ids = null;
+        if (staff is not null || from is not null || to is not null)
+        {
+            var query = db.Customers.AsNoTracking().AsQueryable();
+            if (from is not null)
+            {
+                query = query.Where(c => string.Compare(c.Code, from) >= 0);
+            }
+
+            if (to is not null)
+            {
+                query = query.Where(c => string.Compare(c.Code, to) <= 0);
+            }
+
+            var inRange = (await query.Select(c => new { c.Id, c.StaffEmployeeId }).ToListAsync(ct));
+            if (inRange.Count == 0 && from is not null && to is not null
+                && await db.Customers.AnyAsync(c => string.Compare(c.Code, to) >= 0 && string.Compare(c.Code, from) <= 0, ct))
+            {
+                // 開始と終了を入れ替えると得意先があるなら、指定の順が逆。
+                throw new DomainException($"{codeName}コードは、開始が終了より後にならないように指定してください。");
+            }
+
+            ids = inRange.Where(c => staff is null || c.StaffEmployeeId == staff.Id).Select(c => c.Id).ToHashSet();
+        }
+
+        return new ReportTargets(staff, from, to, employees, codeName, ids);
     }
 
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
     /// <param name="customer">請求先。</param>
     /// <returns>合えば true。</returns>
     public bool Matches(Customer customer)
-        => (_from is null || string.CompareOrdinal(customer.Code, _from) >= 0)
-            && (_to is null || string.CompareOrdinal(customer.Code, _to) <= 0)
-            && (_staff is null || customer.StaffEmployeeId == _staff.Id);
+        => _customerIds is null || _customerIds.Contains(customer.Id);
 
     /// <summary>請求先の営業担当者を返す。</summary>
     /// <param name="customer">請求先。</param>
@@ -95,9 +131,9 @@ internal sealed class ReportTargets
                 .ToList()
             : [(null, rows)];
 
-    /// <summary>コードの前後の空白を除き、大文字にする。空なら null。</summary>
+    /// <summary>コードを、全角英数字や小文字でも一致するようにそろえる（マスタの検索と同じ）。空なら null。</summary>
     /// <param name="code">入力されたコード。</param>
     /// <returns>そろえたコード。</returns>
     private static string? Normalize(string? code)
-        => string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant();
+        => string.IsNullOrWhiteSpace(code) ? null : MasterLookupService.NormalizeCode(code);
 }

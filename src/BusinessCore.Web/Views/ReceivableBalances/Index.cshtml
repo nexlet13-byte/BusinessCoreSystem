@@ -19,7 +19,7 @@
 }
 
 <h1 class="h3 mb-1">売掛金残高一覧表</h1>
-<p class="text-muted small mb-3">請求先ごとの、月の売掛金の動きです。「うち未請求」は、月末残高のうち、月末までの締日の請求書に載せていない売上（税込）です。担当者は、今の得意先マスタの設定です。</p>
+<p class="text-muted small mb-3">請求先ごとの、月の売掛金の動きです。「未請求の売上」は、月末までに計上した売上のうち、月末までの締日の請求書に載せていない金額（税込）です。残高の内訳ではないので、入金があると、月末残高より大きくなることがあります。担当者は、今の得意先マスタの設定です。</p>
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -61,7 +61,7 @@
                     <th colspan="6" class="text-center">当月入金の内訳</th>
                     <th rowspan="2" class="text-end">入金計</th>
                     <th rowspan="2" class="text-end">当月末残高</th>
-                    <th rowspan="2" class="text-end">うち未請求</th>
+                    <th rowspan="2" class="text-end">未請求の売上</th>
                 </tr>
                 <tr>
                     <th class="text-end">現金・振込</th>

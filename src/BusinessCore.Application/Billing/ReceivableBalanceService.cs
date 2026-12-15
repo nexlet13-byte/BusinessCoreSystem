@@ -74,7 +74,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         [
             "年月", "担当者コード", "担当者名", "請求先コード", "請求先名", "前月末残高", "当月売上（税抜）", "消費税",
             "入金：現金・振込", "入金：手形・電債", "入金：相殺", "入金：手数料", "入金：値引・割引", "入金：その他",
-            "入金計", "当月末残高", "うち未請求",
+            "入金計", "当月末残高", "未請求の売上",
         ];
         var lines = model.Groups.SelectMany(g => g.Rows).Select(r =>
         {

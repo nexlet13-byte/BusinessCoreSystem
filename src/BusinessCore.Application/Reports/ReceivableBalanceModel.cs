@@ -10,7 +10,7 @@ namespace BusinessCore.Application.Reports;
 /// <param name="FeeReceipts">入金：手数料。</param>
 /// <param name="DiscountReceipts">入金：値引き・売上割引。</param>
 /// <param name="OtherReceipts">入金：入金差額（端数）・前受金充当。</param>
-/// <param name="Unbilled">当月末残高のうち、月末までの締日の請求書に載せていない売上（税込）。</param>
+/// <param name="Unbilled">未請求の売上。月末までに計上した売上のうち、月末までの締日の請求書に載せていない金額（税込）。残高の内訳ではないので、入金があると当月末残高より大きくなることがある。</param>
 public sealed record ReceivableAmounts(
     decimal Previous = 0, decimal Sales = 0, decimal Tax = 0, decimal CashReceipts = 0, decimal NoteReceipts = 0,
     decimal OffsetReceipts = 0, decimal FeeReceipts = 0, decimal DiscountReceipts = 0, decimal OtherReceipts = 0, decimal Unbilled = 0)

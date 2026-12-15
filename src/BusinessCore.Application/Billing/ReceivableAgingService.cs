@@ -84,8 +84,10 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
         => renderer.Render(await BuildAsync(query, ct));
 
     /// <summary>
-    /// 請求先ごとに、月末までの仕訳の売掛金から残高と月ごとの借方を求め、発生月で分ける。
-    /// 開始残高の仕訳は切替日の月に発生したものとして扱う（本当の発生月は分からないため）。
+    /// 請求先ごとに、月末までの仕訳の売掛金から月ごとの借方と、貸方の合計を求め、発生月で分ける。
+    /// 売上の取消・訂正の赤伝は、元の伝票の月の借方から引く（取り消した売上が、取消した月の売上と混ざらないように）。
+    /// 返品などで月の借方がマイナスになる分は、古い売掛金から充当する。
+    /// 開始残高は切替日の月に発生したものとして扱う（本当の発生月は分からないため）。
     /// </summary>
     /// <param name="month">対象の月の初日。</param>
     /// <param name="end">月末。</param>
@@ -107,10 +109,66 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
                 Debit = g.Sum(l => l.Debit), Credit = g.Sum(l => l.Credit),
             }).ToListAsync(ct);
 
-        return totals.GroupBy(t => t.CustomerId).ToDictionary(
-            g => g.Key,
-            g => ReceivableAging.Allocate(
-                g.Sum(t => t.Debit - t.Credit),
-                g.GroupBy(t => ReceivableAging.MonthsBefore(month, t.Year, t.Month)).ToDictionary(d => d.Key, d => d.Sum(t => t.Debit))));
+        var debits = new Dictionary<(int CustomerId, int Year, int Month), decimal>();
+        var credits = new Dictionary<int, decimal>();
+        void AddDebit(int customerId, int year, int monthNumber, decimal amount)
+            => debits[(customerId, year, monthNumber)] = debits.GetValueOrDefault((customerId, year, monthNumber)) + amount;
+
+        foreach (var t in totals)
+        {
+            AddDebit(t.CustomerId, t.Year, t.Month, t.Debit);
+            credits[t.CustomerId] = credits.GetValueOrDefault(t.CustomerId) + t.Credit;
+        }
+
+        // 売上の赤伝の借方（マイナス）を、元の伝票の月へ付け替える。
+        foreach (var reversal in await ReversalLinesAsync(receivableId, end, ct))
+        {
+            AddDebit(reversal.CustomerId, reversal.EntryDate.Year, reversal.EntryDate.Month, -reversal.Debit);
+            AddDebit(reversal.CustomerId, reversal.OriginalDate.Year, reversal.OriginalDate.Month, reversal.Debit);
+        }
+
+        var byCustomer = debits.ToLookup(d => d.Key.CustomerId);
+        return byCustomer.Select(g => g.Key).Concat(credits.Keys).Distinct().ToDictionary(
+            id => id,
+            id => ReceivableAging.Allocate(
+                credits.GetValueOrDefault(id),
+                byCustomer[id].GroupBy(d => ReceivableAging.MonthsBefore(month, d.Key.Year, d.Key.Month))
+                    .ToDictionary(m => m.Key, m => m.Sum(d => d.Value))));
     }
+
+    /// <summary>月末までの売上の赤伝の、売掛金の行を、元の伝票の日付と合わせて返す。</summary>
+    /// <param name="receivableId">売掛金の勘定科目の Id。</param>
+    /// <param name="end">月末。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>赤伝の行。</returns>
+    private async Task<List<ReversalLine>> ReversalLinesAsync(int receivableId, DateOnly end, CancellationToken ct)
+    {
+        var originals = await (
+            from red in db.SalesSlips
+            where red.ReversalOfId != null && red.JournalEntryId != null
+            join original in db.SalesSlips on red.ReversalOfId equals original.Id
+            where original.SalesDate != null
+            select new { EntryId = red.JournalEntryId!.Value, OriginalDate = original.SalesDate!.Value }).ToListAsync(ct);
+        if (originals.Count == 0)
+        {
+            return [];
+        }
+
+        var originalDates = originals.ToDictionary(o => o.EntryId, o => o.OriginalDate);
+        var entryIds = originalDates.Keys.ToList();
+        var lines = await (
+            from entry in db.JournalEntries
+            where entryIds.Contains(entry.Id) && entry.EntryDate <= end
+            from line in entry.Lines
+            where line.AccountId == receivableId && line.CustomerId != null
+            select new { entry.Id, entry.EntryDate, CustomerId = line.CustomerId!.Value, line.Debit }).ToListAsync(ct);
+        return lines.Select(l => new ReversalLine(l.CustomerId, l.EntryDate, originalDates[l.Id], l.Debit)).ToList();
+    }
+
+    /// <summary>売上の赤伝の、売掛金の行。</summary>
+    /// <param name="CustomerId">請求先の Id。</param>
+    /// <param name="EntryDate">赤伝の仕訳の日付。</param>
+    /// <param name="OriginalDate">元の伝票の売上日。</param>
+    /// <param name="Debit">借方（赤伝なのでマイナス）。</param>
+    private sealed record ReversalLine(int CustomerId, DateOnly EntryDate, DateOnly OriginalDate, decimal Debit);
 }

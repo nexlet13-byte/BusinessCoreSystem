@@ -36,13 +36,14 @@ public class ReceivableAgingTests(BusinessCoreWebFactory factory) : IClassFixtur
         return customer.Id;
     }
 
-    /// <summary>10%の直接売上を登録する。</summary>
-    private async Task SaleAsync(int customerId, DateOnly date, decimal price)
+    /// <summary>10%の直接売上を登録する（返品は金額がマイナスになる）。伝票の Id を返す。</summary>
+    private async Task<int> SaleAsync(int customerId, DateOnly date, decimal price, bool isReturn = false)
     {
         var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var behavior = isReturn ? LineBehavior.Return : LineBehavior.Normal;
         var categoryId = await DbAsync(db => db.LineCategories
-            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
-        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().CreateDirectAsync(new DirectSaleInput
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+        return await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().CreateDirectAsync(new DirectSaleInput
         {
             CustomerId = customerId,
             SalesDate = date,
@@ -160,6 +161,68 @@ public class ReceivableAgingTests(BusinessCoreWebFactory factory) : IClassFixtur
             return 0;
         });
         Assert.True((await ModelAsync("T-RA06", new(2027, 2, 1))).IsEmpty);
+    }
+
+    [Fact]
+    public async Task 返品は古い売掛金から充当して当月の列をマイナスにしない()
+    {
+        var customerId = await CustomerAsync("T-RA10");
+        await SaleAsync(customerId, new(2027, 1, 10), 1_000);
+        await SaleAsync(customerId, new(2027, 3, 5), 300, isReturn: true);
+
+        // 3月末：1月の売上1,100から、返品330が充当される。
+        Assert.Equal(new AgingBuckets(TwoMonths: 770), await AgingAsync("T-RA10", 2027, 3));
+    }
+
+    [Fact]
+    public async Task 古い月の売上を取り消すと元の月から引かれ取消した月の売上は残る()
+    {
+        var customerId = await CustomerAsync("T-RA11");
+        var january = await SaleAsync(customerId, new(2027, 1, 10), 1_000);
+        await SaleAsync(customerId, new(2027, 3, 5), 500);
+        var rowVersion = await DbAsync(db => db.SalesSlips.Where(s => s.Id == january).Select(s => s.RowVersion).SingleAsync());
+        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>()
+            .ReverseAsync(january, new(2027, 3, 6), Convert.ToBase64String(rowVersion)));
+
+        // 1月の売上は赤伝で消え、3月の売上550だけが残る（当月）。
+        Assert.Equal(new AgingBuckets(Current: 550), await AgingAsync("T-RA11", 2027, 3));
+        // 2月末の時点では、まだ1月の売上が残っている。
+        Assert.Equal(new AgingBuckets(OneMonth: 1_100), await AgingAsync("T-RA11", 2027, 2));
+    }
+
+    [Fact]
+    public async Task 取り消した開始残高は同じ日付の赤仕訳で打ち消し合い後の売上に影響しない()
+    {
+        var customerId = await CustomerAsync("T-RA12");
+        var id = await WithAsync(sp => sp.GetRequiredService<OpeningBalanceService>().CreateAsync(new OpeningBalanceInput
+        {
+            CustomerId = customerId, ClosingDate = new(2026, 12, 31), CutoverDate = new(2026, 12, 31),
+            BillingBalance = 5_000, MonthEndBalance = 5_000,
+        }));
+        await SaleAsync(customerId, new(2027, 1, 20), 1_000);
+        var rowVersion = await DbAsync(db => db.OpeningBalances.Where(o => o.Id == id).Select(o => o.RowVersion).SingleAsync());
+        await WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<OpeningBalanceService>().CancelAsync(id, Convert.ToBase64String(rowVersion));
+            return 0;
+        });
+
+        // 取消は開始残高と同じ日付の赤仕訳なので打ち消し合い、1月の売上だけが残る。
+        Assert.Equal(new AgingBuckets(Current: 1_100), await AgingAsync("T-RA12", 2027, 1));
+    }
+
+    [Fact]
+    public async Task 後の月に取り消した入金は充当されなかったものとして扱う()
+    {
+        var customerId = await CustomerAsync("T-RA13");
+        await SaleAsync(customerId, new(2027, 1, 5), 1_000);
+        await SaleAsync(customerId, new(2027, 2, 5), 2_000);
+        var receiptId = await ReceiptAsync(customerId, new(2027, 2, 20), 1_100);
+        var rowVersion = await DbAsync(db => db.Receipts.Where(r => r.Id == receiptId).Select(r => r.RowVersion).SingleAsync());
+        await WithAsync(sp => sp.GetRequiredService<ReceiptService>()
+            .ReverseAsync(receiptId, new(2027, 4, 5), Convert.ToBase64String(rowVersion)));
+
+        Assert.Equal(new AgingBuckets(Current: 0, OneMonth: 0, TwoMonths: 2_200, ThreeMonthsOrMore: 1_100), await AgingAsync("T-RA13", 2027, 4));
     }
 
     [Fact]

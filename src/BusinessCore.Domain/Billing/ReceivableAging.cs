@@ -45,15 +45,19 @@ public static class ReceivableAging
 
     /// <summary>
     /// 残高を、新しい月の発生分から順に割り当てる。
-    /// 入金や赤伝（貸方）は古い分から充当されるので、残るのは新しい月の借方（売上や開始残高）になる。
+    /// 入金や返品（貸方・マイナスの借方）は古い分から充当されるので、残るのは新しい月の借方（売上や開始残高）になる。
+    /// 月の借方がマイナスになる月（返品など）は、その分を貸方に加えて、古い分から充当する。
     /// 残高が0以下（前受・過入金）のときは、当月の列にそのまま入れる。
     /// </summary>
-    /// <param name="balance">月末の売掛金の残高（借方の合計 − 貸方の合計）。</param>
-    /// <param name="debitsByMonthsBefore">月ごとの借方の合計。キーは対象の月の何か月前か（0以上）。</param>
+    /// <param name="credits">貸方の合計（入金など）。</param>
+    /// <param name="netDebitsByMonthsBefore">月ごとの借方の差引き。キーは対象の月の何か月前か（0以上）。同じ月の取消はここで打ち消し合っている。</param>
     /// <returns>発生月で分けた金額。</returns>
-    public static AgingBuckets Allocate(decimal balance, IReadOnlyDictionary<int, decimal> debitsByMonthsBefore)
+    public static AgingBuckets Allocate(decimal credits, IReadOnlyDictionary<int, decimal> netDebitsByMonthsBefore)
     {
-        ArgumentNullException.ThrowIfNull(debitsByMonthsBefore);
+        ArgumentNullException.ThrowIfNull(netDebitsByMonthsBefore);
+        var debits = netDebitsByMonthsBefore.ToDictionary(d => d.Key, d => Math.Max(d.Value, 0));
+        var totalCredits = credits + netDebitsByMonthsBefore.Values.Where(v => v < 0).Sum(v => -v);
+        var balance = debits.Values.Sum() - totalCredits;
         if (balance <= 0)
         {
             return new AgingBuckets(Current: balance);
@@ -65,8 +69,8 @@ public static class ReceivableAging
         {
             // 最後の区分は、3か月以上前をまとめる。
             var debit = bucket < BucketCount - 1
-                ? debitsByMonthsBefore.GetValueOrDefault(bucket)
-                : debitsByMonthsBefore.Where(d => d.Key >= bucket).Sum(d => d.Value);
+                ? debits.GetValueOrDefault(bucket)
+                : debits.Where(d => d.Key >= bucket).Sum(d => d.Value);
             buckets[bucket] = Math.Min(remaining, debit);
             remaining -= buckets[bucket];
         }

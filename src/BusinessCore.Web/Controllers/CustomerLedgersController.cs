@@ -33,8 +33,8 @@ public sealed class CustomerLedgersController(
         ViewBag.Input = input;
         ViewBag.Targets = await lookup.TargetFieldsAsync(input.StaffCode, input.CustomerCodeFrom, input.CustomerCodeTo, ct, "得意先");
 
-        CustomerLedgerModel? model = null;
-        await TryExecuteAsync(async () => model = await service.BuildAsync(Query(input), ct));
+        CustomerLedgerScreen? model = null;
+        await TryExecuteAsync(async () => model = await service.BuildScreenAsync(Query(input), input.Show, ct));
         return View(model);
     }
 
