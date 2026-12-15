@@ -275,11 +275,5 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>貸倒引当金の残高。</returns>
     private async Task<decimal> BalanceAsync(DateOnly asOf, CancellationToken ct)
-        => await (
-            from entry in db.JournalEntries
-            where entry.EntryDate <= asOf
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts
-            select line.Credit - line.Debit).SumAsync(ct);
+        => await AllowanceBalance.AsOfAsync(db, asOf, ct);
 }

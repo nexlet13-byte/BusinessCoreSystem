@@ -188,11 +188,15 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             .ToList();
 
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+        // 貸倒れがあるときだけ、取り崩せる貸倒引当金の残高を読む。
+        var allowanceBalance = specs.Any(s => s.Behavior == LineBehavior.BadDebt)
+            ? await AllowanceBalance.AsOfAsync(db, date, ct)
+            : 0m;
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
         var receipt = Receipt.Register(
             await numbers.NextAsync(DocumentType.Receipt, ct), customer.Id, date, specs, input.Note,
-            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts)));
+            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, allowanceBalance)));
 
         db.Receipts.Add(receipt);
         submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);
@@ -245,15 +249,30 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// <summary>
     /// 入金の仕訳。借方は明細の区分ごとの科目、貸方は売掛金。
     /// 値引きと売上割引は、含まれる消費税を仮受消費税の戻しに分ける。多く受け取った入金差額は雑収入にする。
+    /// 貸倒れは、税抜額を貸倒引当金の残高まで取り崩し、足りない分を貸倒損失にする。
     /// </summary>
     /// <param name="receipt">入金。</param>
     /// <param name="accounts">勘定科目コードと Id。</param>
+    /// <param name="allowanceBalance">入金日までの貸倒引当金の残高（貸倒れの取崩しに使える額）。</param>
     /// <returns>仕訳の行。</returns>
-    private static List<JournalLine> JournalLines(Receipt receipt, Dictionary<string, int> accounts)
+    private static List<JournalLine> JournalLines(Receipt receipt, Dictionary<string, int> accounts, decimal allowanceBalance)
     {
         var lines = new List<JournalLine>();
+        var remainingAllowance = Math.Max(allowanceBalance, 0m);
         foreach (var line in receipt.Lines.OrderBy(l => l.LineNo))
         {
+            if (line.Behavior == LineBehavior.BadDebt)
+            {
+                // 貸倒れの税抜額を、引当金の残高まで取り崩す。複数の明細があっても、合計が残高を超えない。
+                var excludingTax = line.Amount - line.TaxAmount;
+                var fromAllowance = Math.Min(excludingTax, remainingAllowance);
+                remainingAllowance -= fromAllowance;
+                AddDebit(lines, accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], fromAllowance);
+                AddDebit(lines, accounts[SystemAccountCodes.BadDebtLoss], excludingTax - fromAllowance);
+                AddDebit(lines, accounts[SystemAccountCodes.ProvisionalTaxReceived], line.TaxAmount);
+                continue;
+            }
+
             if (line.Behavior == LineBehavior.Difference && line.Amount < 0)
             {
                 lines.Add(JournalLine.OfCredit(accounts[SystemAccountCodes.MiscellaneousIncome], -line.Amount));
@@ -266,6 +285,18 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
 
         lines.Add(JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], receipt.Total, receipt.CustomerId));
         return lines;
+    }
+
+    /// <summary>金額があるときだけ、借方の行を足す。</summary>
+    /// <param name="lines">仕訳の行。</param>
+    /// <param name="accountId">勘定科目の Id。</param>
+    /// <param name="amount">金額。</param>
+    private static void AddDebit(List<JournalLine> lines, int accountId, decimal amount)
+    {
+        if (amount > 0)
+        {
+            lines.Add(JournalLine.OfDebit(accountId, amount));
+        }
     }
 
     /// <summary>区分の扱いから、借方の勘定科目を決める。</summary>

@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>貸倒引当金の設定（差額補充法）の、必要額・仕訳・取消の確認。</summary>
-public class AllowanceProvisionTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public partial class AllowanceProvisionTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
 {
     private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
     {

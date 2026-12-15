@@ -102,6 +102,10 @@ public enum LineBehavior
     /// <summary>前受金の充当。</summary>
     [Display(Name = "入金：前受金の充当")]
     AdvanceApplied = 21,
+
+    /// <summary>貸倒れ（貸倒引当金を取り崩し、足りない分は貸倒損失。消費税も戻す）。</summary>
+    [Display(Name = "入金：貸倒れ（引当金を取崩し、消費税も戻す）")]
+    BadDebt = 22,
 }
 
 /// <summary>区分の扱いの判定。</summary>
@@ -127,7 +131,8 @@ public static class LineBehaviorExtensions
     /// <summary>金額に消費税が含まれ、仮受消費税を戻す入金の扱い。</summary>
     /// <param name="behavior">区分の扱い。</param>
     /// <returns>消費税を含む扱いなら true。</returns>
-    public static bool HasTax(this LineBehavior behavior) => behavior is LineBehavior.ReceiptDiscount or LineBehavior.CashDiscount;
+    public static bool HasTax(this LineBehavior behavior)
+        => behavior is LineBehavior.ReceiptDiscount or LineBehavior.CashDiscount or LineBehavior.BadDebt;
 
     /// <summary>金額がマイナスになる扱い。数量と単価はプラスで入力する。</summary>
     /// <param name="behavior">区分の扱い。</param>

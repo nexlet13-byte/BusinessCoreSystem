@@ -33,6 +33,8 @@ public static class SystemAccountCodes
     public const string CostOfSales = "5110";
     /// <summary>仕入。</summary>
     public const string Purchases = "5120";
+    /// <summary>貸倒損失（貸倒引当金で足りない貸倒れ）。</summary>
+    public const string BadDebtLoss = "5320";
     /// <summary>支払手数料（振込手数料）。</summary>
     public const string BankCharges = "5410";
     /// <summary>売上割引。</summary>
