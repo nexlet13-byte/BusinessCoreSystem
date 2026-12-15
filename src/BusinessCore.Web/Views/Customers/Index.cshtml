@@ -22,6 +22,7 @@
             <tr>
                 <th>コード</th>
                 <th>得意先名</th>
+                <th>営業担当者</th>
                 <th>電話番号</th>
                 <th>締日</th>
                 <th>計上基準</th>
@@ -35,6 +36,7 @@
                 <tr class="@(c.IsActive ? "" : "text-muted")">
                     <td class="font-monospace">@c.Code</td>
                     <td>@c.Name</td>
+                    <td>@c.StaffName</td>
                     <td>@c.Phone</td>
                     <td>@c.ClosingDayLabel</td>
                     <td>@c.RevenueRecognitionBasis.DisplayName()</td>
@@ -53,7 +55,7 @@
             }
             @if (Model.Items.Count == 0)
             {
-                <tr><td colspan="7" class="text-center text-muted py-4">該当する得意先はありません。</td></tr>
+                <tr><td colspan="8" class="text-center text-muted py-4">該当する得意先はありません。</td></tr>
             }
         </tbody>
     </table>

@@ -16,6 +16,7 @@ erDiagram
     Departments ||--o{ DepartmentAccessRules : "部署の標準の権限"
     Employees ||--o{ EmployeeAccessRules : "社員ごとの上書き"
     Departments |o--o{ SalesOrders : "受注時点の部署"
+    Employees |o--o{ Customers : "営業担当"
     Employees |o--o{ SalesOrders : "担当"
     SalesOrders ||--|{ SalesOrderLines : "明細"
     SalesOrders ||--o{ SalesOrderTaxAdjustments : "消費税の手入力"
@@ -174,6 +175,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | PaymentDaysAfter | int |  |  | 締日からの日数 |
 | PaymentTerm | int |  |  | 入金予定の決め方（1=月と日、2=締日からの日数） |
 | HolidayAdjustment | int | ○ |  | 入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない、null=会社の設定） |
+| StaffEmployeeId | int | ○ | FK → Employees | 営業担当者（null=担当者なし） |
 
 一意制約：(Code)
 

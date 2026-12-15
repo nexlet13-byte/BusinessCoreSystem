@@ -349,6 +349,20 @@ window.MasterLookup = (function ($) {
     }
   });
 
+  // Enter で項目を移動しない登録フォーム（得意先など）では、コード欄の Enter で送信せず、マスタを取得する。
+  // 送信すると、コードから Id を取得する前に、未選択のまま保存されてしまう。
+  $(document).on("keydown", ".js-lookup-code", function (event) {
+    var $form = $(this).closest("form");
+    if (event.key !== "Enter" || $form.attr("method") !== "post" || $form.is("[data-enter-nav]")) {
+      return;
+    }
+    event.preventDefault();
+    var $field = $(this).closest(".js-lookup");
+    if (!isFree($field)) {
+      resolve($field);
+    }
+  });
+
   // 打ち直し中は、前に選んだ Id が残ったまま送信されないようにする。
   $(document).on("input", ".js-lookup-code", function () {
     var $field = $(this).closest(".js-lookup");

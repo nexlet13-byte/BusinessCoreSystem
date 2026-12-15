@@ -9,6 +9,22 @@ public sealed class LookupModalTests(BrowserAppFixture app)
     private static ILocator Modal(IPage page) => page.Locator("#lookupModal");
 
     [Fact]
+    public async Task 得意先の画面ではコード欄のEnterで保存せずに担当者を取得する()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Customers/Create");
+        await page.Locator("#Code").FillAsync("T-ENTER");
+        await page.Locator("#Name").FillAsync("Enter の確認");
+
+        await page.Locator(".js-staff .js-lookup-code").FillAsync("E002");
+        await page.Locator(".js-staff .js-lookup-code").PressAsync("Enter");
+
+        await Assertions.Expect(page.Locator(".js-staff .js-lookup-name")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(page.Locator("#StaffEmployeeId")).Not.ToHaveValueAsync(string.Empty);
+        Assert.EndsWith("/Customers/Create", page.Url, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 虫眼鏡で得意先を探して選べる()
     {
         var page = await app.OpenAsAsync();

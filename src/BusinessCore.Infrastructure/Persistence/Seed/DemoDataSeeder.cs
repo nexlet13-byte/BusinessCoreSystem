@@ -106,7 +106,17 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                 await db.SaveChangesAsync(ct);
             }
 
-            foreach (var c in await db.Customers.ToListAsync(ct))
+            // 担当者別の帳票を確かめられるように、得意先の営業担当者をコード順に2人へ振り分ける。
+            var staffIds = await db.Employees.Where(e => e.Code == "E002" || e.Code == "E004")
+                .OrderBy(e => e.Code).Select(e => e.Id).ToListAsync(ct);
+            var allCustomers = await db.Customers.OrderBy(c => c.Code).ToListAsync(ct);
+            for (var i = 0; i < allCustomers.Count && staffIds.Count > 0; i++)
+            {
+                allCustomers[i].StaffEmployeeId ??= staffIds[i % staffIds.Count];
+            }
+
+            await db.SaveChangesAsync(ct);
+            foreach (var c in allCustomers)
             {
                 _customers[c.Code] = c.Id;
             }
