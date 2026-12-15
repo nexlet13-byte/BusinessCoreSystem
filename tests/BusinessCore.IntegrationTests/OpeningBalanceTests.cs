@@ -367,27 +367,22 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
     }
 
     [Fact]
-    public async Task 締めるまで請求先は変えられず付け替えても切替日以前の売上は登録できない()
+    public async Task 請求先を付けた後も得意先の切替日以前の売上は登録できない()
     {
         var parent = await CustomerAsync("T-OB10");
         var child = await CustomerAsync("T-OB11");
         await RegisterAsync(child, 700, 0, 700);
-        Task<int> ChangeAsync(int? billingId) => WithAsync(async sp =>
+        await WithAsync(async sp =>
         {
             var service = sp.GetRequiredService<CustomerService>();
             var input = await service.GetForEditAsync(child);
-            input.BillingCustomerId = billingId;
+            input.BillingCustomerId = parent;
             await service.UpdateAsync(child, input);
             return 0;
         });
 
-        var ex = await Assert.ThrowsAsync<DomainException>(() => ChangeAsync(parent));
-        Assert.Contains("請求先は変更できません", ex.Message, StringComparison.Ordinal);
-
-        // 締めた後は変更できる。得意先の開始残高は、請求先を付けた後も切替日以前の売上を止める。
-        await CloseAsync(FirstClosing, child);
-        await ChangeAsync(parent);
         await Assert.ThrowsAsync<DomainException>(() => SaleAsync(child, Cutover));
+        await SaleAsync(child, Cutover.AddDays(1));
     }
 
     [Fact]

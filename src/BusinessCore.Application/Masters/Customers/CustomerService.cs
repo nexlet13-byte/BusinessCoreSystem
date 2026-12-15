@@ -1,7 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Domain.Accounting;
-using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -147,7 +146,6 @@ public sealed class CustomerService(IAppDbContext db)
             ?? throw NotFoundException.For<Customer>(id);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: id, ct);
         await EnsureBillingCustomerAsync(input.BillingCustomerId, customer, ct);
-        await EnsureNotMigratingAsync(input.BillingCustomerId, customer, ct);
 
         input.ApplyTo(customer);
         if (input.RowVersion is not null)
@@ -196,31 +194,6 @@ public sealed class CustomerService(IAppDbContext db)
         if (customer.Id != 0 && await db.Customers.AnyAsync(c => c.BillingCustomerId == customer.Id, ct))
         {
             throw new DomainException("この得意先はほかの得意先の請求先になっているため、請求先を指定できません。");
-        }
-    }
-
-    /// <summary>
-    /// 開始残高をまだ締めに使っていない間は、関係する請求先を付け替えない
-    /// （付け替えると、切替日以前の売上を重ねて登録できてしまう）。
-    /// </summary>
-    /// <param name="billingId">指定した請求先の Id。</param>
-    /// <param name="customer">対象の得意先（変更前）。</param>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>非同期の処理。</returns>
-    private async Task EnsureNotMigratingAsync(int? billingId, Customer customer, CancellationToken ct)
-    {
-        if (billingId == customer.BillingCustomerId)
-        {
-            return;
-        }
-
-        int?[] related = [customer.Id, customer.BillingCustomerId, billingId];
-        if (await db.OpeningBalances.AnyAsync(
-            o => related.Contains(o.CustomerId) && o.Status == OpeningBalanceStatus.Active
-                && !db.Invoices.Any(i => i.CustomerId == o.CustomerId && i.Status == InvoiceStatus.Issued),
-            ct))
-        {
-            throw new DomainException("開始残高を最初の締めに使うまで、請求先は変更できません。先に締めるか、開始残高を取り消してください。");
         }
     }
 
