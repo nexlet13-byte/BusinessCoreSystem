@@ -1,0 +1,149 @@
+@using BusinessCore.Application.Reports
+@model InvoiceSummaryModel?
+@{
+    ViewData["Title"] = "請求一覧表";
+    var input = (InvoiceSummaryInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var condition = new Dictionary<string, string?>
+    {
+        ["from"] = input.From,
+        ["to"] = input.To,
+        ["staffCode"] = input.StaffCode,
+        ["customerCodeFrom"] = input.CustomerCodeFrom,
+        ["customerCodeTo"] = input.CustomerCodeTo,
+        ["subtotals"] = input.Subtotals ? "true" : "false",
+        ["excludeZero"] = input.ExcludeZero ? "true" : "false",
+    };
+}
+
+<h1 class="h3 mb-1">請求一覧表</h1>
+<p class="text-muted small mb-3">締日が指定の範囲の請求書を、請求先ごとに締めた順に表示します。小計と合計の「前回請求額」は請求先の最初の請求書、「今回請求額」は最後の請求書の分です。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">締日（開始）</label>
+        <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">締日（終了）</label>
+        <input type="date" id="to" name="to" value="@input.To" class="form-control" required />
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-auto">
+        <div class="form-check">
+            <input type="checkbox" id="subtotals" name="subtotals" value="true" class="form-check-input" checked="@input.Subtotals" />
+            <label class="form-check-label" for="subtotals">担当者ごとに小計</label>
+        </div>
+        <div class="form-check">
+            <input type="checkbox" id="excludeZero" name="excludeZero" value="true" class="form-check-input" checked="@input.ExcludeZero" />
+            <label class="form-check-label" for="excludeZero">今回請求額が0円以下の請求先を除く</label>
+        </div>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">締日 @Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")</h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="invoiceSummary">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>請求先</th>
+                    <th>締日</th>
+                    <th>請求番号</th>
+                    <th class="text-end">前回請求額</th>
+                    <th class="text-end">入金額</th>
+                    <th class="text-end">繰越額</th>
+                    <th class="text-end">売上（税抜）</th>
+                    <th class="text-end">消費税</th>
+                    <th class="text-end">今回請求額</th>
+                    <th class="text-end">入金予定日</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var group in Model.Groups)
+                {
+                    if (group.Label is not null)
+                    {
+                        <tr class="table-secondary"><th colspan="10">担当者：@group.Label</th></tr>
+                    }
+
+                    foreach (var row in group.Rows)
+                    {
+                        <tr>
+                            <td><span class="font-monospace">@row.CustomerCode</span> @row.CustomerName</td>
+                            <td>@row.ClosingDate.ToString("yyyy/MM/dd")</td>
+                            <td><a class="font-monospace" asp-controller="Invoices" asp-action="Details" asp-route-id="@row.InvoiceId">@row.InvoiceNumber</a></td>
+                            <td class="text-end">@row.Previous.ToString("N0")</td>
+                            <td class="text-end">@row.Receipts.ToString("N0")</td>
+                            <td class="text-end">@row.CarriedOver.ToString("N0")</td>
+                            <td class="text-end">@(row.MigrationSales != 0 ? "※" : "")@row.Sales.ToString("N0")</td>
+                            <td class="text-end">@row.Tax.ToString("N0")</td>
+                            <td class="text-end">@row.Billed.ToString("N0")</td>
+                            <td class="text-end">@row.DueDate.ToString("yyyy/MM/dd")</td>
+                        </tr>
+                    }
+
+                    if (group.Label is not null)
+                    {
+                        <tr class="fw-semibold">
+                            <td colspan="3">小計</td>
+                            @{ Cells(group.Subtotal); }
+                        </tr>
+                    }
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">この条件の請求書はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td colspan="3">合計</td>
+                        @{ Cells(Model.Total); }
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+
+    if (Model.HasMigration)
+    {
+        <p class="small text-muted">※ 開始残高の移行前の売上（税込）を含みます。</p>
+    }
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}
+
+@{
+    // 小計・合計の金額の列を描く。
+    void Cells(InvoiceSummaryAmounts a)
+    {
+        <td class="text-end">@a.Previous.ToString("N0")</td>
+        <td class="text-end">@a.Receipts.ToString("N0")</td>
+        <td class="text-end">@a.CarriedOver.ToString("N0")</td>
+        <td class="text-end">@a.Sales.ToString("N0")</td>
+        <td class="text-end">@a.Tax.ToString("N0")</td>
+        <td class="text-end">@a.Billed.ToString("N0")</td>
+        <td></td>
+    }
+}
