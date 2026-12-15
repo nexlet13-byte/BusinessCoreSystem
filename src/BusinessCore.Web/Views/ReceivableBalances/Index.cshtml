@@ -1,0 +1,166 @@
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Application.Reports
+@model ReceivableBalanceModel?
+@{
+    ViewData["Title"] = "売掛金残高一覧表";
+    var month = (string)ViewBag.Month;
+    var subtotals = (bool)ViewBag.Subtotals;
+    var staffCode = (string?)ViewBag.StaffCode;
+    var codeFrom = (string?)ViewBag.CustomerCodeFrom;
+    var codeTo = (string?)ViewBag.CustomerCodeTo;
+    var staffField = new LookupFieldViewModel("担当者", (LookupItem?)ViewBag.Staff, InputName: "staffCode", Value: staffCode);
+    var fromField = new LookupFieldViewModel("請求先（開始）", (LookupItem?)ViewBag.CustomerFrom, InputName: "customerCodeFrom", Value: codeFrom);
+    var toField = new LookupFieldViewModel("請求先（終了）", (LookupItem?)ViewBag.CustomerTo, InputName: "customerCodeTo", Value: codeTo);
+    var condition = new Dictionary<string, string?>
+    {
+        ["month"] = month,
+        ["staffCode"] = staffCode,
+        ["customerCodeFrom"] = codeFrom,
+        ["customerCodeTo"] = codeTo,
+        ["subtotals"] = subtotals ? "true" : "false",
+    };
+
+    // 入金の内訳は、0を空欄にして、使った区分が目に付くようにする。
+    string Blank(decimal value) => value == 0 ? "" : value.ToString("N0");
+}
+
+<h1 class="h3 mb-1">売掛金残高一覧表</h1>
+<p class="text-muted small mb-3">請求先ごとの、月の売掛金の動きです。「うち未請求」は、月末残高のうち、月末までの締日の請求書に載せていない売上（税込）です。担当者は、今の得意先マスタの設定です。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="month">年月</label>
+        <input type="month" id="month" name="month" value="@month" class="form-control" required />
+    </div>
+    <div class="col-lg-3">
+        <span class="form-label small mb-1 d-block">担当者（任意）</span>
+        <div class="js-lookup js-staff" data-type="employee" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@staffField.Selected?.Id" />
+            <partial name="_LookupField" model="staffField" />
+        </div>
+    </div>
+    <div class="col-lg-3">
+        <span class="form-label small mb-1 d-block">請求先コード（開始）</span>
+        <div class="js-lookup js-customer-from" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@fromField.Selected?.Id" />
+            <partial name="_LookupField" model="fromField" />
+        </div>
+    </div>
+    <div class="col-lg-3">
+        <span class="form-label small mb-1 d-block">請求先コード（終了）</span>
+        <div class="js-lookup js-customer-to" data-type="customer" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@toField.Selected?.Id" />
+            <partial name="_LookupField" model="toField" />
+        </div>
+    </div>
+    <div class="col-auto">
+        <div class="form-check mb-2">
+            <input type="checkbox" id="subtotals" name="subtotals" value="true" class="form-check-input" checked="@subtotals" />
+            <label class="form-check-label" for="subtotals">担当者ごとに小計</label>
+        </div>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">@Model.Month.ToString("yyyy年M月")分</h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="receivableBalances">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th rowspan="2">請求先</th>
+                    <th rowspan="2" class="text-end">前月末残高</th>
+                    <th rowspan="2" class="text-end">当月売上<br />（税抜）</th>
+                    <th rowspan="2" class="text-end">消費税</th>
+                    <th colspan="6" class="text-center">当月入金の内訳</th>
+                    <th rowspan="2" class="text-end">入金計</th>
+                    <th rowspan="2" class="text-end">当月末残高</th>
+                    <th rowspan="2" class="text-end">うち未請求</th>
+                </tr>
+                <tr>
+                    <th class="text-end">現金・振込</th>
+                    <th class="text-end">手形・電債</th>
+                    <th class="text-end">相殺</th>
+                    <th class="text-end">手数料</th>
+                    <th class="text-end">値引・割引</th>
+                    <th class="text-end">その他</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var group in Model.Groups)
+                {
+                    if (group.Label is not null)
+                    {
+                        <tr class="table-secondary"><th colspan="13">担当者：@group.Label</th></tr>
+                    }
+
+                    foreach (var row in group.Rows)
+                    {
+                        <tr>
+                            <td><span class="font-monospace">@row.CustomerCode</span> @row.CustomerName</td>
+                            @{ Cells(row.Amounts); }
+                        </tr>
+                    }
+
+                    if (group.Label is not null)
+                    {
+                        <tr class="fw-semibold">
+                            <td>小計</td>
+                            @{ Cells(group.Subtotal); }
+                        </tr>
+                    }
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="13" class="text-center text-muted py-4">この条件の売掛金はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td>合計</td>
+                        @{ Cells(Model.Total); }
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}
+
+@{
+    // 金額の列を1行分描く。
+    void Cells(ReceivableAmounts a)
+    {
+        <td class="text-end">@a.Previous.ToString("N0")</td>
+        <td class="text-end">@a.Sales.ToString("N0")</td>
+        <td class="text-end">@a.Tax.ToString("N0")</td>
+        <td class="text-end">@Blank(a.CashReceipts)</td>
+        <td class="text-end">@Blank(a.NoteReceipts)</td>
+        <td class="text-end">@Blank(a.OffsetReceipts)</td>
+        <td class="text-end">@Blank(a.FeeReceipts)</td>
+        <td class="text-end">@Blank(a.DiscountReceipts)</td>
+        <td class="text-end">@Blank(a.OtherReceipts)</td>
+        <td class="text-end">@a.ReceiptTotal.ToString("N0")</td>
+        <td class="text-end">@a.Balance.ToString("N0")</td>
+        <td class="text-end">@a.Unbilled.ToString("N0")</td>
+    }
+}

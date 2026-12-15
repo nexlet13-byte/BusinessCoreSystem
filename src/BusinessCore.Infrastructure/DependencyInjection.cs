@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddSingleton<IPostalAddressLookup, PostalAddressLookup>();
         services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();
         services.AddSingleton<IInvoiceRenderer, InvoiceRenderer>();
+        services.AddSingleton<IReceivableBalanceRenderer, ReceivableBalanceRenderer>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>
