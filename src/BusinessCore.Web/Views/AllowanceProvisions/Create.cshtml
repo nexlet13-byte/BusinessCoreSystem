@@ -16,7 +16,7 @@
     <div class="row g-3 mb-3">
         <div class="col-md-3">
             <label asp-for="AsOfDate" class="form-label required"></label>
-            <input asp-for="AsOfDate" class="form-control" />
+            <input asp-for="AsOfDate" class="form-control" readonly="@(preview is not null)" />
             <span asp-validation-for="AsOfDate" class="text-danger small"></span>
         </div>
     </div>
@@ -24,7 +24,7 @@
         <div class="col-md-3">
             <label asp-for="RateCurrent" class="form-label required"></label>
             <div class="input-group">
-                <input asp-for="RateCurrent" type="text" inputmode="decimal" class="form-control text-end" />
+                <input asp-for="RateCurrent" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
                 <span class="input-group-text">%</span>
             </div>
             <span asp-validation-for="RateCurrent" class="text-danger small"></span>
@@ -32,7 +32,7 @@
         <div class="col-md-3">
             <label asp-for="RateOneMonth" class="form-label required"></label>
             <div class="input-group">
-                <input asp-for="RateOneMonth" type="text" inputmode="decimal" class="form-control text-end" />
+                <input asp-for="RateOneMonth" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
                 <span class="input-group-text">%</span>
             </div>
             <span asp-validation-for="RateOneMonth" class="text-danger small"></span>
@@ -40,7 +40,7 @@
         <div class="col-md-3">
             <label asp-for="RateTwoMonths" class="form-label required"></label>
             <div class="input-group">
-                <input asp-for="RateTwoMonths" type="text" inputmode="decimal" class="form-control text-end" />
+                <input asp-for="RateTwoMonths" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
                 <span class="input-group-text">%</span>
             </div>
             <span asp-validation-for="RateTwoMonths" class="text-danger small"></span>
@@ -48,7 +48,7 @@
         <div class="col-md-3">
             <label asp-for="RateThreeMonthsOrMore" class="form-label required"></label>
             <div class="input-group">
-                <input asp-for="RateThreeMonthsOrMore" type="text" inputmode="decimal" class="form-control text-end" />
+                <input asp-for="RateThreeMonthsOrMore" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
                 <span class="input-group-text">%</span>
             </div>
             <span asp-validation-for="RateThreeMonthsOrMore" class="text-danger small"></span>
@@ -56,7 +56,15 @@
     </div>
 
     <div class="d-flex gap-2 mb-4">
-        <button type="submit" class="btn btn-outline-primary">計算する</button>
+        @if (preview is null)
+        {
+            <button type="submit" class="btn btn-outline-primary">計算する</button>
+        }
+        else
+        {
+            @* 計算した後は入力欄を固定する（確かめた内容と違う条件で設定されないように） *@
+            <a class="btn btn-outline-primary" asp-action="Create">条件を変えて計算し直す</a>
+        }
         <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
     </div>
 

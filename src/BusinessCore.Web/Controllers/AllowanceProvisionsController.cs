@@ -59,6 +59,13 @@ public sealed class AllowanceProvisionsController(AllowanceProvisionService serv
 
         if (confirm)
         {
+            if (expectedAdjustment is null)
+            {
+                // 計算結果を確かめずに設定させない（確認用の値が送られていない）。
+                ModelState.AddModelError(string.Empty, "先に「計算する」を押して、内容を確かめてください。");
+                return View(input);
+            }
+
             if (!await TryExecuteAsync(() => service.CreateAsync(input, expectedAdjustment, ct)))
             {
                 return View(input);

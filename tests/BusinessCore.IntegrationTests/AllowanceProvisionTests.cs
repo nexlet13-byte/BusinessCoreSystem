@@ -1,5 +1,6 @@
 using System.Net;
 using BusinessCore.Application.Billing;
+using BusinessCore.Application.Common;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
@@ -214,19 +215,108 @@ public class AllowanceProvisionTests(BusinessCoreWebFactory factory) : IClassFix
         var customerId = await CustomerAsync("T-AL05");
         await SaleAsync(customerId, new(2044, 1, 10), 10_000);
         var first = await SetAsync(Input(new(2044, 1, 31), 1, 1, 1, 1));
-        var second = await SetAsync(Input(new(2044, 2, 29), 2, 2, 2, 2));
+        int? second = null;
         try
         {
+            // 途中で失敗しても、設定が残って他のテストを巻き込まないように、取消は finally で行う。
+            second = await SetAsync(Input(new(2044, 2, 29), 2, 2, 2, 2));
             var error = await Assert.ThrowsAsync<DomainException>(() => CancelAsync(first));
             Assert.Contains("後の設定から", error.Message, StringComparison.Ordinal);
         }
         finally
         {
-            await CancelAsync(second);
+            if (second is { } secondId)
+            {
+                await CancelAsync(secondId);
+            }
+
             await CancelAsync(first);
         }
 
         await Assert.ThrowsAsync<DomainException>(() => CancelAsync(first));
+    }
+
+    [Fact]
+    public async Task 取り消した月末にもう一度設定でき設定前の残高は元に戻っている()
+    {
+        var customerId = await CustomerAsync("T-AL08");
+        await SaleAsync(customerId, new(2047, 1, 10), 10_000);
+        var asOf = new DateOnly(2047, 1, 31);
+
+        var first = await SetAsync(Input(asOf, 1, 0, 0, 0));
+        await CancelAsync(first);
+
+        // 元の仕訳と赤仕訳が打ち消し合うので、設定前の残高は0で、必要額の全額を繰り入れる。
+        var second = await SetAsync(Input(asOf, 2, 0, 0, 0));
+        try
+        {
+            var provision = await ProvisionAsync(second);
+            Assert.Equal(0, provision.BalanceBefore);
+            Assert.Equal(220, provision.Adjustment);
+            Assert.Equal(220, await AllowanceBalanceAsync(asOf));
+        }
+        finally
+        {
+            await CancelAsync(second);
+        }
+
+        Assert.Equal(0, await AllowanceBalanceAsync(asOf));
+    }
+
+    [Fact]
+    public async Task 古い行バージョンでの取消は競合にして設定を残す()
+    {
+        var customerId = await CustomerAsync("T-AL09");
+        await SaleAsync(customerId, new(2048, 1, 10), 10_000);
+        var id = await SetAsync(Input(new(2048, 1, 31), 1, 0, 0, 0));
+        try
+        {
+            await Assert.ThrowsAsync<ConcurrencyException>(() => WithAsync(async sp =>
+            {
+                await sp.GetRequiredService<AllowanceProvisionService>().CancelAsync(id, Convert.ToBase64String(new byte[8]));
+                return 0;
+            }));
+            Assert.Equal(AllowanceProvisionStatus.Active, (await ProvisionAsync(id)).Status);
+        }
+        finally
+        {
+            await CancelAsync(id);
+        }
+    }
+
+    [Fact]
+    public async Task 四か月以上前の売上も三か月以上前の区分に入る()
+    {
+        var customerId = await CustomerAsync("T-AL10");
+        var asOf = new DateOnly(2050, 5, 31);
+        // 他のテストの売上も年数が経って同じ区分に入るので、売上を足す前との差で確かめる。
+        var before = await PreviewAsync(Input(asOf, 0, 0, 0, 10));
+        await SaleAsync(customerId, new(2050, 1, 10), 10_000);
+
+        var after = await PreviewAsync(Input(asOf, 0, 0, 0, 10));
+
+        Assert.Equal(11_000, after.Targets.ThreeMonthsOrMore - before.Targets.ThreeMonthsOrMore);
+        Assert.Equal(1_100, after.Required - before.Required);
+    }
+
+    [Fact]
+    public async Task 計算せずに設定する送信は受け付けない()
+    {
+        var customerId = await CustomerAsync("T-AL11");
+        await SaleAsync(customerId, new(2049, 1, 10), 10_000);
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("admin@demo.local");
+        var (_, token) = await client.GetFormAsync("/AllowanceProvisions/Create");
+
+        // 確認用の差額（expectedAdjustment）が付いていない送信では、設定しない。
+        var response = await client.PostFormAsync("/AllowanceProvisions/Create", token, new Dictionary<string, string>
+        {
+            ["AsOfDate"] = "2049-01-31", ["RateCurrent"] = "1", ["RateOneMonth"] = "0", ["RateTwoMonths"] = "0", ["RateThreeMonthsOrMore"] = "0",
+            ["confirm"] = "true",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(await DbAsync(db => db.AllowanceProvisions.AnyAsync(p => p.AsOfDate == new DateOnly(2049, 1, 31))));
     }
 
     [Fact]

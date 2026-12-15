@@ -44,7 +44,11 @@ public sealed class AllowanceProvisionInput
     /// <summary>区分ごとの率にする。</summary>
     /// <returns>率。</returns>
     public AllowanceRates ToRates()
-        => new(RateCurrent ?? 0, RateOneMonth ?? 0, RateTwoMonths ?? 0, RateThreeMonthsOrMore ?? 0);
+        => new(
+            RateCurrent ?? throw new DomainException("当月の率を入力してください。"),
+            RateOneMonth ?? throw new DomainException("1か月前の率を入力してください。"),
+            RateTwoMonths ?? throw new DomainException("2か月前の率を入力してください。"),
+            RateThreeMonthsOrMore ?? throw new DomainException("3か月以上前の率を入力してください。"));
 }
 
 /// <summary>設定の計算結果（設定する前に画面で見せる内容）。</summary>
@@ -145,10 +149,26 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
     /// <returns>設定の Id。</returns>
     public async Task<int> CreateAsync(AllowanceProvisionInput input, decimal? expectedAdjustment = null, CancellationToken ct = default)
     {
+        // 最後の有効な設定を、計算の前に追跡付きで読んで保存の条件に入れる。
+        // 同時にその設定が取り消されたり、別の月末が設定されたりしたら、残高の前提が変わるので保存させない。
+        var latest = await db.AllowanceProvisions
+            .Where(p => p.Status == AllowanceProvisionStatus.Active)
+            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
+        if (latest is not null)
+        {
+            db.MarkModified(latest);
+        }
+
         var preview = await PreviewAsync(input, ct);
         if (expectedAdjustment is { } expected && expected != preview.Adjustment)
         {
             throw new DomainException("計算した後に、売掛金や貸倒引当金の残高、率が変わりました。もう一度「計算する」を押して、内容を確かめてください。");
+        }
+
+        if (preview.Adjustment == 0)
+        {
+            // 仕訳番号を使う前に確かめる（欠番を作らない）。
+            throw new DomainException("貸倒引当金の残高が必要額と同じなので、設定は不要です。");
         }
 
         var accounts = await db.Accounts.AsNoTracking()
@@ -185,6 +205,10 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
         {
             throw new DomainException("この月末の貸倒引当金は、他のユーザーが先に設定しました。一覧を確認してください。");
         }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ConcurrencyException("他のユーザーが先に設定か取消をしました。一覧を開き直してから、もう一度操作してください。", ex);
+        }
 
         return provision.Id;
     }
@@ -204,6 +228,12 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
                 p => p.Status == AllowanceProvisionStatus.Active && p.AsOfDate > provision.AsOfDate, ct))
         {
             throw new DomainException("これより後の月末の設定があります。後の設定から順に取り消してください。");
+        }
+
+        if (provision.Status != AllowanceProvisionStatus.Active)
+        {
+            // 仕訳番号を使う前に確かめる（欠番を作らない）。
+            throw new DomainException("この設定は取り消し済みです。");
         }
 
         var number = await numbers.NextAsync(DocumentType.Journal, ct);

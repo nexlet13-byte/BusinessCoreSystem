@@ -504,6 +504,17 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         var sales = await ClientAsync("sales@demo.local");
         Assert.True(await IsDeniedAsync(sales, "/AllowanceProvisions/Create"));
         Assert.False(await IsDeniedAsync(sales, "/AllowanceProvisions"));
+
+        // 送信（POST）でも、設定と取消は拒否される。
+        var (_, token) = await sales.GetFormAsync("/SalesOrders/Create");
+        var create = await sales.PostFormAsync("/AllowanceProvisions/Create", token, new Dictionary<string, string>
+        {
+            ["AsOfDate"] = "2051-01-31", ["RateCurrent"] = "1", ["RateOneMonth"] = "0", ["RateTwoMonths"] = "0", ["RateThreeMonthsOrMore"] = "0",
+            ["confirm"] = "true", ["expectedAdjustment"] = "1",
+        });
+        Assert.Contains("AccessDenied", create.Headers.Location!.ToString(), StringComparison.Ordinal);
+        var cancel = await sales.PostFormAsync("/AllowanceProvisions/Cancel/1", token, new Dictionary<string, string> { ["rowVersion"] = "" });
+        Assert.Contains("AccessDenied", cancel.Headers.Location!.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
