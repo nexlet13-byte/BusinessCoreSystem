@@ -15,6 +15,10 @@ public static class SystemAccountCodes
     public const string NotesReceivable = "1230";
     /// <summary>貸倒引当金。</summary>
     public const string AllowanceForDoubtfulAccounts = "1290";
+    /// <summary>貸倒引当金戻入（引当金が多すぎたときの収益）。</summary>
+    public const string AllowanceReversal = "4920";
+    /// <summary>貸倒引当金繰入（引当金を増やしたときの費用）。</summary>
+    public const string ProvisionForDoubtfulAccounts = "5310";
     /// <summary>商品。</summary>
     public const string Merchandise = "1310";
     /// <summary>仮払消費税。</summary>

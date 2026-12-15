@@ -126,6 +126,42 @@ internal sealed class OpeningBalanceConfiguration : IEntityTypeConfiguration<Ope
     }
 }
 
+/// <summary>貸倒引当金の設定のテーブル定義。</summary>
+internal sealed class AllowanceProvisionConfiguration : IEntityTypeConfiguration<AllowanceProvision>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<AllowanceProvision> builder)
+    {
+        builder.ToTable("AllowanceProvisions", t => t.HasComment("貸倒引当金の設定（差額補充法）"));
+        builder.ConfigureAudit();
+
+        // 有効な設定は、月末ごとに1件（取り消したものは除く）。
+        builder.HasIndex(p => p.AsOfDate).IsUnique().HasFilter("[Status] = 1");
+        builder.Property(p => p.AsOfDate).HasComment("対象の月末");
+        builder.Property(p => p.RateCurrent).HasPrecision(5, 2).HasComment("当月の率（%）");
+        builder.Property(p => p.RateOneMonth).HasPrecision(5, 2).HasComment("1か月前の率（%）");
+        builder.Property(p => p.RateTwoMonths).HasPrecision(5, 2).HasComment("2か月前の率（%）");
+        builder.Property(p => p.RateThreeMonthsOrMore).HasPrecision(5, 2).HasComment("3か月以上前の率（%）");
+        builder.Property(p => p.TargetCurrent).HasPrecision(18, 0).HasComment("当月の対象の売掛金");
+        builder.Property(p => p.TargetOneMonth).HasPrecision(18, 0).HasComment("1か月前の対象の売掛金");
+        builder.Property(p => p.TargetTwoMonths).HasPrecision(18, 0).HasComment("2か月前の対象の売掛金");
+        builder.Property(p => p.TargetThreeMonthsOrMore).HasPrecision(18, 0).HasComment("3か月以上前の対象の売掛金");
+        builder.Property(p => p.RequiredAmount).HasPrecision(18, 0).HasComment("必要額");
+        builder.Property(p => p.BalanceBefore).HasPrecision(18, 0).HasComment("設定前の貸倒引当金の残高");
+        builder.Property(p => p.Adjustment).HasPrecision(18, 0).HasComment("差額（プラスは繰入、マイナスは戻入）");
+        builder.Property(p => p.Status).HasComment("状態（1=有効、9=取消）");
+        builder.Property(p => p.JournalEntryId).HasComment("設定の仕訳");
+        builder.Property(p => p.CancelJournalEntryId).HasComment("取消の赤仕訳");
+        builder.Ignore(p => p.Rates);
+        builder.Ignore(p => p.Targets);
+
+        builder.HasOne(p => p.JournalEntry).WithOne().HasForeignKey<AllowanceProvision>(p => p.JournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(p => p.CancelJournalEntry).WithOne().HasForeignKey<AllowanceProvision>(p => p.CancelJournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 /// <summary>請求書の税率ごとの消費税のテーブル定義。</summary>
 internal sealed class InvoiceTaxConfiguration : IEntityTypeConfiguration<InvoiceTax>
 {

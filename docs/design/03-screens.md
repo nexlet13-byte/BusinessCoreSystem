@@ -41,6 +41,7 @@
 | 請求一覧表（画面／CSV／PDF） | `/InvoiceSummary`、`/InvoiceSummary/Csv`、`/InvoiceSummary/Pdf` | 請求の照会 |
 | 売掛金残高一覧表（画面／CSV／PDF） | `/ReceivableBalances`、`/ReceivableBalances/Csv`、`/ReceivableBalances/Pdf` | 請求の照会 |
 | 売掛金年齢表（画面／CSV／PDF） | `/ReceivableAging`、`/ReceivableAging/Csv`、`/ReceivableAging/Pdf` | 請求の照会 |
+| 貸倒引当金 一覧／設定 | `/AllowanceProvisions`、`/AllowanceProvisions/Create` | 請求の照会（設定は登録・変更、取消は請求の取消） |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
 
@@ -292,6 +293,13 @@ flowchart LR
 | 列 | 請求先、当月、1か月前、2か月前、3か月以上前、合計 |
 | 画面・PDF | 合計行。小計を選ぶと担当者ごとの見出しと小計。内訳の0は空欄。見出しは各ページに繰り返す |
 | CSV | 表計算ソフトで加工するため、小計・合計の行は入れず、年月と担当者の列を付ける。BOM 付き UTF-8 |
+
+### 貸倒引当金
+
+| 区分 | 内容 |
+|---|---|
+| 一覧 | 設定の履歴（対象月末、対象の売掛金、率、必要額、設定前の残高、繰入（戻入）、仕訳番号、状態）。最後の有効な設定だけ「取消」を出す |
+| 設定 | 対象月末（初期値は前月末）と4区分の率（%、初期値は前回の設定）を入力し、「計算する」で区分ごとの対象額・必要額・設定前の残高・繰入（戻入）額と、作る仕訳を表示する。「設定する」で仕訳を作る。計算した後に結果が変わっていたら、設定せずに計算のやり直しを求める |
 
 ### 納品書（A4縦）
 

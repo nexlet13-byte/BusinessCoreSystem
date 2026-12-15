@@ -39,6 +39,7 @@ erDiagram
     Customers ||--o{ Receipts : "入金"
     Customers ||--o{ OpeningBalances : "開始残高"
     OpeningBalances |o--o| JournalEntries : "開始残高の仕訳"
+    AllowanceProvisions |o--o| JournalEntries : "貸倒引当金の設定の仕訳"
     Receipts ||--|{ ReceiptLines : "入金明細"
     LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
@@ -456,6 +457,29 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | CancelJournalEntryId | int | ○ | FK → JournalEntries | 取消の赤仕訳 |
 
 一意制約：(CancelJournalEntryId)、(JournalEntryId)、(CustomerId)（状態が「有効」のものだけ）
+
+#### AllowanceProvisions（貸倒引当金の設定）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| AsOfDate | date |  |  | 対象の月末 |
+| RateCurrent | decimal(5,2) |  |  | 当月の率（%） |
+| RateOneMonth | decimal(5,2) |  |  | 1か月前の率（%） |
+| RateTwoMonths | decimal(5,2) |  |  | 2か月前の率（%） |
+| RateThreeMonthsOrMore | decimal(5,2) |  |  | 3か月以上前の率（%） |
+| TargetCurrent | decimal(18,0) |  |  | 当月の対象の売掛金 |
+| TargetOneMonth | decimal(18,0) |  |  | 1か月前の対象の売掛金 |
+| TargetTwoMonths | decimal(18,0) |  |  | 2か月前の対象の売掛金 |
+| TargetThreeMonthsOrMore | decimal(18,0) |  |  | 3か月以上前の対象の売掛金 |
+| RequiredAmount | decimal(18,0) |  |  | 必要額 |
+| BalanceBefore | decimal(18,0) |  |  | 設定前の貸倒引当金の残高 |
+| Adjustment | decimal(18,0) |  |  | 差額（プラスは繰入、マイナスは戻入） |
+| Status | int |  |  | 状態（1=有効、9=取消） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 設定の仕訳 |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 取消の赤仕訳 |
+
+一意制約：(CancelJournalEntryId)、(JournalEntryId)、(AsOfDate)（状態が「有効」のものだけ）
 
 #### Receipts（入金）
 

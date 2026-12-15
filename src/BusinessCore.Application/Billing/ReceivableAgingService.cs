@@ -93,7 +93,7 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
     /// <param name="end">月末。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>請求先の Id と、発生月で分けた金額。</returns>
-    private async Task<Dictionary<int, AgingBuckets>> AgeAsync(DateOnly month, DateOnly end, CancellationToken ct)
+    internal async Task<Dictionary<int, AgingBuckets>> AgeAsync(DateOnly month, DateOnly end, CancellationToken ct)
     {
         var receivableId = await db.Accounts
             .Where(a => a.Code == SystemAccountCodes.AccountsReceivable).Select(a => a.Id).SingleAsync(ct);

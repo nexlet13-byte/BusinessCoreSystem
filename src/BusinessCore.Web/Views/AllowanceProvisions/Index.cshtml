@@ -1,0 +1,68 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@model PagedResult<AllowanceProvisionListItem>
+@{
+    ViewData["Title"] = "貸倒引当金";
+    var canEdit = Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.Invoices, PermissionLevel.Cancel);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h1 class="h3 m-0">貸倒引当金</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-primary" asp-action="Create">貸倒引当金を設定</a>
+    }
+</div>
+<p class="text-muted small">
+    月末の売掛金を、年齢表の区分（当月・1か月前・2か月前・3か月以上前）に分けて、区分ごとの率を掛けた金額を必要額とします。
+    貸倒引当金の残高との差額を、不足なら繰入、多すぎれば戻入の仕訳にします（差額補充法）。取り消せるのは、最後の設定だけです。
+</p>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>対象月末</th>
+                <th class="text-end">対象の売掛金</th>
+                <th class="text-end">率（当月 / 1か月前 / 2か月前 / 3か月以上前）</th>
+                <th class="text-end">必要額</th>
+                <th class="text-end">設定前の残高</th>
+                <th class="text-end">繰入（戻入）</th>
+                <th>仕訳</th>
+                <th>状態</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in Model.Items)
+            {
+                <tr class="@(p.Status == AllowanceProvisionStatus.Cancelled ? "text-muted" : "")">
+                    <td>@p.AsOfDate.ToString("yyyy/MM/dd")</td>
+                    <td class="text-end">@p.Targets.Total.ToString("N0")</td>
+                    <td class="text-end">@p.Rates.Current% / @p.Rates.OneMonth% / @p.Rates.TwoMonths% / @p.Rates.ThreeMonthsOrMore%</td>
+                    <td class="text-end">@p.Required.ToString("N0")</td>
+                    <td class="text-end">@p.BalanceBefore.ToString("N0")</td>
+                    <td class="text-end">@(p.Adjustment >= 0 ? "繰入 " : "戻入 ")@Math.Abs(p.Adjustment).ToString("N0")</td>
+                    <td class="font-monospace small">@p.JournalNumber</td>
+                    <td>@p.Status.DisplayName()</td>
+                    <td class="text-end">
+                        @if (canCancel && p.IsLatest)
+                        {
+                            <form asp-action="Cancel" asp-route-id="@p.Id" method="post" class="m-0">
+                                <input type="hidden" name="rowVersion" value="@p.RowVersion" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="@p.AsOfDate.ToString("yyyy/MM/dd") の貸倒引当金の設定を取り消します。よろしいですか？">取消</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="9" class="text-center text-muted py-4">貸倒引当金の設定はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
