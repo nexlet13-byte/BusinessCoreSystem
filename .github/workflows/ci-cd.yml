@@ -85,3 +85,15 @@ jobs:
 
       - name: イメージのビルド
         run: docker build --tag businesscore-web .
+
+      # compose の定義が正しく、アプリとデータベースが実際に起動してログイン画面が開くことを確認する
+      - name: compose の起動確認
+        run: |
+          docker compose config -q
+          docker compose up -d --build --wait --wait-timeout 300
+          # アプリは起動時にデータベースを作るので、開くまで待って再試行する
+          curl -fsS --retry 30 --retry-delay 5 --retry-connrefused --retry-all-errors http://localhost:8080/Account/Login > /dev/null
+
+      - name: compose の後片付け
+        if: always()
+        run: docker compose down -v

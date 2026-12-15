@@ -356,6 +356,10 @@ window.MasterLookup = (function ($) {
     if (event.key !== "Enter" || $form.attr("method") !== "post" || $form.is("[data-enter-nav]")) {
       return;
     }
+    // 日本語入力の変換を確定する Enter では、取得も送信もしない。
+    if (event.originalEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
     event.preventDefault();
     var $field = $(this).closest(".js-lookup");
     if (!isFree($field)) {

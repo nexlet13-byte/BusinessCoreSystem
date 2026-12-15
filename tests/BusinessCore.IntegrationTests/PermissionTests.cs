@@ -468,6 +468,34 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         Assert.Equal(HttpStatusCode.OK, (await sales.GetAsync(new Uri("/SalesOrders/Create", UriKind.Relative))).StatusCode);
     }
 
+    /// <summary>請求の照会を禁止すると、請求書の一覧と、請求を元にした帳票（画面・CSV・PDF）が使えなくなる。</summary>
+    [Theory]
+    [InlineData("/Invoices")]
+    [InlineData("/ReceivableBalances")]
+    [InlineData("/ReceivableBalances/Csv?month=2027-01")]
+    [InlineData("/ReceivableBalances/Pdf?month=2027-01")]
+    [InlineData("/ReceivableAging")]
+    [InlineData("/ReceivableAging/Csv?month=2027-01")]
+    [InlineData("/ReceivableAging/Pdf?month=2027-01")]
+    [InlineData("/CustomerLedgers")]
+    [InlineData("/CustomerLedgers/Csv?from=2020-01-01&to=2030-12-31")]
+    [InlineData("/CustomerLedgers/Pdf?from=2020-01-01&to=2030-12-31")]
+    public async Task 請求の照会を禁止すると請求書と帳票が使えなくなる(string url)
+    {
+        var sales = await ClientAsync("sales@demo.local");
+        Assert.False(await IsDeniedAsync(sales, url));
+        try
+        {
+            var saved = await SetEmployeeOverridesAsync("sales@demo.local", (PermissionFeature.Invoices, false, null, null));
+            Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+            Assert.True(await IsDeniedAsync(sales, url));
+        }
+        finally
+        {
+            await ResetOverridesAsync("sales@demo.local");
+        }
+    }
+
     [Fact]
     public async Task 無効にした部署の権限は効かない()
     {

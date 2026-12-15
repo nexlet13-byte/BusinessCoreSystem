@@ -49,7 +49,7 @@ public sealed class ReceivableBalanceRenderer : IReceivableBalanceRenderer
         {
             table.ColumnsDefinition(columns =>
             {
-                columns.RelativeColumn(2.4f);
+                columns.RelativeColumn(1.6f);
                 foreach (var _ in Headings)
                 {
                     columns.RelativeColumn();
