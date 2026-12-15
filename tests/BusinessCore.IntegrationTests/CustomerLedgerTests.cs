@@ -163,8 +163,14 @@ public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IClassFixture
         Assert.Contains("対象 2 社", html, StringComparison.Ordinal);
         Assert.Contains("1,100", html, StringComparison.Ordinal);
         Assert.DoesNotContain("2,200", html, StringComparison.Ordinal);
+        // 先頭の会社では「前の会社」は押せず、「次の会社」で2社目に送れる。
+        Assert.DoesNotContain("id=\"previousCustomer\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"nextCustomer\"", html, StringComparison.Ordinal);
+        Assert.Contains("1 / 2 社", html, StringComparison.Ordinal);
         var shown = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/CustomerLedgers?{Query}&show=T-CL06", UriKind.Relative)));
         Assert.Contains("2,200", shown, StringComparison.Ordinal);
+        Assert.Contains("id=\"previousCustomer\"", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"nextCustomer\"", shown, StringComparison.Ordinal);
         var branch = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/CustomerLedgers?{Query}&unit=customer", UriKind.Relative)));
         Assert.DoesNotContain(">残高</th>", branch, StringComparison.Ordinal);
 

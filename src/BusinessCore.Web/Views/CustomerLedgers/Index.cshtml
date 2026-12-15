@@ -19,6 +19,9 @@
     var sheet = Model?.Sheets.FirstOrDefault(s => s.CustomerCode == input.Show) ?? Model?.Sheets.FirstOrDefault();
     var balances = Model?.ByBillingCustomer ?? true;
 
+    // 表示している会社が、対象の何番目か（0 始まり）。前後の会社へ送るのに使う。
+    var index = sheet is null ? 0 : Model!.Sheets.TakeWhile(s => s != sheet).Count();
+
     // 表示する会社を切り替えるリンクの条件。
     Dictionary<string, string?> ShowOf(string code) => new(condition) { ["show"] = code };
 }
@@ -66,18 +69,45 @@
         </div>
     </div>
 
+    @* 何社あっても1行で切り替えられるように、前後の会社と選択欄だけを出す。 *@
     @if (Model.Sheets.Count > 1)
     {
-        <nav class="d-flex flex-wrap gap-1 mb-3" aria-label="表示する会社">
-            @foreach (var s in Model.Sheets)
+        <nav class="d-flex flex-wrap align-items-center gap-2 mb-3" aria-label="表示する会社">
+            @if (index > 0)
             {
-                <a class="btn btn-sm @(s == sheet ? "btn-secondary" : "btn-outline-secondary")" asp-action="Index"
-                   asp-all-route-data="ShowOf(s.CustomerCode)">@s.CustomerCode @s.CustomerName</a>
+                <a class="btn btn-sm btn-outline-secondary" id="previousCustomer" asp-action="Index"
+                   asp-all-route-data="ShowOf(Model.Sheets[index - 1].CustomerCode)">◀ 前の会社</a>
             }
+            else
+            {
+                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">◀ 前の会社</span>
+            }
+            <form method="get" asp-action="Index">
+                @foreach (var (name, value) in condition)
+                {
+                    <input type="hidden" name="@name" value="@value" />
+                }
+                <select name="show" id="showCustomer" class="form-select form-select-sm" aria-label="表示する会社">
+                    @foreach (var s in Model.Sheets)
+                    {
+                        <option value="@s.CustomerCode" selected="@(s == sheet)">@s.CustomerCode @s.CustomerName</option>
+                    }
+                </select>
+            </form>
+            @if (index < Model.Sheets.Count - 1)
+            {
+                <a class="btn btn-sm btn-outline-secondary" id="nextCustomer" asp-action="Index"
+                   asp-all-route-data="ShowOf(Model.Sheets[index + 1].CustomerCode)">次の会社 ▶</a>
+            }
+            else
+            {
+                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">次の会社 ▶</span>
+            }
+            <span class="small text-muted">@(index + 1) / @Model.Sheets.Count 社</span>
         </nav>
     }
 
-    <h2 class="h5">
+    <h2 class="h5" id="ledgerCustomer">
         <span class="font-monospace">@sheet.CustomerCode</span> @sheet.CustomerName
         @if (sheet.StaffName is not null)
         {
@@ -156,4 +186,5 @@
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/report-switch.js" asp-append-version="true"></script>
 }
