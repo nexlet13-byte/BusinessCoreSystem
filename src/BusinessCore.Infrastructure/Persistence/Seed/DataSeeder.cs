@@ -338,7 +338,8 @@ public sealed partial class DataSeeder(
             // 既存のデータベースには、後から増えた区分（貸倒れ）だけを補う。
             if (!await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BadDebt, ct))
             {
-                var code = await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt && c.Code == "12", ct) ? "12B" : "12";
+                var used = await db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt).Select(c => c.Code).ToListAsync(ct);
+                var code = Enumerable.Range(0, 100).Select(i => i == 0 ? "12" : $"12-{i}").First(c => !used.Contains(c));
                 db.LineCategories.Add(new LineCategory
                 {
                     SlipKind = SlipKind.Receipt, Code = code, Name = "貸倒れ", Behavior = LineBehavior.BadDebt,

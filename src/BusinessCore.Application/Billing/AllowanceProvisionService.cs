@@ -171,6 +171,12 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
             throw new DomainException("貸倒引当金の残高が必要額と同じなので、設定は不要です。");
         }
 
+        if (preview.Adjustment < 0 && await AllowanceBalance.MinimumFromAsync(db, preview.AsOfDate, ct) + preview.Adjustment < 0)
+        {
+            // 戻入で引当金を減らすと、この月末より後に登録された貸倒れの取崩しが、残高を超えてしまう。
+            throw new DomainException("この月末より後の日付に、貸倒引当金を取り崩した貸倒れの入金があります。戻入すると引当金が足りなくなるので、先にその入金を取り消してください。");
+        }
+
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts
                 || a.Code == SystemAccountCodes.ProvisionForDoubtfulAccounts
@@ -234,6 +240,13 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
         {
             // 仕訳番号を使う前に確かめる（欠番を作らない）。
             throw new DomainException("この設定は取り消し済みです。");
+        }
+
+        if (provision.Adjustment > 0
+            && await AllowanceBalance.MinimumFromAsync(db, provision.AsOfDate, ct) - provision.Adjustment < 0)
+        {
+            // 繰入を取り消して引当金を減らすと、この月末以降に登録された貸倒れの取崩しが、残高を超えてしまう。
+            throw new DomainException("この設定で増えた貸倒引当金を、貸倒れの入金で取り崩しています。先にその入金を取り消してください。");
         }
 
         var number = await numbers.NextAsync(DocumentType.Journal, ct);

@@ -51,7 +51,7 @@ public sealed class ReceiptLineInput
     [Range(typeof(decimal), "-999999999999", "999999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Amount { get; set; }
 
-    /// <summary>税区分（値引き・売上割引）。</summary>
+    /// <summary>税区分（値引き・売上割引・貸倒れ）。</summary>
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
@@ -188,10 +188,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             .ToList();
 
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Code, a => a.Id, ct);
-        // 貸倒れがあるときだけ、取り崩せる貸倒引当金の残高を読む。
-        var allowanceBalance = specs.Any(s => s.Behavior == LineBehavior.BadDebt)
-            ? await AllowanceBalance.AsOfAsync(db, date, ct)
-            : 0m;
+        var allowanceBalance = await AllowanceForBadDebtAsync(customer.Id, date, specs, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
         var receipt = Receipt.Register(
@@ -201,7 +198,62 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         db.Receipts.Add(receipt);
         submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);
         return await submissions.SaveAsync(
-            () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.Receipt, () => receipt.Id, ct);
+            async () =>
+            {
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateConcurrencyException ex)
+                {
+                    throw new ConcurrencyException("他のユーザーが貸倒引当金を先に更新しました。もう一度、登録してください。", ex);
+                }
+            },
+            input.SubmissionToken, SubmissionKind.Receipt, () => receipt.Id, ct);
+    }
+
+    /// <summary>
+    /// 貸倒れの明細があるとき、確認をして、取り崩せる貸倒引当金の額を返す（貸倒れがなければ 0）。
+    /// 貸倒れの合計は、入金日の売掛金の残高（ほかの明細を消し込んだ残り）を超えられない。
+    /// 取り崩せる額は、入金日以降のどの日も引当金の残高がマイナスにならない範囲。
+    /// </summary>
+    /// <param name="customerId">請求先の Id。</param>
+    /// <param name="date">入金日。</param>
+    /// <param name="specs">入金の明細。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>取り崩せる貸倒引当金の額。</returns>
+    private async Task<decimal> AllowanceForBadDebtAsync(int customerId, DateOnly date, List<ReceiptLineSpec> specs, CancellationToken ct)
+    {
+        var badDebt = specs.Where(s => s.Behavior == LineBehavior.BadDebt).Sum(s => s.Amount);
+        if (badDebt == 0)
+        {
+            return 0m;
+        }
+
+        var receivable = await (
+            from entry in db.JournalEntries
+            where entry.EntryDate <= date
+            from line in entry.Lines
+            join account in db.Accounts on line.AccountId equals account.Id
+            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == customerId
+            select line.Debit - line.Credit).SumAsync(ct);
+        var others = specs.Where(s => s.Behavior != LineBehavior.BadDebt).Sum(s => s.Amount);
+        if (badDebt > receivable - others)
+        {
+            throw new DomainException(
+                $"貸倒れの金額（{badDebt:N0}円）が、{date:yyyy/MM/dd} の売掛金の残高（ほかの明細を消し込んだ残り {Math.Max(receivable - others, 0):N0}円）を超えています。");
+        }
+
+        // 同時に貸倒引当金の設定・取消や、ほかの貸倒れが登録されたときは、保存させない（最後の設定の行バージョンを条件に入れる）。
+        var latest = await db.AllowanceProvisions
+            .Where(p => p.Status == AllowanceProvisionStatus.Active)
+            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
+        if (latest is not null)
+        {
+            db.MarkModified(latest);
+        }
+
+        return Math.Max(await AllowanceBalance.MinimumFromAsync(db, date, ct), 0m);
     }
 
     /// <summary>入金を取り消す。戻り値は取消伝票の Id。</summary>
@@ -253,7 +305,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// </summary>
     /// <param name="receipt">入金。</param>
     /// <param name="accounts">勘定科目コードと Id。</param>
-    /// <param name="allowanceBalance">入金日までの貸倒引当金の残高（貸倒れの取崩しに使える額）。</param>
+    /// <param name="allowanceBalance">貸倒れの取崩しに使える貸倒引当金の額。</param>
     /// <returns>仕訳の行。</returns>
     private static List<JournalLine> JournalLines(Receipt receipt, Dictionary<string, int> accounts, decimal allowanceBalance)
     {
@@ -267,9 +319,10 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
                 var excludingTax = line.Amount - line.TaxAmount;
                 var fromAllowance = Math.Min(excludingTax, remainingAllowance);
                 remainingAllowance -= fromAllowance;
-                AddDebit(lines, accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], fromAllowance);
-                AddDebit(lines, accounts[SystemAccountCodes.BadDebtLoss], excludingTax - fromAllowance);
-                AddDebit(lines, accounts[SystemAccountCodes.ProvisionalTaxReceived], line.TaxAmount);
+                // 金額が0の行は、仕訳を作るときに除かれる。
+                lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], fromAllowance));
+                lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.BadDebtLoss], excludingTax - fromAllowance));
+                lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.ProvisionalTaxReceived], line.TaxAmount));
                 continue;
             }
 
@@ -285,18 +338,6 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
 
         lines.Add(JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], receipt.Total, receipt.CustomerId));
         return lines;
-    }
-
-    /// <summary>金額があるときだけ、借方の行を足す。</summary>
-    /// <param name="lines">仕訳の行。</param>
-    /// <param name="accountId">勘定科目の Id。</param>
-    /// <param name="amount">金額。</param>
-    private static void AddDebit(List<JournalLine> lines, int accountId, decimal amount)
-    {
-        if (amount > 0)
-        {
-            lines.Add(JournalLine.OfDebit(accountId, amount));
-        }
     }
 
     /// <summary>区分の扱いから、借方の勘定科目を決める。</summary>
