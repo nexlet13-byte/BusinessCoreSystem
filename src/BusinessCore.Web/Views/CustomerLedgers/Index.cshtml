@@ -1,5 +1,5 @@
 @using BusinessCore.Application.Reports
-@model CustomerLedgerModel?
+@model CustomerLedgerScreen?
 @{
     ViewData["Title"] = "得意先元帳";
     var input = (CustomerLedgerInput)ViewBag.Input;
@@ -16,11 +16,11 @@
     };
 
     // 画面は1社ずつ表示する。指定がないか、対象にないコードなら、先頭の会社。
-    var sheet = Model?.Sheets.FirstOrDefault(s => s.CustomerCode == input.Show) ?? Model?.Sheets.FirstOrDefault();
+    var sheet = Model?.Sheet;
     var balances = Model?.ByBillingCustomer ?? true;
 
     // 表示している会社が、対象の何番目か（0 始まり）。前後の会社へ送るのに使う。
-    var index = sheet is null ? 0 : Model!.Sheets.TakeWhile(s => s != sheet).Count();
+    var index = sheet is null ? 0 : Model!.Choices.TakeWhile(c => c.Code != sheet.CustomerCode).Count();
 
     // 表示する会社を切り替えるリンクの条件。
     Dictionary<string, string?> ShowOf(string code) => new(condition) { ["show"] = code };
@@ -31,7 +31,7 @@
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
-<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+<form method="get" asp-action="Index" id="ledgerConditions" class="row g-2 align-items-end mb-3">
     <div class="col-md-3 col-lg-2">
         <label class="form-label small mb-1" for="from">期間（開始）</label>
         <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
@@ -62,7 +62,7 @@
 @if (Model is not null && sheet is not null)
 {
     <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
-        <div class="small text-muted">対象 @Model.Sheets.Count 社（PDF と CSV は全社分）</div>
+        <div class="small text-muted">対象 @Model.Choices.Count 社（PDF と CSV は全社分）</div>
         <div class="d-flex gap-2">
             <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
             <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
@@ -70,13 +70,13 @@
     </div>
 
     @* 何社あっても1行で切り替えられるように、前後の会社と選択欄だけを出す。 *@
-    @if (Model.Sheets.Count > 1)
+    @if (Model.Choices.Count > 1)
     {
         <nav class="d-flex flex-wrap align-items-center gap-2 mb-3" aria-label="表示する会社">
             @if (index > 0)
             {
-                <a class="btn btn-sm btn-outline-secondary" id="previousCustomer" asp-action="Index"
-                   asp-all-route-data="ShowOf(Model.Sheets[index - 1].CustomerCode)">◀ 前の会社</a>
+                <a class="btn btn-sm btn-outline-secondary js-ledger-show" id="previousCustomer" asp-action="Index"
+                   data-show="@Model.Choices[index - 1].Code" asp-all-route-data="ShowOf(Model.Choices[index - 1].Code)">◀ 前の会社</a>
             }
             else
             {
@@ -88,22 +88,22 @@
                     <input type="hidden" name="@name" value="@value" />
                 }
                 <select name="show" id="showCustomer" class="form-select form-select-sm" aria-label="表示する会社">
-                    @foreach (var s in Model.Sheets)
+                    @foreach (var choice in Model.Choices)
                     {
-                        <option value="@s.CustomerCode" selected="@(s == sheet)">@s.CustomerCode @s.CustomerName</option>
+                        <option value="@choice.Code" selected="@(choice.Code == sheet.CustomerCode)">@choice.Code @choice.Name</option>
                     }
                 </select>
             </form>
-            @if (index < Model.Sheets.Count - 1)
+            @if (index < Model.Choices.Count - 1)
             {
-                <a class="btn btn-sm btn-outline-secondary" id="nextCustomer" asp-action="Index"
-                   asp-all-route-data="ShowOf(Model.Sheets[index + 1].CustomerCode)">次の会社 ▶</a>
+                <a class="btn btn-sm btn-outline-secondary js-ledger-show" id="nextCustomer" asp-action="Index"
+                   data-show="@Model.Choices[index + 1].Code" asp-all-route-data="ShowOf(Model.Choices[index + 1].Code)">次の会社 ▶</a>
             }
             else
             {
                 <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">次の会社 ▶</span>
             }
-            <span class="small text-muted">@(index + 1) / @Model.Sheets.Count 社</span>
+            <span class="small text-muted">@(index + 1) / @Model.Choices.Count 社</span>
         </nav>
     }
 

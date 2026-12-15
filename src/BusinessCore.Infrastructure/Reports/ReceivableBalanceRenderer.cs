@@ -12,7 +12,7 @@ public sealed class ReceivableBalanceRenderer : IReceivableBalanceRenderer
     private static readonly string[] Headings =
     [
         "前月末残高", "当月売上\n（税抜）", "消費税", "現金・振込", "手形・電債", "相殺", "手数料", "値引・割引", "その他",
-        "入金計", "当月末残高", "うち未請求",
+        "入金計", "当月末残高", "未請求の売上",
     ];
 
     /// <inheritdoc/>

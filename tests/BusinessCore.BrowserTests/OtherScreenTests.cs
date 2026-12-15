@@ -292,5 +292,14 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await Assertions.Expect(heading).ToContainTextAsync(codes[^1]);
         await Assertions.Expect(page.Locator("#from")).ToHaveValueAsync("2020-01-01");
         await Assertions.Expect(page.Locator("#nextCustomer")).ToHaveCountAsync(0);
+
+        // 「表示」を押す前に条件欄を変えても、前後のボタンと選択欄の切り替えで引き継がれる。
+        await page.Locator("#from").FillAsync("2021-05-01");
+        await page.Locator("#previousCustomer").ClickAsync();
+        await Assertions.Expect(page.Locator("#from")).ToHaveValueAsync("2021-05-01");
+        await page.Locator("#from").FillAsync("2022-06-01");
+        await select.SelectOptionAsync(codes[0]);
+        await Assertions.Expect(heading).ToContainTextAsync(codes[0]);
+        await Assertions.Expect(page.Locator("#from")).ToHaveValueAsync("2022-06-01");
     }
 }

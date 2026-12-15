@@ -81,6 +81,20 @@ public sealed record CustomerLedgerSheet(
 public sealed record CustomerLedgerModel(
     DateOnly From, DateOnly To, string Conditions, bool ByBillingCustomer, IReadOnlyList<CustomerLedgerSheet> Sheets);
 
+/// <summary>画面の元帳で、切り替えの選択欄に並べる1社。</summary>
+/// <param name="Code">コード。</param>
+/// <param name="Name">名称。</param>
+public sealed record CustomerLedgerChoice(string Code, string Name);
+
+/// <summary>画面に出す元帳。会社の一覧は全社分で、明細は表示する1社の分だけを持つ。</summary>
+/// <param name="From">期間の開始日。</param>
+/// <param name="To">期間の終了日。</param>
+/// <param name="ByBillingCustomer">請求先ごとか（残高を出す）。false は得意先ごと（売上明細だけ）。</param>
+/// <param name="Choices">対象の会社の一覧（コードの順）。</param>
+/// <param name="Sheet">表示する1社の元帳。対象の会社がなければ null。</param>
+public sealed record CustomerLedgerScreen(
+    DateOnly From, DateOnly To, bool ByBillingCustomer, IReadOnlyList<CustomerLedgerChoice> Choices, CustomerLedgerSheet? Sheet);
+
 /// <summary>得意先元帳の PDF を作る。</summary>
 public interface ICustomerLedgerRenderer
 {

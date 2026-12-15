@@ -149,6 +149,48 @@ public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task 画面用の元帳は全社分の元帳と同じ内容で表示する1社の明細だけを持つ()
+    {
+        var first = await CustomerAsync("T-CL07");
+        var second = await CustomerAsync("T-CL08");
+        var third = await CustomerAsync("T-CL09");
+        await SaleAsync(first, new(2026, 12, 20), 500);
+        await SaleAsync(first, new(2027, 1, 5), 1_000);
+        await ReceiptAsync(first, new(2027, 1, 10), 300);
+        await CloseAsync(new(2027, 1, 20), first);
+        await SaleAsync(second, new(2027, 1, 6), 2_000);
+        // 期間内に動きがなく、前期繰越もない会社（third）は、一覧に出ない。
+        Assert.True(third > 0);
+        var query = new CustomerLedgerQuery(From, To, true, CustomerCodeFrom: "T-CL07", CustomerCodeTo: "T-CL09");
+
+        var full = await BuildAsync(query);
+        var screen = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>().BuildScreenAsync(query, "T-CL08"));
+
+        Assert.Equal(full.Sheets.Select(s => s.CustomerCode), screen.Choices.Select(c => c.Code));
+        Assert.Equal(["T-CL07", "T-CL08"], screen.Choices.Select(c => c.Code));
+        Assert.Equal(full.Sheets.Single(s => s.CustomerCode == "T-CL08").Rows, screen.Sheet!.Rows);
+        Assert.Equal(full.Sheets.Single(s => s.CustomerCode == "T-CL08").EndBalance, screen.Sheet.EndBalance);
+
+        // 指定がないか、対象にないコードなら、先頭の会社。先頭の会社も、繰越・入金・締めを含めて同じになる。
+        var firstShown = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>().BuildScreenAsync(query, "NONE"));
+        Assert.Equal("T-CL07", firstShown.Sheet!.CustomerCode);
+        Assert.Equal(full.Sheets[0].Rows, firstShown.Sheet.Rows);
+
+        // 得意先ごとは、売上の明細だけ。
+        var byCustomer = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>()
+            .BuildScreenAsync(query with { ByBillingCustomer = false }, null));
+        Assert.False(byCustomer.ByBillingCustomer);
+        Assert.Equal(["T-CL07", "T-CL08"], byCustomer.Choices.Select(c => c.Code));
+        Assert.DoesNotContain(byCustomer.Sheet!.Rows, r => r.Kind != CustomerLedgerRowKind.Sales);
+
+        // 対象がない条件では、会社の一覧も明細も空。
+        var none = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>().BuildScreenAsync(
+            new CustomerLedgerQuery(new(2000, 1, 1), new(2000, 1, 31), true, CustomerCodeFrom: "T-CL07", CustomerCodeTo: "T-CL09"), null));
+        Assert.Empty(none.Choices);
+        Assert.Null(none.Sheet);
+    }
+
+    [Fact]
     public async Task 画面は1社ずつ表示しCSVとPDFは全社を出力する()
     {
         var first = await CustomerAsync("T-CL05");
