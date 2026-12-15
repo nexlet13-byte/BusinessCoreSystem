@@ -22,6 +22,9 @@ internal sealed class ReportTargets
     /// <summary>請求先コードの終了。指定なしは null。</summary>
     private readonly string? _to;
 
+    /// <summary>条件の表示で使う、コードの呼び方。</summary>
+    private readonly string _codeName;
+
     /// <summary>社員の一覧（担当者の表示用）。</summary>
     private readonly Dictionary<int, Employee> _employees;
 
@@ -30,14 +33,15 @@ internal sealed class ReportTargets
     /// <param name="from">請求先コードの開始。</param>
     /// <param name="to">請求先コードの終了。</param>
     /// <param name="employees">社員の一覧。</param>
-    private ReportTargets(Employee? staff, string? from, string? to, Dictionary<int, Employee> employees)
-        => (_staff, _from, _to, _employees) = (staff, from, to, employees);
+    /// <param name="codeName">コードの呼び方。</param>
+    private ReportTargets(Employee? staff, string? from, string? to, Dictionary<int, Employee> employees, string codeName)
+        => (_staff, _from, _to, _employees, _codeName) = (staff, from, to, employees, codeName);
 
     /// <summary>指定した条件（帳票の見出しに出す）。指定がなければ空。</summary>
     public string Description => string.Join("　", new[]
     {
         _staff is null ? null : $"担当者：{_staff.Code} {_staff.Name}",
-        _from is null && _to is null ? null : $"請求先コード：{_from}〜{_to}",
+        _from is null && _to is null ? null : $"{_codeName}コード：{_from}〜{_to}",
     }.OfType<string>());
 
     /// <summary>入力された条件を読み込む。</summary>
@@ -46,9 +50,11 @@ internal sealed class ReportTargets
     /// <param name="customerCodeFrom">請求先コードの開始。</param>
     /// <param name="customerCodeTo">請求先コードの終了。</param>
     /// <param name="ct">キャンセル通知。</param>
+    /// <param name="codeName">コードの呼び方（請求先、得意先）。</param>
     /// <returns>条件。</returns>
     public static async Task<ReportTargets> LoadAsync(
-        IAppDbContext db, string? staffCode, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct)
+        IAppDbContext db, string? staffCode, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct,
+        string codeName = "請求先")
     {
         var code = Normalize(staffCode);
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
@@ -56,7 +62,7 @@ internal sealed class ReportTargets
             ? null
             : employees.Values.FirstOrDefault(e => e.Code == code)
                 ?? throw new DomainException($"社員コード「{code}」の社員がありません。");
-        return new ReportTargets(staff, Normalize(customerCodeFrom), Normalize(customerCodeTo), employees);
+        return new ReportTargets(staff, Normalize(customerCodeFrom), Normalize(customerCodeTo), employees, codeName);
     }
 
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>

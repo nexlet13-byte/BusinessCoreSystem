@@ -9,14 +9,14 @@
     </div>
 </div>
 <div class="col-lg-3">
-    <span class="form-label small mb-1 d-block">請求先コード（開始）</span>
+    <span class="form-label small mb-1 d-block">@(Model.CodeName)コード（開始）</span>
     <div class="js-lookup js-customer-from" data-type="customer" data-include-inactive>
         <input type="hidden" class="js-lookup-id" value="@Model.CustomerFrom.Selected?.Id" />
         <partial name="_LookupField" model="Model.CustomerFrom" />
     </div>
 </div>
 <div class="col-lg-3">
-    <span class="form-label small mb-1 d-block">請求先コード（終了）</span>
+    <span class="form-label small mb-1 d-block">@(Model.CodeName)コード（終了）</span>
     <div class="js-lookup js-customer-to" data-type="customer" data-include-inactive>
         <input type="hidden" class="js-lookup-id" value="@Model.CustomerTo.Selected?.Id" />
         <partial name="_LookupField" model="Model.CustomerTo" />

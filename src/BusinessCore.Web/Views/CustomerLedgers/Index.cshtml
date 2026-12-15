@@ -1,0 +1,190 @@
+@using BusinessCore.Application.Reports
+@model CustomerLedgerModel?
+@{
+    ViewData["Title"] = "得意先元帳";
+    var input = (CustomerLedgerInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var byCustomer = input.Unit == CustomerLedgerInput.ByCustomer;
+    var condition = new Dictionary<string, string?>
+    {
+        ["from"] = input.From,
+        ["to"] = input.To,
+        ["unit"] = input.Unit,
+        ["staffCode"] = input.StaffCode,
+        ["customerCodeFrom"] = input.CustomerCodeFrom,
+        ["customerCodeTo"] = input.CustomerCodeTo,
+    };
+
+    // 画面は1社ずつ表示する。指定がないか、対象にないコードなら、先頭の会社。
+    var sheet = Model?.Sheets.FirstOrDefault(s => s.CustomerCode == input.Show) ?? Model?.Sheets.FirstOrDefault();
+    var balances = Model?.ByBillingCustomer ?? true;
+
+    // 表示している会社が、対象の何番目か（0 始まり）。前後の会社へ送るのに使う。
+    var index = sheet is null ? 0 : Model!.Sheets.TakeWhile(s => s != sheet).Count();
+
+    // 表示する会社を切り替えるリンクの条件。
+    Dictionary<string, string?> ShowOf(string code) => new(condition) { ["show"] = code };
+}
+
+<h1 class="h3 mb-1">得意先元帳</h1>
+<p class="text-muted small mb-3">請求先ごとは、繰越・売上の明細・入金・残高を並べます。得意先ごとは、支店などの得意先だけの売上の明細を並べます（残高は請求先で持つため出しません）。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">期間（開始）</label>
+        <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">期間（終了）</label>
+        <input type="date" id="to" name="to" value="@input.To" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="unit">単位</label>
+        <select id="unit" name="unit" class="form-select">
+            <option value="billing" selected="@(!byCustomer)">請求先ごと</option>
+            <option value="@CustomerLedgerInput.ByCustomer" selected="@byCustomer">得意先ごと</option>
+        </select>
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null && sheet is null)
+{
+    <p class="text-center text-muted py-4">この条件の元帳はありません。</p>
+}
+
+@if (Model is not null && sheet is not null)
+{
+    <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+        <div class="small text-muted">対象 @Model.Sheets.Count 社（PDF と CSV は全社分）</div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    @* 何社あっても1行で切り替えられるように、前後の会社と選択欄だけを出す。 *@
+    @if (Model.Sheets.Count > 1)
+    {
+        <nav class="d-flex flex-wrap align-items-center gap-2 mb-3" aria-label="表示する会社">
+            @if (index > 0)
+            {
+                <a class="btn btn-sm btn-outline-secondary" id="previousCustomer" asp-action="Index"
+                   asp-all-route-data="ShowOf(Model.Sheets[index - 1].CustomerCode)">◀ 前の会社</a>
+            }
+            else
+            {
+                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">◀ 前の会社</span>
+            }
+            <form method="get" asp-action="Index">
+                @foreach (var (name, value) in condition)
+                {
+                    <input type="hidden" name="@name" value="@value" />
+                }
+                <select name="show" id="showCustomer" class="form-select form-select-sm" aria-label="表示する会社">
+                    @foreach (var s in Model.Sheets)
+                    {
+                        <option value="@s.CustomerCode" selected="@(s == sheet)">@s.CustomerCode @s.CustomerName</option>
+                    }
+                </select>
+            </form>
+            @if (index < Model.Sheets.Count - 1)
+            {
+                <a class="btn btn-sm btn-outline-secondary" id="nextCustomer" asp-action="Index"
+                   asp-all-route-data="ShowOf(Model.Sheets[index + 1].CustomerCode)">次の会社 ▶</a>
+            }
+            else
+            {
+                <span class="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">次の会社 ▶</span>
+            }
+            <span class="small text-muted">@(index + 1) / @Model.Sheets.Count 社</span>
+        </nav>
+    }
+
+    <h2 class="h5" id="ledgerCustomer">
+        <span class="font-monospace">@sheet.CustomerCode</span> @sheet.CustomerName
+        @if (sheet.StaffName is not null)
+        {
+            <span class="small text-muted ms-2">担当者：@sheet.StaffName</span>
+        }
+    </h2>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="customerLedger">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>日付</th>
+                    <th>伝票番号</th>
+                    <th>摘要</th>
+                    <th class="text-end">数量</th>
+                    <th>単位</th>
+                    <th class="text-end">単価</th>
+                    <th class="text-end">売上</th>
+                    @if (balances)
+                    {
+                        <th class="text-end">入金</th>
+                        <th class="text-end">残高</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in sheet.Rows)
+                {
+                    <tr class="@(row.Kind == CustomerLedgerRowKind.Closing ? "table-secondary" : null)">
+                        <td>@row.Date.ToString("yyyy/MM/dd")</td>
+                        <td class="font-monospace">@row.Number</td>
+                        <td>@row.Description</td>
+                        <td class="text-end">@row.Quantity?.ToString("#,##0.#####")</td>
+                        <td>@row.Unit</td>
+                        <td class="text-end">@row.UnitPrice?.ToString("#,##0.##")</td>
+                        <td class="text-end">@row.Sales?.ToString("N0")</td>
+                        @if (balances)
+                        {
+                            <td class="text-end">@row.Receipt?.ToString("N0")</td>
+                            <td class="text-end">@row.Balance?.ToString("N0")</td>
+                        }
+                    </tr>
+                }
+                @if (sheet.Rows.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">期間内の売上はありません。</td></tr>
+                }
+            </tbody>
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td colspan="6" class="text-end">売上（税抜）合計</td>
+                    <td class="text-end">@sheet.SalesTotal.ToString("N0")</td>
+                    @if (balances) { <td></td> <td></td> }
+                </tr>
+                <tr>
+                    <td colspan="6" class="text-end">消費税合計</td>
+                    <td class="text-end">@sheet.TaxTotal.ToString("N0")</td>
+                    @if (balances) { <td></td> <td></td> }
+                </tr>
+                <tr>
+                    <td colspan="6" class="text-end">合計</td>
+                    <td class="text-end">@((sheet.SalesTotal + sheet.TaxTotal).ToString("N0"))</td>
+                    @if (balances)
+                    {
+                        <td class="text-end">@sheet.ReceiptTotal.ToString("N0")</td>
+                        <td class="text-end">@sheet.EndBalance?.ToString("N0")</td>
+                    }
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <p class="small text-muted">※は軽減税率の商品です。@(balances ? "" : "請求の締めで生じる消費税の調整は含みません。")</p>
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/report-switch.js" asp-append-version="true"></script>
+}

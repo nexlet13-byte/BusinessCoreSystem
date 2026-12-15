@@ -30,12 +30,41 @@ public sealed class InvoiceSummaryInput
     public bool HideCarryOver { get; set; }
 }
 
+/// <summary>得意先元帳の画面の条件。</summary>
+public sealed class CustomerLedgerInput
+{
+    /// <summary><see cref="Unit"/> の「得意先ごと」の値。</summary>
+    public const string ByCustomer = "customer";
+
+    /// <summary>期間の開始日（yyyy-MM-dd）。</summary>
+    public string? From { get; set; }
+
+    /// <summary>期間の終了日（yyyy-MM-dd）。</summary>
+    public string? To { get; set; }
+
+    /// <summary>単位。<see cref="ByCustomer"/> は得意先ごと、それ以外は請求先ごと。</summary>
+    public string? Unit { get; set; }
+
+    /// <summary>営業担当者の社員コード。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>得意先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>得意先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
+
+    /// <summary>画面に表示する会社のコード。</summary>
+    public string? Show { get; set; }
+}
+
 /// <summary>一覧表の条件のうち、担当者と請求先コードの範囲の入力欄。</summary>
 /// <param name="Staff">担当者。</param>
 /// <param name="CustomerFrom">請求先コードの開始。</param>
 /// <param name="CustomerTo">請求先コードの終了。</param>
+/// <param name="CodeName">コードの欄の見出し（請求先、得意先）。</param>
 public sealed record ReportTargetFields(
-    LookupFieldViewModel Staff, LookupFieldViewModel CustomerFrom, LookupFieldViewModel CustomerTo);
+    LookupFieldViewModel Staff, LookupFieldViewModel CustomerFrom, LookupFieldViewModel CustomerTo, string CodeName);
 
 /// <summary>一覧表の条件の入力欄を作る。</summary>
 public static class ReportTargetFieldsExtensions
@@ -46,9 +75,11 @@ public static class ReportTargetFieldsExtensions
     /// <param name="customerCodeFrom">請求先コードの開始。</param>
     /// <param name="customerCodeTo">請求先コードの終了。</param>
     /// <param name="ct">キャンセル通知。</param>
+    /// <param name="codeName">コードの欄の見出し。</param>
     /// <returns>入力欄。</returns>
     public static async Task<ReportTargetFields> TargetFieldsAsync(
-        this MasterLookupService lookup, string? staffCode, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct)
+        this MasterLookupService lookup, string? staffCode, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct,
+        string codeName = "請求先")
     {
         ArgumentNullException.ThrowIfNull(lookup);
 
@@ -57,7 +88,8 @@ public static class ReportTargetFieldsExtensions
 
         return new ReportTargetFields(
             new LookupFieldViewModel("担当者", await FindAsync(LookupType.Employee, staffCode), InputName: "staffCode", Value: staffCode),
-            new LookupFieldViewModel("請求先（開始）", await FindAsync(LookupType.Customer, customerCodeFrom), InputName: "customerCodeFrom", Value: customerCodeFrom),
-            new LookupFieldViewModel("請求先（終了）", await FindAsync(LookupType.Customer, customerCodeTo), InputName: "customerCodeTo", Value: customerCodeTo));
+            new LookupFieldViewModel($"{codeName}（開始）", await FindAsync(LookupType.Customer, customerCodeFrom), InputName: "customerCodeFrom", Value: customerCodeFrom),
+            new LookupFieldViewModel($"{codeName}（終了）", await FindAsync(LookupType.Customer, customerCodeTo), InputName: "customerCodeTo", Value: customerCodeTo),
+            codeName);
     }
 }

@@ -272,4 +272,25 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await page.Locator("#confirmModalOk").ClickAsync();
         await Assertions.Expect(page.Locator("main")).ToContainTextAsync("1件も登録していません");
     }
+
+    [Fact]
+    public async Task 得意先元帳は前後のボタンと選択欄で会社を切り替える()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/CustomerLedgers?from=2020-01-01&to=2030-12-31");
+        var select = page.Locator("#showCustomer");
+        var heading = page.Locator("#ledgerCustomer");
+        var codes = await select.Locator("option").EvaluateAllAsync<string[]>("options => options.map(o => o.value)");
+
+        await page.Locator("#nextCustomer").ClickAsync();
+        await Assertions.Expect(heading).ToContainTextAsync(codes[1]);
+        await page.Locator("#previousCustomer").ClickAsync();
+        await Assertions.Expect(heading).ToContainTextAsync(codes[0]);
+
+        // 選ぶだけで切り替わり、期間の条件は引き継ぐ。
+        await select.SelectOptionAsync(codes[^1]);
+        await Assertions.Expect(heading).ToContainTextAsync(codes[^1]);
+        await Assertions.Expect(page.Locator("#from")).ToHaveValueAsync("2020-01-01");
+        await Assertions.Expect(page.Locator("#nextCustomer")).ToHaveCountAsync(0);
+    }
 }
