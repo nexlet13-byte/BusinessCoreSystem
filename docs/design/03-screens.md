@@ -37,6 +37,7 @@
 | 開始残高 一覧／登録／CSV取り込み | `/OpeningBalances`、`/OpeningBalances/Create`、`/OpeningBalances/Import` | 請求の照会（登録は登録・変更、取消は請求の取消） |
 | 請求書 一覧／詳細／PDF | `/Invoices`、`/Invoices/Details/{id}`、`/Invoices/Pdf/{id}` | 請求の照会 |
 | 請求書の発行結果／まとめた PDF | `/Invoices/Closed`、`/Invoices/BatchPdf` | 請求の照会 |
+| 請求一覧表（画面／CSV／PDF） | `/InvoiceSummary`、`/InvoiceSummary/Csv`、`/InvoiceSummary/Pdf` | 請求の照会 |
 | 売掛金残高一覧表（画面／CSV／PDF） | `/ReceivableBalances`、`/ReceivableBalances/Csv`、`/ReceivableBalances/Pdf` | 請求の照会 |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
@@ -250,6 +251,17 @@ flowchart LR
 - 金額の列がすべて空か0の行は飛ばす。上限は 1MB、5,000行。
 
 ## 帳票
+
+### 請求一覧表（A4横）
+
+| 区分 | 内容 |
+|---|---|
+| 条件 | 締日の範囲（必須、初期値は当月の初日から末日）、担当者、請求先コードの範囲、担当者ごとの小計の有無、今回請求額が0円以下の請求先を除くか、繰越を表示するか |
+| 列 | 請求先、締日、請求番号（画面は詳細へのリンク）、前回請求額、入金額、繰越額、売上（税抜）、消費税、今回請求額、入金予定日 |
+| 繰越を表示しない場合 | 前回請求額・入金額・繰越額・今回請求額の代わりに、売上（税込）を出す |
+| 並び | 請求先コード、締日、請求番号の順。請求書ごとに1行 |
+| 注記 | 開始残高の移行前の売上（税込）を含む行は、売上の欄に ※ を付ける |
+| CSV | 小計・合計の行は入れず、担当者の列と「うち移行前の売上（税込）」の列を付ける |
 
 ### 売掛金残高一覧表（A4横）
 

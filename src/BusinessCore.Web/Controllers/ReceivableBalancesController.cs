@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Lookup;
@@ -6,6 +6,7 @@ using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
+using BusinessCore.Web.Models;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BusinessCore.Web.Controllers;
@@ -27,13 +28,8 @@ public sealed class ReceivableBalancesController(
         string? month, string? staffCode, string? customerCodeFrom, string? customerCodeTo, bool subtotals, CancellationToken ct)
     {
         ViewBag.Month = month ?? timeProvider.Today().ToString("yyyy-MM", CultureInfo.InvariantCulture);
-        ViewBag.StaffCode = staffCode;
-        ViewBag.CustomerCodeFrom = customerCodeFrom;
-        ViewBag.CustomerCodeTo = customerCodeTo;
         ViewBag.Subtotals = subtotals;
-        ViewBag.Staff = await FindAsync(LookupType.Employee, staffCode, ct);
-        ViewBag.CustomerFrom = await FindAsync(LookupType.Customer, customerCodeFrom, ct);
-        ViewBag.CustomerTo = await FindAsync(LookupType.Customer, customerCodeTo, ct);
+        ViewBag.Targets = await lookup.TargetFieldsAsync(staffCode, customerCodeFrom, customerCodeTo, ct);
 
         ReceivableBalanceModel? model = null;
         await TryExecuteAsync(async () =>
@@ -105,12 +101,4 @@ public sealed class ReceivableBalancesController(
 
         return new ReceivableBalanceQuery(date, staffCode, customerCodeFrom, customerCodeTo, subtotals);
     }
-
-    /// <summary>コードに一致するマスタを探す（名称の表示用。無効なものも対象）。</summary>
-    /// <param name="type">マスタの種類。</param>
-    /// <param name="code">コード。</param>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>マスタ。なければ null。</returns>
-    private async Task<LookupItem?> FindAsync(LookupType type, string? code, CancellationToken ct)
-        => string.IsNullOrWhiteSpace(code) ? null : await lookup.FindByCodeAsync(type, code, includeInactive: true, ct: ct);
 }

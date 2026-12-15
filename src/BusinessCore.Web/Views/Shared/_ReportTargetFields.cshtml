@@ -1,0 +1,24 @@
+@model ReportTargetFields
+
+@* 一覧表の条件の、担当者と請求先コードの範囲。コードで送信するので、選んだ Id の欄には名前を付けない。 *@
+<div class="col-lg-3">
+    <span class="form-label small mb-1 d-block">担当者（任意）</span>
+    <div class="js-lookup js-staff" data-type="employee" data-include-inactive>
+        <input type="hidden" class="js-lookup-id" value="@Model.Staff.Selected?.Id" />
+        <partial name="_LookupField" model="Model.Staff" />
+    </div>
+</div>
+<div class="col-lg-3">
+    <span class="form-label small mb-1 d-block">請求先コード（開始）</span>
+    <div class="js-lookup js-customer-from" data-type="customer" data-include-inactive>
+        <input type="hidden" class="js-lookup-id" value="@Model.CustomerFrom.Selected?.Id" />
+        <partial name="_LookupField" model="Model.CustomerFrom" />
+    </div>
+</div>
+<div class="col-lg-3">
+    <span class="form-label small mb-1 d-block">請求先コード（終了）</span>
+    <div class="js-lookup js-customer-to" data-type="customer" data-include-inactive>
+        <input type="hidden" class="js-lookup-id" value="@Model.CustomerTo.Selected?.Id" />
+        <partial name="_LookupField" model="Model.CustomerTo" />
+    </div>
+</div>

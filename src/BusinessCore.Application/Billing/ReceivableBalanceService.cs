@@ -1,10 +1,9 @@
-using System.Globalization;
+﻿using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
-using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -27,9 +26,6 @@ public sealed record ReceivableBalanceQuery(
 /// <param name="renderer">PDF を作る処理。</param>
 public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanceRenderer renderer)
 {
-    /// <summary>担当者がない請求先の見出し。</summary>
-    private const string NoStaff = "担当者なし";
-
     /// <summary>一覧表の内容を作る。</summary>
     /// <param name="query">条件。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -39,13 +35,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         ArgumentNullException.ThrowIfNull(query);
         var start = new DateOnly(query.Month.Year, query.Month.Month, 1);
         var end = new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month));
-        var from = Normalize(query.CustomerCodeFrom);
-        var to = Normalize(query.CustomerCodeTo);
-        var staffCode = Normalize(query.StaffCode);
-        var staff = staffCode is null
-            ? null
-            : await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Code == staffCode, ct)
-                ?? throw new DomainException($"社員コード「{staffCode}」の社員がありません。");
+        var targets = await ReportTargets.LoadAsync(db, query.StaffCode, query.CustomerCodeFrom, query.CustomerCodeTo, ct);
 
         var amounts = new Dictionary<int, ReceivableAmounts>();
         void Add(int customerId, Func<ReceivableAmounts, ReceivableAmounts> change)
@@ -57,42 +47,19 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
 
         var ids = amounts.Where(a => !a.Value.IsEmpty).Select(a => a.Key).ToList();
         var customers = await db.Customers.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct);
-        var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
-
         var rows = customers
-            .Where(c => (from is null || string.CompareOrdinal(c.Code, from) >= 0)
-                && (to is null || string.CompareOrdinal(c.Code, to) <= 0)
-                && (staff is null || c.StaffEmployeeId == staff.Id))
+            .Where(targets.Matches)
             .OrderBy(c => c.Code, StringComparer.Ordinal)
             .Select(c =>
             {
-                var owner = c.StaffEmployeeId is { } id ? employees.GetValueOrDefault(id) : null;
-                return new ReceivableBalanceRow(c.Code, c.Name, owner?.Code, owner?.Name, amounts[c.Id]);
+                var staff = targets.StaffOf(c);
+                return new ReceivableBalanceRow(c.Code, c.Name, staff?.Code, staff?.Name, amounts[c.Id]);
             })
             .ToList();
-
-        // 担当者は社員コードの順に並べ、担当者なしを最後にする。
-        IReadOnlyList<ReceivableBalanceGroup> groups = query.Subtotals
-            ? rows.GroupBy(r => (r.StaffCode, r.StaffName))
-                .OrderBy(g => g.Key.StaffCode is null)
-                .ThenBy(g => g.Key.StaffCode, StringComparer.Ordinal)
-                .Select(g => new ReceivableBalanceGroup(
-                    g.Key.StaffCode is null ? NoStaff : $"{g.Key.StaffCode} {g.Key.StaffName}", g.ToList()))
-                .ToList()
-            : [new ReceivableBalanceGroup(null, rows)];
-
-        var conditions = new List<string>();
-        if (staff is not null)
-        {
-            conditions.Add($"担当者：{staff.Code} {staff.Name}");
-        }
-
-        if (from is not null || to is not null)
-        {
-            conditions.Add($"請求先コード：{from}〜{to}");
-        }
-
-        return new ReceivableBalanceModel(start, string.Join("　", conditions), groups);
+        var groups = ReportTargets.Group(rows, r => (r.StaffCode, r.StaffName), query.Subtotals)
+            .Select(g => new ReceivableBalanceGroup(g.Label, g.Rows))
+            .ToList();
+        return new ReceivableBalanceModel(start, targets.Description, groups);
     }
 
     /// <summary>一覧表を CSV にする。表計算ソフトで加工できるように、小計と合計の行は入れない。</summary>
@@ -129,12 +96,6 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
     /// <returns>PDF の中身。</returns>
     public async Task<byte[]> CreatePdfAsync(ReceivableBalanceQuery query, CancellationToken ct = default)
         => renderer.Render(await BuildAsync(query, ct));
-
-    /// <summary>コードの前後の空白を除き、大文字にする。空なら null。</summary>
-    /// <param name="code">入力されたコード。</param>
-    /// <returns>そろえたコード。</returns>
-    private static string? Normalize(string? code)
-        => string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant();
 
     /// <summary>
     /// 仕訳の売掛金から、前月末残高と当月の売上・消費税を集計する。

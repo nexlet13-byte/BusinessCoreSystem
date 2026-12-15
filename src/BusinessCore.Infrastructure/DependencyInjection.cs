@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();
         services.AddSingleton<IInvoiceRenderer, InvoiceRenderer>();
         services.AddSingleton<IReceivableBalanceRenderer, ReceivableBalanceRenderer>();
+        services.AddSingleton<IInvoiceSummaryRenderer, InvoiceSummaryRenderer>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

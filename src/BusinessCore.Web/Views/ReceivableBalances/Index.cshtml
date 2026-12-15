@@ -1,22 +1,16 @@
-@using BusinessCore.Application.Lookup
-@using BusinessCore.Application.Reports
+﻿@using BusinessCore.Application.Reports
 @model ReceivableBalanceModel?
 @{
     ViewData["Title"] = "売掛金残高一覧表";
     var month = (string)ViewBag.Month;
     var subtotals = (bool)ViewBag.Subtotals;
-    var staffCode = (string?)ViewBag.StaffCode;
-    var codeFrom = (string?)ViewBag.CustomerCodeFrom;
-    var codeTo = (string?)ViewBag.CustomerCodeTo;
-    var staffField = new LookupFieldViewModel("担当者", (LookupItem?)ViewBag.Staff, InputName: "staffCode", Value: staffCode);
-    var fromField = new LookupFieldViewModel("請求先（開始）", (LookupItem?)ViewBag.CustomerFrom, InputName: "customerCodeFrom", Value: codeFrom);
-    var toField = new LookupFieldViewModel("請求先（終了）", (LookupItem?)ViewBag.CustomerTo, InputName: "customerCodeTo", Value: codeTo);
+    var targets = (ReportTargetFields)ViewBag.Targets;
     var condition = new Dictionary<string, string?>
     {
         ["month"] = month,
-        ["staffCode"] = staffCode,
-        ["customerCodeFrom"] = codeFrom,
-        ["customerCodeTo"] = codeTo,
+        ["staffCode"] = targets.Staff.Value,
+        ["customerCodeFrom"] = targets.CustomerFrom.Value,
+        ["customerCodeTo"] = targets.CustomerTo.Value,
         ["subtotals"] = subtotals ? "true" : "false",
     };
 
@@ -34,27 +28,7 @@
         <label class="form-label small mb-1" for="month">年月</label>
         <input type="month" id="month" name="month" value="@month" class="form-control" required />
     </div>
-    <div class="col-lg-3">
-        <span class="form-label small mb-1 d-block">担当者（任意）</span>
-        <div class="js-lookup js-staff" data-type="employee" data-include-inactive>
-            <input type="hidden" class="js-lookup-id" value="@staffField.Selected?.Id" />
-            <partial name="_LookupField" model="staffField" />
-        </div>
-    </div>
-    <div class="col-lg-3">
-        <span class="form-label small mb-1 d-block">請求先コード（開始）</span>
-        <div class="js-lookup js-customer-from" data-type="customer" data-include-inactive>
-            <input type="hidden" class="js-lookup-id" value="@fromField.Selected?.Id" />
-            <partial name="_LookupField" model="fromField" />
-        </div>
-    </div>
-    <div class="col-lg-3">
-        <span class="form-label small mb-1 d-block">請求先コード（終了）</span>
-        <div class="js-lookup js-customer-to" data-type="customer" data-include-inactive>
-            <input type="hidden" class="js-lookup-id" value="@toField.Selected?.Id" />
-            <partial name="_LookupField" model="toField" />
-        </div>
-    </div>
+    <partial name="_ReportTargetFields" model="targets" />
     <div class="col-auto">
         <div class="form-check mb-2">
             <input type="checkbox" id="subtotals" name="subtotals" value="true" class="form-check-input" checked="@subtotals" />
