@@ -2,6 +2,14 @@
 -- このシステムは DB に外部キー制約を作らないので、データを手で直した後はこの SQL を実行する。
 -- 1行も返らなければ、参照切れはない。返った行は、TableName の Id の行の ColumnName が、存在しない値を指している。
 -- 関係を追加・削除したときは、この SQL も直す（結合テストで、モデルの関係と一致することを確認している）。
+SELECT N'AllowanceProvisions' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
+FROM [AllowanceProvisions] AS x
+WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
+UNION ALL
+SELECT N'AllowanceProvisions' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
+FROM [AllowanceProvisions] AS x
+WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
+UNION ALL
 SELECT N'CompanyProfiles' AS TableName, N'SealImageId' AS ColumnName, N'SealImages' AS ReferencedTable, x.[Id], x.[SealImageId] AS MissingValue
 FROM [CompanyProfiles] AS x
 WHERE x.[SealImageId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SealImages] AS r WHERE r.[Id] = x.[SealImageId])

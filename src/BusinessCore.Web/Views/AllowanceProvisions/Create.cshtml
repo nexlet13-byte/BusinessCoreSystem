@@ -1,0 +1,146 @@
+@using BusinessCore.Application.Billing
+@model AllowanceProvisionInput
+@{
+    ViewData["Title"] = "貸倒引当金の設定";
+    var preview = ViewBag.Preview as AllowancePreview;
+}
+
+<h1 class="h3 mb-1">貸倒引当金の設定</h1>
+<p class="text-muted small mb-3">
+    対象月末の売掛金を年齢表の区分に分け、区分ごとの率（%）を掛けた金額が必要額です。「計算する」で内容を確かめてから、「設定する」で仕訳を作ります。
+    前受や過入金（マイナスの残高）は対象にしません。
+</p>
+
+<form asp-action="Create" method="post" data-enter-nav>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <label asp-for="AsOfDate" class="form-label required"></label>
+            <input asp-for="AsOfDate" class="form-control" readonly="@(preview is not null)" />
+            <span asp-validation-for="AsOfDate" class="text-danger small"></span>
+        </div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <label asp-for="RateCurrent" class="form-label required"></label>
+            <div class="input-group">
+                <input asp-for="RateCurrent" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
+                <span class="input-group-text">%</span>
+            </div>
+            <span asp-validation-for="RateCurrent" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="RateOneMonth" class="form-label required"></label>
+            <div class="input-group">
+                <input asp-for="RateOneMonth" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
+                <span class="input-group-text">%</span>
+            </div>
+            <span asp-validation-for="RateOneMonth" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="RateTwoMonths" class="form-label required"></label>
+            <div class="input-group">
+                <input asp-for="RateTwoMonths" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
+                <span class="input-group-text">%</span>
+            </div>
+            <span asp-validation-for="RateTwoMonths" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="RateThreeMonthsOrMore" class="form-label required"></label>
+            <div class="input-group">
+                <input asp-for="RateThreeMonthsOrMore" type="text" inputmode="decimal" class="form-control text-end" readonly="@(preview is not null)" />
+                <span class="input-group-text">%</span>
+            </div>
+            <span asp-validation-for="RateThreeMonthsOrMore" class="text-danger small"></span>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mb-4">
+        @if (preview is null)
+        {
+            <button type="submit" class="btn btn-outline-primary">計算する</button>
+        }
+        else
+        {
+            @* 計算した後は入力欄を固定する（確かめた内容と違う条件で設定されないように） *@
+            <a class="btn btn-outline-primary" asp-action="Create">条件を変えて計算し直す</a>
+        }
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+
+    @if (preview is not null)
+    {
+        var rows = new[]
+        {
+            ("当月", preview.Targets.Current, preview.Rates.Current, preview.Amounts.Current),
+            ("1か月前", preview.Targets.OneMonth, preview.Rates.OneMonth, preview.Amounts.OneMonth),
+            ("2か月前", preview.Targets.TwoMonths, preview.Rates.TwoMonths, preview.Amounts.TwoMonths),
+            ("3か月以上前", preview.Targets.ThreeMonthsOrMore, preview.Rates.ThreeMonthsOrMore, preview.Amounts.ThreeMonthsOrMore),
+        };
+        <h2 class="h5" id="allowancePreview">@preview.AsOfDate.ToString("yyyy/MM/dd") の計算結果</h2>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle w-auto">
+                <thead class="table-light">
+                    <tr>
+                        <th>発生月</th>
+                        <th class="text-end">対象の売掛金</th>
+                        <th class="text-end">率</th>
+                        <th class="text-end">必要額</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (label, target, rate, amount) in rows)
+                    {
+                        <tr>
+                            <td>@label</td>
+                            <td class="text-end">@target.ToString("N0")</td>
+                            <td class="text-end">@rate%</td>
+                            <td class="text-end">@amount.ToString("N0")</td>
+                        </tr>
+                    }
+                    <tr class="fw-bold">
+                        <td>合計</td>
+                        <td class="text-end">@preview.Targets.Total.ToString("N0")</td>
+                        <td></td>
+                        <td class="text-end">@preview.Required.ToString("N0")</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <dl class="row mb-3" style="max-width: 32rem;">
+            <dt class="col-6">貸倒引当金の残高（設定前）</dt>
+            <dd class="col-6 text-end">@preview.BalanceBefore.ToString("N0")</dd>
+            <dt class="col-6">@(preview.Adjustment >= 0 ? "繰入額" : "戻入額")</dt>
+            <dd class="col-6 text-end fw-bold" id="allowanceAdjustment">@Math.Abs(preview.Adjustment).ToString("N0")</dd>
+        </dl>
+        @if (preview.Adjustment == 0)
+        {
+            <div class="alert alert-info">貸倒引当金の残高が必要額と同じなので、設定は不要です。</div>
+        }
+        else
+        {
+            <p class="small text-muted">
+                作る仕訳（@preview.AsOfDate.ToString("yyyy/MM/dd")）：
+                @if (preview.Adjustment > 0)
+                {
+                    <text>借方 貸倒引当金繰入 / 貸方 貸倒引当金　@preview.Adjustment.ToString("N0")</text>
+                }
+                else
+                {
+                    <text>借方 貸倒引当金 / 貸方 貸倒引当金戻入　@((-preview.Adjustment).ToString("N0"))</text>
+                }
+            </p>
+            <input type="hidden" name="expectedAdjustment" value="@preview.Adjustment.ToString("0")" />
+            <button type="submit" name="confirm" value="true" class="btn btn-primary"
+                    data-confirm="@preview.AsOfDate.ToString("yyyy/MM/dd") の貸倒引当金を設定します。よろしいですか？">設定する</button>
+        }
+    }
+</form>
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}

@@ -120,7 +120,7 @@ public sealed partial class DataSeeder(
             (SystemAccountCodes.Sales, "売上", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.CostOfSales, "売上原価", AccountCategory.Expense, false, true),
             (SystemAccountCodes.Purchases, "仕入", AccountCategory.Expense, false, true),
-            ("5310", "貸倒引当金繰入", AccountCategory.Expense, false, false),
+            (SystemAccountCodes.ProvisionForDoubtfulAccounts, "貸倒引当金繰入", AccountCategory.Expense, false, true),
             ("5320", "貸倒損失", AccountCategory.Expense, false, false),
             ("5330", "棚卸減耗損", AccountCategory.Expense, false, false),
             ("5340", "商品評価損", AccountCategory.Expense, false, false),
@@ -128,6 +128,7 @@ public sealed partial class DataSeeder(
             (SystemAccountCodes.SalesCashDiscount, "売上割引", AccountCategory.Expense, false, true),
             (SystemAccountCodes.MiscellaneousLoss, "雑損失", AccountCategory.Expense, false, true),
             (SystemAccountCodes.MiscellaneousIncome, "雑収入", AccountCategory.Revenue, false, true),
+            (SystemAccountCodes.AllowanceReversal, "貸倒引当金戻入", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.AdvancesReceived, "前受金", AccountCategory.Liability, false, true),
         ];
 

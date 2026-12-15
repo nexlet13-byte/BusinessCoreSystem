@@ -480,6 +480,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     [InlineData("/CustomerLedgers")]
     [InlineData("/CustomerLedgers/Csv?from=2020-01-01&to=2030-12-31")]
     [InlineData("/CustomerLedgers/Pdf?from=2020-01-01&to=2030-12-31")]
+    [InlineData("/AllowanceProvisions")]
     public async Task 請求の照会を禁止すると請求書と帳票が使えなくなる(string url)
     {
         var sales = await ClientAsync("sales@demo.local");
@@ -494,6 +495,26 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         {
             await ResetOverridesAsync("sales@demo.local");
         }
+    }
+
+    /// <summary>営業は請求の照会だけができるので、貸倒引当金は見られても設定はできない。</summary>
+    [Fact]
+    public async Task 営業は貸倒引当金を設定できない()
+    {
+        var sales = await ClientAsync("sales@demo.local");
+        Assert.True(await IsDeniedAsync(sales, "/AllowanceProvisions/Create"));
+        Assert.False(await IsDeniedAsync(sales, "/AllowanceProvisions"));
+
+        // 送信（POST）でも、設定と取消は拒否される。
+        var (_, token) = await sales.GetFormAsync("/SalesOrders/Create");
+        var create = await sales.PostFormAsync("/AllowanceProvisions/Create", token, new Dictionary<string, string>
+        {
+            ["AsOfDate"] = "2051-01-31", ["RateCurrent"] = "1", ["RateOneMonth"] = "0", ["RateTwoMonths"] = "0", ["RateThreeMonthsOrMore"] = "0",
+            ["confirm"] = "true", ["expectedAdjustment"] = "1",
+        });
+        Assert.Contains("AccessDenied", create.Headers.Location!.ToString(), StringComparison.Ordinal);
+        var cancel = await sales.PostFormAsync("/AllowanceProvisions/Cancel/1", token, new Dictionary<string, string> { ["rowVersion"] = "" });
+        Assert.Contains("AccessDenied", cancel.Headers.Location!.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

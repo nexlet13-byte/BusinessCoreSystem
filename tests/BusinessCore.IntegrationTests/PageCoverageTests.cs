@@ -106,6 +106,7 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IClassFixture<B
             "/ReceivableBalances/Csv?month=2027-01", "/ReceivableBalances/Pdf?month=2027-01&subtotals=true",
             "/ReceivableAging", "/ReceivableAging?month=2027-01&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&subtotals=true",
             "/ReceivableAging/Csv?month=2027-01", "/ReceivableAging/Pdf?month=2027-01&subtotals=true",
+            "/AllowanceProvisions", "/AllowanceProvisions/Create",
             "/InvoiceSummary", "/InvoiceSummary?from=2020-01-01&to=2030-12-31&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&subtotals=true&excludeZero=true",
             "/InvoiceSummary/Csv?from=2020-01-01&to=2030-12-31", "/InvoiceSummary/Pdf?from=2020-01-01&to=2030-12-31&subtotals=true",
             "/CustomerLedgers", "/CustomerLedgers?from=2020-01-01&to=2030-12-31&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&show=C0001", "/CustomerLedgers?from=2020-01-01&to=2030-12-31&unit=customer",
