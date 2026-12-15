@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BusinessCore.Web.Controllers;
 
-/// <summary>総勘定元帳（得意先を指定すると得意先元帳）。照会だけ。</summary>
+/// <summary>総勘定元帳（得意先を指定すると、その得意先の分だけになる）。照会だけ。</summary>
 [RequirePermission(PermissionFeature.Ledgers, PermissionLevel.View)]
 public sealed class GeneralLedgerController(LedgerService service, MasterLookupService lookup) : AppController
 {

@@ -37,6 +37,7 @@
 | 開始残高 一覧／登録／CSV取り込み | `/OpeningBalances`、`/OpeningBalances/Create`、`/OpeningBalances/Import` | 請求の照会（登録は登録・変更、取消は請求の取消） |
 | 請求書 一覧／詳細／PDF | `/Invoices`、`/Invoices/Details/{id}`、`/Invoices/Pdf/{id}` | 請求の照会 |
 | 請求書の発行結果／まとめた PDF | `/Invoices/Closed`、`/Invoices/BatchPdf` | 請求の照会 |
+| 得意先元帳（画面／CSV／PDF） | `/CustomerLedgers`、`/CustomerLedgers/Csv`、`/CustomerLedgers/Pdf` | 請求の照会 |
 | 請求一覧表（画面／CSV／PDF） | `/InvoiceSummary`、`/InvoiceSummary/Csv`、`/InvoiceSummary/Pdf` | 請求の照会 |
 | 売掛金残高一覧表（画面／CSV／PDF） | `/ReceivableBalances`、`/ReceivableBalances/Csv`、`/ReceivableBalances/Pdf` | 請求の照会 |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
@@ -251,6 +252,16 @@ flowchart LR
 - 金額の列がすべて空か0の行は飛ばす。上限は 1MB、5,000行。
 
 ## 帳票
+
+### 得意先元帳（A4横）
+
+| 区分 | 内容 |
+|---|---|
+| 条件 | 期間（必須、初期値は当月）、単位（請求先ごと／得意先ごと）、担当者、コードの範囲 |
+| 列 | 日付、伝票番号、摘要、数量、単位、単価、売上、入金、残高（得意先ごとは入金と残高を出さない） |
+| 画面 | 対象の会社の一覧から1社を選んで表示する |
+| PDF | 対象の全社。1社ごとに改ページし、見出しを繰り返す |
+| CSV | 対象の全社を1ファイル。得意先と担当者の列を付け、合計の行は入れない |
 
 ### 請求一覧表（A4横）
 
