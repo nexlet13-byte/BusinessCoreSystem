@@ -1,4 +1,4 @@
-using Microsoft.Playwright;
+﻿using Microsoft.Playwright;
 
 namespace BusinessCore.BrowserTests;
 
@@ -241,5 +241,35 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await page.Locator("#journalModal .btn-close, #journalModal [data-bs-dismiss]").First.ClickAsync();
         // Ctrl を押しながらの操作は、ブラウザーの通常の動き（別のタブで開く）にする。
         await link.ClickAsync(new() { Modifiers = [KeyboardModifier.Control] });
+    }
+
+    [Fact]
+    public async Task 開始残高の取り込みは切替日と基準日を確認してから実行する()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/OpeningBalances/Import");
+        var modal = page.Locator("#confirmModal");
+        var message = page.Locator("#confirmModalMessage");
+
+        // 金額のある行の日付だけを数える。引用符の中のカンマで、列がずれない。
+        var csv = "請求先コード,請求先名,締め方,基準日,切替日,請求残高,締日後の入金,月末残高\r\n"
+            + "NONE1,\"株式会社A,B\",20日締め,2026/12/20,2026/12/31,\"1,000\",,1000\r\n"
+            + "NONE2,,,2026/12/31,2026/12/31,500,,500\r\n"
+            + "NONE3,,,2026/11/30,2026/11/30,,,0\r\n";
+        await page.Locator("#file").SetInputFilesAsync(new FilePayload
+        {
+            Name = "balances.csv", MimeType = "text/csv", Buffer = System.Text.Encoding.UTF8.GetBytes(csv),
+        });
+        await Assertions.Expect(page.Locator("#importButton"))
+            .ToHaveAttributeAsync("data-confirm", new System.Text.RegularExpressions.Regex("切替日"));
+
+        await page.Locator("#importButton").ClickAsync();
+        await Assertions.Expect(modal).ToBeVisibleAsync();
+        await Assertions.Expect(message).ToContainTextAsync("切替日：2026/12/31（2件）");
+        await Assertions.Expect(message).ToContainTextAsync("基準日：2026/12/20（1件）、2026/12/31（1件）");
+
+        // OK を押すと取り込む（コードがないので、誤りの一覧になる）。
+        await page.Locator("#confirmModalOk").ClickAsync();
+        await Assertions.Expect(page.Locator("main")).ToContainTextAsync("1件も登録していません");
     }
 }

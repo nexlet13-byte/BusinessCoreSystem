@@ -61,9 +61,10 @@ public class InvoiceTax
 /// <param name="TaxAdjustment">請求単位の消費税と伝票の消費税の合計との差。</param>
 /// <param name="Taxes">税率ごとの金額と消費税。</param>
 /// <param name="TaxBasis">消費税の根拠。</param>
+/// <param name="Migration">開始残高のうち基準日より後の取引（最初の請求書だけ）。売上と入金の金額に含まれる。</param>
 public sealed record ClosingSummary(
     decimal PreviousAmount, decimal ReceiptAmount, decimal SalesAmount, decimal TaxAmount, decimal TaxAdjustment,
-    IReadOnlyList<InvoiceTax> Taxes, InvoiceTaxBasis TaxBasis)
+    IReadOnlyList<InvoiceTax> Taxes, InvoiceTaxBasis TaxBasis, OpeningMigration? Migration = null)
 {
     /// <summary>繰越額。</summary>
     public decimal CarriedOver => PreviousAmount - ReceiptAmount;
@@ -80,9 +81,13 @@ public sealed record ClosingSummary(
     /// <param name="slips">締め対象の売上伝票。</param>
     /// <param name="receipts">締め対象の入金。</param>
     /// <param name="rounding">消費税の端数処理方法。</param>
+    /// <param name="migration">
+    /// 開始残高のうち基準日より後の取引。売上（税込）と入金に加える。消費税は前のシステムで計算済みなので、内訳には含めない。
+    /// </param>
     /// <returns>締めの計算結果。</returns>
     public static ClosingSummary Calculate(
-        decimal previousAmount, IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts, RoundingMode rounding)
+        decimal previousAmount, IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts, RoundingMode rounding,
+        OpeningMigration? migration = null)
     {
         ArgumentNullException.ThrowIfNull(slips);
         ArgumentNullException.ThrowIfNull(receipts);
@@ -119,12 +124,13 @@ public sealed record ClosingSummary(
 
         return new ClosingSummary(
             previousAmount,
-            receipts.Sum(r => r.Total),
-            slips.Sum(s => s.AmountExcludingTax),
+            receipts.Sum(r => r.Total) + (migration?.Receipts ?? 0),
+            slips.Sum(s => s.AmountExcludingTax) + (migration?.Sales ?? 0),
             taxes.Sum(t => t.TaxAmount),
             computed.Sum(c => c.Tax) - perInvoice.Sum(t => t.TaxAmount),
             taxes,
-            basis);
+            basis,
+            migration);
     }
 }
 
@@ -191,6 +197,18 @@ public class Invoice : AuditableEntity
     /// <summary>今回請求額。</summary>
     public decimal BilledAmount => CarriedOver + SalesAmount + TaxAmount;
 
+    /// <summary>移行前の期間の開始日（開始残高を載せた請求書だけ）。</summary>
+    public DateOnly? MigrationFrom { get; private set; }
+
+    /// <summary>移行前の期間の終了日（開始残高の切替日）。</summary>
+    public DateOnly? MigrationTo { get; private set; }
+
+    /// <summary>移行前の売上（税込）。<see cref="SalesAmount"/> に含まれる。</summary>
+    public decimal MigrationSales { get; private set; }
+
+    /// <summary>移行前の入金。<see cref="ReceiptAmount"/> に含まれる。</summary>
+    public decimal MigrationReceipts { get; private set; }
+
     /// <summary>税率ごとの金額と消費税。</summary>
     public List<InvoiceTax> Taxes { get; private set; } = [];
 
@@ -245,6 +263,11 @@ public class Invoice : AuditableEntity
             throw new DomainException("締めの対象にできない売上または入金があります。");
         }
 
+        if (summary.Migration is { } migration && closingDate <= migration.To)
+        {
+            throw new DomainException($"開始残高の切替日（{migration.To:yyyy/MM/dd}）より後の締日で締めてください。");
+        }
+
         var invoice = new Invoice
         {
             InvoiceNumber = number,
@@ -259,6 +282,10 @@ public class Invoice : AuditableEntity
             TaxAmount = summary.TaxAmount,
             TaxAdjustment = summary.TaxAdjustment,
             TaxBasis = summary.TaxBasis,
+            MigrationFrom = summary.Migration?.From,
+            MigrationTo = summary.Migration?.To,
+            MigrationSales = summary.Migration?.Sales ?? 0,
+            MigrationReceipts = summary.Migration?.Receipts ?? 0,
             Taxes = summary.Taxes.ToList(),
         };
 

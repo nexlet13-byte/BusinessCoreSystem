@@ -1,0 +1,79 @@
+@using BusinessCore.Application.Billing
+@model IReadOnlyList<OpeningBalanceImportError>?
+@{
+    ViewData["Title"] = "開始残高のCSV取り込み";
+    var cutoverDate = (DateOnly)ViewBag.CutoverDate;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">開始残高のCSV取り込み</h1>
+    <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+</div>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+@if (Model is { Count: > 0 })
+{
+    <div class="alert alert-danger" role="alert">
+        @Model.Count 件の誤りがあるため、1件も登録していません。直してから、もう一度取り込んでください。
+    </div>
+    <div class="table-responsive mb-4">
+        <table class="table table-sm">
+            <thead class="table-light">
+                <tr><th>行</th><th>請求先コード</th><th>理由</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var error in Model)
+                {
+                    <tr>
+                        <td>@error.Line</td>
+                        <td class="font-monospace">@error.Code</td>
+                        <td>@error.Message</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5">1. 雛形をダウンロードする</h2>
+        <p class="small text-muted mb-2">
+            開始残高も締めた請求書もない請求先が入っています。基準日は、切替日と同じ月の最後の締日です。
+            残高がない請求先の行は、金額を空のままにしてください（取り込みません）。
+        </p>
+        <form asp-action="Template" method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label required" for="cutoverDate">切替日（月末）</label>
+                <input type="date" id="cutoverDate" name="cutoverDate" value="@cutoverDate.ToString("yyyy-MM-dd")" class="form-control" required />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-outline-primary">雛形をダウンロード</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <h2 class="h5">2. 金額を入れて取り込む</h2>
+        <p class="small text-muted mb-2">
+            請求残高と月末残高を入力します。締日の翌日から月末までに入金があった場合は、「締日後の入金」も入力します。
+            Excel で保存した CSV（Shift_JIS・UTF-8 のどちらでも）を取り込めます。誤りが1行でもあれば、1件も登録しません。
+        </p>
+        <form asp-action="Import" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label required" for="file">CSV ファイル（1MB まで）</label>
+                <input type="file" id="file" name="file" accept=".csv,text/csv" class="form-control" required />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary" id="importButton" data-confirm="切替日と基準日を確認しましたか？ この内容で開始残高を登録します。">取り込む</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/opening-balance-import.js" asp-append-version="true"></script>
+}

@@ -7,7 +7,7 @@
         <span>直近締日 <strong>@(Model.LastClosingDate?.ToString("yyyy/MM/dd") ?? "なし")</strong></span>
         @if (Model.LastBilled is { } billed)
         {
-            <span>直近請求額 <strong>@billed.ToString("N0")</strong> 円（入金予定 @Model.LastDueDate?.ToString("yyyy/MM/dd")）</span>
+            <span>直近請求額 <strong>@billed.ToString("N0")</strong> 円@(Model.LastDueDate is { } due ? $"（入金予定 {due:yyyy/MM/dd}）" : "")</span>
             <span>締め後の入金 <strong>@Model.ReceivedSince.ToString("N0")</strong> 円</span>
             <span>請求の未回収 <strong data-balance="unpaid">@Model.UnpaidBilled?.ToString("N0")</strong> 円</span>
         }

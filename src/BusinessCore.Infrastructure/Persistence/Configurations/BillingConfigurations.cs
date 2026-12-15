@@ -77,6 +77,10 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.TaxAmount).HasPrecision(18, 0).HasComment("今回の消費税");
         builder.Property(i => i.TaxAdjustment).HasPrecision(18, 0).HasComment("消費税の調整額");
         builder.Property(i => i.TaxBasis).HasComment("消費税の根拠（1=請求単位、2=伝票単位、3=その他）");
+        builder.Property(i => i.MigrationFrom).HasComment("移行前の期間の開始日");
+        builder.Property(i => i.MigrationTo).HasComment("移行前の期間の終了日");
+        builder.Property(i => i.MigrationSales).HasPrecision(18, 0).HasComment("移行前の売上（税込。今回売上額に含む）");
+        builder.Property(i => i.MigrationReceipts).HasPrecision(18, 0).HasComment("移行前の入金（入金額に含む）");
         builder.Property(i => i.JournalEntryId).HasComment("消費税の調整仕訳");
         builder.Property(i => i.CancelJournalEntryId).HasComment("締め取消の赤仕訳");
         builder.Property(i => i.PrintSnapshot).HasComment("締めた時点の、請求書に印字するマスタの内容（JSON）");
@@ -88,6 +92,37 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.HasOne(i => i.CancelJournalEntry).WithOne().HasForeignKey<Invoice>(i => i.CancelJournalEntryId)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(i => i.Taxes).WithOne().HasForeignKey(t => t.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+/// <summary>開始残高のテーブル定義。</summary>
+internal sealed class OpeningBalanceConfiguration : IEntityTypeConfiguration<OpeningBalance>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<OpeningBalance> builder)
+    {
+        builder.ToTable("OpeningBalances", t => t.HasComment("得意先の開始残高"));
+        builder.ConfigureAudit();
+
+        // 有効な開始残高は、請求先ごとに1件（取り消したものは除く）。
+        builder.HasIndex(o => o.CustomerId).IsUnique().HasFilter("[Status] = 1");
+        builder.Property(o => o.CustomerId).HasComment("請求先");
+        builder.Property(o => o.ClosingDate).HasComment("基準日（前のシステムで最後に締めた日）");
+        builder.Property(o => o.CutoverDate).HasComment("切替日（月末）");
+        builder.Property(o => o.BillingBalance).HasPrecision(18, 0).HasComment("請求残高");
+        builder.Property(o => o.ReceivedAfterClosing).HasPrecision(18, 0).HasComment("基準日の翌日から切替日までの入金");
+        builder.Property(o => o.MonthEndBalance).HasPrecision(18, 0).HasComment("月末残高");
+        builder.Property(o => o.Status).HasComment("状態（1=有効、9=取消）");
+        builder.Property(o => o.JournalEntryId).HasComment("開始残高の仕訳");
+        builder.Property(o => o.CancelJournalEntryId).HasComment("取消の赤仕訳");
+        builder.Ignore(o => o.MigrationSales);
+        builder.Ignore(o => o.Migration);
+
+        builder.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(o => o.JournalEntry).WithOne().HasForeignKey<OpeningBalance>(o => o.JournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(o => o.CancelJournalEntry).WithOne().HasForeignKey<OpeningBalance>(o => o.CancelJournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

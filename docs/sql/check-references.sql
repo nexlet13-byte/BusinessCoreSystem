@@ -50,6 +50,18 @@ SELECT N'JournalLines' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalE
 FROM [JournalLines] AS x
 WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
 UNION ALL
+SELECT N'OpeningBalances' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
+FROM [OpeningBalances] AS x
+WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
+UNION ALL
+SELECT N'OpeningBalances' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
+FROM [OpeningBalances] AS x
+WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId])
+UNION ALL
+SELECT N'OpeningBalances' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
+FROM [OpeningBalances] AS x
+WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
+UNION ALL
 SELECT N'ProductUnits' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
 FROM [ProductUnits] AS x
 WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])

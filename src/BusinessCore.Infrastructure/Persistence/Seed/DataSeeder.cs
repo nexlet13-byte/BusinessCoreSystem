@@ -116,6 +116,7 @@ public sealed partial class DataSeeder(
             ("2220", "未払消費税", AccountCategory.Liability, false, false),
             ("3110", "資本金", AccountCategory.NetAssets, false, false),
             ("3120", "繰越利益剰余金", AccountCategory.NetAssets, false, false),
+            (SystemAccountCodes.OpeningBalance, "開始残高", AccountCategory.NetAssets, false, true),
             (SystemAccountCodes.Sales, "売上", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.CostOfSales, "売上原価", AccountCategory.Expense, false, true),
             (SystemAccountCodes.Purchases, "仕入", AccountCategory.Expense, false, true),

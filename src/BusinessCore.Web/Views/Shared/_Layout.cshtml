@@ -82,7 +82,7 @@
                         <li class="nav-item"><a class="nav-link @Active("SalesSlips")" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
                         }
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
+                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("OpeningBalances")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
                             <ul class="dropdown-menu">
                                 @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit))
                                 {
@@ -91,6 +91,7 @@
                                 @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.View))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Invoices" asp-action="Index">請求書</a></li>
+                                    <li><a class="dropdown-item" asp-controller="OpeningBalances" asp-action="Index">開始残高</a></li>
                                 }
                                 @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
                                 {

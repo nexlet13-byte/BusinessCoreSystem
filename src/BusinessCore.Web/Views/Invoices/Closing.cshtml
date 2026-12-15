@@ -94,7 +94,13 @@
                                         <div class="small text-warning-emphasis">@c.Warning</div>
                                     }
                                 </td>
-                                <td class="text-end">@c.Summary.PreviousAmount.ToString("N0")</td>
+                                <td class="text-end">
+                                    @c.Summary.PreviousAmount.ToString("N0")
+                                    @if (c.Summary.Migration is not null)
+                                    {
+                                        <span class="d-block small text-muted">開始残高（移行前の分を含めて締めます）</span>
+                                    }
+                                </td>
                                 <td class="text-end">@c.Summary.ReceiptAmount.ToString("N0")</td>
                                 <td class="text-end">@c.Summary.CarriedOver.ToString("N0")</td>
                                 <td class="text-end">@c.Summary.SalesAmount.ToString("N0")</td>

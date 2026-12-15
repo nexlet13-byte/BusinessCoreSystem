@@ -236,18 +236,29 @@ public sealed class InvoiceService(
                 s.Lines.OrderBy(l => l.LineNo)
                     .Select(l => ReportLines.From(l, string.Empty))
                     .ToList())).ToList(),
-            receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
+            MigrationReceiptRows(invoice).Concat(receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
                 r.ReceiptDate,
                 (l.TaxCategory is { } category ? $"{l.CategoryName}（{TaxRateTable.Get(category, r.ReceiptDate).Label}）" : l.CategoryName)
                     + (l.Amount < 0 && r.ReversalOfId is not null ? "の取消" : string.Empty),
-                l.Amount))).ToList(),
+                l.Amount)))).ToList(),
             invoice.Taxes.OrderByDescending(t => t.TaxRate)
                 .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount))
                 .ToList(),
             invoice.TaxBasis,
             new DeliveryNoteSeals(
-                await SealAsync(print.CompanySealImageId, ct), print.StaffBox, await SealAsync(print.StaffSealImageId, ct)));
+                await SealAsync(print.CompanySealImageId, ct), print.StaffBox, await SealAsync(print.StaffSealImageId, ct)),
+            invoice is { MigrationFrom: { } from, MigrationTo: { } to } && invoice.MigrationSales != 0
+                ? new InvoiceModelMigration(from, to, invoice.MigrationSales)
+                : null);
     }
+
+    /// <summary>移行前の入金を、請求書の入金の行にする。</summary>
+    /// <param name="invoice">請求書。</param>
+    /// <returns>移行前の入金がなければ空。</returns>
+    private static IEnumerable<InvoiceModelReceipt> MigrationReceiptRows(Invoice invoice)
+        => invoice is { MigrationFrom: { } from, MigrationTo: { } to } && invoice.MigrationReceipts != 0
+            ? [new InvoiceModelReceipt(to, $"移行前の入金（{from:M/d}～{to:M/d}）", invoice.MigrationReceipts)]
+            : [];
 
     /// <summary>明細と仕訳を含めて請求書を読み込む。</summary>
     /// <param name="id">請求書の Id。</param>

@@ -1,0 +1,69 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@model PagedResult<OpeningBalanceListItem>
+@{
+    ViewData["Title"] = "開始残高";
+    var canEdit = Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.Invoices, PermissionLevel.Cancel);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h1 class="h3 m-0">開始残高</h1>
+    @if (canEdit)
+    {
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-primary" asp-action="Import">CSVで取り込む</a>
+            <a class="btn btn-primary" asp-action="Create">開始残高を登録</a>
+        </div>
+    }
+</div>
+<p class="text-muted small">
+    前のシステムから引き継ぐ売掛金です。請求残高は最初の請求書の前回請求額になり、月末残高は仕訳にして元帳の出発点になります。
+    締めに使った後は取り消せません（先に締めを取り消します）。
+</p>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>請求先</th>
+                <th>基準日</th>
+                <th class="text-end">請求残高</th>
+                <th class="text-end">締日後の入金</th>
+                <th>切替日</th>
+                <th class="text-end">月末残高</th>
+                <th>状態</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var b in Model.Items)
+            {
+                <tr class="@(b.Status == OpeningBalanceStatus.Cancelled ? "text-muted" : "")">
+                    <td><span class="font-monospace small text-muted">@b.CustomerCode</span> @b.CustomerName</td>
+                    <td>@b.ClosingDate.ToString("yyyy/MM/dd")</td>
+                    <td class="text-end">@b.BillingBalance.ToString("N0")</td>
+                    <td class="text-end">@b.ReceivedAfterClosing.ToString("N0")</td>
+                    <td>@b.CutoverDate.ToString("yyyy/MM/dd")</td>
+                    <td class="text-end">@b.MonthEndBalance.ToString("N0")</td>
+                    <td>@b.Status.DisplayName()@(b.IsBilled ? "（締め済み）" : "")</td>
+                    <td class="text-end">
+                        @if (canCancel && b.Status == OpeningBalanceStatus.Active && !b.IsBilled)
+                        {
+                            <form asp-action="Cancel" asp-route-id="@b.Id" method="post" class="m-0">
+                                <input type="hidden" name="rowVersion" value="@b.RowVersion" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="@b.CustomerName の開始残高を取り消します。よろしいですか？">取消</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="8" class="text-center text-muted py-4">開始残高はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

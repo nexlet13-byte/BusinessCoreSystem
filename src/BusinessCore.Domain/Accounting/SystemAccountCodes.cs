@@ -39,6 +39,8 @@ public static class SystemAccountCodes
     public const string MiscellaneousIncome = "4910";
     /// <summary>前受金。</summary>
     public const string AdvancesReceived = "2230";
+    /// <summary>開始残高（前のシステムから引き継ぐ残高の相手科目）。</summary>
+    public const string OpeningBalance = "3900";
     /// <summary>繰越利益剰余金。</summary>
     public const string RetainedEarnings = "3120";
 }

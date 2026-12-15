@@ -36,6 +36,8 @@ erDiagram
     Invoices |o--o{ SalesSlips : "請求した伝票"
     Invoices |o--o{ Receipts : "載せた入金"
     Customers ||--o{ Receipts : "入金"
+    Customers ||--o{ OpeningBalances : "開始残高"
+    OpeningBalances |o--o| JournalEntries : "開始残高の仕訳"
     Receipts ||--|{ ReceiptLines : "入金明細"
     LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
@@ -413,6 +415,10 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxAmount | decimal(18,0) |  |  | 今回の消費税 |
 | TaxAdjustment | decimal(18,0) |  |  | 消費税の調整額 |
 | TaxBasis | int |  |  | 消費税の根拠（1=請求単位、2=伝票単位、3=その他） |
+| MigrationFrom | date | ○ |  | 移行前の期間の開始日（開始残高を載せた請求書だけ） |
+| MigrationTo | date | ○ |  | 移行前の期間の終了日 |
+| MigrationSales | decimal(18,0) |  |  | 移行前の売上（税込。今回売上額に含む） |
+| MigrationReceipts | decimal(18,0) |  |  | 移行前の入金（入金額に含む） |
 | JournalEntryId | int | ○ | FK → JournalEntries | 消費税の調整仕訳 |
 | CancelJournalEntryId | int | ○ | FK → JournalEntries | 締め取消の赤仕訳 |
 | PrintSnapshot | nvarchar(max) | ○ |  | 締めた時点の、請求書に印字するマスタの内容（JSON） |
@@ -431,6 +437,23 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
 
 一意制約：(InvoiceId, TaxCategory, TaxRate)
+
+#### OpeningBalances（得意先の開始残高）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| CustomerId | int |  | FK → Customers | 請求先 |
+| ClosingDate | date |  |  | 基準日（前のシステムで最後に締めた日） |
+| CutoverDate | date |  |  | 切替日（月末） |
+| BillingBalance | decimal(18,0) |  |  | 請求残高 |
+| ReceivedAfterClosing | decimal(18,0) |  |  | 基準日の翌日から切替日までの入金 |
+| MonthEndBalance | decimal(18,0) |  |  | 月末残高 |
+| Status | int |  |  | 状態（1=有効、9=取消） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 開始残高の仕訳 |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 取消の赤仕訳 |
+
+一意制約：(CancelJournalEntryId)、(JournalEntryId)、(CustomerId)（状態が「有効」のものだけ）
 
 #### Receipts（入金）
 

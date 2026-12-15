@@ -43,6 +43,9 @@ public interface IAppDbContext
     /// <summary>入金。</summary>
     DbSet<Receipt> Receipts { get; }
 
+    /// <summary>得意先の開始残高。</summary>
+    DbSet<OpeningBalance> OpeningBalances { get; }
+
     /// <summary>電子印の画像。</summary>
     DbSet<SealImage> SealImages { get; }
 
