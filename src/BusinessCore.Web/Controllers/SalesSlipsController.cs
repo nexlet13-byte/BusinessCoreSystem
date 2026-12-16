@@ -37,9 +37,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
             : service.DefaultSearch() with { Page = page };
         var result = await service.SearchAsync(search, ct);
         ViewBag.Search = search;
-        ViewBag.Customer = string.IsNullOrWhiteSpace(search.CustomerCode)
-            ? null
-            : await lookup.FindByCodeAsync(LookupType.Customer, search.CustomerCode, includeInactive: true, ct: ct);
+        ViewBag.Customer = await lookup.FindCustomerForDisplayAsync(search.CustomerCode, ct);
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
         {
             ["searched"] = searched ? "true" : null,
@@ -47,8 +45,8 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
             ["orderNumber"] = orderNumber,
             ["customerCode"] = customerCode,
             ["status"] = status?.ToString(),
-            ["from"] = from?.ToString("yyyy-MM-dd"),
-            ["to"] = to?.ToString("yyyy-MM-dd"),
+            ["from"] = PagerViewModel.DateText(from),
+            ["to"] = PagerViewModel.DateText(to),
         });
         return View(result);
     }

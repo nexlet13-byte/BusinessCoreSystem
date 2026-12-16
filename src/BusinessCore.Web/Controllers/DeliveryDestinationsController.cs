@@ -28,9 +28,7 @@ public sealed class DeliveryDestinationsController(DeliveryDestinationService se
         var result = await service.SearchAsync(keyword, customerCode, includeInactive, page, ct);
         ViewBag.Keyword = keyword;
         ViewBag.CustomerCode = customerCode;
-        ViewBag.Customer = string.IsNullOrWhiteSpace(customerCode)
-            ? null
-            : await lookup.FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
+        ViewBag.Customer = await lookup.FindCustomerForDisplayAsync(customerCode, ct);
         ViewBag.IncludeInactive = includeInactive;
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
         {

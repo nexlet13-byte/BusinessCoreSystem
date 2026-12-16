@@ -16,6 +16,11 @@ public sealed record PagerViewModel(int Page, int TotalPages, int TotalCount, IR
         return new PagerViewModel(result.Page, result.TotalPages, result.TotalCount, routeValues);
     }
 
+    /// <summary>ページ移動で引き継ぐ日付の検索条件を、文字にする（未指定は null）。</summary>
+    /// <param name="date">日付。</param>
+    /// <returns>yyyy-MM-dd 形式の文字。</returns>
+    public static string? DateText(DateOnly? date) => date?.ToString("yyyy-MM-dd");
+
     /// <summary>指定したページへのリンクのパラメーターを作る。</summary>
     /// <param name="page">ページ番号。</param>
     /// <returns>ルートの値。</returns>
