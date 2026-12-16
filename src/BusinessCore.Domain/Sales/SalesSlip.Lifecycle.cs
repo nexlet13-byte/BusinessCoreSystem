@@ -194,6 +194,44 @@ public partial class SalesSlip
         // 訂正は同じ出荷の直しなので、出荷した時点の内容を引き継ぐ。
         corrected.PrintSnapshot = PrintSnapshot;
 
+        var changed = AddCorrectedLines(corrected, corrections);
+
+        if (corrected.Lines.Count == 0)
+        {
+            throw new DomainException("すべての行を削除する場合は、赤伝で取り消してください。");
+        }
+
+        if (!changed)
+        {
+            throw new DomainException("変更がありません。");
+        }
+
+        var entered = CarriedEnteredTaxes(corrected);
+
+        CheckOrderCapacity(corrected, order);
+
+        // 先に元の伝票を打ち消して受注残に戻してから、訂正後の数量で出荷し直す。
+        var red = Reverse(redNumber, salesDate, order, reverseJournal);
+        red.Note = $"{SlipNumber} の訂正（赤伝）";
+        if (order is not null)
+        {
+            foreach (var line in corrected.Lines)
+            {
+                order.RecordShipment(line.OrderLineNo, line.BaseQuantity);
+            }
+        }
+
+        corrected.ApplyTax(corrected.CalculateTax(salesDate, entered));
+        corrected.Post(salesDate, createJournal);
+        return (red, corrected);
+    }
+
+    /// <summary>訂正の内容から、訂正後の明細を作って伝票に足す。数量を0にした行は足さない（削除）。</summary>
+    /// <param name="corrected">訂正後の伝票。</param>
+    /// <param name="corrections">行ごとの訂正内容。</param>
+    /// <returns>元の伝票から変わった行（削除を含む）があれば true。</returns>
+    private bool AddCorrectedLines(SalesSlip corrected, IReadOnlyList<SlipLineCorrection> corrections)
+    {
         var changed = false;
         foreach (var source in Lines.OrderBy(l => l.LineNo))
         {
@@ -218,56 +256,45 @@ public partial class SalesSlip
             corrected.Lines.Add(line);
         }
 
-        if (corrected.Lines.Count == 0)
-        {
-            throw new DomainException("すべての行を削除する場合は、赤伝で取り消してください。");
-        }
+        return changed;
+    }
 
-        if (!changed)
-        {
-            throw new DomainException("変更がありません。");
-        }
-
-        // 手入力した消費税は、その税率の金額が変わらない場合だけ引き継ぐ。
-        var entered = EnteredTaxes()
+    /// <summary>手入力した消費税のうち、訂正後も引き継げるもの（その税率の金額が変わらないもの）を返す。</summary>
+    /// <param name="corrected">訂正後の伝票。</param>
+    /// <returns>税区分ごとの手入力した消費税額。</returns>
+    private Dictionary<TaxCategory, decimal> CarriedEnteredTaxes(SalesSlip corrected)
+        => EnteredTaxes()
             .Where(e => corrected.Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount)
                 == Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount))
             .ToDictionary(e => e.Key, e => e.Value);
 
-        // 元の伝票を打ち消す前に、訂正後の数量が受注残に収まるかを確かめる（途中で失敗して、状態が中途半端に変わらないように）。
-        if (order is not null)
+    /// <summary>
+    /// 元の伝票を打ち消す前に、訂正後の数量が受注残に収まるかを確かめる（途中で失敗して、状態が中途半端に変わらないように）。
+    /// </summary>
+    /// <param name="corrected">訂正後の伝票。</param>
+    /// <param name="order">出荷元の受注（直接売上は null）。</param>
+    private void CheckOrderCapacity(SalesSlip corrected, SalesOrder? order)
+    {
+        if (order is null)
         {
-            if (order.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Lost)
-            {
-                throw new DomainException("取消、失注の受注は出荷できません。");
-            }
-
-            foreach (var group in corrected.Lines.GroupBy(l => l.OrderLineNo))
-            {
-                var orderLine = order.Lines.SingleOrDefault(l => l.LineNo == group.Key)
-                    ?? throw new DomainException($"受注に {group.Key} 行目はありません。");
-                var available = orderLine.RemainingQuantity + Lines.Where(l => l.OrderLineNo == group.Key).Sum(l => l.BaseQuantity);
-                if (group.Sum(l => l.BaseQuantity) > available)
-                {
-                    throw new DomainException($"{group.Key}行目の出荷数量が受注残（{available:#,##0.#####}{orderLine.BaseUnit}）を超えています。");
-                }
-            }
+            return;
         }
 
-        // 先に元の伝票を打ち消して受注残に戻してから、訂正後の数量で出荷し直す。
-        var red = Reverse(redNumber, salesDate, order, reverseJournal);
-        red.Note = $"{SlipNumber} の訂正（赤伝）";
-        if (order is not null)
+        if (order.Status is SalesOrderStatus.Cancelled or SalesOrderStatus.Lost)
         {
-            foreach (var line in corrected.Lines)
-            {
-                order.RecordShipment(line.OrderLineNo, line.BaseQuantity);
-            }
+            throw new DomainException("取消、失注の受注は出荷できません。");
         }
 
-        corrected.ApplyTax(corrected.CalculateTax(salesDate, entered));
-        corrected.Post(salesDate, createJournal);
-        return (red, corrected);
+        foreach (var group in corrected.Lines.GroupBy(l => l.OrderLineNo))
+        {
+            var orderLine = order.Lines.SingleOrDefault(l => l.LineNo == group.Key)
+                ?? throw new DomainException($"受注に {group.Key} 行目はありません。");
+            var available = orderLine.RemainingQuantity + Lines.Where(l => l.OrderLineNo == group.Key).Sum(l => l.BaseQuantity);
+            if (group.Sum(l => l.BaseQuantity) > available)
+            {
+                throw new DomainException($"{group.Key}行目の出荷数量が受注残（{available:#,##0.#####}{orderLine.BaseUnit}）を超えています。");
+            }
+        }
     }
 
     /// <summary>計上前（未検収）の出荷を取り消す。仕訳はないので赤伝は作らない。</summary>

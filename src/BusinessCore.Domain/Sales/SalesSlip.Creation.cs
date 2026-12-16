@@ -89,43 +89,7 @@ public partial class SalesSlip
 
         foreach (var (orderLineNo, quantity) in shipped)
         {
-            var source = order.Lines.SingleOrDefault(l => l.LineNo == orderLineNo)
-                ?? throw new DomainException($"受注に {orderLineNo} 行目はありません。");
-            // 受注と違う単位で出荷する場合は、その単位・換算数量・単価を使う。
-            var unit = units?.GetValueOrDefault(orderLineNo);
-            var sameUnit = unit is null
-                || (unit.Unit == source.Unit && unit.ConversionQuantity == source.ConversionQuantity && unit.UnitPrice == source.UnitPrice);
-            var conversion = unit?.ConversionQuantity ?? source.ConversionQuantity;
-            var baseQuantity = quantity * conversion;
-
-            // 小数第3位以下の端数（第5位まで）は、受注残のすべてを出荷するときだけ許す（端数の残りが出荷できなくなるのを防ぐ）。
-            if (decimal.Round(quantity, 2) != quantity
-                && (baseQuantity != source.RemainingQuantity || decimal.Round(quantity, 5) != quantity))
-            {
-                throw new DomainException($"受注{orderLineNo}行目：出荷数量は小数第2位までで入力してください。");
-            }
-
-            order.RecordShipment(orderLineNo, baseQuantity);
-            var unitPrice = unit?.UnitPrice ?? source.UnitPrice;
-            var amount = ShipmentAmount(source, quantity, unit, slip.AmountRounding);
-            slip.Lines.Add(new SalesSlipLine
-            {
-                LineNo = slip.Lines.Count + 1,
-                OrderLineNo = orderLineNo,
-                ProductId = source.ProductId,
-                CategoryName = source.Behavior == LineBehavior.Normal ? "売上" : source.CategoryName,
-                Behavior = source.Behavior,
-                // 数量×単価と合わない金額（直した金額、違う単位で出荷したときの端数）は、訂正しても保つ。
-                IsAmountOverridden = amount != SalesOrderLine.CalculateAmount(quantity, unitPrice, slip.AmountRounding, source.Behavior),
-                ProductName = source.ProductName,
-                Unit = unit?.Unit ?? source.Unit,
-                BaseUnit = source.BaseUnit,
-                ConversionQuantity = conversion,
-                Quantity = quantity,
-                UnitPrice = unitPrice,
-                TaxCategory = source.TaxCategory,
-                Amount = amount,
-            });
+            slip.AddShipmentLine(order, orderLineNo, quantity, units?.GetValueOrDefault(orderLineNo));
         }
 
         // 未計上の間も、納品する金額として税額を持つ。税率は計上する日付で決める。
@@ -138,6 +102,51 @@ public partial class SalesSlip
 
         slip.ApplyTax(taxes);
         return slip;
+    }
+
+    /// <summary>
+    /// 受注の1行から出荷の明細を作って伝票に足し、受注の出荷済数量を進める。
+    /// 受注と違う単位で出荷する場合は、その単位・換算数量・単価を使う。
+    /// </summary>
+    /// <param name="order">出荷する受注。</param>
+    /// <param name="orderLineNo">受注の行番号。</param>
+    /// <param name="quantity">出荷数量。</param>
+    /// <param name="unit">受注と違う単位（同じ単位なら null）。</param>
+    private void AddShipmentLine(SalesOrder order, int orderLineNo, decimal quantity, ShipmentUnit? unit)
+    {
+        var source = order.Lines.SingleOrDefault(l => l.LineNo == orderLineNo)
+            ?? throw new DomainException($"受注に {orderLineNo} 行目はありません。");
+        var conversion = unit?.ConversionQuantity ?? source.ConversionQuantity;
+        var baseQuantity = quantity * conversion;
+
+        // 小数第3位以下の端数（第5位まで）は、受注残のすべてを出荷するときだけ許す（端数の残りが出荷できなくなるのを防ぐ）。
+        if (decimal.Round(quantity, 2) != quantity
+            && (baseQuantity != source.RemainingQuantity || decimal.Round(quantity, 5) != quantity))
+        {
+            throw new DomainException($"受注{orderLineNo}行目：出荷数量は小数第2位までで入力してください。");
+        }
+
+        order.RecordShipment(orderLineNo, baseQuantity);
+        var unitPrice = unit?.UnitPrice ?? source.UnitPrice;
+        var amount = ShipmentAmount(source, quantity, unit, AmountRounding);
+        Lines.Add(new SalesSlipLine
+        {
+            LineNo = Lines.Count + 1,
+            OrderLineNo = orderLineNo,
+            ProductId = source.ProductId,
+            CategoryName = source.Behavior == LineBehavior.Normal ? "売上" : source.CategoryName,
+            Behavior = source.Behavior,
+            // 数量×単価と合わない金額（直した金額、違う単位で出荷したときの端数）は、訂正しても保つ。
+            IsAmountOverridden = amount != SalesOrderLine.CalculateAmount(quantity, unitPrice, AmountRounding, source.Behavior),
+            ProductName = source.ProductName,
+            Unit = unit?.Unit ?? source.Unit,
+            BaseUnit = source.BaseUnit,
+            ConversionQuantity = conversion,
+            Quantity = quantity,
+            UnitPrice = unitPrice,
+            TaxCategory = source.TaxCategory,
+            Amount = amount,
+        });
     }
 
     /// <summary>
