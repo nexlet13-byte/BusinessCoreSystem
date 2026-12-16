@@ -70,10 +70,10 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
 
         // 単位が違う明細があるので、数量の表示を基準単位に切り替えられる（選んだ表示は覚えている）。
         var toggle = page.Locator("#qtyBaseToggle");
-        await toggle.CheckAsync();
+        await QuantityToggle.SetAsync(page, true);
         await page.ReloadAsync();
         await Assertions.Expect(toggle).ToBeCheckedAsync();
-        await toggle.UncheckAsync();
+        await QuantityToggle.SetAsync(page, false);
 
         // 出荷の入力画面：出荷数量・出荷日・単位を変えると、合計を計算し直す。
         await page.GotoAsync(app.BaseUrl + "/SalesSlips/Create?orderId=" + orderId);
