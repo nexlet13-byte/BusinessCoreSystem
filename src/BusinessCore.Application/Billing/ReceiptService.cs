@@ -225,6 +225,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// 貸倒れの明細があるとき、確認をして、取り崩せる貸倒引当金の額を返す（貸倒れがなければ 0）。
     /// 貸倒れの合計は、入金日の売掛金の残高（ほかの明細を消し込んだ残り）を超えられない。
     /// 取り崩せる額は、入金日以降のどの日も引当金の残高がマイナスにならない範囲。
+    /// 当期に発生した売掛金だけの貸倒れは引当金を使わないので、引当金には触れず 0 を返す。
     /// </summary>
     /// <param name="customerId">請求先の Id。</param>
     /// <param name="date">入金日。</param>
@@ -318,7 +319,8 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// <summary>
     /// 入金の仕訳。借方は明細の区分ごとの科目、貸方は売掛金。
     /// 値引きと売上割引は、含まれる消費税を仮受消費税の戻しに分ける。多く受け取った入金差額は雑収入にする。
-    /// 貸倒れは、税抜額を貸倒引当金の残高まで取り崩し、足りない分を貸倒損失にする。
+    /// 貸倒れは、前期以前に発生した売掛金なら、税抜額を貸倒引当金の残高まで取り崩し、足りない分を貸倒損失にする。
+    /// 当期に発生した売掛金（発生日が入金日と同じ会計年度）は、引当金を使わず、税抜額の全額を貸倒損失にする。
     /// </summary>
     /// <param name="receipt">入金。</param>
     /// <param name="accounts">勘定科目コードと Id。</param>

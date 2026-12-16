@@ -42,7 +42,7 @@ internal sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<Receip
     {
         builder.ToTable("ReceiptLines", t => t.HasComment("入金明細"));
         builder.HasIndex(l => new { l.ReceiptId, l.LineNo }).IsUnique();
-        builder.Property(l => l.Behavior).HasComment("扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当）");
+        builder.Property(l => l.Behavior).HasComment("扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当、22=貸倒れ）");
         builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasComment("区分名");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("消し込む金額（取消はマイナス）");
         builder.Property(l => l.TaxCategory).HasComment("値引き・売上割引・貸倒れの税区分");

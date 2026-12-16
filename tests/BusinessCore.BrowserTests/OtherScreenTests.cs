@@ -154,6 +154,10 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "貸倒れ" });
         await Assertions.Expect(occurredOn).ToBeVisibleAsync();
         await Assertions.Expect(occurredOn).Not.ToHaveAttributeAsync("data-enter-skip", string.Empty);
+        // 金額欄で Enter を押すと、表示されている発生日の欄に移る。
+        await rows.Nth(1).Locator(".js-amount").FillAsync("500");
+        await rows.Nth(1).Locator(".js-amount").PressAsync("Enter");
+        await Assertions.Expect(occurredOn).ToBeFocusedAsync();
         await occurredOn.FillAsync("2020-04-01");
         await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
         await Assertions.Expect(occurredOn).ToBeHiddenAsync();

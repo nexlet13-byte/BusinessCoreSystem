@@ -1,4 +1,4 @@
-// 入金の入力画面：明細行の追加・削除、合計の表示、税区分の欄の表示切り替え。
+// 入金の入力画面：明細行の追加・削除、合計の表示、税区分・売掛金の発生日の欄の表示切り替え。
 (function ($) {
   "use strict";
 
@@ -54,23 +54,36 @@
     total();
   });
 
-  // 課税の区分のときだけ税区分の欄を、貸倒れのときだけ売掛金の発生日の欄を表示する（貸倒れ以外に変えたら、発生日は空にする）。
-  $body.on("change", ".js-category", function () {
-    var $option = $(this).find("option:selected");
-    var $row = $(this).closest("tr");
+  /**
+   * 区分に合わせて、税区分・売掛金の発生日の欄の表示を切り替える。
+   * 課税の区分のときだけ税区分の欄を、貸倒れのときだけ発生日の欄を表示する。
+   * @param {jQuery} $row 明細行（tr）。
+   * @param {boolean} clear 貸倒れ以外のとき、発生日の値を空にするか。
+   */
+  function applyCategory($row, clear) {
+    var $option = $row.find(".js-category option:selected");
     var taxed = String($option.data("taxed")) === "1";
     var badDebt = String($option.data("baddebt")) === "1";
     $row.find(".js-tax-select").toggleClass("invisible", !taxed);
     // 隠れている間は、Enter で飛ばす（最終行の最後の項目で Enter を押すと、行が増えるように）。
     var $occurredOn = $row.find(".js-occurred-on").toggleClass("invisible", !badDebt).attr("data-enter-skip", badDebt ? null : "");
-    if (!badDebt) {
+    if (!badDebt && clear) {
       $occurredOn.val("");
     }
+  }
+
+  // 区分を変えたら欄の表示を切り替える（貸倒れ以外に変えたら、発生日は空にする）。
+  $body.on("change", ".js-category", function () {
+    applyCategory($(this).closest("tr"), true);
   });
 
   $body.on("input", ".js-amount", total);
 
   reindex();
+  // 再表示された行も、区分に合わせて欄の表示を整える（値は消さない）。
+  $body.children("tr").each(function () {
+    applyCategory($(this), false);
+  });
   total();
   $form.find(".js-customer .js-lookup-code").trigger("focus");
 })(jQuery);

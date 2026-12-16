@@ -457,16 +457,25 @@ public partial class AllowanceProvisionTests
         var customerId = await CustomerAsync("T-BD15");
         await SaleAsync(customerId, new(2075, 4, 10), 10_000);
         var provision = await SetAsync(Input(new(2075, 4, 30), 10, 0, 0, 0));
-        var receiptId = await BadDebtLinesAsync(customerId, new(2075, 6, 10), (5_500, new(2075, 4, 10)));
+        var receipts = new List<(int ReceiptId, DateOnly Date)>();
+        var cancelled = false;
         try
         {
+            var before = await DbAsync(db => db.AllowanceProvisions.Where(p => p.Id == provision).Select(p => p.RowVersion).SingleAsync());
+            receipts.Add((await BadDebtLinesAsync(customerId, new(2075, 6, 10), (5_500, new(2075, 4, 10))), new(2075, 6, 10)));
+
+            // 引当金には触れない（最後の設定の行バージョンも変わらない）。
+            var after = await DbAsync(db => db.AllowanceProvisions.Where(p => p.Id == provision).Select(p => p.RowVersion).SingleAsync());
+            Assert.Equal(before, after);
+
             // 引当金を取り崩していないので、設定を取り消しても、後の日付で引当金が足りなくならない。
             await CancelAsync(provision);
+            cancelled = true;
             Assert.Equal(0, await AllowanceBalanceAsync(new(2075, 12, 31)));
         }
         finally
         {
-            await ReverseReceiptAsync(receiptId, new(2075, 6, 10));
+            await CleanUpAsync(receipts, cancelled ? [] : [provision]);
         }
     }
 
@@ -486,5 +495,20 @@ public partial class AllowanceProvisionTests
         })));
 
         Assert.Contains("発生日", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 請求書の入金の摘要には発生日の税率が出る()
+    {
+        var customerId = await CustomerAsync("T-BD17");
+        await SaleAsync(customerId, new(2077, 1, 10), 10_000);
+
+        // 2019/9/30 発生の売掛金は 8%。請求書の入金の欄にも、入金日（10%）ではなく 8% と出る。
+        await BadDebtLinesAsync(customerId, new(2077, 2, 10), (5_400, new(2019, 9, 30)));
+        var invoiceId = await WithAsync(async sp => (await sp.GetRequiredService<ClosingService>().CloseAsync(new(2077, 2, 20), [customerId]))[0]);
+        var model = await WithAsync(sp => sp.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
+
+        var receipt = Assert.Single(model.Receipts);
+        Assert.Contains("8%", receipt.Description, StringComparison.Ordinal);
     }
 }

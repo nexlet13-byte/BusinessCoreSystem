@@ -238,7 +238,7 @@ public sealed class InvoiceService(
                     .ToList())).ToList(),
             MigrationReceiptRows(invoice).Concat(receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
                 r.ReceiptDate,
-                (l.TaxCategory is { } category ? $"{l.CategoryName}（{TaxRateTable.Get(category, r.ReceiptDate).Label}）" : l.CategoryName)
+                (l.TaxCategory is { } category ? $"{l.CategoryName}（{TaxRateTable.Get(category, l.OccurredOn ?? r.ReceiptDate).Label}）" : l.CategoryName)
                     + (l.Amount < 0 && r.ReversalOfId is not null ? "の取消" : string.Empty),
                 l.Amount)))).ToList(),
             invoice.Taxes.OrderByDescending(t => t.TaxRate)

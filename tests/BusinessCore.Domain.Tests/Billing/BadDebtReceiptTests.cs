@@ -42,6 +42,7 @@ public class BadDebtReceiptTests
     [Theory]
     [InlineData("2019-09-30", 5_400, 400)]
     [InlineData("2019-10-01", 5_500, 500)]
+    [InlineData("2014-04-01", 5_400, 400)]
     [InlineData("2014-03-31", 5_250, 250)]
     public void 消費税の税率は入金日ではなく売掛金の発生日で決める(string occurredOn, decimal amount, decimal expectedTax)
     {

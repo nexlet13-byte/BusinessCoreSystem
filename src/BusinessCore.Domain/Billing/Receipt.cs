@@ -220,7 +220,17 @@ public class Receipt : AuditableEntity
 
         var taxed = spec.Behavior.HasTax();
         var category = taxed ? spec.TaxCategory ?? Tax.TaxCategory.Standard : (TaxCategory?)null;
-        var rate = category is { } c ? TaxRateTable.Get(c, occurredOn ?? date).Rate : 0m;
+        decimal rate;
+        try
+        {
+            rate = category is { } c ? TaxRateTable.Get(c, occurredOn ?? date).Rate : 0m;
+        }
+        catch (DomainException ex)
+        {
+            // 税率表の範囲外（軽減税率の適用前など）は、どの行かが分かるようにする。
+            throw new DomainException($"{lineNo}行目：{ex.Message}");
+        }
+
         return new ReceiptLine
         {
             LineNo = lineNo,
