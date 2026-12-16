@@ -175,6 +175,17 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         return new PagedResult<LookupItem>(await ToItemsAsync(result.Items, ct), result.Page, result.PageSize, result.TotalCount);
     }
 
+    /// <summary>
+    /// 検索条件の得意先コードから、画面に名称を出すための得意先を探す。無効な得意先も対象にする。
+    /// </summary>
+    /// <param name="customerCode">得意先コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一致した得意先。コードが空、または該当がなければ null。</returns>
+    public async Task<LookupItem?> FindCustomerForDisplayAsync(string? customerCode, CancellationToken ct = default)
+        => string.IsNullOrWhiteSpace(customerCode)
+            ? null
+            : await FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
+
     /// <summary>コードに一致するマスタを返す。</summary>
     /// <param name="type">マスタの種類。</param>
     /// <param name="code">コード。</param>

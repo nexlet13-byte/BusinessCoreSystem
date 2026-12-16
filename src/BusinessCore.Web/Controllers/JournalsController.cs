@@ -33,8 +33,8 @@ public sealed class JournalsController(JournalService service, TimeProvider time
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
         {
             ["searched"] = searched ? "true" : null,
-            ["from"] = from?.ToString("yyyy-MM-dd"),
-            ["to"] = to?.ToString("yyyy-MM-dd"),
+            ["from"] = PagerViewModel.DateText(from),
+            ["to"] = PagerViewModel.DateText(to),
         });
         return View(result);
     }

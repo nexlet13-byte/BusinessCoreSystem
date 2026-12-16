@@ -36,8 +36,8 @@ public sealed class InvoicesController(
         {
             ["invoiceNumber"] = invoiceNumber,
             ["customerCode"] = customerCode,
-            ["from"] = from?.ToString("yyyy-MM-dd"),
-            ["to"] = to?.ToString("yyyy-MM-dd"),
+            ["from"] = PagerViewModel.DateText(from),
+            ["to"] = PagerViewModel.DateText(to),
         });
         return View(result);
     }
@@ -81,8 +81,8 @@ public sealed class InvoicesController(
         ViewBag.ClosingDate = closingDate ?? timeProvider.Today();
         ViewBag.CustomerCodeFrom = customerCodeFrom;
         ViewBag.CustomerCodeTo = customerCodeTo;
-        ViewBag.CustomerFrom = await FindCustomerAsync(customerCodeFrom, ct);
-        ViewBag.CustomerTo = await FindCustomerAsync(customerCodeTo, ct);
+        ViewBag.CustomerFrom = await lookup.FindCustomerForDisplayAsync(customerCodeFrom, ct);
+        ViewBag.CustomerTo = await lookup.FindCustomerForDisplayAsync(customerCodeTo, ct);
         IReadOnlyList<ClosingCandidate>? candidates = null;
         if (closingDate is { } date)
         {
@@ -176,15 +176,7 @@ public sealed class InvoicesController(
     private async Task SetCustomerAsync(string? customerCode, CancellationToken ct)
     {
         ViewBag.CustomerCode = customerCode;
-        ViewBag.Customer = await FindCustomerAsync(customerCode, ct);
+        ViewBag.Customer = await lookup.FindCustomerForDisplayAsync(customerCode, ct);
     }
 
-    /// <summary>得意先コードに一致する得意先を探す（名称の表示用。無効な得意先も対象）。</summary>
-    /// <param name="customerCode">得意先コード。</param>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>一致した得意先。コードが空、または該当がなければ null。</returns>
-    private async Task<LookupItem?> FindCustomerAsync(string? customerCode, CancellationToken ct)
-        => string.IsNullOrWhiteSpace(customerCode)
-            ? null
-            : await lookup.FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
 }

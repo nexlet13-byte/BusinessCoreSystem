@@ -26,9 +26,7 @@ public sealed class GeneralLedgerController(LedgerService service, MasterLookupS
         ViewBag.From = from;
         ViewBag.To = to;
         ViewBag.CustomerCode = customerCode;
-        var customer = string.IsNullOrWhiteSpace(customerCode)
-            ? null
-            : await lookup.FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
+        var customer = await lookup.FindCustomerForDisplayAsync(customerCode, ct);
         ViewBag.Customer = customer;
 
         LedgerView? result = null;

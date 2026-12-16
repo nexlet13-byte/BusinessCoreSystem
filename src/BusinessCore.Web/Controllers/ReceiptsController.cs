@@ -35,15 +35,13 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
         ViewBag.From = from;
         ViewBag.To = to;
         ViewBag.CustomerCode = customerCode;
-        ViewBag.Customer = string.IsNullOrWhiteSpace(customerCode)
-            ? null
-            : await lookup.FindByCodeAsync(LookupType.Customer, customerCode, includeInactive: true, ct: ct);
+        ViewBag.Customer = await lookup.FindCustomerForDisplayAsync(customerCode, ct);
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
         {
             ["searched"] = searched ? "true" : null,
             ["customerCode"] = customerCode,
-            ["from"] = from?.ToString("yyyy-MM-dd"),
-            ["to"] = to?.ToString("yyyy-MM-dd"),
+            ["from"] = PagerViewModel.DateText(from),
+            ["to"] = PagerViewModel.DateText(to),
         });
         return View(result);
     }
