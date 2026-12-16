@@ -257,9 +257,9 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         var page = await app.OpenAsAsync();
         await page.GotoAsync(app.BaseUrl + "/SalesOrders/Details/" + orderId);
         var toggle = page.Locator("#qtyBaseToggle");
-        await toggle.CheckAsync();
-        await toggle.UncheckAsync();
-        await toggle.CheckAsync();
+        await QuantityToggle.SetAsync(page, true);
+        await QuantityToggle.SetAsync(page, false);
+        await QuantityToggle.SetAsync(page, true);
         await page.ReloadAsync();
         await Assertions.Expect(toggle).ToBeCheckedAsync();
         await page.EvaluateAsync("localStorage.clear()");
