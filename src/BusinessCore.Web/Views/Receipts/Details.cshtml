@@ -46,7 +46,7 @@
 </div>
 
 <table class="table table-sm align-middle">
-    <thead class="table-light"><tr><th>行</th><th>区分</th><th class="text-end">金額</th><th>消費税</th><th>摘要</th></tr></thead>
+    <thead class="table-light"><tr><th>行</th><th>区分</th><th class="text-end">金額</th><th>消費税</th><th>発生日</th><th>摘要</th></tr></thead>
     <tbody>
         @foreach (var line in receipt.Lines.OrderBy(l => l.LineNo))
         {
@@ -55,6 +55,7 @@
                 <td>@line.CategoryName</td>
                 <td class="text-end @(line.Amount < 0 ? "text-danger" : "")">@line.Amount.ToString("N0")</td>
                 <td>@(line.TaxCategory is { } category ? $"{category.DisplayName()}（うち {line.TaxAmount:N0} 円）" : "")</td>
+                <td>@(line.OccurredOn is { } occurredOn ? occurredOn.ToString("yyyy/MM/dd") : "")</td>
                 <td>@line.Note</td>
             </tr>
         }

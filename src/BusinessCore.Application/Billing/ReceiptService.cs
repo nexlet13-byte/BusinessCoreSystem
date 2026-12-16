@@ -55,6 +55,11 @@ public sealed class ReceiptLineInput
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
+    /// <summary>貸倒れにする売掛金の発生日（貸倒れのみ）。</summary>
+    [Display(Name = "売掛金の発生日")]
+    [DataType(DataType.Date)]
+    public DateOnly? OccurredOn { get; set; }
+
     /// <summary>摘要。</summary>
     [Display(Name = "摘要")]
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
@@ -183,17 +188,21 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             {
                 var category = categories.FirstOrDefault(c => c.Id == line.LineCategoryId)
                     ?? throw new DomainException($"{index + 1}行目：区分を選択してください。");
-                return new ReceiptLineSpec(category.Behavior, category.Name, line.Amount ?? 0, line.TaxCategory, line.Note);
+                // 発生日は貸倒れだけで使う（ほかの区分に残っていても保存しない）。
+                return new ReceiptLineSpec(
+                    category.Behavior, category.Name, line.Amount ?? 0, line.TaxCategory, line.Note,
+                    category.Behavior == LineBehavior.BadDebt ? line.OccurredOn : null);
             })
             .ToList();
 
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Code, a => a.Id, ct);
-        var allowanceBalance = await AllowanceForBadDebtAsync(customer.Id, date, specs, ct);
+        var fiscalYear = FiscalYear.Containing(date, await ClosingMonthAsync(ct));
+        var allowanceBalance = await AllowanceForBadDebtAsync(customer.Id, date, specs, fiscalYear, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
         var receipt = Receipt.Register(
             await numbers.NextAsync(DocumentType.Receipt, ct), customer.Id, date, specs, input.Note,
-            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, allowanceBalance)));
+            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, allowanceBalance, fiscalYear)));
 
         db.Receipts.Add(receipt);
         submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);
@@ -216,13 +225,16 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// 貸倒れの明細があるとき、確認をして、取り崩せる貸倒引当金の額を返す（貸倒れがなければ 0）。
     /// 貸倒れの合計は、入金日の売掛金の残高（ほかの明細を消し込んだ残り）を超えられない。
     /// 取り崩せる額は、入金日以降のどの日も引当金の残高がマイナスにならない範囲。
+    /// 当期に発生した売掛金だけの貸倒れは引当金を使わないので、引当金には触れず 0 を返す。
     /// </summary>
     /// <param name="customerId">請求先の Id。</param>
     /// <param name="date">入金日。</param>
     /// <param name="specs">入金の明細。</param>
+    /// <param name="fiscalYear">入金日を含む会計年度（この会計年度に発生した売掛金は、引当金を使わない）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>取り崩せる貸倒引当金の額。</returns>
-    private async Task<decimal> AllowanceForBadDebtAsync(int customerId, DateOnly date, List<ReceiptLineSpec> specs, CancellationToken ct)
+    private async Task<decimal> AllowanceForBadDebtAsync(
+        int customerId, DateOnly date, List<ReceiptLineSpec> specs, FiscalYear fiscalYear, CancellationToken ct)
     {
         var badDebt = specs.Where(s => s.Behavior == LineBehavior.BadDebt).Sum(s => s.Amount);
         if (badDebt == 0)
@@ -242,6 +254,12 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         {
             throw new DomainException(
                 $"貸倒れの金額（{badDebt:N0}円）が、{date:yyyy/MM/dd} の売掛金の残高（ほかの明細を消し込んだ残り {Math.Max(receivable - others, 0):N0}円）を超えています。");
+        }
+
+        // 当期に発生した売掛金だけの貸倒れは、引当金を使わない（全額が貸倒損失）ので、引当金には触れない。
+        if (!specs.Any(s => s.Behavior == LineBehavior.BadDebt && !IsCurrentYear(s.OccurredOn, fiscalYear)))
+        {
+            return 0m;
         }
 
         // 同時に貸倒引当金の設定・取消や、ほかの貸倒れが登録されたときは、保存させない（最後の設定の行バージョンを条件に入れる）。
@@ -301,13 +319,16 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// <summary>
     /// 入金の仕訳。借方は明細の区分ごとの科目、貸方は売掛金。
     /// 値引きと売上割引は、含まれる消費税を仮受消費税の戻しに分ける。多く受け取った入金差額は雑収入にする。
-    /// 貸倒れは、税抜額を貸倒引当金の残高まで取り崩し、足りない分を貸倒損失にする。
+    /// 貸倒れは、前期以前に発生した売掛金なら、税抜額を貸倒引当金の残高まで取り崩し、足りない分を貸倒損失にする。
+    /// 当期に発生した売掛金（発生日が入金日と同じ会計年度）は、引当金を使わず、税抜額の全額を貸倒損失にする。
     /// </summary>
     /// <param name="receipt">入金。</param>
     /// <param name="accounts">勘定科目コードと Id。</param>
     /// <param name="allowanceBalance">貸倒れの取崩しに使える貸倒引当金の額。</param>
+    /// <param name="fiscalYear">入金日を含む会計年度。</param>
     /// <returns>仕訳の行。</returns>
-    private static List<JournalLine> JournalLines(Receipt receipt, Dictionary<string, int> accounts, decimal allowanceBalance)
+    private static List<JournalLine> JournalLines(
+        Receipt receipt, Dictionary<string, int> accounts, decimal allowanceBalance, FiscalYear fiscalYear)
     {
         var lines = new List<JournalLine>();
         var remainingAllowance = Math.Max(allowanceBalance, 0m);
@@ -317,7 +338,8 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             {
                 // 貸倒れの税抜額を、引当金の残高まで取り崩す。複数の明細があっても、合計が残高を超えない。
                 var excludingTax = line.Amount - line.TaxAmount;
-                var fromAllowance = Math.Min(excludingTax, remainingAllowance);
+                // 当期に発生した売掛金は、引当金を使わず全額を貸倒損失にする。
+                var fromAllowance = IsCurrentYear(line.OccurredOn, fiscalYear) ? 0m : Math.Min(excludingTax, remainingAllowance);
                 remainingAllowance -= fromAllowance;
                 // 金額が0の行は、仕訳を作るときに除かれる。
                 lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], fromAllowance));
@@ -339,6 +361,20 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
         lines.Add(JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], receipt.Total, receipt.CustomerId));
         return lines;
     }
+
+    /// <summary>売掛金の発生日が、貸倒れにした日を含む会計年度（当期）に入るか。</summary>
+    /// <param name="occurredOn">売掛金の発生日。</param>
+    /// <param name="fiscalYear">貸倒れにした日を含む会計年度。</param>
+    /// <returns>当期に発生したなら true。</returns>
+    private static bool IsCurrentYear(DateOnly? occurredOn, FiscalYear fiscalYear)
+        => occurredOn is { } date && fiscalYear.Contains(date);
+
+    /// <summary>会社の決算月を返す（未登録は既定値）。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>決算月。</returns>
+    private async Task<int> ClosingMonthAsync(CancellationToken ct)
+        => await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id)
+            .Select(p => (int?)p.FiscalClosingMonth).FirstOrDefaultAsync(ct) ?? new CompanyProfile().FiscalClosingMonth;
 
     /// <summary>区分の扱いから、借方の勘定科目を決める。</summary>
     /// <param name="behavior">区分の扱い。</param>

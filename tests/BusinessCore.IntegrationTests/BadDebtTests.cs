@@ -14,12 +14,15 @@ namespace BusinessCore.IntegrationTests;
 /// </summary>
 public partial class AllowanceProvisionTests
 {
-    /// <summary>貸倒れの入金を登録する（税率は標準の10%）。</summary>
+    /// <summary>
+    /// 貸倒れの入金を登録する（税率は標準）。売掛金の発生日は、2年前（決算月3月の会計年度より前＝前期以前）にして、貸倒引当金を使う。
+    /// </summary>
     private Task<int> BadDebtAsync(int customerId, DateOnly date, params decimal[] amounts)
-        => BadDebtTaxedAsync(customerId, date, TaxCategory.Standard, amounts);
+        => BadDebtTaxedAsync(customerId, date, TaxCategory.Standard, date.AddYears(-2), amounts);
 
-    /// <summary>税区分を指定して、貸倒れの入金を登録する。</summary>
-    private async Task<int> BadDebtTaxedAsync(int customerId, DateOnly date, TaxCategory taxCategory, params decimal[] amounts)
+    /// <summary>税区分と売掛金の発生日を指定して、貸倒れの入金を登録する。</summary>
+    private async Task<int> BadDebtTaxedAsync(
+        int customerId, DateOnly date, TaxCategory taxCategory, DateOnly? occurredOn, params decimal[] amounts)
     {
         var categoryId = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BadDebt).Select(c => c.Id).SingleAsync());
@@ -27,7 +30,20 @@ public partial class AllowanceProvisionTests
         {
             CustomerId = customerId,
             ReceiptDate = date,
-            Lines = [.. amounts.Select(a => new ReceiptLineInput { LineCategoryId = categoryId, Amount = a, TaxCategory = taxCategory })],
+            Lines = [.. amounts.Select(a => new ReceiptLineInput { LineCategoryId = categoryId, Amount = a, TaxCategory = taxCategory, OccurredOn = occurredOn })],
+        }));
+    }
+
+    /// <summary>明細ごとに金額と売掛金の発生日を指定して、貸倒れの入金を登録する（税率は標準）。</summary>
+    private async Task<int> BadDebtLinesAsync(int customerId, DateOnly date, params (decimal Amount, DateOnly OccurredOn)[] lines)
+    {
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BadDebt).Select(c => c.Id).SingleAsync());
+        return await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
+        {
+            CustomerId = customerId,
+            ReceiptDate = date,
+            Lines = [.. lines.Select(l => new ReceiptLineInput { LineCategoryId = categoryId, Amount = l.Amount, OccurredOn = l.OccurredOn })],
         }));
     }
 
@@ -263,7 +279,7 @@ public partial class AllowanceProvisionTests
         var customerId = await CustomerAsync($"T-BD{(int)category}");
         await SaleAsync(customerId, new(2068, 1, 10), 10_000);
 
-        var receiptId = await BadDebtTaxedAsync(customerId, new(2068, 2, 10), category, amount);
+        var receiptId = await BadDebtTaxedAsync(customerId, new(2068, 2, 10), category, new(2066, 2, 10), amount);
         try
         {
             var journal = await ReceiptJournalAsync(receiptId);
@@ -311,5 +327,188 @@ public partial class AllowanceProvisionTests
 
             await CleanUpAsync(receipts, first);
         }
+    }
+
+    [Fact]
+    public async Task 当期に発生した売掛金の貸倒れは引当金を使わず全額を貸倒損失にする()
+    {
+        var customerId = await CustomerAsync("T-BD10");
+        await SaleAsync(customerId, new(2070, 4, 10), 10_000);
+        var provision = await SetAsync(Input(new(2070, 4, 30), 10, 0, 0, 0));
+        var receipts = new List<(int, DateOnly)>();
+        try
+        {
+            // 決算月3月なので、2070/6/10 の会計年度は 2070/4/1〜2071/3/31。発生日 2070/4/10 は当期。
+            var receiptId = await BadDebtLinesAsync(customerId, new(2070, 6, 10), (5_500, new(2070, 4, 10)));
+            receipts.Add((receiptId, new(2070, 6, 10)));
+            var journal = await ReceiptJournalAsync(receiptId);
+
+            Assert.Equal(5_000, journal[SystemAccountCodes.BadDebtLoss]);
+            Assert.Equal(500, journal[SystemAccountCodes.ProvisionalTaxReceived]);
+            Assert.False(journal.ContainsKey(SystemAccountCodes.AllowanceForDoubtfulAccounts));
+            Assert.Equal(1_100, await AllowanceBalanceAsync(new(2070, 12, 31)));
+        }
+        finally
+        {
+            await CleanUpAsync(receipts, provision);
+        }
+    }
+
+    [Fact]
+    public async Task 前期以前に発生した売掛金の貸倒れは引当金を取り崩す()
+    {
+        var customerId = await CustomerAsync("T-BD11");
+        await SaleAsync(customerId, new(2071, 2, 10), 10_000);
+        var provision = await SetAsync(Input(new(2071, 2, 28), 10, 0, 0, 0));
+        var receipts = new List<(int, DateOnly)>();
+        try
+        {
+            // 2071/6/10 の会計年度は 2071/4/1〜。発生日 2071/2/10 は前期。
+            var receiptId = await BadDebtLinesAsync(customerId, new(2071, 6, 10), (5_500, new(2071, 2, 10)));
+            receipts.Add((receiptId, new(2071, 6, 10)));
+            var journal = await ReceiptJournalAsync(receiptId);
+
+            Assert.Equal(1_100, journal[SystemAccountCodes.AllowanceForDoubtfulAccounts]);
+            Assert.Equal(3_900, journal[SystemAccountCodes.BadDebtLoss]);
+            Assert.Equal(0, await AllowanceBalanceAsync(new(2071, 12, 31)));
+        }
+        finally
+        {
+            await CleanUpAsync(receipts, provision);
+        }
+    }
+
+    [Fact]
+    public async Task 決算月をまたぐ境目は期末日の発生が前期で期首日の発生が当期になる()
+    {
+        var customerId = await CustomerAsync("T-BD12");
+        await SaleAsync(customerId, new(2072, 2, 10), 10_000);
+        var provision = await SetAsync(Input(new(2072, 2, 29), 10, 0, 0, 0));
+        var receipts = new List<(int, DateOnly)>();
+        try
+        {
+            var date = new DateOnly(2072, 6, 10);
+            var previous = await BadDebtLinesAsync(customerId, date, (5_500, new(2072, 3, 31)));
+            receipts.Add((previous, date));
+            var current = await BadDebtLinesAsync(customerId, date, (5_500, new(2072, 4, 1)));
+            receipts.Add((current, date));
+
+            var previousJournal = await ReceiptJournalAsync(previous);
+            Assert.Equal(1_100, previousJournal[SystemAccountCodes.AllowanceForDoubtfulAccounts]);
+            Assert.Equal(3_900, previousJournal[SystemAccountCodes.BadDebtLoss]);
+
+            var currentJournal = await ReceiptJournalAsync(current);
+            Assert.False(currentJournal.ContainsKey(SystemAccountCodes.AllowanceForDoubtfulAccounts));
+            Assert.Equal(5_000, currentJournal[SystemAccountCodes.BadDebtLoss]);
+        }
+        finally
+        {
+            await CleanUpAsync(receipts, provision);
+        }
+    }
+
+    [Fact]
+    public async Task 当期と前期以前の明細が混ざる入金は前期以前の分だけ引当金を使う()
+    {
+        var customerId = await CustomerAsync("T-BD13");
+        await SaleAsync(customerId, new(2073, 2, 10), 10_000);
+        var provision = await SetAsync(Input(new(2073, 2, 28), 10, 0, 0, 0));
+        var receipts = new List<(int, DateOnly)>();
+        try
+        {
+            // 1行目は当期（4/1発生）、2行目は前期（3/31発生）。引当金 1,100 円は2行目だけが使う。
+            var receiptId = await BadDebtLinesAsync(customerId, new(2073, 6, 10), (5_500, new(2073, 4, 1)), (5_500, new(2073, 3, 31)));
+            receipts.Add((receiptId, new(2073, 6, 10)));
+            var journal = await ReceiptJournalAsync(receiptId);
+
+            Assert.Equal(1_100, journal[SystemAccountCodes.AllowanceForDoubtfulAccounts]);
+            Assert.Equal(8_900, journal[SystemAccountCodes.BadDebtLoss]);
+            Assert.Equal(1_000, journal[SystemAccountCodes.ProvisionalTaxReceived]);
+        }
+        finally
+        {
+            await CleanUpAsync(receipts, provision);
+        }
+    }
+
+    [Fact]
+    public async Task 旧税率の売掛金の貸倒れは発生日の税率で消費税を分ける()
+    {
+        var customerId = await CustomerAsync("T-BD14");
+        await SaleAsync(customerId, new(2074, 1, 10), 10_000);
+
+        // 2019/9/30 発生の売掛金は 8%。5,400 円の消費税は 400 円（入金日の税率なら 490 円になる）。
+        var receiptId = await BadDebtLinesAsync(customerId, new(2074, 2, 10), (5_400, new(2019, 9, 30)));
+        try
+        {
+            var journal = await ReceiptJournalAsync(receiptId);
+            Assert.Equal(400, journal[SystemAccountCodes.ProvisionalTaxReceived]);
+            Assert.Equal(5_000, journal[SystemAccountCodes.BadDebtLoss]);
+        }
+        finally
+        {
+            await ReverseReceiptAsync(receiptId, new(2074, 2, 10));
+        }
+    }
+
+    [Fact]
+    public async Task 当期に発生した売掛金だけの貸倒れは引当金の設定の取消を止めない()
+    {
+        var customerId = await CustomerAsync("T-BD15");
+        await SaleAsync(customerId, new(2075, 4, 10), 10_000);
+        var provision = await SetAsync(Input(new(2075, 4, 30), 10, 0, 0, 0));
+        var receipts = new List<(int ReceiptId, DateOnly Date)>();
+        var cancelled = false;
+        try
+        {
+            var before = await DbAsync(db => db.AllowanceProvisions.Where(p => p.Id == provision).Select(p => p.RowVersion).SingleAsync());
+            receipts.Add((await BadDebtLinesAsync(customerId, new(2075, 6, 10), (5_500, new(2075, 4, 10))), new(2075, 6, 10)));
+
+            // 引当金には触れない（最後の設定の行バージョンも変わらない）。
+            var after = await DbAsync(db => db.AllowanceProvisions.Where(p => p.Id == provision).Select(p => p.RowVersion).SingleAsync());
+            Assert.Equal(before, after);
+
+            // 引当金を取り崩していないので、設定を取り消しても、後の日付で引当金が足りなくならない。
+            await CancelAsync(provision);
+            cancelled = true;
+            Assert.Equal(0, await AllowanceBalanceAsync(new(2075, 12, 31)));
+        }
+        finally
+        {
+            await CleanUpAsync(receipts, cancelled ? [] : [provision]);
+        }
+    }
+
+    [Fact]
+    public async Task 貸倒れに売掛金の発生日がないときは登録できない()
+    {
+        var customerId = await CustomerAsync("T-BD16");
+        await SaleAsync(customerId, new(2076, 1, 10), 10_000);
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BadDebt).Select(c => c.Id).SingleAsync());
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
+        {
+            CustomerId = customerId,
+            ReceiptDate = new(2076, 2, 10),
+            Lines = [new ReceiptLineInput { LineCategoryId = categoryId, Amount = 5_500 }],
+        })));
+
+        Assert.Contains("発生日", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 請求書の入金の摘要には発生日の税率が出る()
+    {
+        var customerId = await CustomerAsync("T-BD17");
+        await SaleAsync(customerId, new(2077, 1, 10), 10_000);
+
+        // 2019/9/30 発生の売掛金は 8%。請求書の入金の欄にも、入金日（10%）ではなく 8% と出る。
+        await BadDebtLinesAsync(customerId, new(2077, 2, 10), (5_400, new(2019, 9, 30)));
+        var invoiceId = await WithAsync(async sp => (await sp.GetRequiredService<ClosingService>().CloseAsync(new(2077, 2, 20), [customerId]))[0]);
+        var model = await WithAsync(sp => sp.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
+
+        var receipt = Assert.Single(model.Receipts);
+        Assert.Contains("8%", receipt.Description, StringComparison.Ordinal);
     }
 }

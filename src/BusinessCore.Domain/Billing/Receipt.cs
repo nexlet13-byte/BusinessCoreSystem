@@ -11,8 +11,10 @@ namespace BusinessCore.Domain.Billing;
 /// <param name="Amount">金額。</param>
 /// <param name="TaxCategory">税区分（値引き・売上割引・貸倒れのみ）。</param>
 /// <param name="Note">備考。</param>
+/// <param name="OccurredOn">貸倒れにする売掛金の発生日（貸倒れのみ。税率と、当期発生かの判定に使う）。</param>
 public sealed record ReceiptLineSpec(
-    LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null);
+    LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null,
+    DateOnly? OccurredOn = null);
 
 /// <summary>入金明細。金額は売掛金を消し込む額（取消はマイナス）。</summary>
 public class ReceiptLine
@@ -40,6 +42,9 @@ public class ReceiptLine
 
     /// <summary>金額に含まれる消費税（値引き・売上割引・貸倒れは仮受消費税を戻す）。</summary>
     public decimal TaxAmount { get; set; }
+
+    /// <summary>貸倒れにした売掛金の発生日（貸倒れのみ。それ以外は null）。</summary>
+    public DateOnly? OccurredOn { get; set; }
 
     /// <summary>備考。</summary>
     public string? Note { get; set; }
@@ -173,7 +178,7 @@ public class Receipt : AuditableEntity
             Lines = Lines.Select(l => new ReceiptLine
             {
                 LineNo = l.LineNo, Behavior = l.Behavior, CategoryName = l.CategoryName, Amount = -l.Amount,
-                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, Note = l.Note,
+                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, OccurredOn = l.OccurredOn, Note = l.Note,
             }).ToList(),
             JournalEntry = reverseJournal(JournalEntry),
         };
@@ -202,9 +207,30 @@ public class Receipt : AuditableEntity
             throw new DomainException($"{lineNo}行目：{spec.CategoryName}の金額はプラスで入力してください。");
         }
 
+        // 貸倒れは、売掛金が発生した日の税率で消費税を分ける（旧税率の売掛金を後から貸倒れにしても、当時の税率）。
+        DateOnly? occurredOn = null;
+        if (spec.Behavior == LineBehavior.BadDebt)
+        {
+            occurredOn = spec.OccurredOn ?? throw new DomainException($"{lineNo}行目：貸倒れにする売掛金の発生日を入力してください。");
+            if (occurredOn > date)
+            {
+                throw new DomainException($"{lineNo}行目：売掛金の発生日は、入金日（貸倒れにした日）以前にしてください。");
+            }
+        }
+
         var taxed = spec.Behavior.HasTax();
         var category = taxed ? spec.TaxCategory ?? Tax.TaxCategory.Standard : (TaxCategory?)null;
-        var rate = category is { } c ? TaxRateTable.Get(c, date).Rate : 0m;
+        decimal rate;
+        try
+        {
+            rate = category is { } c ? TaxRateTable.Get(c, occurredOn ?? date).Rate : 0m;
+        }
+        catch (DomainException ex)
+        {
+            // 税率表の範囲外（軽減税率の適用前など）は、どの行かが分かるようにする。
+            throw new DomainException($"{lineNo}行目：{ex.Message}");
+        }
+
         return new ReceiptLine
         {
             LineNo = lineNo,
@@ -213,6 +239,7 @@ public class Receipt : AuditableEntity
             Amount = spec.Amount,
             TaxCategory = category,
             TaxAmount = Rounding.ToYen(spec.Amount * rate / (1 + rate), RoundingMode.Floor),
+            OccurredOn = occurredOn,
             Note = string.IsNullOrWhiteSpace(spec.Note) ? null : spec.Note.Trim(),
         };
     }

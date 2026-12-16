@@ -149,6 +149,21 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
             await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Index = i });
         }
 
+        // 貸倒れのときだけ、売掛金の発生日の欄が出る。ほかの区分に替えると、入力した発生日も消える。
+        var occurredOn = rows.Nth(1).Locator(".js-occurred-on");
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "貸倒れ" });
+        await Assertions.Expect(occurredOn).ToBeVisibleAsync();
+        await Assertions.Expect(occurredOn).Not.ToHaveAttributeAsync("data-enter-skip", string.Empty);
+        // 金額欄で Enter を押すと、表示されている発生日の欄に移る。
+        await rows.Nth(1).Locator(".js-amount").FillAsync("500");
+        await rows.Nth(1).Locator(".js-amount").PressAsync("Enter");
+        await Assertions.Expect(occurredOn).ToBeFocusedAsync();
+        await occurredOn.FillAsync("2020-04-01");
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
+        await Assertions.Expect(occurredOn).ToBeHiddenAsync();
+        await Assertions.Expect(occurredOn).ToHaveValueAsync(string.Empty);
+        await Assertions.Expect(occurredOn).ToHaveAttributeAsync("data-enter-skip", string.Empty);
+
         // 金額が空の最終行で Enter：明細を終える。得意先を空にして残高を消す。
         await rows.Nth(1).Locator(".js-amount").FillAsync(string.Empty);
         await rows.Nth(1).Locator(".js-amount").PressAsync("Enter");
