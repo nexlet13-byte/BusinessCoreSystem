@@ -30,6 +30,7 @@
 | 総勘定元帳 | `/GeneralLedger` | 同上 |
 | 合計残高試算表 | `/TrialBalance` | 同上 |
 | 直接売上の登録 | `/SalesSlips/Direct` | 出荷・売上の登録・変更 |
+| 売上明細 CSV（一覧の画面から） | `/SalesSlips/Csv?from=&to=`（売上日） | 出荷・売上の照会 |
 | 伝票の訂正（請求前） | `/SalesSlips/Correct/{id}` | 出荷・売上の登録・変更 |
 | 入金 一覧／詳細 | `/Receipts`、`/Receipts/Details/{id}` | 入金の照会 |
 | 入金の登録 | `/Receipts/Create` | 入金の登録（取消は入金の取消） |

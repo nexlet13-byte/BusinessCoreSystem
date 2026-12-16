@@ -16,7 +16,7 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.View)]
 public sealed class SalesSlipsController(
     SalesSlipService service, SalesSlipQueryService queries, ShipmentService shipments, DirectSaleService directSales,
-    DeliveryNoteService deliveryNotes, MasterLookupService lookup)
+    SalesDetailCsvService detailCsv, DeliveryNoteService deliveryNotes, MasterLookupService lookup)
     : AppController
 {
     /// <summary>出荷・売上の一覧画面を表示する。</summary>
@@ -51,6 +51,30 @@ public sealed class SalesSlipsController(
             ["to"] = PagerViewModel.DateText(to),
         });
         return View(result);
+    }
+
+    /// <summary>売上明細の CSV を返す。売上日の期間で、売上を計上した伝票の明細を1行ずつ出す。</summary>
+    /// <param name="from">売上日の開始。</param>
+    /// <param name="to">売上日の終了。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>CSV のファイル。入力に誤りがあるときは一覧に戻る。</returns>
+    [HttpGet]
+    public async Task<IActionResult> Csv(DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        if (from is not { } start || to is not { } end)
+        {
+            TempData["Error"] = "売上明細CSVの期間（売上日）を入力してください。";
+            return RedirectToAction(nameof(Index));
+        }
+
+        byte[] file = [];
+        if (!await TryExecuteAsync(async () => file = await detailCsv.CreateAsync(start, end, ct)))
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            return RedirectToAction(nameof(Index));
+        }
+
+        return File(file, "text/csv", $"sales-detail-{start:yyyyMMdd}-{end:yyyyMMdd}.csv");
     }
 
     /// <summary>出荷・売上の詳細画面を表示する。</summary>

@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<SalesOrderService>();
         services.AddScoped<SalesPosting>();
         services.AddScoped<SalesSlipQueryService>();
+        services.AddScoped<SalesDetailCsvService>();
         services.AddScoped<ShipmentService>();
         services.AddScoped<DirectSaleService>();
         services.AddScoped<SalesSlipService>();
