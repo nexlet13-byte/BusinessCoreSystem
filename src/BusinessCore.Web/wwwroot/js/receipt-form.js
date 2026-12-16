@@ -54,10 +54,18 @@
     total();
   });
 
-  // 課税の区分のときだけ、税区分の欄を表示する。
+  // 課税の区分のときだけ税区分の欄を、貸倒れのときだけ売掛金の発生日の欄を表示する（貸倒れ以外に変えたら、発生日は空にする）。
   $body.on("change", ".js-category", function () {
-    var taxed = String($(this).find("option:selected").data("taxed")) === "1";
-    $(this).closest("tr").find(".js-tax-select").toggleClass("invisible", !taxed);
+    var $option = $(this).find("option:selected");
+    var $row = $(this).closest("tr");
+    var taxed = String($option.data("taxed")) === "1";
+    var badDebt = String($option.data("baddebt")) === "1";
+    $row.find(".js-tax-select").toggleClass("invisible", !taxed);
+    // 隠れている間は、Enter で飛ばす（最終行の最後の項目で Enter を押すと、行が増えるように）。
+    var $occurredOn = $row.find(".js-occurred-on").toggleClass("invisible", !badDebt).attr("data-enter-skip", badDebt ? null : "");
+    if (!badDebt) {
+      $occurredOn.val("");
+    }
   });
 
   $body.on("input", ".js-amount", total);

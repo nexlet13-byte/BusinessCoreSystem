@@ -510,6 +510,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Amount | decimal(18,0) |  |  | 消し込む金額（取消はマイナス） |
 | TaxCategory | int | ○ |  | 値引き・売上割引・貸倒れの税区分 |
 | TaxAmount | decimal(18,0) |  |  | 金額に含まれる消費税 |
+| OccurredOn | date | ○ |  | 貸倒れにした売掛金の発生日（貸倒れのみ） |
 | Note | nvarchar(100) | ○ |  | 摘要 |
 
 一意制約：(ReceiptId, LineNo)

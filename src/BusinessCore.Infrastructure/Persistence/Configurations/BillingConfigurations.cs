@@ -45,8 +45,9 @@ internal sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<Receip
         builder.Property(l => l.Behavior).HasComment("扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当）");
         builder.Property(l => l.CategoryName).HasMaxLength(LineCategory.NameMaxLength).IsRequired().HasComment("区分名");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("消し込む金額（取消はマイナス）");
-        builder.Property(l => l.TaxCategory).HasComment("値引き・売上割引の税区分");
+        builder.Property(l => l.TaxCategory).HasComment("値引き・売上割引・貸倒れの税区分");
         builder.Property(l => l.TaxAmount).HasPrecision(18, 0).HasComment("金額に含まれる消費税");
+        builder.Property(l => l.OccurredOn).HasComment("貸倒れにした売掛金の発生日（貸倒れのみ）");
         builder.Property(l => l.Note).HasMaxLength(100);
     }
 }

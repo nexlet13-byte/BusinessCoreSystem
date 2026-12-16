@@ -5,6 +5,11 @@ namespace BusinessCore.Domain.Accounting;
 /// <param name="End">期末日。</param>
 public readonly record struct FiscalYear(DateOnly Start, DateOnly End)
 {
+    /// <summary>指定した日が、この会計年度（期首日〜期末日）に入るか。</summary>
+    /// <param name="date">対象の日付。</param>
+    /// <returns>入るなら true。</returns>
+    public bool Contains(DateOnly date) => date >= Start && date <= End;
+
     /// <summary>期首月。決算月の翌月（3月決算なら4月）。</summary>
     /// <param name="closingMonth">決算月（1～12）。</param>
     /// <returns>期首月。</returns>

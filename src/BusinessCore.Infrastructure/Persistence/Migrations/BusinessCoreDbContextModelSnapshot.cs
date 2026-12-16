@@ -709,6 +709,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<DateOnly?>("OccurredOn")
+                        .HasColumnType("date")
+                        .HasComment("貸倒れにした売掛金の発生日（貸倒れのみ）");
+
                     b.Property<int>("ReceiptId")
                         .HasColumnType("int");
 
@@ -719,7 +723,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("TaxCategory")
                         .HasColumnType("int")
-                        .HasComment("値引き・売上割引の税区分");
+                        .HasComment("値引き・売上割引・貸倒れの税区分");
 
                     b.HasKey("Id");
 

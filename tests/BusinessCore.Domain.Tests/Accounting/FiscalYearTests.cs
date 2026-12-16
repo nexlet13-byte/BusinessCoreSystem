@@ -25,6 +25,14 @@ public class FiscalYearTests
     }
 
     [Theory]
+    [InlineData("2026-03-31", false)] // 前の会計年度の期末日
+    [InlineData("2026-04-01", true)] // 期首日
+    [InlineData("2027-03-31", true)] // 期末日
+    [InlineData("2027-04-01", false)] // 次の会計年度の期首日
+    public void 会計年度に入る日かを返す(string date, bool expected)
+        => Assert.Equal(expected, FiscalYear.Containing(new DateOnly(2026, 12, 1), 3).Contains(DateOnly.Parse(date)));
+
+    [Theory]
     [InlineData(0)]
     [InlineData(13)]
     public void 決算月は1から12(int month)
