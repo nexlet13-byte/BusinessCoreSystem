@@ -199,7 +199,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         await OrderAsync("C0006", Day(thisMonth, 24), null, ct, ("P-3001", 24), ("P-3002", 10));
         await OrderAsync("C0001", Day(thisMonth, 26), "D02", ct, ("P-2002", 3));
         // 受注を通さない直接売上（返品を含む）
-        var directSaleId = await RunAsync<SalesSlipService, int>(async s =>
+        var directSaleId = await RunAsync<DirectSaleService, int>(async s =>
         {
             var categories = await s.LineCategoriesAsync(ct);
             return await s.CreateDirectAsync(
@@ -291,7 +291,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
     /// <param name="quantities">受注の行ごとの出荷数量。</param>
     /// <returns>出荷・売上伝票の Id。</returns>
     private Task<int> ShipAsync(int orderId, DateOnly date, CancellationToken ct, params int[] quantities)
-        => RunAsync<SalesSlipService, int>(service => service.CreateAsync(
+        => RunAsync<ShipmentService, int>(service => service.CreateAsync(
             new SalesSlipInput
             {
                 OrderId = orderId,

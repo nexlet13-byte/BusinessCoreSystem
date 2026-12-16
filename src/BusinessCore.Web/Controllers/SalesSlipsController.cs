@@ -14,7 +14,9 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>出荷・売上。照会は全員、出荷・検収・取消は営業と管理者。</summary>
 [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.View)]
-public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteService deliveryNotes, MasterLookupService lookup)
+public sealed class SalesSlipsController(
+    SalesSlipService service, SalesSlipQueryService queries, ShipmentService shipments, DirectSaleService directSales,
+    DeliveryNoteService deliveryNotes, MasterLookupService lookup)
     : AppController
 {
     /// <summary>出荷・売上の一覧画面を表示する。</summary>
@@ -34,8 +36,8 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     {
         var search = searched
             ? new SalesSlipSearch(slipNumber, orderNumber, customerCode, status, from, to, page)
-            : service.DefaultSearch() with { Page = page };
-        var result = await service.SearchAsync(search, ct);
+            : queries.DefaultSearch() with { Page = page };
+        var result = await queries.SearchAsync(search, ct);
         ViewBag.Search = search;
         ViewBag.Customer = await lookup.FindCustomerForDisplayAsync(search.CustomerCode, ct);
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>
@@ -55,7 +57,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     /// <param name="id">対象の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>画面。</returns>
-    public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
+    public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await queries.GetDetailAsync(id, ct));
 
     /// <summary>請求前の伝票の訂正。</summary>
     /// <param name="id">伝票の Id。</param>
@@ -90,7 +92,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         var correctedId = 0;
         if (!await TryExecuteAsync(async () => correctedId = await service.CorrectAsync(id, input, ct)))
         {
-            ViewBag.Detail = await service.GetDetailAsync(id, ct);
+            ViewBag.Detail = await queries.GetDetailAsync(id, ct);
             return View(input);
         }
 
@@ -103,7 +105,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     /// <returns>直接売上の登録画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
-    public Task<IActionResult> Direct(CancellationToken ct) => DirectViewAsync(service.NewDirectInput(), ct);
+    public Task<IActionResult> Direct(CancellationToken ct) => DirectViewAsync(directSales.NewDirectInput(), ct);
 
     /// <summary>直接売上を登録する。</summary>
     /// <param name="input">入力内容。</param>
@@ -116,7 +118,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         RemoveBlankLines(input.Lines, l => l is { ProductId: null, Quantity: null, UnitPrice: null } && string.IsNullOrWhiteSpace(l.ProductName), input);
 
         var id = 0;
-        if (!await TryExecuteAsync(async () => id = await service.CreateDirectAsync(input, ct)))
+        if (!await TryExecuteAsync(async () => id = await directSales.CreateDirectAsync(input, ct)))
         {
             return await DirectViewAsync(input, ct);
         }
@@ -134,7 +136,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     public async Task<IActionResult> PreviewDirect(DirectSaleInput input, CancellationToken ct)
     {
         SetDirectViewData();
-        return PartialView("_Totals", await service.PreviewDirectAsync(input, ct));
+        return PartialView("_Totals", await directSales.PreviewDirectAsync(input, ct));
     }
 
     /// <summary>直接売上の画面の選択肢を用意する。</summary>
@@ -159,8 +161,8 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         int[] customerIds = input.CustomerId is { } customerId ? [customerId] : [];
         ViewBag.CustomerItem = (await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct)).Values.FirstOrDefault();
         ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
-        ViewBag.LineCategories = await service.LineCategoriesAsync(ct);
-        ViewBag.Totals = await service.PreviewDirectAsync(input, ct);
+        ViewBag.LineCategories = await directSales.LineCategoriesAsync(ct);
+        ViewBag.Totals = await directSales.PreviewDirectAsync(input, ct);
         SetDirectViewData();
         return View("Direct", input);
     }
@@ -198,7 +200,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
         {
             if (orderId is null && !string.IsNullOrWhiteSpace(orderNumber))
             {
-                return RedirectToAction(nameof(Create), new { orderId = await service.FindOrderIdAsync(orderNumber, ct) });
+                return RedirectToAction(nameof(Create), new { orderId = await queries.FindOrderIdAsync(orderNumber, ct) });
             }
 
             if (orderId is null)
@@ -206,7 +208,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
                 return View("SelectOrder");
             }
 
-            var (source, input) = await service.PrepareAsync(orderId.Value, ct);
+            var (source, input) = await shipments.PrepareAsync(orderId.Value, ct);
             return await FormViewAsync(source, input, ct);
         }
         catch (DomainException ex)
@@ -225,9 +227,9 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     public async Task<IActionResult> Create(SalesSlipInput input, CancellationToken ct)
     {
         var id = 0;
-        if (!await TryExecuteAsync(async () => id = await service.CreateAsync(input, ct)))
+        if (!await TryExecuteAsync(async () => id = await shipments.CreateAsync(input, ct)))
         {
-            return await FormViewAsync(await service.GetSourceAsync(input.OrderId, ct), input, ct);
+            return await FormViewAsync(await shipments.GetSourceAsync(input.OrderId, ct), input, ct);
         }
 
         SetSuccessMessage("出荷を登録しました。");
@@ -243,7 +245,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     public async Task<IActionResult> PreviewTotals(SalesSlipInput input, CancellationToken ct)
     {
         SetTotalsViewData();
-        return PartialView("_Totals", await service.PreviewAsync(input, ct));
+        return PartialView("_Totals", await shipments.PreviewAsync(input, ct));
     }
 
     /// <summary>検収日で売上を計上する。</summary>
@@ -352,7 +354,7 @@ public sealed class SalesSlipsController(SalesSlipService service, DeliveryNoteS
     private async Task<IActionResult> FormViewAsync(ShipSource source, SalesSlipInput input, CancellationToken ct)
     {
         ViewBag.Source = source;
-        ViewBag.Totals = await service.PreviewAsync(input, ct);
+        ViewBag.Totals = await shipments.PreviewAsync(input, ct);
         SetTotalsViewData();
         return View("Create", input);
     }

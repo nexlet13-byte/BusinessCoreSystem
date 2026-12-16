@@ -13,7 +13,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>受注。照会は全員、登録・変更・取消は営業と管理者。</summary>
 [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.View)]
-public sealed class SalesOrdersController(SalesOrderService service, SalesSlipService slips, MasterLookupService lookup)
+public sealed class SalesOrdersController(SalesOrderService service, SalesSlipQueryService slips, MasterLookupService lookup)
     : AppController
 {
     /// <summary>受注の一覧画面を表示する。</summary>

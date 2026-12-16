@@ -19,6 +19,37 @@ flowchart TD
 | Infrastructure | DbContext とマイグレーション、Identity、監査、採番、初期データ、帳票の描画（QuestPDF） | Application |
 | Web | コントローラー、Razor、静的ファイル、認可 | Application、Infrastructure（組み立て） |
 
+## 売上伝票まわりの構成
+
+売上伝票（出荷・直接売上）は、あとから在庫や売上原価を足しても変更が散らばらないように、役割ごとに分けている。
+
+| 層 | 構成 | 役割 |
+|---|---|---|
+| Domain | `SalesSlip`（partial 4 ファイル） | 状態、作成（`Ship`・`Direct`）、税、ライフサイクル（`Post`・`Reverse`・`Correct`・`CancelShipment`） |
+| Application | `ShipmentService` | 受注からの出荷の準備・プレビュー・登録 |
+| | `DirectSaleService` | 受注を通さない直接売上 |
+| | `SalesSlipService` | 登録後の操作（検収・赤伝・訂正・出荷取消・請求日の変更） |
+| | `SalesSlipQueryService` | 一覧・詳細の照会（データは変更しない） |
+| | `SalesPosting` | 計上と仕訳、伝票の読み込み・保存の共通処理 |
+
+### 在庫を足す場所
+
+| やりたいこと | 足す場所 |
+|---|---|
+| 出荷で在庫を減らす（出庫） | `ShipmentService.CreateAsync` |
+| 赤伝・訂正・出荷取消で在庫を戻す | `SalesSlipService` の `ReverseAsync`・`CorrectAsync`・`CancelShipmentAsync` |
+| 計上で売上原価の仕訳を作る | `SalesPosting.PostAsync` |
+| 赤伝・訂正の伝票・明細に項目を写す | `SalesSlip.CopyHeader`、`SalesSlipLine.CopyIdentity`・`Negated`（写す場所は 1 か所） |
+
+### 整理の記録
+
+挙動を変えずに、同じ処理の重複と大きなファイルを整理した。
+
+- 会計年度の判定を `FiscalCalendar` にまとめた（元帳と入金で共通）。
+- 結合テストの共通の土台を `IntegrationTestBase` にまとめた。
+- 得意先の表示用の検索と日付の表示を、コントローラー共通の処理にまとめた。
+- 売上伝票を上の構成に分けた（公開 API とテストの形は変えていない）。
+
 ## 認証と認可
 
 - ASP.NET Core Identity の Cookie 認証。有効期限は8時間（操作で延長）。ログインに5回続けて失敗するとロックする。

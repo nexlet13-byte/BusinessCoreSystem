@@ -40,6 +40,10 @@ public static class DependencyInjection
         services.AddScoped<LineSpecBuilder>();
         services.AddScoped<SubmissionGuard>();
         services.AddScoped<SalesOrderService>();
+        services.AddScoped<SalesPosting>();
+        services.AddScoped<SalesSlipQueryService>();
+        services.AddScoped<ShipmentService>();
+        services.AddScoped<DirectSaleService>();
         services.AddScoped<SalesSlipService>();
         services.AddScoped<JournalService>();
         services.AddScoped<FiscalCalendar>();
