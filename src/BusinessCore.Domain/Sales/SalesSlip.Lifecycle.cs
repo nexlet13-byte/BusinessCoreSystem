@@ -105,47 +105,50 @@ public partial class SalesSlip
         // 元の伝票が未請求で請求日が先の場合は、赤伝も同じ請求日にして、同じ締めで打ち消す。
         var billingDate = InvoiceId is null && Invoice is null && BillingDate > date ? BillingDate : date;
 
-        return new SalesSlip
+        var red = CopyHeader(number);
+        red.ShipmentDate = date;
+        red.IssueDate = date;
+        red.DeliveryDate = date;
+        red.BillingDate = billingDate;
+        red.SalesDate = date;
+        red.Status = SalesSlipStatus.Posted;
+        red.ReversalOfId = Id;
+        red.Note = $"{SlipNumber} の赤伝";
+        red.AmountExcludingTax = -AmountExcludingTax;
+        red.TaxAmount = -TaxAmount;
+        red.Lines = Lines.Select(l => l.Negated()).ToList();
+        red.Taxes = Taxes.Select(t => new SalesSlipTax
         {
-            SlipNumber = number,
-            SalesOrderId = SalesOrderId,
-            CustomerId = CustomerId,
-            BillingCustomerId = BillingCustomerId,
-            ShipmentDate = date,
-            IssueDate = date,
-            DeliveryDate = date,
-            BillingDate = billingDate,
-            SalesDate = date,
-            RecognitionBasis = RecognitionBasis,
-            Status = SalesSlipStatus.Posted,
-            ReversalOfId = Id,
-            TaxUnit = TaxUnit,
-            TaxRounding = TaxRounding,
-            AmountRounding = AmountRounding,
-            StaffEmployeeId = StaffEmployeeId,
-            DepartmentId = DepartmentId,
-            DeliveryName = DeliveryName,
-            DeliveryPostalCode = DeliveryPostalCode,
-            DeliveryAddress = DeliveryAddress,
-            DeliveryPhone = DeliveryPhone,
-            Note = $"{SlipNumber} の赤伝",
-            AmountExcludingTax = -AmountExcludingTax,
-            TaxAmount = -TaxAmount,
-            Lines = Lines.Select(l => new SalesSlipLine
-            {
-                LineNo = l.LineNo, OrderLineNo = l.OrderLineNo, ProductId = l.ProductId, ProductName = l.ProductName,
-                Unit = l.Unit, BaseUnit = l.BaseUnit, ConversionQuantity = l.ConversionQuantity, CategoryName = l.CategoryName, Behavior = l.Behavior, IsAmountOverridden = l.IsAmountOverridden,
-                Quantity = -l.Quantity, UnitPrice = l.UnitPrice, TaxCategory = l.TaxCategory, Amount = -l.Amount,
-                TaxDelta = -l.TaxDelta, RelatedSlipNumber = l.RelatedSlipNumber,
-            }).ToList(),
-            Taxes = Taxes.Select(t => new SalesSlipTax
-            {
-                TaxCategory = t.TaxCategory, TaxRate = t.TaxRate, AmountExcludingTax = -t.AmountExcludingTax,
-                TaxAmount = -t.TaxAmount, IsAdjusted = t.IsAdjusted, AdjustmentAmount = -t.AdjustmentAmount,
-            }).ToList(),
-            JournalEntry = JournalEntry is null ? null : reverseJournal(JournalEntry),
-        };
+            TaxCategory = t.TaxCategory, TaxRate = t.TaxRate, AmountExcludingTax = -t.AmountExcludingTax,
+            TaxAmount = -t.TaxAmount, IsAdjusted = t.IsAdjusted, AdjustmentAmount = -t.AdjustmentAmount,
+        }).ToList();
+        red.JournalEntry = JournalEntry is null ? null : reverseJournal(JournalEntry);
+        return red;
     }
+
+    /// <summary>
+    /// 元の伝票と同じ得意先・請求先・計上基準・税と端数処理の設定・担当・納品先を持つ、新しい伝票を作る（赤伝と訂正後の伝票の土台）。
+    /// 日付・状態・備考・金額は、呼び出し側で決める。伝票の項目を増やすときは、写す項目をここに足す。
+    /// </summary>
+    /// <param name="number">新しい伝票の番号。</param>
+    /// <returns>新しい伝票。</returns>
+    private SalesSlip CopyHeader(string number) => new()
+    {
+        SlipNumber = number,
+        SalesOrderId = SalesOrderId,
+        CustomerId = CustomerId,
+        BillingCustomerId = BillingCustomerId,
+        RecognitionBasis = RecognitionBasis,
+        TaxUnit = TaxUnit,
+        TaxRounding = TaxRounding,
+        AmountRounding = AmountRounding,
+        StaffEmployeeId = StaffEmployeeId,
+        DepartmentId = DepartmentId,
+        DeliveryName = DeliveryName,
+        DeliveryPostalCode = DeliveryPostalCode,
+        DeliveryAddress = DeliveryAddress,
+        DeliveryPhone = DeliveryPhone,
+    };
 
     /// <summary>訂正できる伝票（計上済みで、請求前）。</summary>
     public bool CanCorrect => Status == SalesSlipStatus.Posted && !IsReversal && InvoiceId is null && Invoice is null;
@@ -180,32 +183,16 @@ public partial class SalesSlip
             throw new DomainException("訂正の行が、元の伝票の行と合っていません。画面を開き直してください。");
         }
 
-        var corrected = new SalesSlip
-        {
-            SlipNumber = correctedNumber,
-            CorrectionOfId = Id,
-            SalesOrderId = SalesOrderId,
-            CustomerId = CustomerId,
-            BillingCustomerId = BillingCustomerId,
-            ShipmentDate = ShipmentDate,
-            IssueDate = IssueDate,
-            DeliveryDate = DeliveryDate,
-            BillingDate = BillingDate,
-            RecognitionBasis = RecognitionBasis,
-            Status = SalesSlipStatus.AwaitingAcceptance,
-            TaxUnit = TaxUnit,
-            TaxRounding = TaxRounding,
-            AmountRounding = AmountRounding,
-            StaffEmployeeId = StaffEmployeeId,
-            DepartmentId = DepartmentId,
-            DeliveryName = DeliveryName,
-            DeliveryPostalCode = DeliveryPostalCode,
-            DeliveryAddress = DeliveryAddress,
-            DeliveryPhone = DeliveryPhone,
-            Note = Note,
-            // 訂正は同じ出荷の直しなので、出荷した時点の内容を引き継ぐ。
-            PrintSnapshot = PrintSnapshot,
-        };
+        var corrected = CopyHeader(correctedNumber);
+        corrected.CorrectionOfId = Id;
+        corrected.ShipmentDate = ShipmentDate;
+        corrected.IssueDate = IssueDate;
+        corrected.DeliveryDate = DeliveryDate;
+        corrected.BillingDate = BillingDate;
+        corrected.Status = SalesSlipStatus.AwaitingAcceptance;
+        corrected.Note = Note;
+        // 訂正は同じ出荷の直しなので、出荷した時点の内容を引き継ぐ。
+        corrected.PrintSnapshot = PrintSnapshot;
 
         var changed = false;
         foreach (var source in Lines.OrderBy(l => l.LineNo))
@@ -224,20 +211,7 @@ public partial class SalesSlip
                 continue;
             }
 
-            var line = new SalesSlipLine
-            {
-                LineNo = corrected.Lines.Count + 1,
-                OrderLineNo = source.OrderLineNo,
-                ProductId = source.ProductId,
-                ProductName = source.ProductName,
-                Unit = source.Unit,
-                BaseUnit = source.BaseUnit,
-                ConversionQuantity = source.ConversionQuantity,
-                CategoryName = source.CategoryName,
-                Behavior = source.Behavior,
-                TaxCategory = source.TaxCategory,
-                RelatedSlipNumber = source.RelatedSlipNumber,
-            };
+            var line = source.CopyIdentity(corrected.Lines.Count + 1);
             corrected.SetValues(line, input.Quantity, input.UnitPrice, input.Amount);
             changed |= line.Quantity != source.Quantity || line.UnitPrice != source.UnitPrice
                 || line.Amount != source.Amount || line.TaxDelta != source.TaxDelta;

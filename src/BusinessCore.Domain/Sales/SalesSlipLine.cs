@@ -62,6 +62,40 @@ public class SalesSlipLine
 
     /// <summary>調整の行で、調整する元の伝票番号。</summary>
     public string? RelatedSlipNumber { get; set; }
+
+    /// <summary>
+    /// 数量・単価・金額を除く、商品と区分と税区分の内容を写した、新しい明細を作る（訂正後の明細の土台）。
+    /// 明細の項目を増やすときは、写す項目をここと <see cref="Negated"/> に足す。
+    /// </summary>
+    /// <param name="lineNo">新しい明細の行番号。</param>
+    /// <returns>新しい明細。</returns>
+    internal SalesSlipLine CopyIdentity(int lineNo) => new()
+    {
+        LineNo = lineNo,
+        OrderLineNo = OrderLineNo,
+        ProductId = ProductId,
+        ProductName = ProductName,
+        Unit = Unit,
+        BaseUnit = BaseUnit,
+        ConversionQuantity = ConversionQuantity,
+        CategoryName = CategoryName,
+        Behavior = Behavior,
+        TaxCategory = TaxCategory,
+        RelatedSlipNumber = RelatedSlipNumber,
+    };
+
+    /// <summary>数量・金額・消費税調整の額の符号を反転した、同じ行番号の明細を作る（赤伝の明細）。</summary>
+    /// <returns>符号を反転した明細。</returns>
+    internal SalesSlipLine Negated()
+    {
+        var line = CopyIdentity(LineNo);
+        line.IsAmountOverridden = IsAmountOverridden;
+        line.Quantity = -Quantity;
+        line.UnitPrice = UnitPrice;
+        line.Amount = -Amount;
+        line.TaxDelta = -TaxDelta;
+        return line;
+    }
 }
 
 /// <summary>伝票の税率ごとの金額と消費税。計上した時点の値を保存し、後から計算し直さない。</summary>
