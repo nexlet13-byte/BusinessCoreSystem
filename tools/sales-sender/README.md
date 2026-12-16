@@ -18,14 +18,16 @@ flowchart LR
 
 ## 準備（初回だけ）
 
-Python 3.12 以上が必要です。仮想環境を作って、ライブラリを入れます（PowerShell の例）。
+Python 3.12 以上が必要です。仮想環境を作って、ライブラリを入れます（PowerShell。管理者ではなく、通常の PowerShell で）。
 
 ```powershell
-cd tools/sales-sender
+cd "このフォルダのパス\tools\sales-sender"
 py -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+仮想環境を有効にする `Activate.ps1` は、PowerShell の実行ポリシーで止められることがあるので使いません。
+以降は、仮想環境の Python を `.\.venv\Scripts\python.exe` と直接呼びます（`python` と書いてあるところは、これに読み替えます）。
 
 ## 動かし方
 
@@ -33,7 +35,7 @@ pip install -r requirements.txt
 
     ```powershell
     $env:RECEIVER_API_KEY = "好きな文字列"
-    uvicorn receiver.app:create_app_from_env --factory
+    .\.venv\Scripts\python.exe -m uvicorn receiver.app:create_app_from_env --factory
     ```
 
 2. **基幹システムから CSV を出力する**：「出荷・売上」の一覧で売上日の期間を選び、「売上明細CSV」を押す。
@@ -43,8 +45,8 @@ pip install -r requirements.txt
 
     ```powershell
     $env:SALES_SENDER_API_KEY = "受け口と同じ文字列"
-    python -m sales_sender 売上明細.csv --dry-run   # まず検証だけ
-    python -m sales_sender 売上明細.csv              # 送る
+    .\.venv\Scripts\python.exe -m sales_sender 売上明細.csv --dry-run   # まず検証だけ
+    .\.venv\Scripts\python.exe -m sales_sender 売上明細.csv              # 送る
     ```
 
     受け取った内容は `received/sales.jsonl` に追記されます。同じ CSV をもう一度送ると「登録済みのため除外」になります。
@@ -72,7 +74,7 @@ API キーはコードやリポジトリに書かず、環境変数で渡しま�
 ## テスト
 
 ```powershell
-pytest
+.\.venv\Scripts\python.exe -m pytest
 ```
 
 ## 構成
