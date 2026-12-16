@@ -327,11 +327,11 @@ stateDiagram-v2
 |---|---|
 | 画面 | [Create.cshtml](../../../src/BusinessCore.Web/Views/SalesSlips/Create.cshtml)、[Direct.cshtml](../../../src/BusinessCore.Web/Views/SalesSlips/Direct.cshtml)、[Details.cshtml](../../../src/BusinessCore.Web/Views/SalesSlips/Details.cshtml)、[Correct.cshtml](../../../src/BusinessCore.Web/Views/SalesSlips/Correct.cshtml) |
 | Controller | [SalesSlipsController.cs](../../../src/BusinessCore.Web/Controllers/SalesSlipsController.cs) |
-| 処理の流れ | [SalesSlipService.cs](../../../src/BusinessCore.Application/Sales/SalesSlipService.cs) |
+| 処理の流れ | [ShipmentService.cs](../../../src/BusinessCore.Application/Sales/ShipmentService.cs)（出荷）、[DirectSaleService.cs](../../../src/BusinessCore.Application/Sales/DirectSaleService.cs)（直接売上）、[SalesSlipService.cs](../../../src/BusinessCore.Application/Sales/SalesSlipService.cs)（赤伝・訂正・取消）、[SalesPosting.cs](../../../src/BusinessCore.Application/Sales/SalesPosting.cs)（計上と仕訳） |
 | 業務ルールと状態 | [SalesSlip.cs](../../../src/BusinessCore.Domain/Sales/SalesSlip.cs) |
 | 仕訳 | [JournalEntry.cs](../../../src/BusinessCore.Domain/Accounting/JournalEntry.cs) |
 | 納品書 | [DeliveryNoteService.cs](../../../src/BusinessCore.Application/Reports/DeliveryNoteService.cs) |
 | 単体テスト | [SalesSlipTests.cs](../../../tests/BusinessCore.Domain.Tests/Sales/SalesSlipTests.cs)、[SlipCorrectionTests.cs](../../../tests/BusinessCore.Domain.Tests/Sales/SlipCorrectionTests.cs)、[DirectSaleTests.cs](../../../tests/BusinessCore.Domain.Tests/Sales/DirectSaleTests.cs) |
 | 結合テスト | [SalesOrderTests.cs](../../../tests/BusinessCore.IntegrationTests/SalesOrderTests.cs)、[SlipCorrectionTests.cs](../../../tests/BusinessCore.IntegrationTests/SlipCorrectionTests.cs) |
 
-**コードを読む順番**：まず出荷の登録 `SalesSlipsController.Create` → `SalesSlipService.CreateAsync` → `SalesSlip.Ship` → `SalesSlip.Post`。次に `SalesSlip.Reverse` → `SalesSlip.Correct`（訂正は赤伝を使うので、この順が分かりやすいです）。
+**コードを読む順番**：まず出荷の登録 `SalesSlipsController.Create` → `ShipmentService.CreateAsync` → `SalesSlip.Ship` → `SalesSlip.Post`。次に `SalesSlip.Reverse` → `SalesSlip.Correct`（訂正は赤伝を使うので、この順が分かりやすいです）。

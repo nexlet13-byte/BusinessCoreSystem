@@ -34,7 +34,7 @@ public class ReceivableAgingTests(BusinessCoreWebFactory factory) : IntegrationT
         var behavior = isReturn ? LineBehavior.Return : LineBehavior.Normal;
         var categoryId = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
-        return await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().CreateDirectAsync(new DirectSaleInput
+        return await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
         {
             CustomerId = customerId,
             SalesDate = date,

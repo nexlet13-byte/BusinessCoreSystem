@@ -35,7 +35,7 @@ public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IntegrationTe
         var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
         var categoryId = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
-        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().CreateDirectAsync(new DirectSaleInput
+        await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
         {
             CustomerId = customerId,
             SalesDate = date,
