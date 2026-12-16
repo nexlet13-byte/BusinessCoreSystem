@@ -14,19 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>全体レビュー（締めと請求日）の指摘を固定するテスト。</summary>
-public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class ClosingReviewTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private async Task<HttpClient> ClientAsync()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         return client;
-    }
-
-    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     private static int IdFrom(HttpResponseMessage response)
@@ -435,7 +429,7 @@ public class ClosingReviewTests(BusinessCoreWebFactory factory) : IClassFixture<
         Assert.Equal(346m, await ReceivableAsync(customer.Id));
 
         // 再発行する請求書も、締めたときの金額のまま。
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = Factory.Services.CreateAsyncScope();
         var model = await scope.ServiceProvider.GetRequiredService<InvoiceService>().BuildAsync(invoice.Id);
         Assert.Equal((31m, 346m), (model.TaxAmount, model.BilledAmount));
 

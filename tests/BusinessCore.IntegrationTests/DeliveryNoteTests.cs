@@ -10,19 +10,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==");
-
-    private async Task<T> QueryAsync<T>(Func<IServiceProvider, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => QueryAsync(services => query(services.GetRequiredService<BusinessCoreDbContext>()));
 
     private static int IdFrom(HttpResponseMessage response)
     {
@@ -34,7 +25,7 @@ public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IClassFixture<B
     /// <summary>得意先を作り、受注（商品を2行）して全量を出荷する。</summary>
     private async Task<(HttpClient Client, int SlipId)> ShipAsync(Customer customer)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         await DbAsync(async db =>
         {
@@ -75,7 +66,7 @@ public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IClassFixture<B
     }
 
     private Task<DeliveryNoteModel> ModelAsync(int slipId)
-        => QueryAsync(services => services.GetRequiredService<DeliveryNoteService>().BuildAsync(slipId));
+        => WithAsync(services => services.GetRequiredService<DeliveryNoteService>().BuildAsync(slipId));
 
     /// <summary>会社の情報、得意先の名称と住所、商品コードを変える。</summary>
     private Task<int> ChangeMastersAsync(int customerId, string suffix)
@@ -111,7 +102,7 @@ public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IClassFixture<B
         Assert.Equal(shipped.Lines.Select(l => l.ProductCode), reprinted.Lines.Select(l => l.ProductCode));
 
         // 締めは、締めた時点（改名した後）の内容を残す。
-        var accounting = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var accounting = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await accounting.DemoLoginAsync("accounting@demo.local");
         var (_, token) = await accounting.GetFormAsync("/Receipts/Create");
         await accounting.PostFormAsync("/Invoices/Close", token, new Dictionary<string, string>
@@ -123,7 +114,7 @@ public class DeliveryNoteTests(BusinessCoreWebFactory factory) : IClassFixture<B
 
         await ChangeMastersAsync(customerId, "B");
 
-        var invoice = await QueryAsync(services => services.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
+        var invoice = await WithAsync(services => services.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
         Assert.Equal(("改名A", "移転先A"), (invoice.CustomerName, invoice.CustomerAddress));
         Assert.Equal(("新社名A", "新住所A", "新しい振込先A"), (invoice.Issuer.Name, invoice.Issuer.Address, invoice.BankAccount));
 

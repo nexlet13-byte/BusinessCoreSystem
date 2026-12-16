@@ -6,19 +6,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class UnitMasterTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class UnitMasterTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private async Task<HttpClient> ClientAsync(string userName = "sales@demo.local")
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(userName);
         return client;
-    }
-
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     private static Dictionary<string, string> Form(string code, string name)
@@ -31,7 +25,7 @@ public class UnitMasterTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         var (_, token) = await client.GetFormAsync("/Units/Create");
         var created = await client.PostFormAsync("/Units/Create", token, Form("u-01", "ケース"));
         Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
-        var unitId = await QueryAsync(db => db.Units.Where(u => u.Code == "U-01").Select(u => u.Id).SingleAsync());
+        var unitId = await DbAsync(db => db.Units.Where(u => u.Code == "U-01").Select(u => u.Id).SingleAsync());
 
         var (_, productToken) = await client.GetFormAsync("/Products/Create");
         var response = await client.PostFormAsync("/Products/Create", productToken, new Dictionary<string, string>

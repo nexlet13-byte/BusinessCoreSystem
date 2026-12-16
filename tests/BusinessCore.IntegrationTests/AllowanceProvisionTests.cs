@@ -14,17 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>貸倒引当金の設定（差額補充法）の、必要額・仕訳・取消の確認。</summary>
-public partial class AllowanceProvisionTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public partial class AllowanceProvisionTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
-
     private async Task<int> CustomerAsync(string code)
     {
         var customer = new Customer { Code = code, Name = $"引当金の会社{code}", ClosingDayValues = [20] };
@@ -304,7 +295,7 @@ public partial class AllowanceProvisionTests(BusinessCoreWebFactory factory) : I
     {
         var customerId = await CustomerAsync("T-AL11");
         await SaleAsync(customerId, new(2049, 1, 10), 10_000);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         var (_, token) = await client.GetFormAsync("/AllowanceProvisions/Create");
 
@@ -333,7 +324,7 @@ public partial class AllowanceProvisionTests(BusinessCoreWebFactory factory) : I
     {
         var customerId = await CustomerAsync("T-AL07");
         await SaleAsync(customerId, new(2046, 1, 10), 10_000);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         var (_, token) = await client.GetFormAsync("/AllowanceProvisions/Create");
         var fields = new Dictionary<string, string>

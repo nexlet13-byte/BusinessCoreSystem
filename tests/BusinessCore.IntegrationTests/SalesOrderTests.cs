@@ -9,30 +9,24 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class SalesOrderTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly decimal[] DebitAmounts = [2592m, 0m, 0m];
     private static readonly decimal[] CreditAmounts = [0m, 2400m, 192m];
 
     private async Task<HttpClient> ClientAsync(string userName = "sales@demo.local")
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(userName);
         return client;
-    }
-
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     /// <summary>軽減税率（コーヒー豆 2,400円）と標準税率（フィルター 105円）が混ざった受注の入力。</summary>
     private async Task<Dictionary<string, string>> MixedOrderFormAsync()
     {
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
-        var beans = await QueryAsync(db => db.Products.Where(p => p.Code == "P-1001").Select(p => p.Id).SingleAsync());
-        var filter = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var beans = await DbAsync(db => db.Products.Where(p => p.Code == "P-1001").Select(p => p.Id).SingleAsync());
+        var filter = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
 
         return new Dictionary<string, string>
         {
@@ -64,7 +58,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     private Task<SalesOrder> LoadAsync(int id)
-        => QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id));
+        => DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id));
 
     [Fact]
     public async Task 一覧は受注日が1ヵ月前から当日までを初期値にし番号の降順で表示する()
@@ -112,12 +106,12 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         var client = await ClientAsync();
         var id = await CreateOrderAsync(client);
         var saved = await LoadAsync(id);
-        var me = await QueryAsync(db => db.Employees.AsNoTracking().SingleAsync(e => e.UserName == "sales@demo.local"));
+        var me = await DbAsync(db => db.Employees.AsNoTracking().SingleAsync(e => e.UserName == "sales@demo.local"));
 
         Assert.Equal(me.Id, saved.StaffEmployeeId);
         Assert.Equal(me.DepartmentId, saved.DepartmentId);
         // 画面のように担当者を指定して登録しても受け付ける。
-        var other = await QueryAsync(db => db.Employees.AsNoTracking().SingleAsync(e => e.UserName == "admin@demo.local"));
+        var other = await DbAsync(db => db.Employees.AsNoTracking().SingleAsync(e => e.UserName == "admin@demo.local"));
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
         var form = await MixedOrderFormAsync();
         form["StaffEmployeeId"] = $"{other.Id}";
@@ -132,7 +126,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 納入先はマスタの内容か直送先の入力を受注に保存し一覧で検索できる()
     {
         var client = await ClientAsync();
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
         var (_, masterToken) = await client.GetFormAsync("/DeliveryDestinations/Create");
         var created = await client.PostFormAsync("/DeliveryDestinations/Create", masterToken, new Dictionary<string, string>
         {
@@ -143,7 +137,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
             ["IsActive"] = "true",
         });
         Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
-        var destinationId = await QueryAsync(db => db.DeliveryDestinations.Where(d => d.Code == "D01").Select(d => d.Id).SingleAsync());
+        var destinationId = await DbAsync(db => db.DeliveryDestinations.Where(d => d.Code == "D01").Select(d => d.Id).SingleAsync());
         Assert.Contains("\"code\":\"D01\"", await client.GetStringAsync($"/Lookup/ByCode?type=destination&code=d01&parentId={customerId}"), StringComparison.Ordinal);
 
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
@@ -158,12 +152,12 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
         // ほかの得意先の納入先は使えない。
         var wrong = await MixedOrderFormAsync();
-        wrong["CustomerId"] = $"{await QueryAsync(db => db.Customers.Where(c => c.Code == "C0001").Select(c => c.Id).SingleAsync())}";
+        wrong["CustomerId"] = $"{await DbAsync(db => db.Customers.Where(c => c.Code == "C0001").Select(c => c.Id).SingleAsync())}";
         wrong["DeliveryDestinationId"] = $"{destinationId}";
         var rejected = await client.PostFormAsync("/SalesOrders/Create", token, wrong);
         Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
 
-        var saved = await QueryAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.DeliveryDestinationId == destinationId));
+        var saved = await DbAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.DeliveryDestinationId == destinationId));
         Assert.Equal("北倉庫", saved.DeliveryName);
         Assert.Equal("架空市1-1", saved.DeliveryAddress);
 
@@ -222,7 +216,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 検収基準の得意先は検収したときに売上を計上する()
     {
         var client = await ClientAsync();
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0003").Select(c => c.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0003").Select(c => c.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
         var form = await MixedOrderFormAsync();
         form["CustomerId"] = $"{customerId}";
@@ -308,15 +302,15 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     private Task<SalesSlip> SlipAsync(int id)
-        => QueryAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).Include(s => s.JournalEntry!).ThenInclude(j => j.Lines)
+        => DbAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).Include(s => s.JournalEntry!).ThenInclude(j => j.Lines)
             .SingleAsync(s => s.Id == id));
 
     [Fact]
     public async Task 値引きと諸口の行を登録し受注残を失注にできる()
     {
         var client = await ClientAsync();
-        var discount = await QueryAsync(db => db.LineCategories.Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.SalesOrder && c.Code == "02").Select(c => c.Id).SingleAsync());
-        var misc = await QueryAsync(db => db.LineCategories.Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.SalesOrder && c.Code == "05").Select(c => c.Id).SingleAsync());
+        var discount = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.SalesOrder && c.Code == "02").Select(c => c.Id).SingleAsync());
+        var misc = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.SalesOrder && c.Code == "05").Select(c => c.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
         var form = await MixedOrderFormAsync();
         form["Lines[2].LineCategoryId"] = $"{discount}";
@@ -355,9 +349,9 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 受注なしの直接売上で返品と金額の変更を計上できる()
     {
         var client = await ClientAsync();
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
-        var filter = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
-        var returned = await QueryAsync(db => db.LineCategories
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var filter = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var returned = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == BusinessCore.Domain.Masters.SlipKind.Sales && c.Code == "02")
             .Select(c => c.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/SalesSlips/Direct");
@@ -428,7 +422,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         var response = await client.PostFormAsync("/SalesOrders/Create", token, form);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.True(await QueryAsync(db => db.SalesOrders.AnyAsync(o => o.Lines.Any(l => l.UnitPrice == 12.345m))));
+        Assert.True(await DbAsync(db => db.SalesOrders.AnyAsync(o => o.Lines.Any(l => l.UnitPrice == 12.345m))));
     }
 
     [Fact]
@@ -498,7 +492,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 無効なマスタと存在しないコードは選べない()
     {
         var client = await ClientAsync();
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             db.Customers.Add(new Domain.Masters.Customer { Code = "Z-OFF", Name = "取引停止の得意先", IsActive = false });
             return await db.SaveChangesAsync();

@@ -10,19 +10,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>取引の途中で得意先や納入先を無効にしても、出荷・請求・入金を最後まで処理できることの確認。</summary>
-public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private async Task<HttpClient> ClientAsync()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         return client;
-    }
-
-    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     private static int IdFrom(HttpResponseMessage response)

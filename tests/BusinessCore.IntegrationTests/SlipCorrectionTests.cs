@@ -10,14 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class SlipCorrectionTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class SlipCorrectionTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
-    }
-
     private static int IdFrom(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -37,7 +31,7 @@ public class SlipCorrectionTests(BusinessCoreWebFactory factory) : IClassFixture
     [Fact]
     public async Task 請求前は訂正し請求後は調整の区分で次の請求に載せる()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         var customer = new Customer { Code = "T-FIX", Name = "訂正の確認" };
         await DbAsync(async db =>
@@ -142,7 +136,7 @@ public class SlipCorrectionTests(BusinessCoreWebFactory factory) : IClassFixture
     [Fact]
     public async Task 区分を登録済みのデータベースにも調整の区分を追加する()
     {
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
         // 調整の区分がない、以前の状態にする。ほかのテストと同じ DB なので、確認したら元の状態になる。
         var seeder = scope.ServiceProvider.GetRequiredService<DataSeeder>();
@@ -158,7 +152,7 @@ public class SlipCorrectionTests(BusinessCoreWebFactory factory) : IClassFixture
     [Fact]
     public async Task 金額調整ではない区分にマイナスの金額は入力できない()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         var customerId = await DbAsync(db => db.Customers.Select(c => c.Id).FirstOrDefaultAsync());
         if (customerId == 0)

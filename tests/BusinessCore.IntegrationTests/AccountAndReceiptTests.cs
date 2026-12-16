@@ -12,12 +12,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>パスワードでのログイン・ログアウト、入金の入力の誤りと取消、印影の削除。</summary>
-public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private const string Password = "Pass!word123";
 
     private HttpClient NewClient(WebApplicationFactory<Program>? from = null)
-        => (from ?? factory).CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        => (from ?? Factory).CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
     private async Task<HttpClient> ClientAsync(string userName = "admin@demo.local")
     {
@@ -26,15 +26,9 @@ public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : IClassFixt
         return client;
     }
 
-    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
-    }
-
     private async Task CreateUserAsync(string email)
     {
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = Factory.Services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
         var result = await users.CreateAsync(new AppUser { UserName = email, Email = email, EmailConfirmed = true, DisplayName = "確認" }, Password);
         Assert.True(result.Succeeded, string.Join(",", result.Errors.Select(e => e.Description)));
@@ -259,7 +253,7 @@ public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : IClassFixt
     [Fact]
     public async Task 画像の登録を許可しない設定では印影を登録も削除もできない()
     {
-        using var restricted = factory.WithWebHostBuilder(b => b.UseSetting("Demo:AllowImageUpload", "false"));
+        using var restricted = Factory.WithWebHostBuilder(b => b.UseSetting("Demo:AllowImageUpload", "false"));
         var client = NewClient(restricted);
         await client.DemoLoginAsync("admin@demo.local");
         var (_, token) = await client.GetFormAsync("/MySeal");

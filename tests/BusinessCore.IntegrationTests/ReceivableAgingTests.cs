@@ -14,17 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>売掛金年齢表の、発生月への割り当てと出力の確認。</summary>
-public class ReceivableAgingTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class ReceivableAgingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
-
     private async Task<int> CustomerAsync(string code, int? staffId = null)
     {
         var customer = new Customer { Code = code, Name = $"年齢表の会社{code}", ClosingDayValues = [20], StaffEmployeeId = staffId };
@@ -259,7 +250,7 @@ public class ReceivableAgingTests(BusinessCoreWebFactory factory) : IClassFixtur
     {
         var customerId = await CustomerAsync("T-RA09");
         await SaleAsync(customerId, new(2027, 1, 8), 1_000);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         const string Query = "month=2027-02&customerCodeFrom=T-RA09&customerCodeTo=T-RA09&subtotals=true";
 

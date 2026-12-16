@@ -7,21 +7,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class SealTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
 
     private async Task<HttpClient> ClientAsync(string userName)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(userName);
         return client;
-    }
-
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     private static async Task<HttpResponseMessage> UploadAsync(HttpClient client, string url, string token, byte[] content)
@@ -43,13 +37,13 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
         var (_, token) = await client.GetFormAsync("/Company/Edit");
 
         await UploadAsync(client, "/Seals/UploadCompany", token, Png);
-        var oldId = await QueryAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
+        var oldId = await DbAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
         await UploadAsync(client, "/Seals/UploadCompany", token, [.. Png, 4]);
 
-        var imageId = await QueryAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
+        var imageId = await DbAsync(db => db.CompanyProfiles.Select(p => p.SealImageId).SingleAsync());
         Assert.NotNull(imageId);
         // 発行済みの帳票が当時の印影を使うので、差し替え前の画像も残る。
-        Assert.Equal(2, await QueryAsync(db => db.SealImages.CountAsync()));
+        Assert.Equal(2, await DbAsync(db => db.SealImages.CountAsync()));
         var response = await client.GetAsync(new Uri($"/Seals/Image/{imageId}", UriKind.Relative));
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(Png.Length + 1, (await response.Content.ReadAsByteArrayAsync()).Length);
@@ -68,7 +62,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
         var html = await client.GetStringAsync(new Uri("/MySeal", UriKind.Relative));
 
         Assert.Contains("PNG または JPEG の画像を選択してください。", html, StringComparison.Ordinal);
-        Assert.False(await QueryAsync(db => db.Employees.AnyAsync(e => e.UserName == "sales@demo.local" && e.SealImageId != null)));
+        Assert.False(await DbAsync(db => db.Employees.AnyAsync(e => e.UserName == "sales@demo.local" && e.SealImageId != null)));
     }
 
     [Fact]
@@ -79,7 +73,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
 
         await UploadAsync(client, "/Seals/UploadMine", token, Png);
 
-        Assert.True(await QueryAsync(db => db.Employees.AnyAsync(e => e.UserName == "admin@demo.local" && e.SealImageId != null)));
+        Assert.True(await DbAsync(db => db.Employees.AnyAsync(e => e.UserName == "admin@demo.local" && e.SealImageId != null)));
     }
 
     [Fact]
@@ -89,7 +83,7 @@ public class SealTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessC
         var (_, token) = await sales.GetFormAsync("/MySeal");
 
         var upload = await UploadAsync(sales, "/Seals/UploadCompany", token, Png);
-        var anonymous = await factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false })
+        var anonymous = await Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false })
             .GetAsync(new Uri("/Seals/Image/1", UriKind.Relative));
 
         Assert.StartsWith("/Account/AccessDenied", upload.Headers.Location?.PathAndQuery, StringComparison.Ordinal);
