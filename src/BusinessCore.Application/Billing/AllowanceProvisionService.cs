@@ -171,6 +171,12 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
             throw new DomainException("貸倒引当金の残高が必要額と同じなので、設定は不要です。");
         }
 
+        if (preview.Adjustment < 0 && await AllowanceBalance.MinimumFromAsync(db, preview.AsOfDate, ct) + preview.Adjustment < 0)
+        {
+            // 戻入で引当金を減らすと、この月末より後に登録された貸倒れの取崩しが、残高を超えてしまう。
+            throw new DomainException("この月末より後の日付に、貸倒引当金を取り崩した貸倒れの入金があります。戻入すると引当金が足りなくなるので、先にその入金を取り消してください。");
+        }
+
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts
                 || a.Code == SystemAccountCodes.ProvisionForDoubtfulAccounts
@@ -236,6 +242,13 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
             throw new DomainException("この設定は取り消し済みです。");
         }
 
+        if (provision.Adjustment > 0
+            && await AllowanceBalance.MinimumFromAsync(db, provision.AsOfDate, ct) - provision.Adjustment < 0)
+        {
+            // 繰入を取り消して引当金を減らすと、この月末以降に登録された貸倒れの取崩しが、残高を超えてしまう。
+            throw new DomainException("この設定で増えた貸倒引当金を、貸倒れの入金で取り崩しています。先にその入金を取り消してください。");
+        }
+
         var number = await numbers.NextAsync(DocumentType.Journal, ct);
         provision.Cancel(j => j.Reverse(number, provision.AsOfDate, $"貸倒引当金の設定の取消（元 {j.EntryNumber}）"));
         db.SetOriginalRowVersion(provision, rowVersion);
@@ -275,11 +288,5 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>貸倒引当金の残高。</returns>
     private async Task<decimal> BalanceAsync(DateOnly asOf, CancellationToken ct)
-        => await (
-            from entry in db.JournalEntries
-            where entry.EntryDate <= asOf
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts
-            select line.Credit - line.Debit).SumAsync(ct);
+        => await AllowanceBalance.AsOfAsync(db, asOf, ct);
 }

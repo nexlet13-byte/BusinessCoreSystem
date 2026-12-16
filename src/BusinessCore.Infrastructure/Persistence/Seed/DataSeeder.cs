@@ -121,7 +121,7 @@ public sealed partial class DataSeeder(
             (SystemAccountCodes.CostOfSales, "売上原価", AccountCategory.Expense, false, true),
             (SystemAccountCodes.Purchases, "仕入", AccountCategory.Expense, false, true),
             (SystemAccountCodes.ProvisionForDoubtfulAccounts, "貸倒引当金繰入", AccountCategory.Expense, false, true),
-            ("5320", "貸倒損失", AccountCategory.Expense, false, false),
+            (SystemAccountCodes.BadDebtLoss, "貸倒損失", AccountCategory.Expense, false, true),
             ("5330", "棚卸減耗損", AccountCategory.Expense, false, false),
             ("5340", "商品評価損", AccountCategory.Expense, false, false),
             (SystemAccountCodes.BankCharges, "支払手数料", AccountCategory.Expense, false, true),
@@ -335,6 +335,18 @@ public sealed partial class DataSeeder(
     {
         if (await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt, ct))
         {
+            // 既存のデータベースには、後から増えた区分（貸倒れ）だけを補う。
+            if (!await db.LineCategories.AnyAsync(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BadDebt, ct))
+            {
+                var used = await db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt).Select(c => c.Code).ToListAsync(ct);
+                var code = Enumerable.Range(0, 100).Select(i => i == 0 ? "12" : $"12-{i}").First(c => !used.Contains(c));
+                db.LineCategories.Add(new LineCategory
+                {
+                    SlipKind = SlipKind.Receipt, Code = code, Name = "貸倒れ", Behavior = LineBehavior.BadDebt,
+                });
+                await db.SaveChangesAsync(ct);
+            }
+
             return;
         }
 
@@ -351,6 +363,7 @@ public sealed partial class DataSeeder(
             ("09", "売上割引", LineBehavior.CashDiscount),
             ("10", "入金差額（端数）", LineBehavior.Difference),
             ("11", "前受金充当", LineBehavior.AdvanceApplied),
+            ("12", "貸倒れ", LineBehavior.BadDebt),
         ];
         db.LineCategories.AddRange(categories.Select(c => new LineCategory
         {

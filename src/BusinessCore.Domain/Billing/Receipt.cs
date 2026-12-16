@@ -9,7 +9,7 @@ namespace BusinessCore.Domain.Billing;
 /// <param name="Behavior">区分の扱い。</param>
 /// <param name="CategoryName">区分の名称。</param>
 /// <param name="Amount">金額。</param>
-/// <param name="TaxCategory">税区分（値引き・売上割引のみ）。</param>
+/// <param name="TaxCategory">税区分（値引き・売上割引・貸倒れのみ）。</param>
 /// <param name="Note">備考。</param>
 public sealed record ReceiptLineSpec(
     LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null);
@@ -35,10 +35,10 @@ public class ReceiptLine
     /// <summary>金額（取消はマイナス）。</summary>
     public decimal Amount { get; set; }
 
-    /// <summary>値引き・売上割引の税区分。それ以外は null。</summary>
+    /// <summary>値引き・売上割引・貸倒れの税区分。それ以外は null。</summary>
     public TaxCategory? TaxCategory { get; set; }
 
-    /// <summary>金額に含まれる消費税（値引き・売上割引は仮受消費税を戻す）。</summary>
+    /// <summary>金額に含まれる消費税（値引き・売上割引・貸倒れは仮受消費税を戻す）。</summary>
     public decimal TaxAmount { get; set; }
 
     /// <summary>備考。</summary>
