@@ -163,6 +163,12 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
     public async Task 出荷の入力画面で数量や出荷日を変えると合計が計算し直される()
     {
         var page = await app.OpenAsAsync();
+
+        // 失敗したときに原因を絞れるよう、ブラウザのエラーを集めておく。
+        var browserMessages = new List<string>();
+        page.PageError += (_, message) => browserMessages.Add("pageerror: " + message);
+        page.Console += (_, message) => browserMessages.Add($"console.{message.Type}: {message.Text}");
+
         var opened = 0;
         for (var orderId = 1; orderId <= 40 && opened < 6; orderId++)
         {
@@ -177,10 +183,27 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
             // 画面を開いた直後は、出荷日の欄の autofocus と画面の準備が終わるのを待つ（終わる前に入力すると、納品日の連動が起きないことがある）。
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             await Assertions.Expect(shipment).ToBeFocusedAsync();
-            await page.Locator(".js-delivery-date").FillAsync("2031-03-01");
+            var delivery = page.Locator(".js-delivery-date");
+            await delivery.FillAsync("2031-03-01");
+
+            // 納品日の入力を確定してから（フォーカスを外してから）出荷日を入れる。
+            // 確定が遅れると、出荷日に合わせて更新した納品日を、古い値で上書きすることがある。
+            await delivery.BlurAsync();
+            await Assertions.Expect(delivery).Not.ToBeFocusedAsync();
             await shipment.FillAsync("2031-03-10");
             await shipment.PressAsync("Tab");
-            await Assertions.Expect(page.Locator(".js-delivery-date")).ToHaveValueAsync("2031-03-10");
+            try
+            {
+                await Assertions.Expect(delivery).ToHaveValueAsync("2031-03-10");
+            }
+            catch (PlaywrightException ex)
+            {
+                var shipmentValue = await shipment.InputValueAsync();
+                var deliveryValue = await delivery.InputValueAsync();
+                throw new Xunit.Sdk.XunitException(
+                    $"納品日が出荷日に連動しない。orderId={orderId} 出荷日={shipmentValue} 納品日={deliveryValue}"
+                    + $" ブラウザのメッセージ=[{string.Join(" | ", browserMessages)}] 元のエラー={ex.Message}");
+            }
 
             var quantities = page.Locator("input[name$='.Quantity']");
             if (await quantities.CountAsync() > 0)
