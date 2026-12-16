@@ -37,12 +37,15 @@ jobs:
 
       # 結合テストと画面のテストは Testcontainers で SQL Server 2022 のコンテナを起動する（ubuntu ランナーには Docker がある）
       # 画面の JavaScript のカバレッジは JS_COVERAGE_OUT に lcov で出力される
+      # テストのプロジェクトは1つずつ実行する（-m:1）。結合テストが SQL Server のコンテナを起動・停止するとき、
+      # 同時に動いている画面のテストのブラウザ（Chromium）がネットワークの変化（ERR_NETWORK_CHANGED）を検知して、
+      # JavaScript などの読み込みに失敗することがあったため
       - name: テスト
         env:
           JS_COVERAGE_OUT: ${{ github.workspace }}/TestResults/js.lcov
         run: |
           mkdir -p TestResults
-          dotnet test --no-build --configuration Release --settings coverage.runsettings --logger "trx;LogFilePrefix=results" --collect "XPlat Code Coverage" --results-directory TestResults
+          dotnet test -m:1 --no-build --configuration Release --settings coverage.runsettings --logger "trx;LogFilePrefix=results" --collect "XPlat Code Coverage" --results-directory TestResults
 
       - name: カバレッジの集計
         if: always()
