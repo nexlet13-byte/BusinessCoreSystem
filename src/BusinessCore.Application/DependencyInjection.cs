@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<SalesOrderService>();
         services.AddScoped<SalesSlipService>();
         services.AddScoped<JournalService>();
+        services.AddScoped<FiscalCalendar>();
         services.AddScoped<LedgerService>();
         services.AddScoped<PrintSnapshotFactory>();
         services.AddScoped<DeliveryNoteService>();

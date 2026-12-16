@@ -96,7 +96,9 @@ public sealed record ReceiptDetail(
 /// <param name="numbers">伝票番号の採番。</param>
 /// <param name="journals">仕訳の照会。</param>
 /// <param name="submissions">二重登録の防止。</param>
-public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator numbers, JournalService journals, SubmissionGuard submissions)
+/// <param name="fiscalCalendar">会計期間の照会。</param>
+public sealed class ReceiptService(
+    IAppDbContext db, IDocumentNumberGenerator numbers, JournalService journals, SubmissionGuard submissions, FiscalCalendar fiscalCalendar)
 {
     /// <summary>入金を検索する。</summary>
     /// <param name="customerCode">得意先コード。</param>
@@ -196,7 +198,7 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
             .ToList();
 
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Code, a => a.Id, ct);
-        var fiscalYear = FiscalYear.Containing(date, await ClosingMonthAsync(ct));
+        var fiscalYear = await fiscalCalendar.ContainingAsync(date, ct);
         var allowanceBalance = await AllowanceForBadDebtAsync(customer.Id, date, specs, fiscalYear, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
@@ -368,13 +370,6 @@ public sealed class ReceiptService(IAppDbContext db, IDocumentNumberGenerator nu
     /// <returns>当期に発生したなら true。</returns>
     private static bool IsCurrentYear(DateOnly? occurredOn, FiscalYear fiscalYear)
         => occurredOn is { } date && fiscalYear.Contains(date);
-
-    /// <summary>会社の決算月を返す（未登録は既定値）。</summary>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>決算月。</returns>
-    private async Task<int> ClosingMonthAsync(CancellationToken ct)
-        => await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id)
-            .Select(p => (int?)p.FiscalClosingMonth).FirstOrDefaultAsync(ct) ?? new CompanyProfile().FiscalClosingMonth;
 
     /// <summary>区分の扱いから、借方の勘定科目を決める。</summary>
     /// <param name="behavior">区分の扱い。</param>

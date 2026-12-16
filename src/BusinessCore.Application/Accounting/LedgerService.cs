@@ -39,8 +39,9 @@ public sealed record LedgerView(
 
 /// <summary>総勘定元帳と試算表の照会。仕訳から毎回集計する。</summary>
 /// <param name="db">データベース。</param>
+/// <param name="fiscalCalendar">会計期間の照会。</param>
 /// <param name="timeProvider">現在時刻の提供元。</param>
-public sealed class LedgerService(IAppDbContext db, TimeProvider timeProvider)
+public sealed class LedgerService(IAppDbContext db, FiscalCalendar fiscalCalendar, TimeProvider timeProvider)
 {
     /// <summary>相手科目が2つ以上ある場合の表示。</summary>
     private const string Sundry = "諸口";
@@ -54,9 +55,8 @@ public sealed class LedgerService(IAppDbContext db, TimeProvider timeProvider)
     /// <returns>集計期間。</returns>
     public async Task<LedgerPeriod> ResolvePeriodAsync(DateOnly? from, DateOnly? to, CancellationToken ct = default)
     {
-        var closingMonth = await ClosingMonthAsync(ct);
         var today = timeProvider.Today();
-        var year = FiscalYear.Containing(from ?? to ?? today, closingMonth);
+        var year = await fiscalCalendar.ContainingAsync(from ?? to ?? today, ct);
         var start = from ?? year.Start;
         var end = to ?? (today >= start && today <= year.End ? today : year.End);
         if (start > end)
@@ -147,13 +147,6 @@ public sealed class LedgerService(IAppDbContext db, TimeProvider timeProvider)
         return new LedgerView(row.Account, period, row.Carried, rows);
     }
 
-    /// <summary>会社の決算月を返す（未登録は既定値）。</summary>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>決算月。</returns>
-    private async Task<int> ClosingMonthAsync(CancellationToken ct)
-        => await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id)
-            .Select(p => (int?)p.FiscalClosingMonth).FirstOrDefaultAsync(ct) ?? new CompanyProfile().FiscalClosingMonth;
-
     /// <summary>試算表の行を計算する。</summary>
     /// <param name="period">集計期間。</param>
     /// <param name="customerId">得意先に絞る場合の Id。</param>
@@ -161,7 +154,7 @@ public sealed class LedgerService(IAppDbContext db, TimeProvider timeProvider)
     /// <returns>科目ごとの行。</returns>
     private async Task<IReadOnlyList<TrialBalanceRow>> CalculateAsync(LedgerPeriod period, int? customerId, CancellationToken ct)
     {
-        var yearStart = FiscalYear.Containing(period.From, await ClosingMonthAsync(ct)).Start;
+        var yearStart = (await fiscalCalendar.ContainingAsync(period.From, ct)).Start;
         var accounts = await db.Accounts.AsNoTracking().ToListAsync(ct);
         var entries = db.JournalEntries.AsNoTracking();
 

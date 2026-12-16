@@ -100,7 +100,7 @@ public class LedgerTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
         var utc = new DateTimeOffset(2031, 4, 30, 20, 0, 0, TimeSpan.Zero);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
-        var service = new BusinessCore.Application.Accounting.LedgerService(db, new FixedTimeProvider(utc));
+        var service = new BusinessCore.Application.Accounting.LedgerService(db, new BusinessCore.Application.Accounting.FiscalCalendar(db), new FixedTimeProvider(utc));
 
         var period = await service.ResolvePeriodAsync(null, null);
 
