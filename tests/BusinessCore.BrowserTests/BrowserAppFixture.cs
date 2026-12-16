@@ -35,6 +35,41 @@ public sealed class BrowserAppFixture : IAsyncLifetime
 
     private readonly List<(IPage Page, IAsyncDisposable Handle)> _tracked = [];
 
+    /// <summary>
+    /// 画面で起きた異常（JavaScript のエラー、ブラウザのエラー・警告、失敗した通信、400 以上の応答）の記録。
+    /// CI でだけ起きる不安定な失敗の原因を調べるために、テストの終了時にファイルへ書き出す。
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _diagnostics = new();
+
+    /// <summary>異常の記録に1行足す。</summary>
+    /// <param name="page">起きたページ。</param>
+    /// <param name="kind">種類。</param>
+    /// <param name="detail">内容。</param>
+    private void Record(IPage page, string kind, string detail)
+        => _diagnostics.Enqueue($"{DateTime.UtcNow:HH:mm:ss.fff} [{kind}] {page.Url} {detail}");
+
+    /// <summary>ページの異常を、記録するように登録する。</summary>
+    /// <param name="page">対象のページ。</param>
+    private void WatchPage(IPage page)
+    {
+        page.PageError += (_, message) => Record(page, "pageerror", message);
+        page.Console += (_, message) =>
+        {
+            if (message.Type is "error" or "warning")
+            {
+                Record(page, "console." + message.Type, message.Text);
+            }
+        };
+        page.RequestFailed += (_, request) => Record(page, "requestfailed", $"{request.Method} {request.Url} {request.Failure}");
+        page.Response += (_, response) =>
+        {
+            if (response.Status >= 400 && !response.Url.EndsWith("/favicon.ico", StringComparison.Ordinal))
+            {
+                Record(page, "response", $"{response.Status} {response.Url}");
+            }
+        };
+    }
+
     public async Task InitializeAsync()
     {
         // CI の実行環境は遅いことがあり、初回の検索などが既定の5秒を超えるので、待つ時間を延ばす。
@@ -79,6 +114,7 @@ public sealed class BrowserAppFixture : IAsyncLifetime
     {
         var context = await Browser.NewContextAsync(new BrowserNewContextOptions { Locale = "ja-JP" });
         var page = await context.NewPageAsync();
+        WatchPage(page);
         if (Environment.GetEnvironmentVariable("JS_COVERAGE_OUT") is not null)
         {
             _tracked.Add((page, await JsCoverage.StartAsync(page, Coverage, BaseUrl)));
@@ -142,6 +178,10 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         {
             var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/BusinessCore.Web/wwwroot/js"));
             await File.WriteAllTextAsync(coverageOut, Coverage.ToLcov(dir));
+
+            // 画面の異常の記録も、同じ場所（CI では結果として保存される）へ書き出す。
+            var diagnosticsPath = Path.Combine(Path.GetDirectoryName(coverageOut)!, "browser-diagnostics.txt");
+            await File.WriteAllLinesAsync(diagnosticsPath, _diagnostics);
         }
 
         if (Browser is not null)
