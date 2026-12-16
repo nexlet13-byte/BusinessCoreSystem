@@ -173,6 +173,10 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
 
             opened++;
             var shipment = page.Locator(".js-shipment-date");
+
+            // 画面を開いた直後は、出荷日の欄の autofocus と画面の準備が終わるのを待つ（終わる前に入力すると、納品日の連動が起きないことがある）。
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await Assertions.Expect(shipment).ToBeFocusedAsync();
             await page.Locator(".js-delivery-date").FillAsync("2031-03-01");
             await shipment.FillAsync("2031-03-10");
             await shipment.PressAsync("Tab");

@@ -62,14 +62,17 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
         async Task<string> LookupUrlAsync(string category, string code)
         {
             await row.Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = category });
-            var request = await page.RunAndWaitForRequestAsync(
+            var response = await page.RunAndWaitForResponseAsync(
                 async () =>
                 {
                     await row.Locator(".js-lookup-code").FillAsync(code);
                     await row.Locator(".js-lookup-code").PressAsync("Tab");
                 },
                 r => r.Url.Contains("code=" + code, StringComparison.Ordinal));
-            return request.Url;
+
+            // 応答を反映して名称が表示されるまで待つ（次の検索が、前の検索の途中に重ならないように）。
+            await Assertions.Expect(row.Locator(".js-lookup-name")).Not.ToBeEmptyAsync();
+            return response.Request.Url;
         }
 
         Assert.Contains("includeInactive=true", await LookupUrlAsync("返品", "P-1001"), StringComparison.Ordinal);
