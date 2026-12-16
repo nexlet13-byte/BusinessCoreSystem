@@ -6,20 +6,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class ProductUnitsTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
-    }
-
     [Fact]
     public async Task 商品に販売単位と換算数量を登録して変更できる()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
-        var units = await QueryAsync(db => db.Units.ToDictionaryAsync(u => u.Name, u => u.Id));
+        var units = await DbAsync(db => db.Units.ToDictionaryAsync(u => u.Name, u => u.Id));
 
         Dictionary<string, string> Fields(string case_, string conversion, string price) => new()
         {
@@ -42,8 +36,8 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
         var created = await client.PostFormAsync("/Products/Create", token, Fields($"{units["ケース"]}", "24", ""));
         Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
 
-        var product = await QueryAsync(db => db.Products.SingleAsync(p => p.Code == "T-PU"));
-        var saved = await QueryAsync(db => db.ProductUnits.Where(u => u.ProductId == product.Id).ToListAsync());
+        var product = await DbAsync(db => db.Products.SingleAsync(p => p.Code == "T-PU"));
+        var saved = await DbAsync(db => db.ProductUnits.Where(u => u.ProductId == product.Id).ToListAsync());
         var single = Assert.Single(saved);
         Assert.Equal((units["ケース"], 24m, (decimal?)null), (single.UnitId, single.ConversionQuantity, single.UnitPrice));
         Assert.Equal(2_880m, single.PriceFor(product.UnitPrice));
@@ -58,7 +52,7 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
         fields["RowVersion"] = WebClientExtensions.RowVersionOf(edit);
         var updated = await client.PostFormAsync($"/Products/Edit/{product.Id}", editToken, fields);
         Assert.Equal(HttpStatusCode.Redirect, updated.StatusCode);
-        var after = Assert.Single(await QueryAsync(db => db.ProductUnits.Where(u => u.ProductId == product.Id).ToListAsync()));
+        var after = Assert.Single(await DbAsync(db => db.ProductUnits.Where(u => u.ProductId == product.Id).ToListAsync()));
         Assert.Equal((single.Id, single.CreatedAt), (after.Id, after.CreatedAt));
         Assert.Equal((12m, (decimal?)1300.5m), (after.ConversionQuantity, after.UnitPrice));
     }
@@ -66,9 +60,9 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
     [Fact]
     public async Task 基準単位や換算数量の誤りは登録できない()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
-        var piece = await QueryAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
+        var piece = await DbAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/Products/Create");
 
         async Task<string> PostAsync(string unitId, string conversion)
@@ -89,19 +83,19 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
         }
 
         Assert.Contains("基準単位は、追加の単位に登録できません。", await PostAsync($"{piece}", "6"), StringComparison.Ordinal);
-        var caseUnit = await QueryAsync(db => db.Units.Where(u => u.Name == "ケース").Select(u => u.Id).SingleAsync());
+        var caseUnit = await DbAsync(db => db.Units.Where(u => u.Name == "ケース").Select(u => u.Id).SingleAsync());
         Assert.Contains("換算数量は0より大きく", await PostAsync($"{caseUnit}", "0"), StringComparison.Ordinal);
         Assert.Contains("「換算数量」を入力してください。", await PostAsync($"{caseUnit}", ""), StringComparison.Ordinal);
-        Assert.False(await QueryAsync(db => db.Products.AnyAsync(p => p.Code == "T-PUX")));
+        Assert.False(await DbAsync(db => db.Products.AnyAsync(p => p.Code == "T-PUX")));
     }
 
     [Fact]
     public async Task 単位だけを変えた商品の同時更新は行バージョンで競合になる()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
-        var units = await QueryAsync(db => db.Units.ToDictionaryAsync(u => u.Name, u => u.Id));
-        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2001").Select(p => p.Id).SingleAsync());
+        var units = await DbAsync(db => db.Units.ToDictionaryAsync(u => u.Name, u => u.Id));
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2001").Select(p => p.Id).SingleAsync());
         var (html, token) = await client.GetFormAsync($"/Products/Edit/{productId}");
 
         Dictionary<string, string> Fields(string conversion) => new()
@@ -122,18 +116,18 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
 
         Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.Equal(10m, await QueryAsync(db => db.ProductUnits.Where(u => u.ProductId == productId).Select(u => u.ConversionQuantity).SingleAsync()));
+        Assert.Equal(10m, await DbAsync(db => db.ProductUnits.Where(u => u.ProductId == productId).Select(u => u.ConversionQuantity).SingleAsync()));
     }
 
     [Fact]
     public async Task 基準単位と同じ名称の単位は追加の単位に登録できない()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         var (_, unitToken) = await client.GetFormAsync("/Units/Create");
         await client.PostFormAsync("/Units/Create", unitToken, new Dictionary<string, string> { ["Code"] = "X-DUP", ["Name"] = "本", ["IsActive"] = "true" });
-        var duplicate = await QueryAsync(db => db.Units.Where(u => u.Code == "X-DUP").Select(u => u.Id).SingleAsync());
-        var piece = await QueryAsync(db => db.Units.Where(u => u.Code != "X-DUP" && u.Name == "本").Select(u => u.Id).SingleAsync());
+        var duplicate = await DbAsync(db => db.Units.Where(u => u.Code == "X-DUP").Select(u => u.Id).SingleAsync());
+        var piece = await DbAsync(db => db.Units.Where(u => u.Code != "X-DUP" && u.Name == "本").Select(u => u.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/Products/Create");
 
         var response = await client.PostFormAsync("/Products/Create", token, new Dictionary<string, string>
@@ -150,6 +144,6 @@ public class ProductUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<B
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("同じ名称の単位", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
-        Assert.False(await QueryAsync(db => db.Products.AnyAsync(p => p.Code == "T-DUPNAME")));
+        Assert.False(await DbAsync(db => db.Products.AnyAsync(p => p.Code == "T-DUPNAME")));
     }
 }

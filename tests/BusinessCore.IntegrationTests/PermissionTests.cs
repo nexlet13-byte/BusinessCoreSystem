@@ -9,17 +9,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class PermissionTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
-    }
-
     private async Task<HttpClient> ClientAsync(string userName)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(userName);
         return client;
     }
@@ -32,7 +26,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     }
 
     private async Task<int> EmployeeIdAsync(string userName)
-        => await QueryAsync(db => db.Employees.Where(e => e.UserName == userName).Select(e => e.Id).SingleAsync());
+        => await DbAsync(db => db.Employees.Where(e => e.UserName == userName).Select(e => e.Id).SingleAsync());
 
     /// <summary>管理者として、社員の上書きを保存する。指定した機能以外は「部署に従う」にする。</summary>
     private async Task<HttpResponseMessage> SetEmployeeOverridesAsync(
@@ -60,7 +54,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
     private async Task<int> CreateOrderAsync(HttpClient client, int productId, string quantity = "1")
     {
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
         var response = await client.PostFormAsync("/SalesOrders/Create", token, new Dictionary<string, string>
         {
@@ -122,14 +116,14 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("照会を禁止すると", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
-        Assert.Equal(0, await QueryAsync(db => db.EmployeeAccessRules.CountAsync(r => r.Feature == PermissionFeature.SalesOrders && r.CanView == false)));
+        Assert.Equal(0, await DbAsync(db => db.EmployeeAccessRules.CountAsync(r => r.Feature == PermissionFeature.SalesOrders && r.CanView == false)));
     }
 
     [Fact]
     public async Task 取消だけを外すと登録はできて取消のボタンもなく送信も拒否される()
     {
         var sales = await ClientAsync("sales@demo.local");
-        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
         var orderId = await CreateOrderAsync(sales, productId);
         try
         {
@@ -143,7 +137,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
             var cancel = await sales.PostFormAsync($"/SalesOrders/Cancel/{orderId}", token, new Dictionary<string, string> { ["rowVersion"] = "" });
             Assert.Equal(HttpStatusCode.Redirect, cancel.StatusCode);
             Assert.Contains("AccessDenied", cancel.Headers.Location!.ToString(), StringComparison.Ordinal);
-            Assert.Equal(SalesOrderStatusOrdered, await QueryAsync(db => db.SalesOrders.Where(o => o.Id == orderId).Select(o => (int)o.Status).SingleAsync()));
+            Assert.Equal(SalesOrderStatusOrdered, await DbAsync(db => db.SalesOrders.Where(o => o.Id == orderId).Select(o => (int)o.Status).SingleAsync()));
         }
         finally
         {
@@ -158,8 +152,8 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     {
         var admin = await ClientAsync("admin@demo.local");
         var sales = await ClientAsync("sales@demo.local");
-        var departmentId = await QueryAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
-        var original = await QueryAsync(db => db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).ToListAsync());
+        var departmentId = await DbAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
+        var original = await DbAsync(db => db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).ToListAsync());
 
         async Task SaveAsync(Func<DepartmentAccessRule, bool> canEditReceipts)
         {
@@ -209,7 +203,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     {
         var sales = await ClientAsync("sales@demo.local");
         var id = await EmployeeIdAsync("sales@demo.local");
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             var employee = await db.Employees.SingleAsync(e => e.Id == id);
             employee.UserName = null;
@@ -222,7 +216,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         }
         finally
         {
-            await QueryAsync(async db =>
+            await DbAsync(async db =>
             {
                 var employee = await db.Employees.SingleAsync(e => e.Id == id);
                 employee.UserName = "sales@demo.local";
@@ -238,12 +232,12 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     {
         var sales = await ClientAsync("sales@demo.local");
         var accounting = await ClientAsync("accounting@demo.local");
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             db.Products.Add(new Product { Code = "T-OFF1", Name = "無効化の確認", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100 });
             return await db.SaveChangesAsync();
         });
-        var product = await QueryAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.Code == "T-OFF1"));
+        var product = await DbAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.Code == "T-OFF1"));
 
         // 経理は商品を照会だけできる。
         var (_, deniedToken) = await accounting.GetFormAsync("/Products");
@@ -258,27 +252,27 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
             ["IsActive"] = "false", ["RowVersion"] = WebClientExtensions.RowVersionOf(editHtml),
         });
         Assert.Equal(HttpStatusCode.Redirect, edited.StatusCode);
-        Assert.True(await QueryAsync(db => db.Products.Where(p => p.Id == product.Id).Select(p => p.IsActive).SingleAsync()));
+        Assert.True(await DbAsync(db => db.Products.Where(p => p.Id == product.Id).Select(p => p.IsActive).SingleAsync()));
 
         // 営業は取消の権限があるので、無効にして、有効に戻せる。
         var (_, token) = await sales.GetFormAsync("/Products");
         Assert.Equal(HttpStatusCode.Redirect, (await sales.PostFormAsync($"/Products/SetActive/{product.Id}", token, new Dictionary<string, string> { ["active"] = "false" })).StatusCode);
-        Assert.False(await QueryAsync(db => db.Products.Where(p => p.Id == product.Id).Select(p => p.IsActive).SingleAsync()));
+        Assert.False(await DbAsync(db => db.Products.Where(p => p.Id == product.Id).Select(p => p.IsActive).SingleAsync()));
         await sales.PostFormAsync($"/Products/SetActive/{product.Id}", token, new Dictionary<string, string> { ["active"] = "true" });
-        Assert.True(await QueryAsync(db => db.Products.Where(p => p.Id == product.Id).Select(p => p.IsActive).SingleAsync()));
+        Assert.True(await DbAsync(db => db.Products.Where(p => p.Id == product.Id).Select(p => p.IsActive).SingleAsync()));
     }
 
     [Fact]
     public async Task 無効にした商品は既存の受注では表示と変更ができ新しい行には選べない()
     {
         var sales = await ClientAsync("sales@demo.local");
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             db.Products.Add(new Product { Code = "T-OFF2", Name = "無効にする商品", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100 });
             return await db.SaveChangesAsync();
         });
-        var product = await QueryAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.Code == "T-OFF2"));
-        var other = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var product = await DbAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.Code == "T-OFF2"));
+        var other = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
         var orderId = await CreateOrderAsync(sales, product.Id);
 
         var (_, token) = await sales.GetFormAsync("/Products");
@@ -289,7 +283,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         Assert.Contains("無効にする商品", await sales.GetStringAsync(new Uri($"/SalesOrders/Details/{orderId}", UriKind.Relative)), StringComparison.Ordinal);
 
         // 既存の行は、数量を変えて保存できる。
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
         var (html, editToken) = await sales.GetFormAsync($"/SalesOrders/Edit/{orderId}");
         Dictionary<string, string> Form() => new()
         {
@@ -307,7 +301,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         withNew["Lines[1].UnitPrice"] = "100";
         Assert.Equal(HttpStatusCode.Redirect, (await sales.PostFormAsync($"/SalesOrders/Edit/{orderId}", token2, withNew)).StatusCode);
 
-        var otherInactive = await QueryAsync(async db =>
+        var otherInactive = await DbAsync(async db =>
         {
             db.Products.Add(new Product { Code = "T-OFF3", Name = "最初から無効", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100, IsActive = false });
             await db.SaveChangesAsync();
@@ -375,7 +369,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
             Assert.Contains("AccessDenied", own.Headers.Location!.ToString(), StringComparison.Ordinal);
             var off = await sales.PostFormAsync($"/Employees/SetActive/{ownId}", token, new Dictionary<string, string> { ["active"] = "false" });
             Assert.Contains("AccessDenied", off.Headers.Location!.ToString(), StringComparison.Ordinal);
-            Assert.True(await QueryAsync(db => db.Employees.Where(e => e.Id == ownId).Select(e => e.IsActive).SingleAsync()));
+            Assert.True(await DbAsync(db => db.Employees.Where(e => e.Id == ownId).Select(e => e.IsActive).SingleAsync()));
             Assert.DoesNotContain("自分は変更できません", await sales.GetStringAsync(new Uri("/Products", UriKind.Relative)), StringComparison.Ordinal);
             Assert.Contains("自分は変更できません", await sales.GetStringAsync(new Uri("/Employees", UriKind.Relative)), StringComparison.Ordinal);
         }
@@ -389,36 +383,36 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 所属している有効な社員がいる部署は無効にできない()
     {
         var admin = await ClientAsync("admin@demo.local");
-        var salesDepartment = await QueryAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
-        await QueryAsync(async db =>
+        var salesDepartment = await DbAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
+        await DbAsync(async db =>
         {
             db.Departments.Add(new Department { Code = "T-EMPTY", Name = "空の部署" });
             return await db.SaveChangesAsync();
         });
-        var empty = await QueryAsync(db => db.Departments.Where(d => d.Code == "T-EMPTY").Select(d => d.Id).SingleAsync());
+        var empty = await DbAsync(db => db.Departments.Where(d => d.Code == "T-EMPTY").Select(d => d.Id).SingleAsync());
 
         var (_, token) = await admin.GetFormAsync("/Departments");
         var refused = await admin.PostFormAsync($"/Departments/SetActive/{salesDepartment}", token, new Dictionary<string, string> { ["active"] = "false" });
         Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
-        Assert.True(await QueryAsync(db => db.Departments.Where(d => d.Id == salesDepartment).Select(d => d.IsActive).SingleAsync()));
+        Assert.True(await DbAsync(db => db.Departments.Where(d => d.Id == salesDepartment).Select(d => d.IsActive).SingleAsync()));
         var message = WebUtility.HtmlDecode(await admin.GetStringAsync(new Uri("/Departments?includeInactive=true", UriKind.Relative)));
         Assert.Contains("所属している有効な社員がいる部署は、無効にできません", message, StringComparison.Ordinal);
 
         await admin.PostFormAsync($"/Departments/SetActive/{empty}", token, new Dictionary<string, string> { ["active"] = "false" });
-        Assert.False(await QueryAsync(db => db.Departments.Where(d => d.Id == empty).Select(d => d.IsActive).SingleAsync()));
+        Assert.False(await DbAsync(db => db.Departments.Where(d => d.Id == empty).Select(d => d.IsActive).SingleAsync()));
     }
 
     [Fact]
     public async Task 単位や部署の無効化も取消の権限がなければできない()
     {
         var accounting = await ClientAsync("accounting@demo.local");
-        var unit = await QueryAsync(db => db.Units.Select(u => u.Id).FirstAsync());
+        var unit = await DbAsync(db => db.Units.Select(u => u.Id).FirstAsync());
         var (_, token) = await accounting.GetFormAsync("/Products");
 
         var denied = await accounting.PostFormAsync($"/Units/SetActive/{unit}", token, new Dictionary<string, string> { ["active"] = "false" });
 
         Assert.Contains("AccessDenied", denied.Headers.Location!.ToString(), StringComparison.Ordinal);
-        Assert.True(await QueryAsync(db => db.Units.Where(u => u.Id == unit).Select(u => u.IsActive).SingleAsync()));
+        Assert.True(await DbAsync(db => db.Units.Where(u => u.Id == unit).Select(u => u.IsActive).SingleAsync()));
         Assert.DoesNotContain(">無効にする</button>", await accounting.GetStringAsync(new Uri("/Units", UriKind.Relative)), StringComparison.Ordinal);
     }
 
@@ -426,13 +420,13 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 無効にした商品の行を既存の受注に重ねて追加することはできない()
     {
         var sales = await ClientAsync("sales@demo.local");
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             db.Products.Add(new Product { Code = "T-OFF4", Name = "重ねる商品", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100 });
             return await db.SaveChangesAsync();
         });
-        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "T-OFF4").Select(p => p.Id).SingleAsync());
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "T-OFF4").Select(p => p.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
         var orderId = await CreateOrderAsync(sales, productId);
         var (_, deactivateToken) = await sales.GetFormAsync("/Products");
         await sales.PostFormAsync($"/Products/SetActive/{productId}", deactivateToken, new Dictionary<string, string> { ["active"] = "false" });
@@ -447,7 +441,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("選択した商品は使えません", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
-        Assert.Equal(1, await QueryAsync(db => db.SalesOrders.Where(o => o.Id == orderId).Select(o => o.Lines.Count).SingleAsync()));
+        Assert.Equal(1, await DbAsync(db => db.SalesOrders.Where(o => o.Id == orderId).Select(o => o.Lines.Count).SingleAsync()));
     }
 
     [Fact]
@@ -521,8 +515,8 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 無効にした部署の権限は効かない()
     {
         var sales = await ClientAsync("sales@demo.local");
-        var departmentId = await QueryAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
-        async Task SetDepartmentActiveAsync(bool active) => await QueryAsync(async db =>
+        var departmentId = await DbAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
+        async Task SetDepartmentActiveAsync(bool active) => await DbAsync(async db =>
         {
             var department = await db.Departments.SingleAsync(d => d.Id == departmentId);
             department.IsActive = active;
@@ -546,15 +540,15 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task 既存の受注に同じ商品の行を足しても受注した時点の税区分と商品名を引き継ぐ()
     {
         var sales = await ClientAsync("sales@demo.local");
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             db.Products.Add(new Product { Code = "T-TAX1", Name = "旧名", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100 });
             return await db.SaveChangesAsync();
         });
-        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "T-TAX1").Select(p => p.Id).SingleAsync());
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "T-TAX1").Select(p => p.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
         var orderId = await CreateOrderAsync(sales, productId);
-        await QueryAsync(async db =>
+        await DbAsync(async db =>
         {
             var product = await db.Products.SingleAsync(p => p.Id == productId);
             product.Name = "新名";
@@ -571,7 +565,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
         });
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var lines = await QueryAsync(db => db.SalesOrders.Where(o => o.Id == orderId).SelectMany(o => o.Lines).OrderBy(l => l.LineNo).ToListAsync());
+        var lines = await DbAsync(db => db.SalesOrders.Where(o => o.Id == orderId).SelectMany(o => o.Lines).OrderBy(l => l.LineNo).ToListAsync());
         Assert.Equal(2, lines.Count);
         Assert.All(lines, l => Assert.Equal((TaxCategory.Standard, "旧名"), (l.TaxCategory, l.ProductName)));
     }
@@ -580,8 +574,8 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
     public async Task すべての機能がそろっていない権限の送信は受け付けず内容も変わらない()
     {
         var admin = await ClientAsync("admin@demo.local");
-        var departmentId = await QueryAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
-        var before = await QueryAsync(db => db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).OrderBy(r => r.Feature).ToListAsync());
+        var departmentId = await DbAsync(db => db.Departments.Where(d => d.Code == "100").Select(d => d.Id).SingleAsync());
+        var before = await DbAsync(db => db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).OrderBy(r => r.Feature).ToListAsync());
         var (_, token) = await admin.GetFormAsync($"/Permissions/Department/{departmentId}");
 
         var response = await admin.PostFormAsync($"/Permissions/Department/{departmentId}", token, new Dictionary<string, string>
@@ -591,7 +585,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("設定がそろっていません", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
-        var after = await QueryAsync(db => db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).OrderBy(r => r.Feature).ToListAsync());
+        var after = await DbAsync(db => db.DepartmentAccessRules.AsNoTracking().Where(r => r.DepartmentId == departmentId).OrderBy(r => r.Feature).ToListAsync());
         Assert.Equal(
             before.Select(r => (r.Feature, r.CanView, r.CanEdit, r.CanCancel)),
             after.Select(r => (r.Feature, r.CanView, r.CanEdit, r.CanCancel)));

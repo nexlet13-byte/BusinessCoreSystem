@@ -11,27 +11,21 @@ namespace BusinessCore.IntegrationTests;
 /// 管理者で、すべての一覧・詳細・入力画面を検索条件ごとに開き、描画で落ちないことを確かめる。
 /// デモデータ（受注・伝票・請求・入金）があるので、データのある状態の画面が描画される。
 /// </summary>
-public class PageCoverageTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>, IAsyncLifetime
+public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>, IAsyncLifetime
 {
     public async Task InitializeAsync()
     {
         // デモデータ（受注・伝票・請求・入金）を作る。何度呼んでも一度しか作られない。
-        await factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
+        await Factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
 
     private async Task<HttpClient> ClientAsync(string userName = "admin@demo.local")
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(userName);
         return client;
-    }
-
-    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     private static async Task OpenAsync(HttpClient client, string url)

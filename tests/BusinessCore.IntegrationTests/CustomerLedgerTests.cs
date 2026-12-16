@@ -13,19 +13,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>得意先元帳の行と残高、出力の確認。</summary>
-public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly DateOnly From = new(2027, 1, 1);
     private static readonly DateOnly To = new(2027, 1, 31);
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
 
     private async Task<int> CustomerAsync(string code, int? billingId = null)
     {
@@ -197,7 +188,7 @@ public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IClassFixture
         var second = await CustomerAsync("T-CL06");
         await SaleAsync(first, new(2027, 1, 5), 1_000);
         await SaleAsync(second, new(2027, 1, 5), 2_000);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         const string Query = "from=2027-01-01&to=2027-01-31&customerCodeFrom=T-CL05&customerCodeTo=T-CL06";
 

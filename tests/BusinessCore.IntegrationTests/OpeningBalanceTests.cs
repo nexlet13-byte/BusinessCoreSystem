@@ -16,20 +16,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>開始残高（前のシステムから引き継ぐ売掛金）の登録・締め・取消の確認。</summary>
-public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly DateOnly Closing = new(2026, 12, 20);
     private static readonly DateOnly Cutover = new(2026, 12, 31);
     private static readonly DateOnly FirstClosing = new(2027, 1, 20);
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
 
     private async Task<int> CustomerAsync(string code)
     {
@@ -389,7 +380,7 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
     public async Task 画面から雛形を取得して取り込め営業は取り込めない()
     {
         var customerId = await CustomerAsync("T-CSV8");
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("accounting@demo.local");
 
         var template = await client.GetAsync(new Uri("/OpeningBalances/Template?cutoverDate=2026-12-31", UriKind.Relative));
@@ -416,7 +407,7 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.Redirect, imported.StatusCode);
         Assert.Equal(100m, await ReceivableAsync(customerId));
 
-        var sales = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var sales = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await sales.DemoLoginAsync("sales@demo.local");
         foreach (var url in new[] { "/OpeningBalances/Import", "/OpeningBalances/Template?cutoverDate=2026-12-31" })
         {
@@ -428,7 +419,7 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
     public async Task 画面から登録して取り消せ営業は照会だけできる()
     {
         var customerId = await CustomerAsync("T-OB09");
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("accounting@demo.local");
 
         var (_, token) = await client.GetFormAsync("/OpeningBalances/Create");
@@ -451,7 +442,7 @@ public class OpeningBalanceTests(BusinessCoreWebFactory factory) : IClassFixture
         Assert.Contains("15,000", list, StringComparison.Ordinal);
 
         var opening = await DbAsync(db => db.OpeningBalances.AsNoTracking().SingleAsync(o => o.CustomerId == customerId));
-        var sales = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var sales = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await sales.DemoLoginAsync("sales@demo.local");
         Assert.Equal(HttpStatusCode.OK, (await sales.GetAsync(new Uri("/OpeningBalances", UriKind.Relative))).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await sales.GetAsync(new Uri("/OpeningBalances/Create", UriKind.Relative))).StatusCode);

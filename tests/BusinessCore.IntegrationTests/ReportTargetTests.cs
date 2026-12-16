@@ -10,18 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>帳票の絞り込み（担当者とコードの範囲）の、入力の形と並び順の確認。</summary>
-public class ReportTargetTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class ReportTargetTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly DateOnly January = new(2027, 1, 1);
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
 
     /// <summary>得意先を作り、1月に10%の売上を1件登録する（残高一覧表に出るように）。</summary>
     private async Task CustomerWithSaleAsync(string code, int? staffId = null)

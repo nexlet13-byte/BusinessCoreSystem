@@ -15,19 +15,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>売掛金残高一覧表の、各列の集計と出力の確認。</summary>
-public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly DateOnly January = new(2027, 1, 1);
     private static readonly DateOnly February = new(2027, 2, 1);
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
 
     private async Task<int> CustomerAsync(string code, int? staffId = null)
     {
@@ -220,7 +211,7 @@ public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : IClassFixt
     {
         var customerId = await CustomerAsync("T-RB08");
         await SaleAsync(customerId, new(2027, 1, 8), 1_000);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         const string Query = "month=2027-01&customerCodeFrom=T-RB08&customerCodeTo=T-RB08&subtotals=true";
 

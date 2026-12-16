@@ -11,17 +11,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>請求の締め・請求書・残高・元帳の、画面からは通りにくい経路をサービスを直接呼んで確かめる。</summary>
-public class BillingServiceTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>, IAsyncLifetime
+public class BillingServiceTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
+    public async Task InitializeAsync() => await Factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
 
     public Task DisposeAsync() => Task.CompletedTask;
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
 
     [Fact]
     public async Task 締めの対象を日ごとに確かめ誤った指定は断る()

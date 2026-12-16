@@ -7,19 +7,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>マスタの登録・変更・無効化・削除と、入力の誤り・他のユーザーとの競合の確認。</summary>
-public class MasterOperationTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class MasterOperationTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private async Task<HttpClient> ClientAsync(string userName = "admin@demo.local")
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(userName);
         return client;
-    }
-
-    private async Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
     }
 
     /// <summary>入力画面を開いてトークンを取り、送信する。</summary>

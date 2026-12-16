@@ -8,17 +8,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class TradeSettingsTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
-    }
-
     private async Task<HttpClient> ClientAsync()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         return client;
     }
@@ -27,7 +21,7 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
     private async Task<Dictionary<string, string>> FormAsync(
         string code, TaxCalculationUnit? unit, RoundingMode? rounding = null)
     {
-        var customerId = await QueryAsync(async db =>
+        var customerId = await DbAsync(async db =>
         {
             var customer = new Domain.Masters.Customer
             {
@@ -37,7 +31,7 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
             await db.SaveChangesAsync();
             return customer.Id;
         });
-        var filter = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var filter = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
 
         var form = new Dictionary<string, string> { ["CustomerId"] = $"{customerId}", ["OrderDate"] = "2027-01-20" };
         for (var i = 0; i < 3; i++)
@@ -73,9 +67,9 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
     [Fact]
     public async Task 受注の金額は後でマスタを変えても変わらない()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
         var customer = new Customer { Code = "T-SNAP", Name = "固定の確認", TaxRounding = RoundingMode.Floor };
         db.Customers.Add(customer);
@@ -124,9 +118,9 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
     [Fact]
     public async Task 請求先がある得意先の受注は請求先の設定で計算する()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
         var billing = new Customer { Code = "T-HQ", Name = "本社", TaxCalculationUnit = TaxCalculationUnit.Line };
         db.Customers.Add(billing);
@@ -164,8 +158,8 @@ public class TradeSettingsTests(BusinessCoreWebFactory factory) : IClassFixture<
         var (status, _) = await PostAsync(client, "/SalesOrders/Create", form);
 
         Assert.Equal(HttpStatusCode.Redirect, status);
-        Assert.Equal(32m, await QueryAsync(db => db.SalesOrders.SelectMany(o => o.TaxAdjustments).Select(a => a.TaxAmount).SingleAsync()));
-        var id = await QueryAsync(db => db.SalesOrders.Where(o => o.TaxAdjustments.Count > 0).Select(o => o.Id).SingleAsync());
+        Assert.Equal(32m, await DbAsync(db => db.SalesOrders.SelectMany(o => o.TaxAdjustments).Select(a => a.TaxAmount).SingleAsync()));
+        var id = await DbAsync(db => db.SalesOrders.Where(o => o.TaxAdjustments.Count > 0).Select(o => o.Id).SingleAsync());
         var details = await client.GetStringAsync(new Uri($"/SalesOrders/Details/{id}", UriKind.Relative));
         Assert.Contains("data-total=\"including\">347 円", details, StringComparison.Ordinal);
     }

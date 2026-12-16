@@ -15,17 +15,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>画面からは起こしにくい業務ルール違反を、サービスを直接呼んで確かめる。</summary>
-public class ServiceRuleTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>, IAsyncLifetime
+public class ServiceRuleTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>, IAsyncLifetime
 {
-    public async Task InitializeAsync() => await factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
+    public async Task InitializeAsync() => await Factory.Services.GetRequiredService<DemoDataSeeder>().SeedAsync();
 
     public Task DisposeAsync() => Task.CompletedTask;
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
 
     private static async Task AssertDomainAsync(Func<Task> action, string message)
     {

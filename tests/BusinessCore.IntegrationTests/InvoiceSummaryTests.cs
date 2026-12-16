@@ -13,19 +13,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BusinessCore.IntegrationTests;
 
 /// <summary>請求一覧表の集計と出力の確認。</summary>
-public class InvoiceSummaryTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class InvoiceSummaryTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private static readonly DateOnly From = new(2027, 1, 1);
     private static readonly DateOnly To = new(2027, 1, 31);
-
-    private async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await action(scope.ServiceProvider);
-    }
-
-    private Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-        => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
 
     private async Task<int> CustomerAsync(string code, int? staffId = null)
     {
@@ -132,7 +123,7 @@ public class InvoiceSummaryTests(BusinessCoreWebFactory factory) : IClassFixture
         Assert.Equal(new DateOnly(2027, 1, 10), Assert.Single(Assert.Single(model.Groups).Rows).ClosingDate);
         Assert.Equal(1_100m, model.Total.SalesWithTax);
 
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         const string Query = "from=2027-01-01&to=2027-01-31&customerCodeFrom=T-IS06&customerCodeTo=T-IS06&hideCarryOver=true&subtotals=true";
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/InvoiceSummary?{Query}", UriKind.Relative)));
@@ -185,7 +176,7 @@ public class InvoiceSummaryTests(BusinessCoreWebFactory factory) : IClassFixture
         }));
         await CloseAsync(new(2027, 1, 10), customerId);
         var number = await DbAsync(db => db.Invoices.Where(i => i.CustomerId == customerId).Select(i => i.InvoiceNumber).SingleAsync());
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         const string Query = "from=2027-01-01&to=2027-01-31&customerCodeFrom=T-IS05&customerCodeTo=T-IS05&subtotals=true";
 

@@ -9,17 +9,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
-public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixture<BusinessCoreWebFactory>
+public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private async Task<T> QueryAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await query(scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>());
-    }
-
     private async Task<HttpClient> ClientAsync()
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
         return client;
     }
@@ -27,8 +21,8 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
     /// <summary>緑茶（箱が基準単位。ケース＝12箱、14,400円）の1行の受注。</summary>
     private async Task<Dictionary<string, string>> OrderFormAsync(string? unit, string? conversion, string quantity = "2", string price = "14400")
     {
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
-        var tea = await QueryAsync(db => db.Products.Where(p => p.Code == "P-1002").Select(p => p.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var tea = await DbAsync(db => db.Products.Where(p => p.Code == "P-1002").Select(p => p.Id).SingleAsync());
         var form = new Dictionary<string, string>
         {
             ["CustomerId"] = $"{customerId}",
@@ -87,7 +81,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
 
         var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "12")));
 
-        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
         Assert.Equal(("ケース", "箱", 12m), (line.Unit, line.BaseUnit, line.ConversionQuantity));
         Assert.Equal((2m, 24m, 24m, 28_800m), (line.Quantity, line.BaseQuantity, line.RemainingQuantity, line.Amount));
         var details = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesOrders/Details/{id}", UriKind.Relative)));
@@ -106,7 +100,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
 
         var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "10", price: "12000")));
 
-        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
         Assert.Equal((10m, 20m), (line.ConversionQuantity, line.BaseQuantity));
     }
 
@@ -117,7 +111,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
 
         var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync(null, null, price: "1280")));
 
-        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
         Assert.Equal(("箱", "箱", 1m), (line.Unit, line.BaseUnit, line.ConversionQuantity));
     }
 
@@ -139,7 +133,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
     {
         var client = await ClientAsync();
         var id = IdFrom(await PostOrderAsync(client, await OrderFormAsync("ケース", "12")));
-        var order = await QueryAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.Id == id));
+        var order = await DbAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.Id == id));
 
         // 0.25ケース（3箱）を出荷する。
         var (html, token) = await client.GetFormAsync($"/SalesSlips/Create?orderId={id}");
@@ -153,9 +147,9 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
         });
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
 
-        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == order.Id))).Lines[0];
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == order.Id))).Lines[0];
         Assert.Equal((3m, 21m), (line.ShippedQuantity, line.RemainingQuantity));
-        var status = await QueryAsync(db => db.SalesOrders.Where(o => o.Id == id).Select(o => o.Status).SingleAsync());
+        var status = await DbAsync(db => db.SalesOrders.Where(o => o.Id == id).Select(o => o.Status).SingleAsync());
         Assert.Equal(SalesOrderStatus.PartiallyShipped, status);
     }
     private async Task<HttpResponseMessage> ShipAsync(HttpClient client, int orderId, string quantity, string? unit)
@@ -186,9 +180,9 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
         // 2ケース（24箱）の受注から、10箱を出荷する。単価は受注の14,400円/ケースから換算して1,200円。
         var slipId = IdFrom(await ShipAsync(client, id, "10", "箱"));
 
-        var slipLine = (await QueryAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).SingleAsync(s => s.Id == slipId))).Lines[0];
+        var slipLine = (await DbAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).SingleAsync(s => s.Id == slipId))).Lines[0];
         Assert.Equal(("箱", 1m, 10m, 1_200m, 12_000m), (slipLine.Unit, slipLine.ConversionQuantity, slipLine.BaseQuantity, slipLine.UnitPrice, slipLine.Amount));
-        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
         Assert.Equal((10m, 14m), (line.ShippedQuantity, line.RemainingQuantity));
 
         // 残りは「1ケース2箱」と表示し、基準単位なら「14箱」。
@@ -231,8 +225,8 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
     {
         var client = await ClientAsync();
         // ペーパーフィルター（基準：箱）を、3箱入りのケース 1,000円 で 1ケース受注する。
-        var customerId = await QueryAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
-        var productId = await QueryAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "C0002").Select(c => c.Id).SingleAsync());
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
         var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
         var id = IdFrom(await client.PostFormAsync("/SalesOrders/Create", token, new Dictionary<string, string>
         {
@@ -247,7 +241,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
 
         var slipId = IdFrom(await ShipAsync(client, id, "3", "箱"));
 
-        var slip = await QueryAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == slipId));
+        var slip = await DbAsync(db => db.SalesSlips.AsNoTracking().SingleAsync(s => s.Id == slipId));
         Assert.Equal(1_000m, slip.AmountExcludingTax);
 
         // 訂正の画面を何も変えずに送ると、変更なしになる（金額が 999円 に変わらない）。
@@ -281,7 +275,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
         // 12箱のうち、11.99箱を出荷してから、残りの 0.01箱 を出荷する。
         IdFrom(await ShipAsync(client, id, "11.99", "箱"));
         var slipId = IdFrom(await ShipAsync(client, id, "0.01", "箱"));
-        var line = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
         Assert.Equal((12m, 0m), (line.ShippedQuantity, line.RemainingQuantity));
 
         var (html, token) = await client.GetFormAsync($"/SalesSlips/Details/{slipId}");
@@ -292,7 +286,7 @@ public class SalesOrderUnitsTests(BusinessCoreWebFactory factory) : IClassFixtur
         });
 
         Assert.Equal(HttpStatusCode.Redirect, cancel.StatusCode);
-        var after = (await QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
+        var after = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == id))).Lines[0];
         Assert.Equal((11.99m, 0.01m), (after.ShippedQuantity, after.RemainingQuantity));
     }
 }
