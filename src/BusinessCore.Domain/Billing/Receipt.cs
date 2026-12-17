@@ -1,6 +1,7 @@
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Billing;
@@ -96,6 +97,12 @@ public class Receipt : AuditableEntity
     /// <summary>この入金を載せた請求書の Id。</summary>
     public int? InvoiceId { get; internal set; }
 
+    /// <summary>現金売りの入金のとき、売上と同時に登録した売上伝票。手で登録した入金は null。請求の繰越の入金には数えない。</summary>
+    public SalesSlip? SalesSlip { get; private set; }
+
+    /// <summary>現金売りの入金のとき、売上伝票の Id。</summary>
+    public int? SalesSlipId { get; private set; }
+
     /// <summary>入金の仕訳。</summary>
     public JournalEntry? JournalEntry { get; private set; }
 
@@ -147,6 +154,26 @@ public class Receipt : AuditableEntity
         return receipt;
     }
 
+    /// <summary>
+    /// 現金売りの入金を登録する。売上を計上したと同時に、税込額の現金を受け取ったことにして、売掛金を消す。
+    /// </summary>
+    /// <param name="number">入金番号。</param>
+    /// <param name="slip">売上伝票（現金売り）。</param>
+    /// <param name="date">入金日（売上の計上日）。</param>
+    /// <param name="categoryName">入金の区分「現金」の名称。</param>
+    /// <param name="createJournal">仕訳を作る処理。</param>
+    /// <returns>登録した入金。</returns>
+    public static Receipt RegisterCashSale(
+        string number, SalesSlip slip, DateOnly date, string categoryName, Func<Receipt, JournalEntry> createJournal)
+    {
+        ArgumentNullException.ThrowIfNull(slip);
+        var receipt = Register(
+            number, slip.BillingCustomerId, date, [new ReceiptLineSpec(LineBehavior.Cash, categoryName, slip.AmountIncludingTax)],
+            $"現金売り 売上伝票 {slip.SlipNumber}", createJournal);
+        receipt.SalesSlip = slip;
+        return receipt;
+    }
+
     /// <summary>入金を取り消す赤伝と赤仕訳を作る。</summary>
     /// <param name="number">赤伝の番号。</param>
     /// <param name="date">取消の日付。</param>
@@ -177,6 +204,8 @@ public class Receipt : AuditableEntity
             CustomerId = CustomerId,
             ReceiptDate = date,
             Total = -Total,
+            SalesSlip = SalesSlip,
+            SalesSlipId = SalesSlipId,
             Note = $"{ReceiptNumber} の取消",
             ReversalOfId = Id,
             Lines = Lines.Select(l => new ReceiptLine

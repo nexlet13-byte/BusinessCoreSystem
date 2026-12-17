@@ -71,6 +71,7 @@ public sealed class SalesSlipService(
             original => original.Reverse(journalNumber, date, $"売上の取消 {slipNumber}（元伝票 {slip.SlipNumber}）"));
 
         db.SalesSlips.Add(red);
+        await posting.ReverseCashReceiptAsync(slip, date, ct);
         if (order is not null)
         {
             db.MarkModified(order);
@@ -139,6 +140,9 @@ public sealed class SalesSlipService(
 
         db.SalesSlips.Add(red);
         db.SalesSlips.Add(corrected);
+        // 現金売りは、元の入金を取り消し、訂正後の金額で入金を登録し直す。
+        await posting.ReverseCashReceiptAsync(slip, date, ct);
+        await posting.AddCashReceiptAsync(corrected, date, ct);
         if (order is not null)
         {
             db.MarkModified(order);

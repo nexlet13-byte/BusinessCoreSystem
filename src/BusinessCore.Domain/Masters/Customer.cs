@@ -30,6 +30,11 @@ public class Customer : AuditableEntity, IActivatable
     /// <summary>締め方。</summary>
     public ClosingType ClosingType { get; set; } = ClosingType.Monthly;
 
+    /// <summary>
+    /// 決済の仕方。現金の得意先は、売上を計上すると同時に現金の入金を自動で登録し、請求書は作らない（締日・支払条件は使わない）。
+    /// </summary>
+    public SettlementType SettlementType { get; set; } = SettlementType.Credit;
+
     /// <summary>日付締めの締日（<see cref="ClosingDay"/> の値）。都度締めは空。</summary>
     public List<int> ClosingDayValues { get; set; } = [ClosingDay.EndOfMonthValue];
 

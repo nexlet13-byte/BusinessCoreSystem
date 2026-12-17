@@ -23,9 +23,9 @@ public partial class SalesSlip
             throw new DomainException("赤伝と、赤伝で取り消した伝票の請求日は変えられません。");
         }
 
-        if (Status != SalesSlipStatus.Posted || SalesDate is not { } salesDate)
+        if (Status != SalesSlipStatus.Posted || SalesDate is not { } salesDate || IsCashSale)
         {
-            throw new DomainException("請求日を変えられるのは、計上済みの伝票だけです。");
+            throw new DomainException("請求日を変えられるのは、計上済みの掛けの伝票だけです。");
         }
 
         if (date < salesDate)
@@ -64,13 +64,25 @@ public partial class SalesSlip
         ApplyTax(CalculateTax(salesDate, EnteredTaxes()));
         SalesDate = salesDate;
         // 請求日の指定がない場合や、計上日より前の指定（検収が後になった場合など）は、計上日にする。
-        BillingDate = BillingDate is { } billing && billing > salesDate ? billing : salesDate;
+        // 現金売りは請求しないので、請求日は付けない。
+        BillingDate = IsCashSale ? null : BillingDate is { } billing && billing > salesDate ? billing : salesDate;
         Status = SalesSlipStatus.Posted;
         // サンプルだけの伝票など、金額が動かない場合は仕訳を作らない。
         if (AmountExcludingTax != 0 || TaxAmount != 0)
         {
             JournalEntry = createJournal(this);
         }
+    }
+
+    /// <summary>現金の得意先の売上にする（計上する前に呼ぶ）。請求日を付けず、請求の対象にしない。</summary>
+    public void MarkCashSale()
+    {
+        if (Status != SalesSlipStatus.AwaitingAcceptance)
+        {
+            throw new DomainException("現金売りにできるのは、計上前の伝票だけです。");
+        }
+
+        IsCashSale = true;
     }
 
     /// <summary>
@@ -103,7 +115,7 @@ public partial class SalesSlip
         ReturnToOrder(order);
         Status = SalesSlipStatus.Reversed;
         // 元の伝票が未請求で請求日が先の場合は、赤伝も同じ請求日にして、同じ締めで打ち消す。
-        var billingDate = InvoiceId is null && Invoice is null && BillingDate > date ? BillingDate : date;
+        var billingDate = IsCashSale ? null : InvoiceId is null && Invoice is null && BillingDate > date ? BillingDate : date;
 
         var red = CopyHeader(number);
         red.ShipmentDate = date;
@@ -144,6 +156,7 @@ public partial class SalesSlip
         AmountRounding = AmountRounding,
         StaffEmployeeId = StaffEmployeeId,
         DepartmentId = DepartmentId,
+        IsCashSale = IsCashSale,
         DeliveryName = DeliveryName,
         DeliveryPostalCode = DeliveryPostalCode,
         DeliveryAddress = DeliveryAddress,

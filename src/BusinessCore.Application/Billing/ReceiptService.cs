@@ -201,6 +201,11 @@ public sealed class ReceiptService(
 
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct)
             ?? throw new DomainException("請求先を選択してください。");
+        if (customer.SettlementType == SettlementType.Cash)
+        {
+            throw new DomainException($"「{customer.Name}」は現金の得意先です。入金は、売上を計上したときに自動で登録されます。");
+        }
+
         // 無効にした得意先でも、残っている請求の入金は登録できる（取引をやめても、支払いは続くため）。
         // 後から請求先を付けた得意先でも、それまでの残高が残っている間は、その得意先に入金を登録できる。
         if (customer.BillingCustomerId is not null && !await BillingCustomers.IsBillingCustomerAsync(db, customer.Id, ct))
@@ -319,6 +324,11 @@ public sealed class ReceiptService(
     public async Task<int> ReverseAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
     {
         var receipt = await FindAsync(db.Receipts, id, ct);
+        if (receipt.SalesSlipId is not null)
+        {
+            throw new DomainException("現金売りの入金は、単独では取り消せません。売上伝票を赤伝で取り消すか、訂正してください。");
+        }
+
         var number = await numbers.NextAsync(DocumentType.Receipt, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 

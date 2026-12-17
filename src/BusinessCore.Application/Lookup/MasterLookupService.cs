@@ -275,7 +275,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
                 && (closing
                     ? s.BillingDate != null && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed)
                     : s.Status == SalesSlipStatus.AwaitingAcceptance))
-            || (closing && db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null)));
+            || (closing && db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null && r.SalesSlipId == null)));
     }
 
     /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>

@@ -44,6 +44,11 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await Assertions.Expect(page.Locator("#taxUnitWarning")).ToBeVisibleAsync();
         await page.Locator(".js-tax-unit").SelectOptionAsync("1");
         await Assertions.Expect(page.Locator("#taxUnitWarning")).ToBeHiddenAsync();
+
+        // 取引区分は、掛け（既定）と現金から選べる。
+        await Assertions.Expect(page.Locator("#SettlementType")).ToHaveValueAsync("1");
+        await page.Locator("#SettlementType").SelectOptionAsync("2");
+        await Assertions.Expect(page.Locator("#SettlementType")).ToHaveValueAsync("2");
     }
 
     [Fact]

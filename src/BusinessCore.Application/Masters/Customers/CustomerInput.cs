@@ -54,6 +54,11 @@ public sealed class CustomerInput
     [Display(Name = "営業担当者")]
     public int? StaffEmployeeId { get; set; }
 
+    /// <summary>決済の仕方（掛け・現金）。</summary>
+    [Display(Name = "取引区分")]
+    [EnumDataType(typeof(SettlementType))]
+    public SettlementType SettlementType { get; set; } = SettlementType.Credit;
+
     /// <summary>締め方。</summary>
     [Display(Name = "締め方")]
     [EnumDataType(typeof(ClosingType))]
@@ -129,6 +134,7 @@ public sealed class CustomerInput
         customer.Phone = Phone?.Trim();
         customer.BillingCustomerId = BillingCustomerId;
         customer.StaffEmployeeId = StaffEmployeeId;
+        customer.SettlementType = SettlementType;
         customer.ClosingType = ClosingType;
         customer.ClosingDayValues = ClosingDays.OfType<int>().ToList();
         customer.PaymentTerm = PaymentTerm;
@@ -158,6 +164,7 @@ public sealed class CustomerInput
         Phone = c.Phone,
         BillingCustomerId = c.BillingCustomerId,
         StaffEmployeeId = c.StaffEmployeeId,
+        SettlementType = c.SettlementType,
         ClosingType = c.ClosingType,
         ClosingDays = c.ClosingDayValues.Select(v => (int?)v).ToList(),
         PaymentTerm = c.PaymentTerm,

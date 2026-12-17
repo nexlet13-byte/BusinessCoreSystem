@@ -26,10 +26,13 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         builder.Property(r => r.IsReversed).HasComment("取り消された");
         builder.Property(r => r.InvoiceId).HasComment("この入金を載せた請求書");
         builder.Property(r => r.JournalEntryId).HasComment("入金の仕訳");
+        builder.Property(r => r.SalesSlipId).HasComment("現金売りの売上伝票（売上と同時に登録した入金。手で登録した入金は null）");
+        builder.HasIndex(r => r.SalesSlipId);
 
         builder.HasOne<Customer>().WithMany().HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Receipt>().WithOne().HasForeignKey<Receipt>(r => r.ReversalOfId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.Invoice).WithMany().HasForeignKey(r => r.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(r => r.SalesSlip).WithMany().HasForeignKey(r => r.SalesSlipId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.JournalEntry).WithOne().HasForeignKey<Receipt>(r => r.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
     }
 }

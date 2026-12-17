@@ -64,6 +64,9 @@ public partial class SalesSlip : AuditableEntity
     /// <summary>請求日。締日以前の請求日の伝票が、その締めの対象になる。未計上で指定がなければ null。</summary>
     public DateOnly? BillingDate { get; private set; }
 
+    /// <summary>現金売りか。現金の得意先の売上は、請求日を付けず（請求の対象にならない）、同時に現金の入金を登録する。</summary>
+    public bool IsCashSale { get; private set; }
+
     /// <summary>計上基準で決まる売上の日付（検収基準は検収の登録で決まるので、出荷日を使う）。</summary>
     public DateOnly PlannedSalesDate => RecognitionBasis switch
     {
@@ -74,7 +77,7 @@ public partial class SalesSlip : AuditableEntity
 
     /// <summary>請求日を変えられるか（計上済みで未請求の、赤伝でも赤伝で取り消した元の伝票でもないもの）。</summary>
     public bool CanChangeBillingDate
-        => Status == SalesSlipStatus.Posted && !IsReversal && SalesDate is not null && InvoiceId is null && Invoice is null;
+        => Status == SalesSlipStatus.Posted && !IsReversal && !IsCashSale && SalesDate is not null && InvoiceId is null && Invoice is null;
 
     /// <summary>売上の計上日。未計上は null。</summary>
     public DateOnly? SalesDate { get; private set; }

@@ -194,7 +194,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
     {
         var billed = db.Invoices.Where(i => i.Status == InvoiceStatus.Issued && i.ClosingDate <= end);
         var slips = await db.SalesSlips
-            .Where(s => s.JournalEntryId != null && s.SalesDate <= end && s.Status != SalesSlipStatus.Cancelled
+            .Where(s => s.JournalEntryId != null && s.SalesDate <= end && s.Status != SalesSlipStatus.Cancelled && !s.IsCashSale
                 && !billed.Any(i => i.Id == s.InvoiceId))
             .GroupBy(s => s.BillingCustomerId)
             .Select(g => new { CustomerId = g.Key, Amount = g.Sum(s => s.AmountExcludingTax + s.TaxAmount) })

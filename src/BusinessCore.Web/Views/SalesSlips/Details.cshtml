@@ -73,7 +73,7 @@
             <dt class="col-sm-2">納品日</dt>
             <dd class="col-sm-4">@slip.DeliveryDate.ToString("yyyy/MM/dd")</dd>
             <dt class="col-sm-2">請求日</dt>
-            <dd class="col-sm-4">@(slip.BillingDate?.ToString("yyyy/MM/dd") ?? "計上日")</dd>
+            <dd class="col-sm-4">@(slip.IsCashSale ? "なし（現金売り）" : slip.BillingDate?.ToString("yyyy/MM/dd") ?? "計上日")</dd>
             <dt class="col-sm-2">売上計上日</dt>
             <dd class="col-sm-10">@(slip.SalesDate?.ToString("yyyy/MM/dd") ?? "未計上")（@slip.RecognitionBasis.DisplayName()）</dd>
             <dt class="col-sm-2">納入先</dt>
@@ -87,6 +87,10 @@
                 @if (slip.InvoiceId is not null)
                 {
                     <a asp-controller="Invoices" asp-action="Details" asp-route-id="@slip.InvoiceId">請求済み</a>
+                }
+                else if (slip.IsCashSale)
+                {
+                    <span class="text-muted">請求しない（現金売り）</span>
                 }
                 else
                 {
