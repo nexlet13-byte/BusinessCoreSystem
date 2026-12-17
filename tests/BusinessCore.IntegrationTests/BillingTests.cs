@@ -182,6 +182,7 @@ public class BillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(
             ["ReceiptDate"] = "2027-02-10",
             ["Lines[0].LineCategoryId"] = $"{transfer}",
             ["Lines[0].Amount"] = "300",
+            ["Lines[0].BankAccountId"] = $"{await BankAccountIdAsync()}",
             ["Lines[1].LineCategoryId"] = $"{bankFee}",
             ["Lines[1].Amount"] = "40",
         }));

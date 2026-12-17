@@ -692,6 +692,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,0)")
                         .HasComment("消し込む金額（取消はマイナス）");
 
+                    b.Property<int?>("BankAccountId")
+                        .HasColumnType("int")
+                        .HasComment("振込先の自社の銀行口座（振込のみ）");
+
                     b.Property<int>("Behavior")
                         .HasColumnType("int")
                         .HasComment("扱い（11=現金、12=振込、13=小切手、14=手形、15=電子記録債権、16=相殺、17=手数料、18=値引き、19=売上割引、20=差額、21=前受金充当、22=貸倒れ）");
@@ -726,6 +730,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasComment("値引き・売上割引・貸倒れの税区分");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BankAccountId");
 
                     b.HasIndex("ReceiptId", "LineNo")
                         .IsUnique();
@@ -2740,6 +2746,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.ReceiptLine", b =>
                 {
+                    b.HasOne("BusinessCore.Domain.Masters.BankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("BankAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("BusinessCore.Domain.Billing.Receipt", null)
                         .WithMany("Lines")
                         .HasForeignKey("ReceiptId")

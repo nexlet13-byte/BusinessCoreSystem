@@ -134,7 +134,10 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         var rows = page.Locator("#receiptLines tbody tr");
         await rows.First.Locator(".js-amount").FillAsync("1000");
         await rows.First.Locator(".js-amount").PressAsync("Enter");
-        // 最終行の金額欄で Enter：行が増える。
+        // 振込の行は、金額の次に振込先の口座を選ぶ。最終行の最後の項目（口座）で Enter：行が増える。
+        await Assertions.Expect(rows.First.Locator(".js-bank-account")).ToBeFocusedAsync();
+        await rows.First.Locator(".js-bank-account").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await rows.First.Locator(".js-bank-account").PressAsync("Enter");
         await Assertions.Expect(rows).ToHaveCountAsync(2);
         await rows.Nth(1).Locator(".js-category-code").FillAsync("02");
         await rows.Nth(1).Locator(".js-category-code").PressAsync("Tab");
@@ -163,6 +166,15 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await Assertions.Expect(occurredOn).ToBeHiddenAsync();
         await Assertions.Expect(occurredOn).ToHaveValueAsync(string.Empty);
         await Assertions.Expect(occurredOn).ToHaveAttributeAsync("data-enter-skip", string.Empty);
+
+        // 振込のときだけ、振込先の口座の欄が出る。ほかの区分に替えると、選んだ口座も消える。
+        var bankAccount = rows.Nth(1).Locator(".js-bank-account");
+        await Assertions.Expect(bankAccount).ToBeVisibleAsync();
+        await bankAccount.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "貸倒れ" });
+        await Assertions.Expect(bankAccount).ToBeHiddenAsync();
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
+        await Assertions.Expect(bankAccount).ToHaveValueAsync(string.Empty);
 
         // 金額が空の最終行で Enter：明細を終える。得意先を空にして残高を消す。
         await rows.Nth(1).Locator(".js-amount").FillAsync(string.Empty);

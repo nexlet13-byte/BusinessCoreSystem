@@ -189,7 +189,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         await ReceiveAsync("C0005", Day(thisMonth, 2), LineBehavior.Cash, 1.0m, 0, ct);
         var backorder = await OrderAsync("C0001", Day(thisMonth, 3), "D01", ct, ("P-1001", 20), ("P-2001", 10));
         await ShipAsync(backorder, Day(thisMonth, 5), ct, 12, 10);
-        await ReceiveAsync("C0002", Day(thisMonth, 10), LineBehavior.BankTransfer, 1.0m, 440, ct);
+        await ReceiveAsync("C0002", Day(thisMonth, 10), LineBehavior.BankTransfer, 1.0m, 440, ct, "B02");
         await SellAsync("C0002", Day(thisMonth, 12), ct, ("P-2003", 30), ("P-1002", 12));
         await CloseAsync(Day(thisMonth, 15), ct, "C0003");
         await SellAsync("C0004", Day(thisMonth, 18), ct, ("P-1003", 6), ("P-3002", 3));
@@ -331,9 +331,10 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
     /// <param name="ratio">直近の請求額に対する入金の割合。</param>
     /// <param name="fee">手数料。</param>
     /// <param name="ct">キャンセル通知。</param>
+    /// <param name="bankAccountCode">振込先の口座コード（振込のときだけ使う）。</param>
     /// <returns>非同期の処理。</returns>
     private async Task ReceiveAsync(
-        string customer, DateOnly date, LineBehavior method, decimal ratio, decimal fee, CancellationToken ct)
+        string customer, DateOnly date, LineBehavior method, decimal ratio, decimal fee, CancellationToken ct, string bankAccountCode = "B01")
     {
         var customerId = _customers[customer];
         var billed = await DbAsync(async db =>
@@ -344,6 +345,9 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                 .FirstOrDefaultAsync(ct);
             return last?.BilledAmount ?? 0;
         });
+        var bankAccountId = method == LineBehavior.BankTransfer
+            ? await DbAsync(db => db.BankAccounts.AsNoTracking().Where(a => a.Code == bankAccountCode).Select(a => a.Id).SingleAsync(ct))
+            : (int?)null;
         var total = decimal.Truncate(billed * ratio);
         if (total <= fee)
         {
@@ -354,7 +358,11 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         {
             var categories = await service.CategoriesAsync(ct);
             ReceiptLineInput Line(LineBehavior behavior, decimal amount)
-                => new() { LineCategoryId = categories.First(c => c.Behavior == behavior).Id, Amount = amount };
+                => new()
+                {
+                    LineCategoryId = categories.First(c => c.Behavior == behavior).Id, Amount = amount,
+                    BankAccountId = behavior == LineBehavior.BankTransfer ? bankAccountId : null,
+                };
 
             List<ReceiptLineInput> lines = [Line(method, total - fee)];
             if (fee > 0)

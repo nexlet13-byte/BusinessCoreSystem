@@ -220,6 +220,7 @@ public class InactiveMasterBillingTests(BusinessCoreWebFactory factory) : Integr
             ["ReceiptDate"] = "2027-02-10",
             ["Lines[0].LineCategoryId"] = $"{transfer}",
             ["Lines[0].Amount"] = "231",
+            ["Lines[0].BankAccountId"] = $"{await BankAccountIdAsync()}",
         }));
         // 残高が0になると入金の候補から外れる。入金をまだ請求書に載せていないので、締めの候補には出る。
         Assert.Equal(HttpStatusCode.NotFound, await LookupAsync(client, "T-OFFC", "Receipt"));

@@ -369,6 +369,8 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
         await page.GotoAsync(app.BaseUrl + "/Receipts/Create");
         await Customer(page).FillAsync("C0001");
         await page.Locator("#receiptLines .js-money").First.FillAsync("100");
+        // 既定の区分は振込なので、振込先の口座を選ぶ。
+        await page.Locator("#receiptLines .js-bank-account").First.SelectOptionAsync(new SelectOptionValue { Index = 1 });
         await page.Locator("#receiptForm button[type=submit]").ClickAsync();
         await page.WaitForURLAsync(url => url.Contains("/Receipts/Details/", StringComparison.Ordinal));
     }

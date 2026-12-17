@@ -98,6 +98,10 @@ SELECT N'Products' AS TableName, N'UnitId' AS ColumnName, N'Units' AS Referenced
 FROM [Products] AS x
 WHERE x.[UnitId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Units] AS r WHERE r.[Id] = x.[UnitId])
 UNION ALL
+SELECT N'ReceiptLines' AS TableName, N'BankAccountId' AS ColumnName, N'BankAccounts' AS ReferencedTable, x.[Id], x.[BankAccountId] AS MissingValue
+FROM [ReceiptLines] AS x
+WHERE x.[BankAccountId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [BankAccounts] AS r WHERE r.[Id] = x.[BankAccountId])
+UNION ALL
 SELECT N'ReceiptLines' AS TableName, N'ReceiptId' AS ColumnName, N'Receipts' AS ReferencedTable, x.[Id], x.[ReceiptId] AS MissingValue
 FROM [ReceiptLines] AS x
 WHERE x.[ReceiptId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Receipts] AS r WHERE r.[Id] = x.[ReceiptId])

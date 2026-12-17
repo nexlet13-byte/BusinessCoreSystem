@@ -4,6 +4,8 @@
     var category = categories.FirstOrDefault(c => c.Id == Model.LineCategoryId) ?? categories.FirstOrDefault();
     var taxed = category is not null && category.Behavior.HasTax();
     var badDebt = category?.Behavior == LineBehavior.BadDebt;
+    var transfer = category?.Behavior == LineBehavior.BankTransfer;
+    var bankAccounts = (IReadOnlyList<BusinessCore.Application.Billing.BankAccountOption>)ViewBag.BankAccounts;
 }
 
 <tr>
@@ -14,7 +16,7 @@
             <select asp-for="LineCategoryId" class="form-select js-category" aria-label="区分" tabindex="-1">
                 @foreach (var c in categories)
                 {
-                    <option value="@c.Id" data-code="@c.Code" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" data-baddebt="@(c.Behavior == LineBehavior.BadDebt ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
+                    <option value="@c.Id" data-code="@c.Code" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" data-baddebt="@(c.Behavior == LineBehavior.BadDebt ? "1" : "0")" data-transfer="@(c.Behavior == LineBehavior.BankTransfer ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
                 }
             </select>
         </div>
@@ -26,6 +28,17 @@
     </td>
     <td>
         <select asp-for="TaxCategory" asp-items="Html.GetEnumSelectList<TaxCategory>()" class="form-select form-select-sm js-tax-select @(taxed ? "" : "invisible")" aria-label="税区分" data-enter-skip></select>
+    </td>
+    <td>
+        @* 振込のときだけ表示する。隠れている間は Enter で飛ばす。 *@
+        <select asp-for="BankAccountId" class="form-select form-select-sm js-bank-account @(transfer ? "" : "invisible")" aria-label="振込先の口座" data-enter-skip="@(transfer ? null : "")">
+            <option value="">選択してください</option>
+            @foreach (var a in bankAccounts)
+            {
+                <option value="@a.Id" selected="@(a.Id == Model.BankAccountId)">@a.Label</option>
+            }
+        </select>
+        <span asp-validation-for="BankAccountId" class="text-danger small"></span>
     </td>
     <td>
         <input asp-for="OccurredOn" type="date" class="form-control form-control-sm js-occurred-on @(badDebt ? "" : "invisible")" aria-label="売掛金の発生日" data-enter-skip="@(badDebt ? null : "")" />

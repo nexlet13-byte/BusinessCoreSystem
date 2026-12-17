@@ -12,9 +12,10 @@ namespace BusinessCore.Domain.Billing;
 /// <param name="TaxCategory">税区分（値引き・売上割引・貸倒れのみ）。</param>
 /// <param name="Note">備考。</param>
 /// <param name="OccurredOn">貸倒れにする売掛金の発生日（貸倒れのみ。税率と、当期発生かの判定に使う）。</param>
+/// <param name="BankAccountId">振込先の自社の銀行口座（振込のみ。必須）。</param>
 public sealed record ReceiptLineSpec(
     LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null,
-    DateOnly? OccurredOn = null);
+    DateOnly? OccurredOn = null, int? BankAccountId = null);
 
 /// <summary>入金明細。金額は売掛金を消し込む額（取消はマイナス）。</summary>
 public class ReceiptLine
@@ -45,6 +46,9 @@ public class ReceiptLine
 
     /// <summary>貸倒れにした売掛金の発生日（貸倒れのみ。それ以外は null）。</summary>
     public DateOnly? OccurredOn { get; set; }
+
+    /// <summary>振込先の自社の銀行口座（振込のみ。それ以外は null）。</summary>
+    public int? BankAccountId { get; set; }
 
     /// <summary>備考。</summary>
     public string? Note { get; set; }
@@ -178,7 +182,7 @@ public class Receipt : AuditableEntity
             Lines = Lines.Select(l => new ReceiptLine
             {
                 LineNo = l.LineNo, Behavior = l.Behavior, CategoryName = l.CategoryName, Amount = -l.Amount,
-                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, OccurredOn = l.OccurredOn, Note = l.Note,
+                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, OccurredOn = l.OccurredOn, BankAccountId = l.BankAccountId, Note = l.Note,
             }).ToList(),
             JournalEntry = reverseJournal(JournalEntry),
         };
@@ -218,6 +222,13 @@ public class Receipt : AuditableEntity
             }
         }
 
+        // 振込は、どの口座に入ったかで科目（普通預金・当座預金）が決まるので、口座が要る。
+        int? bankAccountId = null;
+        if (spec.Behavior == LineBehavior.BankTransfer)
+        {
+            bankAccountId = spec.BankAccountId ?? throw new DomainException($"{lineNo}行目：振込先の口座を選択してください。");
+        }
+
         var taxed = spec.Behavior.HasTax();
         var category = taxed ? spec.TaxCategory ?? Tax.TaxCategory.Standard : (TaxCategory?)null;
         decimal rate;
@@ -240,6 +251,7 @@ public class Receipt : AuditableEntity
             TaxCategory = category,
             TaxAmount = Rounding.ToYen(spec.Amount * rate / (1 + rate), RoundingMode.Floor),
             OccurredOn = occurredOn,
+            BankAccountId = bankAccountId,
             Note = string.IsNullOrWhiteSpace(spec.Note) ? null : spec.Note.Trim(),
         };
     }

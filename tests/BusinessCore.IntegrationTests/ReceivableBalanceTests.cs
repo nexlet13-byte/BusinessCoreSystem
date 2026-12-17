@@ -49,6 +49,7 @@ public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : Integratio
     private async Task<int> ReceiptAsync(int customerId, DateOnly date, params (LineBehavior Behavior, decimal Amount)[] lines)
     {
         var categories = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt).ToListAsync());
+        var bankAccountId = await BankAccountIdAsync();
         return await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
         {
             CustomerId = customerId,
@@ -56,6 +57,7 @@ public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : Integratio
             Lines = lines.Select(l => new ReceiptLineInput
             {
                 LineCategoryId = categories.First(c => c.Behavior == l.Behavior).Id, Amount = l.Amount,
+                BankAccountId = l.Behavior == LineBehavior.BankTransfer ? bankAccountId : null,
             }).ToList(),
         }));
     }

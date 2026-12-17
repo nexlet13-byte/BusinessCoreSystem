@@ -35,19 +35,40 @@ public class InvoiceTests
 
     private static Receipt Receipt(decimal amount, decimal fee = 0)
         => Register(fee == 0
-            ? [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount)]
-            : [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount), new ReceiptLineSpec(LineBehavior.BankFee, "手数料", fee)]);
+            ? [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount, BankAccountId: 1)]
+            : [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", amount, BankAccountId: 1), new ReceiptLineSpec(LineBehavior.BankFee, "手数料", fee)]);
 
     [Fact]
     public void 入金差額だけや合計がマイナスの入金は登録できない()
     {
         Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(LineBehavior.Difference, "差額", -100)));
         Assert.Throws<DomainException>(() => Register(
-            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100), new ReceiptLineSpec(LineBehavior.Difference, "差額", -150)));
+            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100, BankAccountId: 1), new ReceiptLineSpec(LineBehavior.Difference, "差額", -150)));
 
         // ほかの明細の合計までなら、多く受け取った端数をマイナスで入れられる。
         Assert.Equal(60m, Register(
-            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100), new ReceiptLineSpec(LineBehavior.Difference, "差額", -40)).Total);
+            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100, BankAccountId: 1), new ReceiptLineSpec(LineBehavior.Difference, "差額", -40)).Total);
+    }
+
+    [Fact]
+    public void 振込は口座が必要で_振込以外は口座を保存しない()
+    {
+        Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100)));
+
+        var receipt = Register(
+            new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 100, BankAccountId: 3),
+            new ReceiptLineSpec(LineBehavior.Cash, "現金", 50, BankAccountId: 3));
+        Assert.Equal(3, receipt.Lines[0].BankAccountId);
+        Assert.Null(receipt.Lines[1].BankAccountId);
+    }
+
+    [Fact]
+    public void 入金を取り消すと明細の口座も引き継ぐ()
+    {
+        var receipt = Receipt(100);
+        var reversal = receipt.Reverse("RC2", Day, j => j.Reverse("JE2", Day, "取消"));
+
+        Assert.Equal(1, reversal.Lines[0].BankAccountId);
     }
 
     [Fact]

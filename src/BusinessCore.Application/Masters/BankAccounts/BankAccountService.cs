@@ -151,6 +151,14 @@ public sealed class BankAccountService(IAppDbContext db)
             throw new DomainException("選択した銀行（支店）は使えません。");
         }
 
+        // 入金に使った口座は、科目（普通・当座）や振込先が過去の入金と食い違わないよう、口座そのものは変えられない。
+        var identityChanged = input.BankBranchId != account.BankBranchId || input.DepositType != account.DepositType
+            || MasterLookupService.NormalizeCode(input.AccountNumber) != account.AccountNumber;
+        if (identityChanged && await db.Receipts.AnyAsync(r => r.Lines.Any(l => l.BankAccountId == id), ct))
+        {
+            throw new DomainException("入金に使った口座は、銀行（支店）・預金の種別・口座番号を変えられません。名義だけ変更できます。");
+        }
+
         await ApplyAsync(account, input, id, ct);
         if (input.RowVersion is not null)
         {

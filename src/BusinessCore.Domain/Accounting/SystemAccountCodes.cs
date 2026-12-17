@@ -5,6 +5,8 @@ public static class SystemAccountCodes
 {
     /// <summary>現金。</summary>
     public const string Cash = "1110";
+    /// <summary>当座預金。</summary>
+    public const string CurrentDeposit = "1120";
     /// <summary>普通預金。</summary>
     public const string OrdinaryDeposit = "1130";
     /// <summary>売掛金。</summary>

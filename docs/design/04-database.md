@@ -42,6 +42,7 @@ erDiagram
     OpeningBalances |o--o| JournalEntries : "開始残高の仕訳"
     AllowanceProvisions |o--o| JournalEntries : "貸倒引当金の設定の仕訳"
     Receipts ||--|{ ReceiptLines : "入金明細"
+    BankAccounts ||--o{ ReceiptLines : "振込先"
     LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
     SealImages |o--o| Employees : "担当者印"
@@ -541,6 +542,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxCategory | int | ○ |  | 値引き・売上割引・貸倒れの税区分 |
 | TaxAmount | decimal(18,0) |  |  | 金額に含まれる消費税 |
 | OccurredOn | date | ○ |  | 貸倒れにした売掛金の発生日（貸倒れのみ） |
+| BankAccountId | int | ○ | FK → BankAccounts | 振込先の自社の銀行口座（振込のみ。それ以前の入金は空で、普通預金） |
 | Note | nvarchar(100) | ○ |  | 摘要 |
 
 一意制約：(ReceiptId, LineNo)
