@@ -1,4 +1,5 @@
 using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Reports;
 
 namespace BusinessCore.Web.Models;
 
@@ -92,4 +93,29 @@ public static class ReportTargetFieldsExtensions
             new LookupFieldViewModel($"{codeName}（終了）", await FindAsync(LookupType.Customer, customerCodeTo), InputName: "customerCodeTo", Value: customerCodeTo),
             codeName);
     }
+}
+
+/// <summary>売上集計の画面の条件。</summary>
+public sealed class SalesSummaryInput
+{
+    /// <summary>売上日の開始（yyyy-MM-dd）。</summary>
+    public string? From { get; set; }
+
+    /// <summary>売上日の終了（yyyy-MM-dd）。</summary>
+    public string? To { get; set; }
+
+    /// <summary>1段目の軸。指定がなければ売上日。</summary>
+    public SalesSummaryAxis? First { get; set; }
+
+    /// <summary>2段目の軸。指定なしは null。</summary>
+    public SalesSummaryAxis? Second { get; set; }
+
+    /// <summary>売上伝票の担当者の社員コード。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>得意先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>得意先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
 }

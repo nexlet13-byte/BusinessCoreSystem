@@ -1,0 +1,305 @@
+using System.Globalization;
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Billing;
+using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
+using BusinessCore.Application.Reports;
+using BusinessCore.Domain.Common;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessCore.Application.Sales;
+
+/// <summary>売上集計の条件。</summary>
+/// <param name="From">売上日の開始。</param>
+/// <param name="To">売上日の終了。</param>
+/// <param name="First">1段目の軸。</param>
+/// <param name="Second">2段目の軸。なしは null。</param>
+/// <param name="StaffCode">売上伝票の担当者の社員コード（指定なしは全員）。</param>
+/// <param name="CustomerCodeFrom">得意先コードの開始。</param>
+/// <param name="CustomerCodeTo">得意先コードの終了。</param>
+public sealed record SalesSummaryQuery(
+    DateOnly From, DateOnly To, SalesSummaryAxis First, SalesSummaryAxis? Second = null,
+    string? StaffCode = null, string? CustomerCodeFrom = null, string? CustomerCodeTo = null);
+
+/// <summary>
+/// 売上日の期間の売上を、選んだ軸（1〜2段）で集計する。値引き・返品・赤伝・金額調整を含めた純売上で、
+/// 金額は売上の仕訳と同じ税抜を基本にし、消費税と税込も出す。
+/// </summary>
+/// <param name="db">データベース。</param>
+/// <param name="renderer">PDF を作る処理。</param>
+public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer renderer)
+{
+    /// <summary>軸の値がない行（担当者なし、部署なし、商品なし）の並び順で最後にする文字。</summary>
+    private const string LastKey = "\uFFFF";
+
+    /// <summary>集計の内容を作る。</summary>
+    /// <param name="query">条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>集計。</returns>
+    public async Task<SalesSummaryModel> BuildAsync(SalesSummaryQuery query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.From > query.To)
+        {
+            throw new DomainException("売上日の開始は、終了以前の日付にしてください。");
+        }
+
+        if (query.Second is { } second && second == query.First)
+        {
+            throw new DomainException("1段目と2段目には、別の軸を選んでください。");
+        }
+
+        // 担当者は、売上伝票に付いている担当者で絞る（得意先マスタの今の担当者ではない）ので、コードの範囲だけを読み込む。
+        var targets = await ReportTargets.LoadAsync(db, null, query.CustomerCodeFrom, query.CustomerCodeTo, ct, "得意先");
+        var staffCode = string.IsNullOrWhiteSpace(query.StaffCode) ? null : MasterLookupService.NormalizeCode(query.StaffCode);
+        var staff = staffCode is null
+            ? null
+            : await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Code == staffCode, ct)
+                ?? throw new DomainException($"社員コード「{staffCode}」の社員がありません。");
+
+        var byProduct = query.First == SalesSummaryAxis.Product || query.Second == SalesSummaryAxis.Product;
+        var facts = await LoadFactsAsync(query, targets.CustomerIds, staff?.Id, byProduct, ct);
+        var names = await Names.LoadAsync(db, facts, ct);
+
+        var axes = new[] { query.First }.Concat(query.Second is { } s ? [s] : []).ToArray();
+        var groups = facts.GroupBy(f => Key(axes[0], f, names)).OrderBy(g => g.Key.Sort, StringComparer.Ordinal)
+            .Select(g => new SalesSummaryGroup(
+                g.Key.Label,
+                Sum(g, byProduct),
+                axes.Length == 1
+                    ? []
+                    : g.GroupBy(f => Key(axes[1], f, names)).OrderBy(r => r.Key.Sort, StringComparer.Ordinal)
+                        .Select(r => new SalesSummaryRow(r.Key.Label, Sum(r, byProduct)))
+                        .ToList()))
+            .ToList();
+
+        var description = string.Join("　", new[]
+        {
+            staff is null ? null : $"担当者：{staff.Code} {staff.Name}",
+            targets.Description.Length == 0 ? null : targets.Description,
+        }.OfType<string>());
+        return new SalesSummaryModel(
+            query.From, query.To, description, query.First, query.Second, groups, Sum(facts, byProduct), !byProduct, byProduct);
+    }
+
+    /// <summary>集計を CSV にする。表計算ソフトで加工できるように、1段目と2段目の値を別の列にして、小計と合計の行は入れない。</summary>
+    /// <param name="query">条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>CSV の中身。</returns>
+    public async Task<byte[]> CreateCsvAsync(SalesSummaryQuery query, CancellationToken ct = default)
+    {
+        var model = await BuildAsync(query, ct);
+        string[] header =
+        [
+            SalesSummaryModel.AxisName(model.First),
+            .. model.Second is { } second ? (string[])[SalesSummaryModel.AxisName(second)] : [],
+            "伝票数",
+            .. model.ShowsQuantity ? (string[])["数量（基本単位）"] : [],
+            "売上（税抜）",
+            .. model.ShowsTax ? (string[])["消費税", "売上（税込）"] : [],
+        ];
+
+        string[] Cells(SalesSummaryAmounts a) =>
+        [
+            Number(a.Count),
+            .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? Number(q) : string.Empty] : [],
+            Number(a.Amount),
+            .. model.ShowsTax ? (string[])[Number(a.Tax), Number(a.AmountWithTax)] : [],
+        ];
+
+        var lines = model.Groups.SelectMany(g => model.Second is null
+            ? [(string[])[Csv.Text(g.Label), .. Cells(g.Amounts)]]
+            : g.Rows.Select(r => (string[])[Csv.Text(g.Label), Csv.Text(r.Label), .. Cells(r.Amounts)]));
+        return Csv.Write(new[] { header }.Concat(lines));
+    }
+
+    /// <summary>集計を PDF にする。</summary>
+    /// <param name="query">条件。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>PDF の中身。</returns>
+    public async Task<byte[]> CreatePdfAsync(SalesSummaryQuery query, CancellationToken ct = default)
+        => renderer.Render(await BuildAsync(query, ct));
+
+    /// <summary>
+    /// 売上の元になるデータを読む。商品の軸がなければ伝票ごとに1件（伝票の金額と税額）、あれば明細ごとに1件にする。
+    /// 売上日がある伝票を対象にする（未検収・出荷取消は売上日がない）。赤伝は金額がマイナスなので、取り消された売上は合計すると0になる。
+    /// </summary>
+    /// <param name="query">条件。</param>
+    /// <param name="customerIds">条件に合う得意先の Id。指定なしは null。</param>
+    /// <param name="staffId">絞り込む担当者の Id。指定なしは null。</param>
+    /// <param name="byProduct">明細ごとに読むか。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>元になるデータ。</returns>
+    private async Task<List<Fact>> LoadFactsAsync(
+        SalesSummaryQuery query, IReadOnlySet<int>? customerIds, int? staffId, bool byProduct, CancellationToken ct)
+    {
+        var slips = db.SalesSlips.AsNoTracking()
+            .Where(s => s.SalesDate >= query.From && s.SalesDate <= query.To);
+        if (staffId is { } sid)
+        {
+            slips = slips.Where(s => s.StaffEmployeeId == sid);
+        }
+
+        if (customerIds is not null)
+        {
+            var ids = customerIds.ToList();
+            slips = slips.Where(s => ids.Contains(s.CustomerId));
+        }
+
+        if (!byProduct)
+        {
+            return (await slips.Select(s => new
+            {
+                s.Id, SalesDate = s.SalesDate!.Value, s.CustomerId, s.BillingCustomerId, s.StaffEmployeeId, s.DepartmentId,
+                s.AmountExcludingTax, s.TaxAmount, IsReversal = s.ReversalOfId != null,
+            }).ToListAsync(ct))
+                .Select(s => new Fact(
+                    s.Id, s.SalesDate, s.CustomerId, s.BillingCustomerId, s.StaffEmployeeId, s.DepartmentId, null,
+                    s.IsReversal ? -1 : 1, 0m, s.AmountExcludingTax, s.TaxAmount))
+                .ToList();
+        }
+
+        // 商品の軸があるときは、明細の税抜金額を使う（税額は伝票ごとに決まるので、明細には割り振らない）。
+        return (await (
+            from s in slips
+            from l in s.Lines
+            select new
+            {
+                s.Id, SalesDate = s.SalesDate!.Value, s.CustomerId, s.BillingCustomerId, s.StaffEmployeeId, s.DepartmentId,
+                l.ProductId, l.Quantity, l.ConversionQuantity, l.Amount, IsReversal = s.ReversalOfId != null,
+            }).ToListAsync(ct))
+            .Select(l => new Fact(
+                l.Id, l.SalesDate, l.CustomerId, l.BillingCustomerId, l.StaffEmployeeId, l.DepartmentId, l.ProductId,
+                l.IsReversal ? -1 : 1, l.Quantity * l.ConversionQuantity, l.Amount, 0m))
+            .ToList();
+    }
+
+    /// <summary>行を軸の値で分けるための、並び順と表示。</summary>
+    /// <param name="axis">軸。</param>
+    /// <param name="fact">元のデータ。</param>
+    /// <param name="names">マスタの名称。</param>
+    /// <returns>並び順の文字列と表示。</returns>
+    private static (string Sort, string Label) Key(SalesSummaryAxis axis, Fact fact, Names names) => axis switch
+    {
+        SalesSummaryAxis.Day => (Iso(fact.Date), fact.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Month => (Iso(fact.Date)[..7], fact.Date.ToString("yyyy/MM", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Customer => names.Customer(fact.CustomerId),
+        SalesSummaryAxis.BillingCustomer => names.Customer(fact.BillingCustomerId),
+        SalesSummaryAxis.Staff => names.Staff(fact.StaffId),
+        SalesSummaryAxis.Department => names.Department(fact.DepartmentId),
+        SalesSummaryAxis.Product => names.Product(fact.ProductId),
+        _ => throw new DomainException("軸の指定が正しくありません。"),
+    };
+
+    /// <summary>日付を並べ替えに使える文字列にする。</summary>
+    /// <param name="date">日付。</param>
+    /// <returns>yyyy-MM-dd の文字列。</returns>
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>元のデータを合計する。</summary>
+    /// <param name="facts">元のデータ。</param>
+    /// <param name="byProduct">明細ごとのデータか（数量を出す集計か）。</param>
+    /// <returns>合計。</returns>
+    private static SalesSummaryAmounts Sum(IEnumerable<Fact> facts, bool byProduct)
+    {
+        var list = facts as IReadOnlyCollection<Fact> ?? facts.ToList();
+        // 伝票数は、同じ伝票の明細が何行あっても1回だけ数える。
+        var count = list.DistinctBy(f => f.SlipId).Sum(f => f.Sign);
+        // 数量は、商品が1つだけのときに限って意味がある（単位が違う商品を足さない）。
+        var quantity = byProduct && list.Select(f => f.ProductId).Distinct().Count() <= 1
+            ? list.Sum(f => f.Quantity)
+            : (decimal?)null;
+        return new SalesSummaryAmounts(count, quantity, list.Sum(f => f.Amount), list.Sum(f => f.Tax));
+    }
+
+    /// <summary>CSV に書く数値（区切り記号を付けない）。</summary>
+    /// <param name="value">数値。</param>
+    /// <returns>数値の文字列。</returns>
+    private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    /// <summary>集計の元になる1件（伝票、または伝票の明細）。</summary>
+    /// <param name="SlipId">伝票の Id。</param>
+    /// <param name="Date">売上日。</param>
+    /// <param name="CustomerId">得意先の Id。</param>
+    /// <param name="BillingCustomerId">請求先の Id。</param>
+    /// <param name="StaffId">担当者の Id。</param>
+    /// <param name="DepartmentId">部署の Id。</param>
+    /// <param name="ProductId">商品の Id（明細ごとのデータだけ）。</param>
+    /// <param name="Sign">伝票数に数える値（通常の伝票は1、赤伝は-1）。</param>
+    /// <param name="Quantity">数量（基本単位。赤伝の明細はもともとマイナス）。</param>
+    /// <param name="Amount">売上（税抜。赤伝の明細はもともとマイナス）。</param>
+    /// <param name="Tax">消費税（赤伝はもともとマイナス）。</param>
+    private sealed record Fact(
+        int SlipId, DateOnly Date, int CustomerId, int BillingCustomerId, int? StaffId, int? DepartmentId, int? ProductId,
+        int Sign, decimal Quantity, decimal Amount, decimal Tax);
+
+    /// <summary>軸の値の名称（得意先・担当者・部署・商品）。</summary>
+    private sealed class Names
+    {
+        /// <summary>得意先。</summary>
+        private Dictionary<int, (string Code, string Name)> _customers = [];
+
+        /// <summary>社員。</summary>
+        private Dictionary<int, (string Code, string Name)> _employees = [];
+
+        /// <summary>部署。</summary>
+        private Dictionary<int, (string Code, string Name)> _departments = [];
+
+        /// <summary>商品。</summary>
+        private Dictionary<int, (string Code, string Name)> _products = [];
+
+        /// <summary>データに出てくるマスタの名称を読む。</summary>
+        /// <param name="db">データベース。</param>
+        /// <param name="facts">元のデータ。</param>
+        /// <param name="ct">キャンセル通知。</param>
+        /// <returns>名称。</returns>
+        public static async Task<Names> LoadAsync(IAppDbContext db, IReadOnlyCollection<Fact> facts, CancellationToken ct)
+        {
+            var customerIds = facts.Select(f => f.CustomerId).Concat(facts.Select(f => f.BillingCustomerId)).Distinct().ToList();
+            var staffIds = facts.Select(f => f.StaffId).OfType<int>().Distinct().ToList();
+            var departmentIds = facts.Select(f => f.DepartmentId).OfType<int>().Distinct().ToList();
+            var productIds = facts.Select(f => f.ProductId).OfType<int>().Distinct().ToList();
+            return new Names
+            {
+                _customers = await db.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id))
+                    .ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct),
+                _employees = await db.Employees.AsNoTracking().Where(e => staffIds.Contains(e.Id))
+                    .ToDictionaryAsync(e => e.Id, e => (e.Code, e.Name), ct),
+                _departments = await db.Departments.AsNoTracking().Where(d => departmentIds.Contains(d.Id))
+                    .ToDictionaryAsync(d => d.Id, d => (d.Code, d.Name), ct),
+                _products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => (p.Code, p.Name), ct),
+            };
+        }
+
+        /// <summary>得意先（請求先）の並び順と表示。</summary>
+        /// <param name="id">得意先の Id。</param>
+        /// <returns>並び順と表示。</returns>
+        public (string Sort, string Label) Customer(int id) => Of(_customers, id, "得意先不明");
+
+        /// <summary>担当者の並び順と表示。</summary>
+        /// <param name="id">社員の Id。</param>
+        /// <returns>並び順と表示。</returns>
+        public (string Sort, string Label) Staff(int? id) => Of(_employees, id, "担当者なし");
+
+        /// <summary>部署の並び順と表示。</summary>
+        /// <param name="id">部署の Id。</param>
+        /// <returns>並び順と表示。</returns>
+        public (string Sort, string Label) Department(int? id) => Of(_departments, id, "部署なし");
+
+        /// <summary>商品の並び順と表示。</summary>
+        /// <param name="id">商品の Id。</param>
+        /// <returns>並び順と表示。</returns>
+        public (string Sort, string Label) Product(int? id) => Of(_products, id, "商品なし");
+
+        /// <summary>コードと名称から、並び順と表示を作る。ないものは最後に並べる。</summary>
+        /// <param name="source">名称の一覧。</param>
+        /// <param name="id">Id。</param>
+        /// <param name="none">ないときの表示。</param>
+        /// <returns>並び順と表示。</returns>
+        private static (string Sort, string Label) Of(Dictionary<int, (string Code, string Name)> source, int? id, string none)
+            => id is { } key && source.TryGetValue(key, out var value)
+                ? (value.Code, $"{value.Code} {value.Name}")
+                : (LastKey, none);
+    }
+}
