@@ -52,6 +52,9 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     public DbSet<AllowanceProvision> AllowanceProvisions => Set<AllowanceProvision>();
 
     /// <inheritdoc/>
+    public DbSet<AllowanceOpeningBalance> AllowanceOpeningBalances => Set<AllowanceOpeningBalance>();
+
+    /// <inheritdoc/>
     public DbSet<SealImage> SealImages => Set<SealImage>();
 
     /// <inheritdoc/>

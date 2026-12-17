@@ -201,6 +201,77 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Billing.AllowanceOpeningBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("引き継ぐ貸倒引当金の残高");
+
+                    b.Property<int?>("CancelJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("取消の赤仕訳");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateOnly>("CutoverDate")
+                        .HasColumnType("date")
+                        .HasComment("切替日（月末）");
+
+                    b.Property<int?>("JournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("開始残高の仕訳");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=有効、9=取消）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CancelJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("JournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[JournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("Status")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AllowanceOpeningBalances_Active")
+                        .HasFilter("[Status] = 1");
+
+                    b.ToTable("AllowanceOpeningBalances", null, t =>
+                        {
+                            t.HasComment("貸倒引当金の開始残高（前のシステムから引き継ぐ残高。会社全体で1つ）");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Billing.AllowanceProvision", b =>
                 {
                     b.Property<int>("Id")
@@ -2657,6 +2728,23 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.AllowanceOpeningBalance", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Billing.AllowanceOpeningBalance", "CancelJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "JournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Billing.AllowanceOpeningBalance", "JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CancelJournalEntry");
+
+                    b.Navigation("JournalEntry");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.AllowanceProvision", b =>

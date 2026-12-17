@@ -1,0 +1,34 @@
+@using BusinessCore.Application.Billing
+@model AllowanceOpeningInput
+@{
+    ViewData["Title"] = "貸倒引当金の開始残高";
+}
+
+<h1 class="h3 mb-1">貸倒引当金の開始残高</h1>
+<p class="text-muted small mb-3">
+    前のシステムから引き継ぐ貸倒引当金の残高を、切替日（月末）の日付で登録します。仕訳は「借方 開始残高／貸方 貸倒引当金」です。
+    売掛金の開始残高の切替日と同じ日付にします。登録した残高は、貸倒引当金の設定の「設定前の残高」と、貸倒れの取崩しの上限に入ります。
+</p>
+
+<form asp-action="Opening" method="post" data-enter-nav>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <label asp-for="CutoverDate" class="form-label required"></label>
+            <input asp-for="CutoverDate" class="form-control" />
+            <span asp-validation-for="CutoverDate" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Amount" class="form-label required"></label>
+            <div class="input-group">
+                <input asp-for="Amount" asp-format="{0:0}" type="text" inputmode="numeric" class="form-control text-end js-money" />
+                <span class="input-group-text">円</span>
+            </div>
+            <span asp-validation-for="Amount" class="text-danger small"></span>
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary" data-confirm="貸倒引当金の開始残高を登録します。よろしいですか？">登録する</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+    </div>
+</form>

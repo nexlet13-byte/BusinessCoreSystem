@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using BusinessCore.Web.Models;
@@ -9,7 +10,8 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>貸倒引当金の設定。権限は請求の権限を使う。</summary>
 [RequirePermission(PermissionFeature.Invoices, PermissionLevel.View)]
-public sealed class AllowanceProvisionsController(AllowanceProvisionService service, TimeProvider timeProvider) : AppController
+public sealed class AllowanceProvisionsController(
+    AllowanceProvisionService service, AllowanceOpeningBalanceService openings, TimeProvider timeProvider) : AppController
 {
     /// <summary>設定の一覧画面を表示する。</summary>
     /// <param name="page">ページ番号。</param>
@@ -19,7 +21,63 @@ public sealed class AllowanceProvisionsController(AllowanceProvisionService serv
     {
         var result = await service.SearchAsync(page, ct);
         ViewBag.Pager = PagerViewModel.From(result, new Dictionary<string, string?>());
+        ViewBag.Openings = await openings.ListAsync(ct);
         return View(result);
+    }
+
+    /// <summary>開始残高の登録画面を表示する。切替日は売掛金の開始残高の切替日を初期値にする。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
+    [HttpGet]
+    public async Task<IActionResult> Opening(CancellationToken ct)
+    {
+        // すでに有効な開始残高があるときは、登録画面を開かずに一覧へ戻す（やり直すときは、取り消してから登録する）。
+        if ((await openings.ListAsync(ct)).Any(o => o.Status == OpeningBalanceStatus.Active))
+        {
+            TempData["Error"] = "貸倒引当金の開始残高はすでに登録されています。やり直すときは、取り消してから登録してください。";
+            return RedirectToAction(nameof(Index));
+        }
+
+        return View(new AllowanceOpeningInput { CutoverDate = await openings.DefaultCutoverDateAsync(ct) });
+    }
+
+    /// <summary>開始残高を登録する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>登録したら一覧、入力に誤りがあれば登録画面。</returns>
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
+    [HttpPost]
+    public async Task<IActionResult> Opening(AllowanceOpeningInput input, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || !await TryExecuteAsync(() => openings.CreateAsync(input, ct)))
+        {
+            return View(input);
+        }
+
+        SetSuccessMessage("貸倒引当金の開始残高を登録しました。");
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>開始残高を取り消す。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>一覧画面。</returns>
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Cancel)]
+    [HttpPost]
+    public async Task<IActionResult> CancelOpening(int id, string rowVersion, CancellationToken ct)
+    {
+        if (await TryExecuteAsync(() => openings.CancelAsync(id, rowVersion, ct)))
+        {
+            SetSuccessMessage("貸倒引当金の開始残高を取り消しました。");
+        }
+        else
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+        }
+
+        return RedirectToAction(nameof(Index));
     }
 
     /// <summary>設定画面を表示する。対象月末は前月末、率は前回の設定を初期値にする。</summary>
