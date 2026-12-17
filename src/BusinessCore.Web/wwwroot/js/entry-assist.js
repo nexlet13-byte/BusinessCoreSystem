@@ -1,6 +1,7 @@
 // 伝票入力の補助（全画面で読み込む）。
 // 1. 区分のコード入力：<select class="js-category"> の隣の .js-category-code にコードを打つと選択する。
 // 2. 取引状況：<div id="customerBalance" data-url> に、選んだ得意先の売掛残高などを表示する。
+// 3. 入金予定日の見込み：<div id="dueDateForecast" data-url> に、得意先と各日付から見込みを表示する（出荷・直接売上）。
 (function ($) {
   "use strict";
 
@@ -64,6 +65,43 @@
     $.get($balance.data("url"), { customerId: customerId })
       .done(function (html) { $balance.html(html); })
       .fail(function () { $balance.empty(); });
+  }
+
+  var $due = $("#dueDateForecast");
+  var dueRequest = 0;
+
+  /**
+   * 入力中の得意先と日付から、入金予定日の見込みを読み込んで表示する。
+   * 古い応答が新しい入力の結果を上書きしないよう、最後の要求の結果だけを使う。
+   */
+  function loadDueForecast() {
+    var customerId = $(".js-customer .js-lookup-id").val() || $due.data("customerId");
+    // 直接売上かどうか（出荷は計上基準で計上日が決まるので、サーバーで見込みの求め方を分ける）。
+    var params = { customerId: customerId, direct: $due.data("direct") === true };
+    ["ShipmentDate", "DeliveryDate", "IssueDate", "SalesDate", "BillingDate"].forEach(function (name) {
+      var value = $("[name=" + name + "]").val();
+      if (value) {
+        params[name.charAt(0).toLowerCase() + name.slice(1)] = value;
+      }
+    });
+    var current = ++dueRequest;
+    if (!customerId) {
+      $due.empty();
+      return;
+    }
+    $.get($due.data("url"), params)
+      .done(function (html) { if (current === dueRequest) { $due.html(html); } })
+      .fail(function () { if (current === dueRequest) { $due.empty(); } });
+  }
+
+  if ($due.length) {
+    // 得意先を選び直したら、見込みも求め直す。
+    $(document).on("lookup:selected", ".js-customer", function () { loadDueForecast(); });
+    $(document).on("lookup:cleared", ".js-customer", function () { loadDueForecast(); });
+    // 日付を変えたら、見込みを求め直す。
+    $(document).on("change", "[name=ShipmentDate], [name=DeliveryDate], [name=IssueDate], [name=SalesDate], [name=BillingDate]", loadDueForecast);
+    // 画面を開いた時点で得意先が決まっている場合。
+    loadDueForecast();
   }
 
   if ($balance.length) {

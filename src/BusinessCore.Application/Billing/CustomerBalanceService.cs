@@ -45,7 +45,8 @@ public sealed record CustomerBalance(
 /// <summary>請求先の取引状況の照会。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="timeProvider">現在時刻の提供元。</param>
-public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timeProvider)
+/// <param name="dueEstimator">入金予定日の見込み。</param>
+public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timeProvider, PaymentDueEstimator dueEstimator)
 {
     /// <summary>請求先がある得意先は、請求先の状況を返す。得意先がなければ null。</summary>
     /// <param name="customerId">得意先の Id。</param>
@@ -96,12 +97,8 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             next = customer.ClosingSchedule.ClosingDateFor(from);
 
             // 次の入金予定日は、請求書と同じ計算（休日は会社・得意先の設定で営業日にする）。
-            var company = await db.CompanyProfiles.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
-            var calendar = new WorkingDayCalendar(await db.Holidays.AsNoTracking().Select(h => h.Date).ToListAsync(ct));
-            nextDue = customer.PaymentDueDateFor(next.Value, calendar, company?.HolidayAdjustment ?? HolidayAdjustment.Next);
+            nextDue = await dueEstimator.DueDateAsync(customer, next.Value, ct);
         }
-
-        var unpaid = last?.BilledAmount - (received + (opening?.ReceivedAfterClosing ?? 0));
 
         return new CustomerBalance(
             customer.Code, customer.Name, customer.ClosingSchedule.Label, receivable,
@@ -111,6 +108,6 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             last is null ? null : new InvoiceBreakdown(
                 last.Id, last.InvoiceNumber, last.PreviousAmount, last.ReceiptAmount, last.CarriedOver, last.SalesAmount, last.TaxAmount, last.BilledAmount),
             nextDue,
-            last is not null && unpaid > 0 && last.DueDate < timeProvider.Today());
+            last is not null && last.BilledAmount - received > 0 && last.DueDate < timeProvider.Today());
     }
 }

@@ -45,6 +45,8 @@
                 <input asp-for="Note" class="form-control" />
                 <span asp-validation-for="Note" class="text-danger small"></span>
             </div>
+            @* 請求日は確定していないので、入金予定日は見込みとして出す。 *@
+            <div class="col-12" id="dueDateForecast" data-url="@Url.Action("DueDate", "Lookup")" data-direct="true" aria-live="polite"></div>
         </div>
     </div>
 

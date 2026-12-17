@@ -156,7 +156,7 @@ public sealed class BankAccountService(IAppDbContext db)
             || MasterLookupService.NormalizeCode(input.AccountNumber) != account.AccountNumber;
         if (identityChanged && await db.Receipts.AnyAsync(r => r.Lines.Any(l => l.BankAccountId == id), ct))
         {
-            throw new DomainException("入金に使った口座は、銀行（支店）・預金の種別・口座番号を変えられません。名義だけ変更できます。");
+            throw new DomainException("入金に使った口座は、銀行（支店）・預金の種別・口座番号を変えられません。口座コードと名義は変更できます。");
         }
 
         await ApplyAsync(account, input, id, ct);

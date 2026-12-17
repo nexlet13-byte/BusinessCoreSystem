@@ -209,4 +209,16 @@ public sealed record SalesSlipDetail(
 
     /// <summary>訂正した場合の訂正後の伝票。</summary>
     public SlipReference? CorrectedBy { get; init; }
+
+    /// <summary>入金予定日。請求書を発行済みなら請求書の日付、未請求なら見込み。決まらないときは null。</summary>
+    public DateOnly? DueDate { get; init; }
+
+    /// <summary>入金予定日が、発行済みの請求書で確定したものか（false は見込み）。</summary>
+    public bool DueDateIsConfirmed { get; init; }
+
+    /// <summary>請求書を発行済みの場合の請求番号。</summary>
+    public string? InvoiceNumber { get; init; }
+
+    /// <summary>入金予定日を出せない理由、または見込みの補足。</summary>
+    public string? DueDateNote { get; init; }
 }
