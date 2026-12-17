@@ -58,6 +58,17 @@ public class ReportRendererTests
             withReceipts ? [new InvoiceModelReceipt(new DateOnly(2027, 1, 20), "振込", 1000)] : [],
             Taxes(), basis, full ? new DeliveryNoteSeals(Png, true, Png) : new DeliveryNoteSeals(null, false, null));
 
+    [Fact]
+    public void 調整の行を含む請求書も出力できる()
+    {
+        var model = Invoice(InvoiceTaxBasis.PerInvoice, full: true, withReceipts: true) with
+        {
+            Receipts = [new InvoiceModelReceipt(new DateOnly(2027, 1, 20), "調整", 1000, IsAdjustment: true)],
+        };
+
+        Assert.Equal("%PDF"u8.ToArray(), new InvoiceRenderer().Render(model)[..4]);
+    }
+
     [Theory]
     [InlineData(InvoiceTaxBasis.PerInvoice, true, true)]
     [InlineData(InvoiceTaxBasis.PerSlip, false, false)]

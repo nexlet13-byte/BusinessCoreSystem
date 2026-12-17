@@ -6,6 +6,7 @@ using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
@@ -236,11 +237,7 @@ public sealed class InvoiceService(
                 s.Lines.OrderBy(l => l.LineNo)
                     .Select(l => ReportLines.From(l, string.Empty))
                     .ToList())).ToList(),
-            MigrationReceiptRows(invoice).Concat(receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => new InvoiceModelReceipt(
-                r.ReceiptDate,
-                (l.TaxCategory is { } category ? $"{l.CategoryName}（{TaxRateTable.Get(category, l.OccurredOn ?? r.ReceiptDate).Label}）" : l.CategoryName)
-                    + (l.Amount < 0 && r.ReversalOfId is not null ? "の取消" : string.Empty),
-                l.Amount)))).ToList(),
+            MigrationReceiptRows(invoice).Concat(receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => ReceiptRow(r, l)))).ToList(),
             invoice.Taxes.OrderByDescending(t => t.TaxRate)
                 .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount))
                 .ToList(),
@@ -250,6 +247,27 @@ public sealed class InvoiceService(
             invoice is { MigrationFrom: { } from, MigrationTo: { } to } && invoice.MigrationSales != 0
                 ? new InvoiceModelMigration(from, to, invoice.MigrationSales)
                 : null);
+    }
+
+    /// <summary>
+    /// 入金の明細を、請求書の行にする。
+    /// 貸倒れは、得意先に渡す書類に「御入金」「貸倒れ」と書かず、「調整」として載せる（繰越額には反映する）。
+    /// </summary>
+    /// <param name="receipt">入金。</param>
+    /// <param name="line">入金の明細。</param>
+    /// <returns>請求書の行。</returns>
+    private static InvoiceModelReceipt ReceiptRow(Receipt receipt, ReceiptLine line)
+    {
+        var cancelled = line.Amount < 0 && receipt.ReversalOfId is not null ? "の取消" : string.Empty;
+        if (line.Behavior == LineBehavior.BadDebt)
+        {
+            return new InvoiceModelReceipt(receipt.ReceiptDate, "調整" + cancelled, line.Amount, IsAdjustment: true);
+        }
+
+        var name = line.TaxCategory is { } category
+            ? $"{line.CategoryName}（{TaxRateTable.Get(category, line.OccurredOn ?? receipt.ReceiptDate).Label}）"
+            : line.CategoryName;
+        return new InvoiceModelReceipt(receipt.ReceiptDate, name + cancelled, line.Amount);
     }
 
     /// <summary>移行前の入金を、請求書の入金の行にする。</summary>

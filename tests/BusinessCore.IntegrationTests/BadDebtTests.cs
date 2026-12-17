@@ -498,17 +498,46 @@ public partial class AllowanceProvisionTests
     }
 
     [Fact]
-    public async Task 請求書の入金の摘要には発生日の税率が出る()
+    public async Task 請求書には貸倒れを御入金ではなく調整として載せる()
     {
         var customerId = await CustomerAsync("T-BD17");
         await SaleAsync(customerId, new(2077, 1, 10), 10_000);
 
-        // 2019/9/30 発生の売掛金は 8%。請求書の入金の欄にも、入金日（10%）ではなく 8% と出る。
+        // 得意先に渡す請求書には、「貸倒れ」とも税率とも書かず、「調整」として載せる。金額は繰越額に反映する。
         await BadDebtLinesAsync(customerId, new(2077, 2, 10), (5_400, new(2019, 9, 30)));
+        var transferId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BankTransfer).Select(c => c.Id).FirstAsync());
+        var bankAccountId = await BankAccountIdAsync();
+        await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
+        {
+            CustomerId = customerId,
+            ReceiptDate = new(2077, 2, 11),
+            Lines = [new ReceiptLineInput { LineCategoryId = transferId, Amount = 1_000, BankAccountId = bankAccountId }],
+        }));
         var invoiceId = await WithAsync(async sp => (await sp.GetRequiredService<ClosingService>().CloseAsync(new(2077, 2, 20), [customerId]))[0]);
         var model = await WithAsync(sp => sp.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
 
-        var receipt = Assert.Single(model.Receipts);
-        Assert.Contains("8%", receipt.Description, StringComparison.Ordinal);
+        var adjustment = Assert.Single(model.Receipts, r => r.IsAdjustment);
+        Assert.Equal("調整", adjustment.Description);
+        Assert.Equal(5_400m, adjustment.Amount);
+        // 振込は今までどおり入金として載り、行の合計が入金額と合う。
+        var transfer = Assert.Single(model.Receipts, r => !r.IsAdjustment);
+        Assert.Equal(1_000m, transfer.Amount);
+        Assert.Equal(model.ReceiptAmount, model.Receipts.Sum(r => r.Amount));
+    }
+
+    [Fact]
+    public async Task 貸倒れの取消は請求書に調整の取消として載る()
+    {
+        var customerId = await CustomerAsync("T-BD18");
+        await SaleAsync(customerId, new(2078, 1, 10), 10_000);
+        var receiptId = await BadDebtLinesAsync(customerId, new(2078, 2, 10), (5_400, new(2019, 9, 30)));
+        await ReverseReceiptAsync(receiptId, new(2078, 2, 11));
+
+        var invoiceId = await WithAsync(async sp => (await sp.GetRequiredService<ClosingService>().CloseAsync(new(2078, 2, 20), [customerId]))[0]);
+        var model = await WithAsync(sp => sp.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
+
+        Assert.Contains(model.Receipts, r => r is { IsAdjustment: true, Description: "調整の取消", Amount: -5_400 });
+        Assert.Equal(0m, model.ReceiptAmount);
     }
 }
