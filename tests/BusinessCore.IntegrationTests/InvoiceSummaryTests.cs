@@ -47,9 +47,10 @@ public class InvoiceSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
     {
         var categoryId = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == SlipKind.Receipt && c.Code == "01").Select(c => c.Id).SingleAsync());
+        var bankAccountId = await BankAccountIdAsync();
         await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
         {
-            CustomerId = customerId, ReceiptDate = date, Lines = [new() { LineCategoryId = categoryId, Amount = amount }],
+            CustomerId = customerId, ReceiptDate = date, Lines = [new() { LineCategoryId = categoryId, Amount = amount, BankAccountId = bankAccountId }],
         }));
     }
 

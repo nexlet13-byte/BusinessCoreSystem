@@ -147,6 +147,7 @@ public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : Integratio
         var parent = await CustomerAsync(new Customer { Code = "T-RP", Name = "請求先の本社" });
         var child = await CustomerAsync(new Customer { Code = "T-RC", Name = "請求先のある支店", BillingCustomerId = parent.Id });
         var transfer = await CategoryAsync("01");
+        var bankAccountId = await BankAccountIdAsync();
 
         async Task AssertErrorAsync(Dictionary<string, string> fields, string message)
         {
@@ -158,7 +159,7 @@ public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : Integratio
         Dictionary<string, string> Valid(int customerId) => new()
         {
             ["CustomerId"] = $"{customerId}", ["ReceiptDate"] = "2027-02-10",
-            ["Lines[0].LineCategoryId"] = $"{transfer}", ["Lines[0].Amount"] = "100",
+            ["Lines[0].LineCategoryId"] = $"{transfer}", ["Lines[0].Amount"] = "100", ["Lines[0].BankAccountId"] = $"{bankAccountId}",
         };
 
         // 請求先を選んでいない／請求先のある得意先／日付なし／区分なし／金額なし。
@@ -178,10 +179,11 @@ public class AccountAndReceiptTests(BusinessCoreWebFactory factory) : Integratio
         var client = await ClientAsync();
         var customer = await CustomerAsync(new Customer { Code = "T-RV", Name = "入金取消" });
         var transfer = await CategoryAsync("01");
+        var bankAccountId = await BankAccountIdAsync();
         var created = await CreateReceiptAsync(client, new Dictionary<string, string>
         {
             ["CustomerId"] = $"{customer.Id}", ["ReceiptDate"] = "2027-02-10", ["Note"] = "確認",
-            ["Lines[0].LineCategoryId"] = $"{transfer}", ["Lines[0].Amount"] = "100",
+            ["Lines[0].LineCategoryId"] = $"{transfer}", ["Lines[0].Amount"] = "100", ["Lines[0].BankAccountId"] = $"{bankAccountId}",
         });
         var id = int.Parse(created.Headers.Location!.ToString().Split('/')[^1]);
 

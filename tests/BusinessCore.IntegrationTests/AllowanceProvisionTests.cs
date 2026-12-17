@@ -45,11 +45,12 @@ public partial class AllowanceProvisionTests(BusinessCoreWebFactory factory) : I
     {
         var categoryId = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.BankTransfer).Select(c => c.Id).FirstAsync());
+        var bankAccountId = await BankAccountIdAsync();
         await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
         {
             CustomerId = customerId,
             ReceiptDate = date,
-            Lines = [new ReceiptLineInput { LineCategoryId = categoryId, Amount = amount }],
+            Lines = [new ReceiptLineInput { LineCategoryId = categoryId, Amount = amount, BankAccountId = bankAccountId }],
         }));
     }
 

@@ -1,4 +1,4 @@
-// 入金の入力画面：明細行の追加・削除、合計の表示、税区分・売掛金の発生日の欄の表示切り替え。
+// 入金の入力画面：明細行の追加・削除、合計の表示、税区分・振込先の口座・売掛金の発生日の欄の表示切り替え。
 (function ($) {
   "use strict";
 
@@ -55,20 +55,26 @@
   });
 
   /**
-   * 区分に合わせて、税区分・売掛金の発生日の欄の表示を切り替える。
-   * 課税の区分のときだけ税区分の欄を、貸倒れのときだけ発生日の欄を表示する。
+   * 区分に合わせて、税区分・振込先の口座・売掛金の発生日の欄の表示を切り替える。
+   * 課税の区分のときだけ税区分の欄を、振込のときだけ口座の欄を、貸倒れのときだけ発生日の欄を表示する。
    * @param {jQuery} $row 明細行（tr）。
-   * @param {boolean} clear 貸倒れ以外のとき、発生日の値を空にするか。
+   * @param {boolean} clear 振込・貸倒れ以外のとき、口座・発生日の値を空にするか。
    */
   function applyCategory($row, clear) {
     var $option = $row.find(".js-category option:selected");
     var taxed = String($option.data("taxed")) === "1";
     var badDebt = String($option.data("baddebt")) === "1";
+    var transfer = String($option.data("transfer")) === "1";
     $row.find(".js-tax-select").toggleClass("invisible", !taxed);
     // 隠れている間は、Enter で飛ばす（最終行の最後の項目で Enter を押すと、行が増えるように）。
     var $occurredOn = $row.find(".js-occurred-on").toggleClass("invisible", !badDebt).attr("data-enter-skip", badDebt ? null : "");
     if (!badDebt && clear) {
       $occurredOn.val("");
+    }
+    // 口座も同じ。隠れている間は Enter で飛ばし、振込以外に変えたら選んだ口座を消す。
+    var $bankAccount = $row.find(".js-bank-account").toggleClass("invisible", !transfer).attr("data-enter-skip", transfer ? null : "");
+    if (!transfer && clear) {
+      $bankAccount.val("");
     }
   }
 

@@ -27,7 +27,7 @@ public class GuardCoverageTests
         static JournalEntry Create(Receipt r)
             => JournalEntry.Create("J", r.ReceiptDate, "入金", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]);
 
-        var spec = new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 1000);
+        var spec = new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 1000, BankAccountId: 1);
         var receipt = Receipt.Register("R1", 1, Day, [spec], "  備考 ", Create);
         Assert.Equal("備考", receipt.Note);
         Assert.Throws<ArgumentNullException>(() => receipt.Reverse("R2", Day, null!));

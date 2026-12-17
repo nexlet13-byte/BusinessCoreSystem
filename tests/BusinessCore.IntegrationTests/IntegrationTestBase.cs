@@ -1,4 +1,6 @@
+using BusinessCore.Domain.Masters;
 using BusinessCore.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
@@ -29,4 +31,34 @@ public abstract class IntegrationTestBase(BusinessCoreWebFactory factory)
     /// <returns>処理の結果。</returns>
     protected Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
         => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
+
+    /// <summary>振込の入金で使う自社の銀行口座の Id を返す（なければ作る）。</summary>
+    /// <param name="depositType">預金の種別。</param>
+    /// <returns>口座の Id。</returns>
+    protected Task<int> BankAccountIdAsync(DepositType depositType = DepositType.Ordinary)
+        => DbAsync(async db =>
+        {
+            var code = depositType == DepositType.Current ? "T-CUR" : "T-ORD";
+            if (await db.BankAccounts.Where(a => a.Code == code).Select(a => (int?)a.Id).FirstOrDefaultAsync() is { } id)
+            {
+                return id;
+            }
+
+            var branch = await db.BankBranches.FirstOrDefaultAsync(b => b.BankCode == "9999" && b.BranchCode == "999");
+            if (branch is null)
+            {
+                branch = new BankBranch { BankCode = "9999", BankName = "テスト銀行", BranchCode = "999", BranchName = "テスト支店" };
+                db.BankBranches.Add(branch);
+                await db.SaveChangesAsync();
+            }
+
+            var account = new BankAccount
+            {
+                Code = code, BankBranchId = branch.Id, DepositType = depositType,
+                AccountNumber = depositType == DepositType.Current ? "2222222" : "1111111", HolderName = "テスト",
+            };
+            db.BankAccounts.Add(account);
+            await db.SaveChangesAsync();
+            return account.Id;
+        });
 }

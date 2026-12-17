@@ -122,6 +122,7 @@ public sealed class ReceiptsController(ReceiptService service, MasterLookupServi
         }
 
         ViewBag.LineCategories = await service.CategoriesAsync(ct);
+        ViewBag.BankAccounts = await service.BankAccountOptionsAsync(ct);
         return View("Create", input);
     }
 }

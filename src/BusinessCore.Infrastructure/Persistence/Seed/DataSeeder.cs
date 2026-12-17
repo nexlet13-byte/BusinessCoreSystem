@@ -98,7 +98,7 @@ public sealed partial class DataSeeder(
         (string Code, string Name, AccountCategory Category, bool IsContra, bool IsSystem)[] accounts =
         [
             (SystemAccountCodes.Cash, "現金", AccountCategory.Asset, false, true),
-            ("1120", "当座預金", AccountCategory.Asset, false, false),
+            (SystemAccountCodes.CurrentDeposit, "当座預金", AccountCategory.Asset, false, true),
             (SystemAccountCodes.OrdinaryDeposit, "普通預金", AccountCategory.Asset, false, true),
             (SystemAccountCodes.AccountsReceivable, "売掛金", AccountCategory.Asset, false, true),
             (SystemAccountCodes.ElectronicallyRecordedReceivables, "電子記録債権", AccountCategory.Asset, false, true),

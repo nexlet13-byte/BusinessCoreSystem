@@ -83,6 +83,7 @@ public class SubmissionTests(BusinessCoreWebFactory factory) : IntegrationTestBa
             ["SubmissionToken"] = ValueOf(html, "SubmissionToken"),
             ["CustomerId"] = $"{customer.Id}", ["ReceiptDate"] = "2027-02-10",
             ["Lines[0].LineCategoryId"] = $"{category}", ["Lines[0].Amount"] = "1000",
+            ["Lines[0].BankAccountId"] = $"{await BankAccountIdAsync()}",
         };
 
         var results = await Task.WhenAll(

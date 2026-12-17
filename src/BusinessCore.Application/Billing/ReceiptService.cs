@@ -55,6 +55,10 @@ public sealed class ReceiptLineInput
     [Display(Name = "税区分")]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
+    /// <summary>振込先の自社の銀行口座（振込のみ）。</summary>
+    [Display(Name = "振込先の口座")]
+    public int? BankAccountId { get; set; }
+
     /// <summary>貸倒れにする売掛金の発生日（貸倒れのみ）。</summary>
     [Display(Name = "売掛金の発生日")]
     [DataType(DataType.Date)]
@@ -65,6 +69,11 @@ public sealed class ReceiptLineInput
     [StringLength(100, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 }
+
+/// <summary>入金画面で選べる自社の銀行口座。</summary>
+/// <param name="Id">口座の Id。</param>
+/// <param name="Label">表示する文字。</param>
+public sealed record BankAccountOption(int Id, string Label);
 
 /// <summary>入金一覧の1行。</summary>
 /// <param name="Id">主キー。</param>
@@ -88,8 +97,10 @@ public sealed record ReceiptListItem(
 /// <param name="InvoiceNumber">載せた請求書の番号。</param>
 /// <param name="Journal">仕訳。</param>
 /// <param name="RowVersion">行バージョン。</param>
+/// <param name="BankAccountLabels">振込先の口座の表示名（口座の Id ごと）。</param>
 public sealed record ReceiptDetail(
-    Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion);
+    Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion,
+    IReadOnlyDictionary<int, string> BankAccountLabels);
 
 /// <summary>入金の登録と取消。仕訳を自動で作る。</summary>
 /// <param name="db">データベース。</param>
@@ -161,6 +172,21 @@ public sealed class ReceiptService(
             .OrderBy(c => c.Code)
             .ToListAsync(ct);
 
+    /// <summary>入金画面で振込先に選べる、有効な自社の銀行口座を返す。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>口座の選択肢（口座コード順）。</returns>
+    public async Task<IReadOnlyList<BankAccountOption>> BankAccountOptionsAsync(CancellationToken ct = default)
+    {
+        var accounts = await (
+            from a in db.BankAccounts.AsNoTracking()
+            join b in db.BankBranches.AsNoTracking() on a.BankBranchId equals b.Id
+            where a.IsActive
+            orderby a.Code
+            select new { a.Id, a.Code, b.BankName, b.BranchName, a.DepositType, a.AccountNumber })
+            .ToListAsync(ct);
+        return accounts.Select(a => new BankAccountOption(a.Id, BankAccountLabel(a.Code, a.BankName, a.BranchName, a.DepositType, a.AccountNumber))).ToList();
+    }
+
     /// <summary>入金を登録して仕訳を作る。</summary>
     /// <param name="input">入力内容。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -185,15 +211,23 @@ public sealed class ReceiptService(
         var date = input.ReceiptDate ?? throw new DomainException("入金日を入力してください。");
         await OpeningBalances.EnsureAfterCutoverAsync(db, [customer.Id], date, ct);
         var categories = await CategoriesAsync(ct);
+        var bankAccounts = await db.BankAccounts.AsNoTracking().Where(a => a.IsActive).ToDictionaryAsync(a => a.Id, a => a.DepositType, ct);
         var specs = input.Lines
             .Select((line, index) =>
             {
                 var category = categories.FirstOrDefault(c => c.Id == line.LineCategoryId)
                     ?? throw new DomainException($"{index + 1}行目：区分を選択してください。");
                 // 発生日は貸倒れだけで使う（ほかの区分に残っていても保存しない）。
+                // 口座は振込だけで使う。選べるのは有効な口座だけ。
+                if (category.Behavior == LineBehavior.BankTransfer && line.BankAccountId is { } accountId && !bankAccounts.ContainsKey(accountId))
+                {
+                    throw new DomainException($"{index + 1}行目：選択した口座は使えません。");
+                }
+
                 return new ReceiptLineSpec(
                     category.Behavior, category.Name, line.Amount ?? 0, line.TaxCategory, line.Note,
-                    category.Behavior == LineBehavior.BadDebt ? line.OccurredOn : null);
+                    category.Behavior == LineBehavior.BadDebt ? line.OccurredOn : null,
+                    category.Behavior == LineBehavior.BankTransfer ? line.BankAccountId : null);
             })
             .ToList();
 
@@ -204,7 +238,7 @@ public sealed class ReceiptService(
 
         var receipt = Receipt.Register(
             await numbers.NextAsync(DocumentType.Receipt, ct), customer.Id, date, specs, input.Note,
-            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, allowanceBalance, fiscalYear)));
+            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, bankAccounts, allowanceBalance, fiscalYear)));
 
         db.Receipts.Add(receipt);
         submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);
@@ -315,7 +349,9 @@ public sealed class ReceiptService(
         var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == receipt.CustomerId, ct);
         var invoiceNumber = await db.Invoices.Where(i => i.Id == receipt.InvoiceId).Select(i => i.InvoiceNumber).FirstOrDefaultAsync(ct);
         var journal = receipt.JournalEntry is null ? null : (await journals.ToViewsAsync([receipt.JournalEntry], ct))[0];
-        return new ReceiptDetail(receipt, customer.Code, customer.Name, invoiceNumber, journal, Convert.ToBase64String(receipt.RowVersion));
+        var accountIds = receipt.Lines.Where(l => l.BankAccountId is not null).Select(l => l.BankAccountId!.Value).Distinct().ToList();
+        var labels = await BankAccountLabelsAsync(accountIds, ct);
+        return new ReceiptDetail(receipt, customer.Code, customer.Name, invoiceNumber, journal, Convert.ToBase64String(receipt.RowVersion), labels);
     }
 
     /// <summary>
@@ -326,11 +362,12 @@ public sealed class ReceiptService(
     /// </summary>
     /// <param name="receipt">入金。</param>
     /// <param name="accounts">勘定科目コードと Id。</param>
+    /// <param name="bankAccounts">自社の銀行口座の Id と預金の種別（振込の科目を決める）。</param>
     /// <param name="allowanceBalance">貸倒れの取崩しに使える貸倒引当金の額。</param>
     /// <param name="fiscalYear">入金日を含む会計年度。</param>
     /// <returns>仕訳の行。</returns>
     private static List<JournalLine> JournalLines(
-        Receipt receipt, Dictionary<string, int> accounts, decimal allowanceBalance, FiscalYear fiscalYear)
+        Receipt receipt, Dictionary<string, int> accounts, Dictionary<int, DepositType> bankAccounts, decimal allowanceBalance, FiscalYear fiscalYear)
     {
         var lines = new List<JournalLine>();
         var remainingAllowance = Math.Max(allowanceBalance, 0m);
@@ -356,7 +393,11 @@ public sealed class ReceiptService(
                 continue;
             }
 
-            lines.Add(JournalLine.OfDebit(accounts[DebitAccount(line.Behavior)], line.Amount - line.TaxAmount));
+            // 振込は、入金先の口座の預金種別（普通・当座）で科目が決まる。
+            var debitCode = line.BankAccountId is { } accountId && bankAccounts[accountId] == DepositType.Current
+                ? SystemAccountCodes.CurrentDeposit
+                : DebitAccount(line.Behavior);
+            lines.Add(JournalLine.OfDebit(accounts[debitCode], line.Amount - line.TaxAmount));
             lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.ProvisionalTaxReceived], line.TaxAmount));
         }
 
@@ -389,6 +430,31 @@ public sealed class ReceiptService(
         LineBehavior.AdvanceApplied => SystemAccountCodes.AdvancesReceived,
         _ => throw new ArgumentOutOfRangeException(nameof(behavior), behavior, null),
     };
+
+    /// <summary>口座の表示名を作る。</summary>
+    /// <param name="code">口座コード。</param>
+    /// <param name="bankName">銀行名。</param>
+    /// <param name="branchName">支店名。</param>
+    /// <param name="depositType">預金の種別。</param>
+    /// <param name="accountNumber">口座番号。</param>
+    /// <returns>表示名。</returns>
+    private static string BankAccountLabel(string code, string bankName, string branchName, DepositType depositType, string accountNumber)
+        => $"{code} {bankName} {branchName} {(depositType == DepositType.Current ? "当座" : "普通")} {accountNumber}";
+
+    /// <summary>口座の表示名を、口座の Id ごとに返す（無効な口座も含む）。</summary>
+    /// <param name="ids">口座の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>表示名。</returns>
+    private async Task<IReadOnlyDictionary<int, string>> BankAccountLabelsAsync(List<int> ids, CancellationToken ct)
+    {
+        var accounts = await (
+            from a in db.BankAccounts.AsNoTracking()
+            join b in db.BankBranches.AsNoTracking() on a.BankBranchId equals b.Id
+            where ids.Contains(a.Id)
+            select new { a.Id, a.Code, b.BankName, b.BranchName, a.DepositType, a.AccountNumber })
+            .ToListAsync(ct);
+        return accounts.ToDictionary(a => a.Id, a => BankAccountLabel(a.Code, a.BankName, a.BranchName, a.DepositType, a.AccountNumber));
+    }
 
     /// <summary>明細と仕訳を含めて入金を読み込む。</summary>
     /// <param name="query">入金の問い合わせ。</param>

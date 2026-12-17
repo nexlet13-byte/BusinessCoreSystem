@@ -68,7 +68,7 @@ public class BadDebtReceiptTests
     public void 貸倒れ以外の区分では売掛金の発生日を保存しない()
     {
         var receipt = Receipt.Register(
-            "RC", 1, Day, [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 1_000, null, null, Occurred)], null,
+            "RC", 1, Day, [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 1_000, null, null, Occurred, 1)], null,
             r => JournalEntry.Create("JE", Day, "テスト", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]));
 
         Assert.Null(Assert.Single(receipt.Lines).OccurredOn);
