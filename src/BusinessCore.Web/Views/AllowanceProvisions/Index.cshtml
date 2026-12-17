@@ -52,6 +52,10 @@
                 }
             </div>
         </div>
+        @foreach (var cancelled in openings.Where(o => o.Status != OpeningBalanceStatus.Active))
+        {
+            <div class="small text-muted mt-1">取消済み：@cancelled.CutoverDate.ToString("yyyy/MM/dd") 切替　貸倒引当金 @cancelled.Amount.ToString("N0") 円　<span class="font-monospace">@cancelled.JournalNumber</span></div>
+        }
     </div>
 </div>
 

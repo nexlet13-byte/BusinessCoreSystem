@@ -149,15 +149,9 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
     /// <returns>設定の Id。</returns>
     public async Task<int> CreateAsync(AllowanceProvisionInput input, decimal? expectedAdjustment = null, CancellationToken ct = default)
     {
-        // 最後の有効な設定を、計算の前に追跡付きで読んで保存の条件に入れる。
-        // 同時にその設定が取り消されたり、別の月末が設定されたりしたら、残高の前提が変わるので保存させない。
-        var latest = await db.AllowanceProvisions
-            .Where(p => p.Status == AllowanceProvisionStatus.Active)
-            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
-        if (latest is not null)
-        {
-            db.MarkModified(latest);
-        }
+        // 最後の有効な設定と有効な開始残高を、計算の前に追跡付きで読んで保存の条件に入れる。
+        // 同時にそれらが取り消されたり、別の月末が設定されたりしたら、残高の前提が変わるので保存させない。
+        await AllowanceBalance.GuardConcurrencyAsync(db, ct);
 
         var preview = await PreviewAsync(input, ct);
         if (expectedAdjustment is { } expected && expected != preview.Adjustment)

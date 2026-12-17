@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Billing;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
@@ -20,6 +21,31 @@ internal static class AllowanceBalance
             join account in db.Accounts on line.AccountId equals account.Id
             where account.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts
             select line.Credit - line.Debit).SumAsync(ct);
+
+    /// <summary>
+    /// 貸倒引当金の残高を変える処理（設定、貸倒れの入金、開始残高）が同時に走ったときに、保存させないための行を、保存の条件に入れる。
+    /// 最後の有効な設定と、有効な開始残高の行バージョンを条件にするので、どちらかが同時に登録・取消されたら保存できない。
+    /// 設定も開始残高もまだ1件もないときは条件にする行がないので、検出できない（資料に書いてある制限）。
+    /// </summary>
+    /// <param name="db">データベース。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    public static async Task GuardConcurrencyAsync(IAppDbContext db, CancellationToken ct)
+    {
+        var latest = await db.AllowanceProvisions
+            .Where(p => p.Status == AllowanceProvisionStatus.Active)
+            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
+        if (latest is not null)
+        {
+            db.MarkModified(latest);
+        }
+
+        var opening = await db.AllowanceOpeningBalances.FirstOrDefaultAsync(b => b.Status == OpeningBalanceStatus.Active, ct);
+        if (opening is not null)
+        {
+            db.MarkModified(opening);
+        }
+    }
 
     /// <summary>
     /// 指定日以降の、貸倒引当金の残高の最小値を求める（指定日の残高と、それより後の各日の残高のうち、いちばん小さいもの）。

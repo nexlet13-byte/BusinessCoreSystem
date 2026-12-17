@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using BusinessCore.Web.Models;
@@ -30,7 +31,16 @@ public sealed class AllowanceProvisionsController(
     [RequirePermission(PermissionFeature.Invoices, PermissionLevel.Edit)]
     [HttpGet]
     public async Task<IActionResult> Opening(CancellationToken ct)
-        => View(new AllowanceOpeningInput { CutoverDate = await openings.DefaultCutoverDateAsync(ct) });
+    {
+        // すでに有効な開始残高があるときは、登録画面を開かずに一覧へ戻す（やり直すときは、取り消してから登録する）。
+        if ((await openings.ListAsync(ct)).Any(o => o.Status == OpeningBalanceStatus.Active))
+        {
+            TempData["Error"] = "貸倒引当金の開始残高はすでに登録されています。やり直すときは、取り消してから登録してください。";
+            return RedirectToAction(nameof(Index));
+        }
+
+        return View(new AllowanceOpeningInput { CutoverDate = await openings.DefaultCutoverDateAsync(ct) });
+    }
 
     /// <summary>開始残高を登録する。</summary>
     /// <param name="input">入力内容。</param>

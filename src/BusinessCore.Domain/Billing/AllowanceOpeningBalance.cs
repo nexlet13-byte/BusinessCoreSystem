@@ -35,6 +35,18 @@ public class AllowanceOpeningBalance : AuditableEntity
     /// <summary>取消の赤仕訳の Id。</summary>
     public int? CancelJournalEntryId { get; private set; }
 
+    /// <summary>切替日（月末）と金額（1円以上の円単位）を確かめる。仕訳番号を使う前に呼んで、欠番を作らない。</summary>
+    /// <param name="cutoverDate">切替日。</param>
+    /// <param name="amount">金額。</param>
+    public static void Validate(DateOnly cutoverDate, decimal amount)
+    {
+        OpeningBalance.EnsureCutoverDate(cutoverDate);
+        if (amount <= 0 || amount != decimal.Truncate(amount))
+        {
+            throw new DomainException("金額は1円以上の円単位で入力してください。");
+        }
+    }
+
     /// <summary>貸倒引当金の開始残高を登録して、仕訳を作る。</summary>
     /// <param name="cutoverDate">切替日（月末）。</param>
     /// <param name="amount">引き継ぐ残高（1円以上の円単位）。</param>
@@ -43,12 +55,7 @@ public class AllowanceOpeningBalance : AuditableEntity
     public static AllowanceOpeningBalance Register(DateOnly cutoverDate, decimal amount, Func<decimal, JournalEntry> createJournal)
     {
         ArgumentNullException.ThrowIfNull(createJournal);
-        OpeningBalance.EnsureCutoverDate(cutoverDate);
-        if (amount <= 0 || amount != decimal.Truncate(amount))
-        {
-            throw new DomainException("金額は1円以上の円単位で入力してください。");
-        }
-
+        Validate(cutoverDate, amount);
         return new AllowanceOpeningBalance { CutoverDate = cutoverDate, Amount = amount, JournalEntry = createJournal(amount) };
     }
 

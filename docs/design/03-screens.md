@@ -44,7 +44,7 @@
 | 請求一覧表（画面／CSV／PDF） | `/InvoiceSummary`、`/InvoiceSummary/Csv`、`/InvoiceSummary/Pdf` | 請求の照会 |
 | 売掛金残高一覧表（画面／CSV／PDF） | `/ReceivableBalances`、`/ReceivableBalances/Csv`、`/ReceivableBalances/Pdf` | 請求の照会 |
 | 売掛金年齢表（画面／CSV／PDF） | `/ReceivableAging`、`/ReceivableAging/Csv`、`/ReceivableAging/Pdf` | 請求の照会 |
-| 貸倒引当金 一覧／設定／開始残高 | `/AllowanceProvisions`、`/AllowanceProvisions/Create`、`/AllowanceProvisions/Opening` | 請求の照会（設定は登録・変更、取消は請求の取消） |
+| 貸倒引当金 一覧／設定／開始残高 | `/AllowanceProvisions`、`/AllowanceProvisions/Create`、`/AllowanceProvisions/Opening` | 請求の照会（設定と開始残高の登録は登録・変更、取消は請求の取消） |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
 

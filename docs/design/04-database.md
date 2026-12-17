@@ -41,6 +41,8 @@ erDiagram
     Customers ||--o{ OpeningBalances : "開始残高"
     OpeningBalances |o--o| JournalEntries : "開始残高の仕訳"
     AllowanceProvisions |o--o| JournalEntries : "貸倒引当金の設定の仕訳"
+    AllowanceOpeningBalances |o--o| JournalEntries : "貸倒引当金の開始残高の仕訳"
+    SalesSlips |o--o{ Receipts : "現金売りの入金"
     Receipts ||--|{ ReceiptLines : "入金明細"
     BankAccounts ||--o{ ReceiptLines : "振込先"
     LineCategories
@@ -174,6 +176,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxRounding | int | ○ |  | 消費税の端数処理（null=会社の設定） |
 | BillingCustomerId | int | ○ | FK → Customers | 請求先（null=この得意先に請求） |
 | ClosingDayValues | nvarchar(50) |  |  | 締日の一覧（1-28、99=末日） |
+| SettlementType | int |  |  | 取引区分（1=掛け、2=現金） |
 | ClosingType | int |  |  | 締め方（1=日付締め、2=都度締め） |
 | PaymentDaysAfter | int |  |  | 締日からの日数 |
 | PaymentTerm | int |  |  | 入金予定の決め方（1=月と日、2=締日からの日数） |
@@ -381,7 +384,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxAmount | decimal(18,0) |  |  | 消費税（円） |
 | JournalEntryId | int | ○ | FK → JournalEntries | 売上の仕訳 |
 | InvoiceId | int | ○ | FK → Invoices | 請求した請求書（null=未請求） |
-| BillingDate | date | ○ |  | 請求日（締めの対象を決める） |
+| IsCashSale | bit |  |  | 現金売り（現金の得意先の売上。請求日を付けず、売上と同時に現金の入金を登録する） |
+| BillingDate | date | ○ |  | 請求日（締めの対象を決める。現金売りは null） |
 | DeliveryDate | date |  |  | 納品日 |
 | IssueDate | date |  |  | 起票日 |
 | CorrectionOfId | int | ○ | FK → SalesSlips | 訂正後の伝票の場合の元の伝票 |
@@ -512,6 +516,19 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 
 一意制約：(CancelJournalEntryId)、(JournalEntryId)、(AsOfDate)（状態が「有効」のものだけ）
 
+#### AllowanceOpeningBalances（貸倒引当金の開始残高）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| CutoverDate | date |  |  | 切替日（月末） |
+| Amount | decimal(18,0) |  |  | 引き継ぐ貸倒引当金の残高 |
+| Status | int |  |  | 状態（1=有効、9=取消） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 開始残高の仕訳 |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 取消の赤仕訳 |
+
+一意制約：(CancelJournalEntryId)、(JournalEntryId)、(Status)（状態が「有効」のものだけ。有効な開始残高は1件）
+
 #### Receipts（入金）
 
 | 列 | 型 | NULL | キー | 説明 |
@@ -525,6 +542,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | IsReversed | bit |  |  | 取り消された |
 | InvoiceId | int | ○ | FK → Invoices | この入金を載せた請求書 |
 | JournalEntryId | int | ○ | FK → JournalEntries | 入金の仕訳 |
+| SalesSlipId | int | ○ | FK → SalesSlips | 現金売りの売上伝票（売上と同時に登録した入金。手で登録した入金は null） |
 | Total | decimal(18,0) |  |  | 消し込む売掛金の合計（取消はマイナス） |
 
 一意制約：(JournalEntryId)、(ReceiptNumber)、(ReversalOfId)

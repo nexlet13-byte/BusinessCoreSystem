@@ -303,15 +303,8 @@ public sealed class ReceiptService(
             return 0m;
         }
 
-        // 同時に貸倒引当金の設定・取消や、ほかの貸倒れが登録されたときは、保存させない（最後の設定の行バージョンを条件に入れる）。
-        var latest = await db.AllowanceProvisions
-            .Where(p => p.Status == AllowanceProvisionStatus.Active)
-            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
-        if (latest is not null)
-        {
-            db.MarkModified(latest);
-        }
-
+        // 同時に貸倒引当金の設定・取消・開始残高や、ほかの貸倒れが登録されたときは、保存させない（最後の設定と有効な開始残高の行バージョンを条件に入れる）。
+        await AllowanceBalance.GuardConcurrencyAsync(db, ct);
         return Math.Max(await AllowanceBalance.MinimumFromAsync(db, date, ct), 0m);
     }
 

@@ -497,6 +497,7 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IntegrationTestBa
     {
         var sales = await ClientAsync("sales@demo.local");
         Assert.True(await IsDeniedAsync(sales, "/AllowanceProvisions/Create"));
+        Assert.True(await IsDeniedAsync(sales, "/AllowanceProvisions/Opening"));
         Assert.False(await IsDeniedAsync(sales, "/AllowanceProvisions"));
 
         // 送信（POST）でも、設定と取消は拒否される。
@@ -509,6 +510,12 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IntegrationTestBa
         Assert.Contains("AccessDenied", create.Headers.Location!.ToString(), StringComparison.Ordinal);
         var cancel = await sales.PostFormAsync("/AllowanceProvisions/Cancel/1", token, new Dictionary<string, string> { ["rowVersion"] = "" });
         Assert.Contains("AccessDenied", cancel.Headers.Location!.ToString(), StringComparison.Ordinal);
+
+        // 開始残高も同じ権限（登録・変更、取消）。
+        var opening = await sales.PostFormAsync("/AllowanceProvisions/Opening", token, new Dictionary<string, string> { ["CutoverDate"] = "2051-03-31", ["Amount"] = "1000" });
+        Assert.Contains("AccessDenied", opening.Headers.Location!.ToString(), StringComparison.Ordinal);
+        var cancelOpening = await sales.PostFormAsync("/AllowanceProvisions/CancelOpening/1", token, new Dictionary<string, string> { ["rowVersion"] = "" });
+        Assert.Contains("AccessDenied", cancelOpening.Headers.Location!.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

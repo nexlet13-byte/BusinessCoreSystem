@@ -20,7 +20,7 @@ public sealed class AllowanceOpeningInput
     /// <summary>引き継ぐ貸倒引当金の残高。</summary>
     [Display(Name = "貸倒引当金の残高")]
     [Required(ErrorMessage = "{0}を入力してください。")]
-    [Range(typeof(decimal), "1", "999999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    [Range(typeof(decimal), "1", "999999999999", ErrorMessage = "{0}は1円以上、12桁以内の円単位で入力してください。")]
     public decimal? Amount { get; set; }
 }
 
@@ -70,24 +70,18 @@ public sealed class AllowanceOpeningBalanceService(IAppDbContext db, IDocumentNu
         var cutover = input.CutoverDate ?? throw new DomainException("切替日を入力してください。");
         var amount = input.Amount ?? throw new DomainException("貸倒引当金の残高を入力してください。");
 
+        // 仕訳番号を使う前に、入力と条件を確かめる（欠番を作らない）。
+        AllowanceOpeningBalance.Validate(cutover, amount);
         if (await db.AllowanceOpeningBalances.AnyAsync(b => b.Status == OpeningBalanceStatus.Active, ct))
         {
             throw new DomainException("貸倒引当金の開始残高はすでに登録されています。やり直すときは、取り消してから登録してください。");
         }
 
-        // 切替日以降の設定は、開始残高なしで「設定前の残高」を求めているので、先に取り消してもらう。
-        // 最後の有効な設定を、保存の条件に入れる（同時に設定が登録されたら保存させない）。
-        var latest = await db.AllowanceProvisions
-            .Where(p => p.Status == AllowanceProvisionStatus.Active)
-            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
-        if (latest is not null)
+        // 開始残高は、最初の設定より前に登録する。設定があると、その「設定前の残高」が開始残高なしで求められているうえ、
+        // 引当金を二重に計上することにもなるので、先に設定を取り消してもらう。
+        if (await db.AllowanceProvisions.AnyAsync(p => p.Status == AllowanceProvisionStatus.Active, ct))
         {
-            if (latest.AsOfDate >= cutover)
-            {
-                throw new DomainException($"{cutover:yyyy/MM/dd} 以降の月末（{latest.AsOfDate:yyyy/MM/dd}）に、貸倒引当金の設定があります。先にその設定を取り消してください。");
-            }
-
-            db.MarkModified(latest);
+            throw new DomainException("貸倒引当金の設定があるため、開始残高は登録できません。開始残高は最初の設定より前に登録するので、先に設定を取り消してください。");
         }
 
         var accounts = await AccountsAsync(ct);
@@ -111,7 +105,7 @@ public sealed class AllowanceOpeningBalanceService(IAppDbContext db, IDocumentNu
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            throw new ConcurrencyException("他のユーザーが先に貸倒引当金を設定しました。画面を開き直してから、もう一度操作してください。", ex);
+            throw new ConcurrencyException("他のユーザーが先に設定か取消をしました。画面を開き直してから、もう一度操作してください。", ex);
         }
 
         return balance.Id;
@@ -134,19 +128,14 @@ public sealed class AllowanceOpeningBalanceService(IAppDbContext db, IDocumentNu
             throw new DomainException("この開始残高は取り消し済みです。");
         }
 
-        var latest = await db.AllowanceProvisions
-            .Where(p => p.Status == AllowanceProvisionStatus.Active)
-            .OrderByDescending(p => p.AsOfDate).FirstOrDefaultAsync(ct);
-        if (latest is not null)
+        // 設定の「設定前の残高」が、この開始残高を含んで求められているので、設定が残っているうちは取り消せない。
+        if (await db.AllowanceProvisions.AnyAsync(p => p.Status == AllowanceProvisionStatus.Active, ct))
         {
-            if (latest.AsOfDate >= balance.CutoverDate)
-            {
-                throw new DomainException($"{balance.CutoverDate:yyyy/MM/dd} 以降の月末（{latest.AsOfDate:yyyy/MM/dd}）に、貸倒引当金の設定があります。先にその設定を取り消してください。");
-            }
-
-            db.MarkModified(latest);
+            throw new DomainException("貸倒引当金の設定があるため、開始残高は取り消せません。先に設定を取り消してください。");
         }
 
+        // 同時に貸倒れの入金が登録されたら、保存させない（この開始残高の行バージョンを条件に入れる）。
+        await AllowanceBalance.GuardConcurrencyAsync(db, ct);
         if (await AllowanceBalance.MinimumFromAsync(db, balance.CutoverDate, ct) - balance.Amount < 0)
         {
             // 開始残高を取り消すと、これ以降に登録された貸倒れの取崩しが、残高を超えてしまう。
