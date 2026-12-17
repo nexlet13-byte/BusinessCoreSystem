@@ -130,6 +130,8 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await page.Locator(".js-customer .js-lookup-code").FillAsync("c0002");
         await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
         await Assertions.Expect(page.Locator("#customerBalance")).Not.ToBeEmptyAsync();
+        // 入金の画面では、請求書を発行済みの得意先の取引状況に、請求書の内訳が出る。
+        await Assertions.Expect(page.Locator("#customerBalance [data-balance=breakdown]")).ToBeVisibleAsync();
 
         var rows = page.Locator("#receiptLines tbody tr");
         await rows.First.Locator(".js-amount").FillAsync("1000");

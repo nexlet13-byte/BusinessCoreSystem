@@ -1,4 +1,7 @@
 @model BusinessCore.Application.Billing.CustomerBalance
+@{
+    var detail = ViewData["Detail"] is true;
+}
 
 <div class="border rounded bg-body-tertiary px-3 py-2 small">
     <div class="text-muted">請求先：<span class="font-monospace">@Model.BillingCode</span> @Model.BillingName（@Model.ScheduleLabel）</div>
@@ -14,4 +17,36 @@
         <span>未請求の売上（税込） <strong>@Model.UnbilledSales.ToString("N0")</strong> 円</span>
         <span>次の締日 <strong>@(Model.NextClosingDate?.ToString("yyyy/MM/dd") ?? "都度")</strong></span>
     </div>
+    @if (detail && Model.LastInvoice is { } invoice)
+    {
+        @* 入金の画面だけ、直近の請求書の内訳を出す（請求額がどう決まったかが分かる）。 *@
+        <div class="mt-2" data-balance="breakdown">
+            <div>
+                直近の請求書
+                <a class="font-monospace" asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.Id">@invoice.InvoiceNumber</a>
+                @if (Model.IsOverdue)
+                {
+                    <span class="badge text-bg-danger">入金予定日を過ぎています</span>
+                }
+            </div>
+            <table class="table table-sm table-borderless w-auto mb-0 text-end">
+                <thead><tr class="text-muted"><th>前回請求額</th><th>入金額</th><th>繰越額</th><th>今回売上（税抜）</th><th>消費税</th><th>今回請求額</th><th>入金予定日</th></tr></thead>
+                <tbody>
+                    <tr>
+                        <td>@invoice.PreviousAmount.ToString("N0")</td>
+                        <td>@invoice.ReceiptAmount.ToString("N0")</td>
+                        <td>@invoice.CarriedOver.ToString("N0")</td>
+                        <td>@invoice.SalesAmount.ToString("N0")</td>
+                        <td>@invoice.TaxAmount.ToString("N0")</td>
+                        <td class="fw-bold">@invoice.BilledAmount.ToString("N0")</td>
+                        <td>@(Model.LastDueDate?.ToString("yyyy/MM/dd"))</td>
+                    </tr>
+                </tbody>
+            </table>
+            @if (Model.NextDueDate is { } nextDue)
+            {
+                <div class="text-muted">次の締め（@Model.NextClosingDate?.ToString("yyyy/MM/dd")）の入金予定日は @nextDue.ToString("yyyy/MM/dd") の見込みです。</div>
+            }
+        </div>
+    }
 </div>

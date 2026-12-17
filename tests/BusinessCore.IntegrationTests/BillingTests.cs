@@ -171,6 +171,29 @@ public class BillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(
         Assert.Contains("data-balance=\"receivable\">461<", status, StringComparison.Ordinal);
         Assert.Contains("data-balance=\"unpaid\">346<", status, StringComparison.Ordinal);
         Assert.Contains("2027/01/20", status, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-balance=\"breakdown\"", status, StringComparison.Ordinal); // 内訳は入金の画面（detail）だけ
+
+        // 入金の画面では、請求書の内訳（前回請求額 − 入金額 ＝ 繰越額、売上、消費税、請求額）と、次の入金予定日の見込みも出る。
+        var detail = WebUtility.HtmlDecode(await client.GetStringAsync($"/Lookup/Balance?customerId={customer.Id}&detail=true"));
+        Assert.Contains("data-balance=\"breakdown\"", detail, StringComparison.Ordinal);
+        Assert.Contains(first.InvoiceNumber, detail, StringComparison.Ordinal);
+        Assert.Contains("<td>315</td>", detail, StringComparison.Ordinal);
+        Assert.Contains("<td>31</td>", detail, StringComparison.Ordinal);
+        Assert.Contains("<td class=\"fw-bold\">346</td>", detail, StringComparison.Ordinal);
+        Assert.Contains("<td>2027/03/01</td>", detail, StringComparison.Ordinal);
+        Assert.Contains("の入金予定日は", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("入金予定日を過ぎています", detail, StringComparison.Ordinal);
+
+        // 入金予定日を過ぎても未回収が残っていれば、印を出す。
+        await DbAsync(db => db.Database.ExecuteSqlRawAsync("UPDATE [Invoices] SET [DueDate] = '2020-01-31' WHERE [Id] = {0}", first.Id));
+        var overdue = await client.GetStringAsync($"/Lookup/Balance?customerId={customer.Id}&detail=true");
+        Assert.Contains("入金予定日を過ぎています", WebUtility.HtmlDecode(overdue), StringComparison.Ordinal);
+        await DbAsync(db => db.Database.ExecuteSqlRawAsync("UPDATE [Invoices] SET [DueDate] = '2027-03-01' WHERE [Id] = {0}", first.Id));
+
+        // 請求書のない得意先は、内訳を出さない。
+        var none = await CustomerAsync(new Customer { Code = "T-BILL0", Name = "請求書なし", ClosingDayValues = [20] });
+        var empty = await client.GetStringAsync($"/Lookup/Balance?customerId={none.Id}&detail=true");
+        Assert.DoesNotContain("data-balance=\"breakdown\"", empty, StringComparison.Ordinal);
 
         // 入金して次の締め。振込手数料も売掛金から消す。
         var transfer = await CategoryAsync("01");
