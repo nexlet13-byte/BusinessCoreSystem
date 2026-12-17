@@ -19,6 +19,42 @@
     貸倒引当金の残高との差額を、不足なら繰入、多すぎれば戻入の仕訳にします（差額補充法）。取り消せるのは、最後の設定だけです。
 </p>
 
+@{
+    var openings = (IReadOnlyList<AllowanceOpeningItem>)ViewBag.Openings;
+    var activeOpening = openings.FirstOrDefault(o => o.Status == OpeningBalanceStatus.Active);
+}
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <strong>開始残高</strong>
+                @if (activeOpening is not null)
+                {
+                    <span class="ms-2">@activeOpening.CutoverDate.ToString("yyyy/MM/dd") 切替　貸倒引当金 @activeOpening.Amount.ToString("N0") 円</span>
+                    <span class="font-monospace small text-muted ms-2">@activeOpening.JournalNumber</span>
+                }
+                else
+                {
+                    <span class="text-muted ms-2">前のシステムから引き継ぐ貸倒引当金の残高は、登録されていません（0円として扱います）。</span>
+                }
+            </div>
+            <div>
+                @if (activeOpening is not null && canCancel)
+                {
+                    <form asp-action="CancelOpening" asp-route-id="@activeOpening.Id" method="post" class="m-0">
+                        <input type="hidden" name="rowVersion" value="@activeOpening.RowVersion" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="貸倒引当金の開始残高を取り消します。よろしいですか？">開始残高を取消</button>
+                    </form>
+                }
+                else if (activeOpening is null && canEdit)
+                {
+                    <a class="btn btn-sm btn-outline-primary" asp-action="Opening">開始残高を登録</a>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="table-responsive">
     <table class="table table-hover table-sm align-middle">
         <thead class="table-light">

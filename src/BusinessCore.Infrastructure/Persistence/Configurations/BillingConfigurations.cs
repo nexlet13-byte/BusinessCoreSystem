@@ -168,6 +168,30 @@ internal sealed class AllowanceProvisionConfiguration : IEntityTypeConfiguration
     }
 }
 
+/// <summary>貸倒引当金の開始残高のテーブル定義。</summary>
+internal sealed class AllowanceOpeningBalanceConfiguration : IEntityTypeConfiguration<AllowanceOpeningBalance>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<AllowanceOpeningBalance> builder)
+    {
+        builder.ToTable("AllowanceOpeningBalances", t => t.HasComment("貸倒引当金の開始残高（前のシステムから引き継ぐ残高。会社全体で1つ）"));
+        builder.ConfigureAudit();
+
+        // 有効な開始残高は1件だけ（取り消したものは除く）。
+        builder.HasIndex(b => b.Status).IsUnique().HasFilter("[Status] = 1").HasDatabaseName("IX_AllowanceOpeningBalances_Active");
+        builder.Property(b => b.CutoverDate).HasComment("切替日（月末）");
+        builder.Property(b => b.Amount).HasPrecision(18, 0).HasComment("引き継ぐ貸倒引当金の残高");
+        builder.Property(b => b.Status).HasComment("状態（1=有効、9=取消）");
+        builder.Property(b => b.JournalEntryId).HasComment("開始残高の仕訳");
+        builder.Property(b => b.CancelJournalEntryId).HasComment("取消の赤仕訳");
+
+        builder.HasOne(b => b.JournalEntry).WithOne().HasForeignKey<AllowanceOpeningBalance>(b => b.JournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(b => b.CancelJournalEntry).WithOne().HasForeignKey<AllowanceOpeningBalance>(b => b.CancelJournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 /// <summary>請求書の税率ごとの消費税のテーブル定義。</summary>
 internal sealed class InvoiceTaxConfiguration : IEntityTypeConfiguration<InvoiceTax>
 {

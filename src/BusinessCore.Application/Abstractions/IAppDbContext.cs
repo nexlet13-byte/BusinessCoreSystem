@@ -49,6 +49,9 @@ public interface IAppDbContext
     /// <summary>貸倒引当金の設定。</summary>
     DbSet<AllowanceProvision> AllowanceProvisions { get; }
 
+    /// <summary>貸倒引当金の開始残高。</summary>
+    DbSet<AllowanceOpeningBalance> AllowanceOpeningBalances { get; }
+
     /// <summary>電子印の画像。</summary>
     DbSet<SealImage> SealImages { get; }
 
