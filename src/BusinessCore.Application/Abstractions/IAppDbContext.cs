@@ -55,6 +55,12 @@ public interface IAppDbContext
     /// <summary>納入先。</summary>
     DbSet<DeliveryDestination> DeliveryDestinations { get; }
 
+    /// <summary>銀行（支店）マスタ。</summary>
+    DbSet<BankBranch> BankBranches { get; }
+
+    /// <summary>自社の銀行口座マスタ。</summary>
+    DbSet<BankAccount> BankAccounts { get; }
+
     /// <summary>部署。</summary>
     DbSet<Department> Departments { get; }
 

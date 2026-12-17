@@ -58,6 +58,12 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
     public DbSet<DeliveryDestination> DeliveryDestinations => Set<DeliveryDestination>();
 
     /// <inheritdoc/>
+    public DbSet<BankBranch> BankBranches => Set<BankBranch>();
+
+    /// <inheritdoc/>
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+
+    /// <inheritdoc/>
     public DbSet<Department> Departments => Set<Department>();
 
     /// <inheritdoc/>

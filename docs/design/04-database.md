@@ -12,6 +12,7 @@ erDiagram
     Customers ||--o{ DeliveryDestinations : "納入先を持つ"
     Customers ||--o{ SalesOrders : "受注する"
     DeliveryDestinations |o--o{ SalesOrders : "納入先"
+    BankBranches ||--o{ BankAccounts : "口座を持つ"
     Departments |o--o{ Employees : "所属"
     Departments ||--o{ DepartmentAccessRules : "部署の標準の権限"
     Employees ||--o{ EmployeeAccessRules : "社員ごとの上書き"
@@ -195,6 +196,35 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 
 一意制約：(CustomerId, Code)
 
+### 銀行・口座
+
+#### BankBranches（銀行（支店）マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| BankCode | nvarchar(4) |  |  | 銀行コード（数字4桁） |
+| BankName | nvarchar(50) |  |  | 銀行名 |
+| BranchCode | nvarchar(3) |  |  | 支店コード（数字3桁） |
+| BranchName | nvarchar(50) |  |  | 支店名 |
+| IsActive | bit |  |  | 有効（false は新しい口座で選べない） |
+
+一意制約：(BankCode, BranchCode)。1支店1行（全国銀行協会のデータと同じ形）。
+
+#### BankAccounts（自社の銀行口座マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | 口座コード（社内での呼び名） |
+| BankBranchId | int |  | FK → BankBranches | 銀行（支店） |
+| DepositType | int |  |  | 預金の種別（1=普通、2=当座） |
+| AccountNumber | nvarchar(7) |  |  | 口座番号（数字7桁以内） |
+| HolderName | nvarchar(50) |  |  | 口座名義 |
+| IsActive | bit |  |  | 有効（false は新しい入金で選べない） |
+
+一意制約：(Code)、(BankBranchId, DepositType, AccountNumber)
+
 ### 商品
 
 #### Products（商品マスタ）
@@ -217,7 +247,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
 | DepartmentId | int |  | FK → Departments | 部署 |
-| Feature | int |  |  | 機能（1=得意先・納入先、2=商品、3=単位・区分、4=部署・社員、5=休日、6=会社、7=受注、8=出荷・売上、9=請求、10=入金、11=仕訳・元帳、12=勘定科目、13=権限設定） |
+| Feature | int |  |  | 機能（1=得意先・納入先、2=商品、3=単位・区分、4=部署・社員、5=休日、6=会社、7=受注、8=出荷・売上、9=請求、10=入金・銀行・口座、11=仕訳・元帳、12=勘定科目、13=権限設定） |
 | CanView | bit |  |  | 照会できる |
 | CanEdit | bit |  |  | 登録・変更できる |
 | CanCancel | bit |  |  | 取消（無効・削除・赤伝）できる |

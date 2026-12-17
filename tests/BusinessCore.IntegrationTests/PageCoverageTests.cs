@@ -53,6 +53,8 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
         var categoryId = await DbAsync(db => db.LineCategories.Select(d => d.Id).FirstAsync());
         var holidayId = await DbAsync(db => db.Holidays.Select(d => d.Id).FirstAsync());
         var productId = await DbAsync(db => db.Products.Select(d => d.Id).FirstAsync());
+        var branchId = await DbAsync(db => db.BankBranches.Select(b => b.Id).FirstAsync());
+        var accountId = await DbAsync(db => db.BankAccounts.Select(a => a.Id).FirstAsync());
 
         foreach (var url in new[]
         {
@@ -66,6 +68,8 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
             "/Units", "/Units?includeInactive=true", "/Units/Create", $"/Units/Edit/{unitId}",
             "/LineCategories", "/LineCategories/Create", $"/LineCategories/Edit/{categoryId}",
             "/Holidays", "/Holidays?year=2027", "/Holidays/Create", $"/Holidays/Edit/{holidayId}",
+            "/BankBranches", "/BankBranches?keyword=%E4%B8%89%E8%8F%B1&includeInactive=true", "/BankBranches/Create", $"/BankBranches/Edit/{branchId}",
+            "/BankAccounts", "/BankAccounts?keyword=B01&includeInactive=true", "/BankAccounts/Create", $"/BankAccounts/Edit/{accountId}",
             "/Accounts", "/Company/Edit", "/MySeal",
             "/Permissions", "/Account/AccessDenied", "/Account/Login",
         })
@@ -154,7 +158,7 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
         foreach (var url in new[]
         {
             "/Customers/Edit/999999", "/Products/Edit/999999", "/DeliveryDestinations/Edit/999999", "/Employees/Edit/999999",
-            "/Departments/Edit/999999", "/Units/Edit/999999", "/LineCategories/Edit/999999", "/Holidays/Edit/999999",
+            "/Departments/Edit/999999", "/BankBranches/Edit/999999", "/BankAccounts/Edit/999999", "/Units/Edit/999999", "/LineCategories/Edit/999999", "/Holidays/Edit/999999",
             "/SalesOrders/Details/999999", "/SalesSlips/Details/999999", "/Invoices/Details/999999", "/Receipts/Details/999999",
             "/Permissions/Department/999999", "/Permissions/Employee/999999", "/Seals/Image/999999",
         })

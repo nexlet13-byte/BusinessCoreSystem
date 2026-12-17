@@ -427,6 +427,33 @@ public sealed partial class DataSeeder(
 
         await db.SaveChangesAsync(ct);
         await SeedSampleProductUnitsAsync(ct);
+        await SeedSampleBanksAsync(ct);
+    }
+
+    /// <summary>サンプルの銀行（支店）と、自社の口座（普通・当座）を登録する。口座番号は架空。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    private async Task SeedSampleBanksAsync(CancellationToken ct)
+    {
+        if (await db.BankBranches.AnyAsync(ct))
+        {
+            return;
+        }
+
+        var branches = new[]
+        {
+            new BankBranch { BankCode = "0001", BankName = "みずほ銀行", BranchCode = "001", BranchName = "東京営業部" },
+            new BankBranch { BankCode = "0005", BankName = "三菱UFJ銀行", BranchCode = "001", BranchName = "本店" },
+            new BankBranch { BankCode = "0005", BankName = "三菱UFJ銀行", BranchCode = "310", BranchName = "新宿支店" },
+            new BankBranch { BankCode = "0009", BankName = "三井住友銀行", BranchCode = "001", BranchName = "東京営業部" },
+        };
+        db.BankBranches.AddRange(branches);
+        await db.SaveChangesAsync(ct);
+
+        db.BankAccounts.AddRange(
+            new BankAccount { Code = "B01", BankBranchId = branches[2].Id, DepositType = DepositType.Ordinary, AccountNumber = "1234567", HolderName = "株式会社サンプル商事" },
+            new BankAccount { Code = "B02", BankBranchId = branches[3].Id, DepositType = DepositType.Current, AccountNumber = "7654321", HolderName = "株式会社サンプル商事" });
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>ケース売りのデモ。まだ販売単位を登録していない商品に、ケースを足す。</summary>
