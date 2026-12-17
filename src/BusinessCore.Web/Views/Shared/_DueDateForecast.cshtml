@@ -1,0 +1,14 @@
+@model BusinessCore.Application.Billing.DueDateForecast
+
+@* 入力中の伝票の入金予定日の見込み。請求日は確定していないので、見込みとして出す。 *@
+@if (Model.DueDate is { } due)
+{
+    <div class="small" data-due-forecast="date">
+        入金予定日（見込み） <strong>@due.ToString("yyyy/MM/dd")</strong>
+        <span class="text-muted">（請求日 @Model.BillingDate?.ToString("yyyy/MM/dd")、締日 @Model.ClosingDate?.ToString("yyyy/MM/dd")）</span>
+    </div>
+}
+@if (Model.Message is { } message)
+{
+    <div class="small text-muted" data-due-forecast="message">@message</div>
+}

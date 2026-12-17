@@ -19,7 +19,9 @@ namespace BusinessCore.Application.Sales;
 /// <param name="db">データベース。</param>
 /// <param name="timeProvider">現在時刻の提供元。</param>
 /// <param name="journals">仕訳の照会。</param>
-public sealed class SalesSlipQueryService(IAppDbContext db, TimeProvider timeProvider, JournalService journals)
+/// <param name="dueEstimator">入金予定日の見込み。</param>
+public sealed class SalesSlipQueryService(
+    IAppDbContext db, TimeProvider timeProvider, JournalService journals, PaymentDueEstimator dueEstimator)
 {
     /// <summary>出荷・売上伝票を検索する。</summary>
     /// <param name="search">検索条件。</param>
@@ -119,12 +121,35 @@ public sealed class SalesSlipQueryService(IAppDbContext db, TimeProvider timePro
         var correctionOf = await ReferenceAsync(s => s.Id == slip.CorrectionOfId, ct);
         var correctedBy = await ReferenceAsync(s => s.CorrectionOfId == slip.Id, ct);
 
+        // 入金予定日：請求書を発行済みなら確定した日付、未請求の計上済みなら見込み（赤伝・取消済み・未計上は出さない）。
+        DateOnly? dueDate = null;
+        var confirmed = false;
+        string? invoiceNumber = null;
+        string? dueNote = null;
+        if (slip.InvoiceId is { } invoiceId)
+        {
+            var invoice = await db.Invoices.AsNoTracking().Where(i => i.Id == invoiceId).Select(i => new { i.InvoiceNumber, i.DueDate }).FirstOrDefaultAsync(ct);
+            (dueDate, confirmed, invoiceNumber) = (invoice?.DueDate, invoice is not null, invoice?.InvoiceNumber);
+        }
+        else if (slip.Status == SalesSlipStatus.AwaitingAcceptance)
+        {
+            dueNote = "検収を登録して売上を計上すると決まります。";
+        }
+        else if (slip is { Status: SalesSlipStatus.Posted, IsReversal: false, BillingDate: { } billingDate })
+        {
+            dueDate = (await dueEstimator.ForBillingDateAsync(slip.BillingCustomerId, billingDate, ct))?.DueDate;
+        }
+
         return new SalesSlipDetail(
             slip, slip.SalesOrderId, orderNumber, customer.Code, customer.Name, billingName, staffName, departmentName,
             codes, reversalOf, reversedBy, journal, Convert.ToBase64String(slip.RowVersion))
         {
             CorrectionOf = correctionOf,
             CorrectedBy = correctedBy,
+            DueDate = dueDate,
+            DueDateIsConfirmed = confirmed,
+            InvoiceNumber = invoiceNumber,
+            DueDateNote = dueNote,
         };
     }
 

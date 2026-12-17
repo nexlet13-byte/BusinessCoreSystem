@@ -53,6 +53,33 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 直接売上で得意先と日付を入れると入金予定日の見込みが出て_日付を変えると変わる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Direct");
+        var forecast = page.Locator("#dueDateForecast [data-due-forecast=date]");
+        await Assertions.Expect(forecast).ToHaveCountAsync(0);
+
+        // 得意先を選び、売上日を入れると、見込みが出る。
+        await Customer(page).FillAsync("C0002");
+        await Customer(page).PressAsync("Tab");
+        await page.Locator("[name=SalesDate]").FillAsync("2031-01-10");
+        await page.Locator("[name=SalesDate]").PressAsync("Tab");
+        await Assertions.Expect(forecast).ToBeVisibleAsync();
+        var first = await forecast.InnerTextAsync();
+
+        // 請求日を後の月にすると、見込みも変わる。
+        await page.Locator("[name=BillingDate]").FillAsync("2031-04-10");
+        await page.Locator("[name=BillingDate]").PressAsync("Tab");
+        await Assertions.Expect(forecast).Not.ToHaveTextAsync(first);
+
+        // 得意先を消すと、見込みも消える。
+        await Customer(page).FillAsync(string.Empty);
+        await Customer(page).PressAsync("Tab");
+        await Assertions.Expect(forecast).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task 返品の行の商品検索は無効な商品も対象にする()
     {
         var page = await app.OpenAsAsync();

@@ -93,6 +93,26 @@
                     <span class="text-muted">未請求</span>
                 }
             </dd>
+            @if (Model.DueDate is { } dueDate)
+            {
+                <dt class="col-sm-2">入金予定日</dt>
+                <dd class="col-sm-4" data-due-date="@(Model.DueDateIsConfirmed ? "confirmed" : "forecast")">
+                    @dueDate.ToString("yyyy/MM/dd")
+                    @if (Model.DueDateIsConfirmed)
+                    {
+                        <div class="small text-muted">請求書 <a asp-controller="Invoices" asp-action="Details" asp-route-id="@slip.InvoiceId">@Model.InvoiceNumber</a> で確定</div>
+                    }
+                    else
+                    {
+                        <div class="small text-muted">見込み（請求書を発行すると確定します）</div>
+                    }
+                </dd>
+            }
+            else if (Model.DueDateNote is { } dueNote)
+            {
+                <dt class="col-sm-2">入金予定日</dt>
+                <dd class="col-sm-4 text-muted">@dueNote</dd>
+            }
             <dt class="col-sm-2">備考</dt>
             <dd class="col-sm-4 mb-0">@slip.Note</dd>
         </dl>

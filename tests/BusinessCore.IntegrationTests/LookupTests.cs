@@ -130,7 +130,7 @@ public class LookupTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
 
         foreach (var url in new[]
         {
-            "/Lookup/Search?type=Customer", "/Lookup/ByCode?type=Customer&code=1", "/Lookup/Balance?customerId=1",
+            "/Lookup/Search?type=Customer", "/Lookup/ByCode?type=Customer&code=1", "/Lookup/Balance?customerId=1", "/Lookup/DueDate?customerId=1",
             "/Lookup/ConvertedPrice?price=1&conversion=1&newConversion=2",
         })
         {
