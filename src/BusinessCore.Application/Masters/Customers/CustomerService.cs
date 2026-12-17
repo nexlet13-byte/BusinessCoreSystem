@@ -106,7 +106,7 @@ public sealed class CustomerService(IAppDbContext db)
             join account in db.Accounts on line.AccountId equals account.Id
             where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == id
             select line.Debit - line.Credit).SumAsync(ct);
-        var unbilled = db.SalesSlips.Where(s => s.CustomerId == id && s.InvoiceId == null && s.Status != SalesSlipStatus.Cancelled);
+        var unbilled = db.SalesSlips.Where(s => s.CustomerId == id && s.InvoiceId == null && !s.IsCashSale && s.Status != SalesSlipStatus.Cancelled);
 
         return new BillingChangeImpact(
             customer.BillingCustomerId, receivable,
@@ -133,6 +133,7 @@ public sealed class CustomerService(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(input);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: null, ct);
         await EnsureBillingCustomerAsync(input.BillingCustomerId, new Customer(), ct);
+        await EnsureSettlementAsync(input, new Customer(), ct);
         await EnsureStaffAsync(input.StaffEmployeeId, new Customer(), ct);
 
         var customer = new Customer();
@@ -154,6 +155,7 @@ public sealed class CustomerService(IAppDbContext db)
             ?? throw NotFoundException.For<Customer>(id);
         await EnsureCodeIsUniqueAsync(input.Code, excludeId: id, ct);
         await EnsureBillingCustomerAsync(input.BillingCustomerId, customer, ct);
+        await EnsureSettlementAsync(input, customer, ct);
         await EnsureStaffAsync(input.StaffEmployeeId, customer, ct);
 
         input.ApplyTo(customer);
@@ -195,6 +197,11 @@ public sealed class CustomerService(IAppDbContext db)
             throw new DomainException("選択した請求先は使えません。");
         }
 
+        if (billing.SettlementType == SettlementType.Cash)
+        {
+            throw new DomainException($"「{billing.Name}」は現金の得意先なので、請求先にできません。");
+        }
+
         if (billing.BillingCustomerId is not null)
         {
             throw new DomainException($"「{billing.Name}」には別の請求先があるため、請求先にできません。");
@@ -203,6 +210,45 @@ public sealed class CustomerService(IAppDbContext db)
         if (customer.Id != 0 && await db.Customers.AnyAsync(c => c.BillingCustomerId == customer.Id, ct))
         {
             throw new DomainException("この得意先はほかの得意先の請求先になっているため、請求先を指定できません。");
+        }
+    }
+
+    /// <summary>
+    /// 現金の得意先のルールを確かめる。請求書を作らないので、請求先は付けられず、ほかの得意先の請求先にもできない。
+    /// 掛けから現金に変えるのは、売掛金の残高と、請求前の売上・入金がないときだけ（請求書で請求するものが残らないように）。
+    /// </summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="customer">対象の得意先（登録前は新しい得意先）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    private async Task EnsureSettlementAsync(CustomerInput input, Customer customer, CancellationToken ct)
+    {
+        if (input.SettlementType != SettlementType.Cash)
+        {
+            return;
+        }
+
+        if (input.BillingCustomerId is not null)
+        {
+            throw new DomainException("現金の得意先には、請求先を指定できません。");
+        }
+
+        if (customer.Id == 0 || customer.SettlementType == SettlementType.Cash)
+        {
+            return;
+        }
+
+        if (await db.Customers.AnyAsync(c => c.BillingCustomerId == customer.Id, ct))
+        {
+            throw new DomainException("この得意先はほかの得意先の請求先になっているため、現金の得意先にできません。");
+        }
+
+        var impact = await GetBillingChangeImpactAsync(customer.Id, ct);
+        var unbilledReceipts = await db.Receipts.AnyAsync(r => r.CustomerId == customer.Id && r.InvoiceId == null && r.SalesSlipId == null, ct);
+        if (impact is { Receivable: not 0 } || impact is { UnbilledSlipCount: > 0 } || unbilledReceipts)
+        {
+            throw new DomainException(
+                "請求前の売上・入金や売掛金の残高が残っているため、現金の得意先に変えられません。請求書を作り、入金を済ませてから変えてください。");
         }
     }
 

@@ -73,6 +73,11 @@ public sealed class ClosingService(
                 throw new DomainException("得意先コードは、開始が終了より後にならないように指定してください。");
             }
 
+            if (single && await db.Customers.AnyAsync(c => c.Code == from && c.SettlementType == SettlementType.Cash, ct))
+            {
+                throw new DomainException($"「{from}」は現金の得意先なので、請求書は作りません（売上と同時に現金の入金を登録します）。");
+            }
+
             throw new DomainException(single
                 ? $"請求先の得意先「{from}」はありません（請求先を持つ得意先は、請求先で締めます）。"
                 : "指定した範囲に、請求先の得意先はありません。");
@@ -299,7 +304,7 @@ public sealed class ClosingService(
                 .OrderBy(s => s.BillingDate).ThenBy(s => s.SlipNumber)
                 .ToListAsync(ct),
             await receipts
-                .Where(r => r.CustomerId == customerId && r.InvoiceId == null && r.ReceiptDate <= closingDate)
+                .Where(r => r.CustomerId == customerId && r.InvoiceId == null && r.SalesSlipId == null && r.ReceiptDate <= closingDate)
                 .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
                 .ToListAsync(ct));
 

@@ -3,6 +3,7 @@ using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ public class BillingServiceTests(BusinessCoreWebFactory factory) : IntegrationTe
         {
             var closing = sp.GetRequiredService<ClosingService>();
             var db = sp.GetRequiredService<BusinessCoreDbContext>();
-            var codes = await db.Customers.Where(c => c.BillingCustomerId == null).Select(c => c.Code).ToListAsync();
+            var codes = await db.Customers.Where(c => c.BillingCustomerId == null && c.SettlementType == SettlementType.Credit).Select(c => c.Code).ToListAsync();
 
             // 全員の対象を、日ごとに洗い出す（締日でない日・対象のない日は出てこない）。
             var start = DateOnly.FromDateTime(DateTime.Today).AddDays(-150);

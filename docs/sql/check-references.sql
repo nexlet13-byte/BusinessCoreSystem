@@ -122,6 +122,10 @@ SELECT N'Receipts' AS TableName, N'ReversalOfId' AS ColumnName, N'Receipts' AS R
 FROM [Receipts] AS x
 WHERE x.[ReversalOfId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Receipts] AS r WHERE r.[Id] = x.[ReversalOfId])
 UNION ALL
+SELECT N'Receipts' AS TableName, N'SalesSlipId' AS ColumnName, N'SalesSlips' AS ReferencedTable, x.[Id], x.[SalesSlipId] AS MissingValue
+FROM [Receipts] AS x
+WHERE x.[SalesSlipId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesSlips] AS r WHERE r.[Id] = x.[SalesSlipId])
+UNION ALL
 SELECT N'SalesOrderLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
 FROM [SalesOrderLines] AS x
 WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])

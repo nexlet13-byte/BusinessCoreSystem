@@ -135,6 +135,10 @@ public sealed class SalesSlipQueryService(
         {
             dueNote = "検収を登録して売上を計上すると決まります。";
         }
+        else if (slip.IsCashSale)
+        {
+            dueNote = "現金売りです（売上と同時に入金しています）。";
+        }
         else if (slip is { Status: SalesSlipStatus.Posted, IsReversal: false, BillingDate: { } billingDate })
         {
             dueDate = (await dueEstimator.ForBillingDateAsync(slip.BillingCustomerId, billingDate, ct))?.DueDate;

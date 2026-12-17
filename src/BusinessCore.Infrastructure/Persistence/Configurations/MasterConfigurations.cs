@@ -27,6 +27,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.PostalCode).HasMaxLength(8);
         builder.Property(c => c.Address).HasMaxLength(200);
         builder.Property(c => c.Phone).HasMaxLength(20);
+        builder.Property(c => c.SettlementType).HasDefaultValue(SettlementType.Credit).ValueGeneratedNever().HasComment("取引区分（1=掛け、2=現金）");
         builder.Property(c => c.ClosingType).HasComment("締め方（1=日付締め、2=都度締め）");
         builder.Property(c => c.ClosingDayValues).HasMaxLength(50).HasComment("締日の一覧（1-28、99=末日）");
         builder.Property(c => c.PaymentTerm).HasComment("入金予定の決め方（1=月と日、2=締日からの日数）");

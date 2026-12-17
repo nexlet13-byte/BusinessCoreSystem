@@ -14,14 +14,14 @@ namespace BusinessCore.Application.Billing;
 /// </summary>
 internal static class BillingCustomers
 {
-    /// <summary>請求先として扱う得意先の問い合わせを作る。</summary>
+    /// <summary>請求先として扱う得意先の問い合わせを作る。現金の得意先は、請求書を作らないので含めない。</summary>
     /// <param name="db">データベース。</param>
     /// <returns>得意先の問い合わせ。</returns>
     public static IQueryable<Customer> Query(IAppDbContext db)
-        => db.Customers.Where(c => c.BillingCustomerId == null
+        => db.Customers.Where(c => c.SettlementType == SettlementType.Credit).Where(c => c.BillingCustomerId == null
             || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.BillingDate != null
                 && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed))
-            || db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null)
+            || db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null && r.SalesSlipId == null)
             // まだ締めに使っていない開始残高（月末残高が0でも、請求残高は最初の締めに必要）。
             || (db.OpeningBalances.Any(o => o.CustomerId == c.Id && o.Status == OpeningBalanceStatus.Active)
                 && !db.Invoices.Any(i => i.CustomerId == c.Id && i.Status == InvoiceStatus.Issued))

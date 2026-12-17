@@ -77,9 +77,9 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             .Where(i => i.CustomerId == id && i.Status == InvoiceStatus.Issued)
             .OrderByDescending(i => i.ClosingDate).ThenByDescending(i => i.InvoiceNumber)
             .FirstOrDefaultAsync(ct);
-        var received = await db.Receipts.Where(r => r.CustomerId == id && r.InvoiceId == null).SumAsync(r => r.Total, ct);
+        var received = await db.Receipts.Where(r => r.CustomerId == id && r.InvoiceId == null && r.SalesSlipId == null).SumAsync(r => r.Total, ct);
         var unbilled = await db.SalesSlips
-            .Where(s => s.BillingCustomerId == id && s.InvoiceId == null && s.SalesDate != null)
+            .Where(s => s.BillingCustomerId == id && s.InvoiceId == null && !s.IsCashSale && s.SalesDate != null)
             .SumAsync(s => s.AmountExcludingTax + s.TaxAmount, ct);
 
         // まだ締めていなければ、開始残高の請求残高を、直近の請求額として扱う。

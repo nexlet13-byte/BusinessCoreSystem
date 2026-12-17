@@ -57,7 +57,7 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
         {
             // 都度締めの請求日は、伝票の請求日・前回の請求日・まだ請求書に載せていない入金日の遅い日（締め方は ClosingService と同じ）。
             var lastReceiptDate = await db.Receipts.AsNoTracking()
-                .Where(r => r.CustomerId == billingCustomerId && r.InvoiceId == null)
+                .Where(r => r.CustomerId == billingCustomerId && r.InvoiceId == null && r.SalesSlipId == null)
                 .Select(r => (DateOnly?)r.ReceiptDate)
                 .MaxAsync(ct);
             closing = new[] { billingDate, lastInvoiceDate ?? billingDate, lastReceiptDate ?? billingDate }.Max();
@@ -91,6 +91,11 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
             return null;
         }
 
+        if (customer.SettlementType == SettlementType.Cash)
+        {
+            return CashSale;
+        }
+
         return salesDate is not { } sales
             ? new DueDateForecast(null, null, null)
             : await ForBillingDateAsync(customer.BillingCustomerId ?? customer.Id, Later(billingDate, sales), ct);
@@ -112,6 +117,11 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
         if (customer is null)
         {
             return null;
+        }
+
+        if (customer.SettlementType == SettlementType.Cash)
+        {
+            return CashSale;
         }
 
         // 売上を計上する日の見込み。得意先自身に設定した計上基準で決まる（検収基準は検収を登録するまで決まらない）。
@@ -138,6 +148,9 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
             ? forecast with { Message = "検収が遅れると、日付が変わります。" }
             : forecast;
     }
+
+    /// <summary>現金の得意先の見込み（請求しないので、日付はなく、説明だけ出す）。</summary>
+    private static readonly DueDateForecast CashSale = new(null, null, null, "現金の得意先のため、売上と同時に入金されます（請求書は作りません）。");
 
     /// <summary>請求日（指定がなければ計上日）と計上日の、遅い方。</summary>
     /// <param name="billingDate">請求日の指定。</param>

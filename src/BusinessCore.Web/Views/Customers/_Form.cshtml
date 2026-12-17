@@ -59,6 +59,12 @@
 <fieldset class="mb-4">
     <legend class="h6 border-bottom pb-1">取引条件</legend>
     <div class="row g-3">
+        <div class="col-md-5">
+            <label asp-for="SettlementType" class="form-label"></label>
+            <select asp-for="SettlementType" asp-items="Html.GetEnumSelectList<SettlementType>()" class="form-select"></select>
+            <div class="form-text">現金は、売上を計上すると同時に現金の入金を自動で登録します。請求書は作らないので、請求先は指定できません。</div>
+        </div>
+        <div class="w-100 m-0"></div>
         <div class="col-md-7">
             <label asp-for="BillingCustomerId" class="form-label"></label>
             <div class="js-lookup js-billing" data-type="customer">

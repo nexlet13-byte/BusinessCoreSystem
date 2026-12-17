@@ -644,6 +644,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("SalesSlipId")
+                        .HasColumnType("int")
+                        .HasComment("現金売りの売上伝票（売上と同時に登録した入金。手で登録した入金は null）");
+
                     b.Property<decimal>("Total")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)")
@@ -670,6 +674,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReversalOfId")
                         .IsUnique()
                         .HasFilter("[ReversalOfId] IS NOT NULL");
+
+                    b.HasIndex("SalesSlipId");
 
                     b.HasIndex("CustomerId", "ReceiptDate");
 
@@ -1152,6 +1158,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int?>("SealLayout")
                         .HasColumnType("int")
                         .HasComment("帳票の印影（null=会社の設定）");
+
+                    b.Property<int>("SettlementType")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("取引区分（1=掛け、2=現金）");
 
                     b.Property<int?>("StaffEmployeeId")
                         .HasColumnType("int")
@@ -2115,7 +2126,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<DateOnly?>("BillingDate")
                         .HasColumnType("date")
-                        .HasComment("請求日（締めの対象を決める）");
+                        .HasComment("請求日（締めの対象を決める。現金売りは null）");
 
                     b.Property<int?>("CorrectionOfId")
                         .HasColumnType("int")
@@ -2159,6 +2170,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int?>("InvoiceId")
                         .HasColumnType("int")
                         .HasComment("請求した請求書（null=未請求）");
+
+                    b.Property<bool>("IsCashSale")
+                        .HasColumnType("bit")
+                        .HasComment("現金売り（現金の得意先の売上。請求日を付けず、売上と同時に現金の入金を登録する）");
 
                     b.Property<DateOnly>("IssueDate")
                         .HasColumnType("date")
@@ -2739,9 +2754,16 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BusinessCore.Domain.Billing.Receipt", "ReversalOfId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("BusinessCore.Domain.Sales.SalesSlip", "SalesSlip")
+                        .WithMany()
+                        .HasForeignKey("SalesSlipId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Invoice");
 
                     b.Navigation("JournalEntry");
+
+                    b.Navigation("SalesSlip");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.ReceiptLine", b =>

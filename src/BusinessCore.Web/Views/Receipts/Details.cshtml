@@ -69,7 +69,11 @@
     <partial name="_Journal" model="Model.Journal" />
 }
 
-@if (canEdit && !receipt.IsReversed && receipt.ReversalOfId is null)
+@if (receipt.SalesSlipId is not null)
+{
+    <p class="small text-muted">現金の得意先の売上と同時に登録した入金です。取り消すときは、売上伝票を赤伝で取り消すか、訂正してください。</p>
+}
+else if (canEdit && !receipt.IsReversed && receipt.ReversalOfId is null)
 {
     <div class="card mb-3">
         <div class="card-body">

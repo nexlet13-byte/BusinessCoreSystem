@@ -25,7 +25,8 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.SalesDate).HasComment("売上計上日（null=未計上）");
         builder.Property(s => s.IssueDate).HasComment("起票日");
         builder.Property(s => s.DeliveryDate).HasComment("納品日");
-        builder.Property(s => s.BillingDate).HasComment("請求日（締めの対象を決める）");
+        builder.Property(s => s.IsCashSale).HasComment("現金売り（現金の得意先の売上。請求日を付けず、売上と同時に現金の入金を登録する）");
+        builder.Property(s => s.BillingDate).HasComment("請求日（締めの対象を決める。現金売りは null）");
         builder.HasIndex(s => s.BillingDate);
         builder.Ignore(s => s.PlannedSalesDate);
         builder.Property(s => s.RecognitionBasis).HasComment("計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");

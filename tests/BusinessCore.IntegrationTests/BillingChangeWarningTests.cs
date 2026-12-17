@@ -20,7 +20,7 @@ public class BillingChangeWarningTests(BusinessCoreWebFactory factory) : IClassF
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
-        var withSlips = await db.SalesSlips.Where(s => s.InvoiceId == null && s.Status != SalesSlipStatus.Cancelled)
+        var withSlips = await db.SalesSlips.Where(s => s.InvoiceId == null && !s.IsCashSale && s.Status != SalesSlipStatus.Cancelled)
             .Select(s => s.CustomerId).FirstAsync();
         var fresh = new Customer { Code = "T-WARN", Name = "取引のない会社", ClosingDayValues = [20] };
         db.Customers.Add(fresh);

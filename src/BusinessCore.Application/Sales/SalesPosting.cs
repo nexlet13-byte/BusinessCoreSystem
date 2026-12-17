@@ -5,6 +5,7 @@ using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Accounting;
+using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -53,7 +54,75 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
         var accounts = await SalesAccountsAsync(ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
 
+        // 現金の得意先の売上は、請求せず、売上と同時に現金を受け取る。
+        var settlement = await db.Customers.AsNoTracking().Where(c => c.Id == slip.CustomerId).Select(c => c.SettlementType).SingleAsync(ct);
+        if (settlement == SettlementType.Cash)
+        {
+            slip.MarkCashSale();
+        }
+
         slip.Post(salesDate, posted => SalesJournal(posted, journalNumber, salesDate, accounts));
+        await AddCashReceiptAsync(slip, salesDate, ct);
+    }
+
+    /// <summary>
+    /// 現金売りの伝票なら、売上と同時に現金の入金を登録する（借方 現金／貸方 売掛金）。
+    /// 税込額が 0 以下の伝票（サンプルだけの伝票や、返品でマイナスになる伝票）は、入金を作らない。
+    /// </summary>
+    /// <param name="slip">計上した伝票。</param>
+    /// <param name="date">入金日（売上の計上日）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    internal async Task AddCashReceiptAsync(SalesSlip slip, DateOnly date, CancellationToken ct)
+    {
+        if (!slip.IsCashSale || slip.AmountIncludingTax <= 0)
+        {
+            return;
+        }
+
+        string[] codes = [SystemAccountCodes.Cash, SystemAccountCodes.AccountsReceivable];
+        var accounts = await db.Accounts.AsNoTracking().Where(a => codes.Contains(a.Code)).ToDictionaryAsync(a => a.Code, a => a.Id, ct);
+        var categoryName = await db.LineCategories.AsNoTracking()
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.Cash && c.IsActive)
+            .OrderBy(c => c.Code).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "現金";
+        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+        var receipt = Receipt.RegisterCashSale(
+            await numbers.NextAsync(DocumentType.Receipt, ct), slip, date, categoryName,
+            r => JournalEntry.Create(
+                journalNumber, date, $"入金 {r.ReceiptNumber}",
+                [
+                    JournalLine.OfDebit(accounts[SystemAccountCodes.Cash], r.Total),
+                    JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], r.Total, r.CustomerId),
+                ]));
+        db.Receipts.Add(receipt);
+    }
+
+    /// <summary>
+    /// 現金売りの伝票を赤伝で取り消す（または訂正する）とき、元の伝票の現金の入金も取り消す。
+    /// 現金売りでない伝票は何もしない。
+    /// </summary>
+    /// <param name="original">元の伝票。</param>
+    /// <param name="date">取消の日付（赤伝の日付）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    internal async Task ReverseCashReceiptAsync(SalesSlip original, DateOnly date, CancellationToken ct)
+    {
+        if (!original.IsCashSale)
+        {
+            return;
+        }
+
+        var receipt = await db.Receipts.Include(r => r.Lines).Include(r => r.JournalEntry!).ThenInclude(j => j.Lines)
+            .FirstOrDefaultAsync(r => r.SalesSlipId == original.Id && r.ReversalOfId == null && !r.IsReversed, ct);
+        if (receipt is null)
+        {
+            return;
+        }
+
+        var number = await numbers.NextAsync(DocumentType.Receipt, ct);
+        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+        db.Receipts.Add(receipt.Reverse(
+            number, date, j => j.Reverse(journalNumber, date, $"入金の取消 {number}（元 {receipt.ReceiptNumber}）")));
     }
 
     /// <summary>売上の仕訳で使う勘定科目の Id を読み込む。</summary>

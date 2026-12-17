@@ -84,6 +84,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                 new() { Code = "C0005", Name = "ひので珈琲店（架空）", NameKana = "ヒノデコーヒー", ClosingType = ClosingType.PerTransaction, ClosingDayValues = [], PaymentTerm = PaymentTermType.DaysAfterClosing, PaymentDaysAfter = 10 },
                 new() { Code = "C0006", Name = "つばき商事株式会社（架空）", NameKana = "ツバキショウジ", ClosingDayValues = [10, 20, ClosingDay.EndOfMonthValue] },
                 new() { Code = "C0007", Name = "かえで食堂（架空）", NameKana = "カエデショクドウ", TaxCalculationUnit = TaxCalculationUnit.Slip },
+                new() { Code = "C0008", Name = "みどり青果店（架空）", NameKana = "ミドリセイカテン", SettlementType = SettlementType.Cash },
             ];
             var existingCustomers = await db.Customers.Select(c => c.Code).ToListAsync(ct);
             db.Customers.AddRange(customers.Where(c => !existingCustomers.Contains(c.Code)));
@@ -176,6 +177,8 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         var wrong = await SellAsync("C0007", Day(lastMonth, 22), ct, ("P-3001", 10));
         await RunAsync<SalesSlipService, int>(s => s.ReverseAsync(wrong, Day(lastMonth, 23), string.Empty, ct));
         await SellAsync("C0007", Day(lastMonth, 23), ct, ("P-3001", 1), ("P-3002", 2));
+        // 現金の得意先（売上と同時に現金の入金が自動で登録され、請求書は作らない）。
+        await SellAsync("C0008", Day(lastMonth, 25), ct, ("P-1003", 3));
         await RunAsync<SalesSlipService, bool>(async s =>
         {
             await s.AcceptAsync(accepted, Day(lastMonth, 24), string.Empty, ct);
