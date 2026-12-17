@@ -14,11 +14,25 @@ public sealed class LookupController(
 {
     /// <summary>入力画面に出す、得意先の取引状況（HTML）。</summary>
     /// <param name="customerId">得意先の Id。</param>
+    /// <param name="detail">直近の請求書の内訳も出すか（入金の画面で使う）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>取引状況の部分ビュー。</returns>
     [HttpGet]
-    public async Task<IActionResult> Balance(int customerId, CancellationToken ct)
-        => !CanLookup(LookupType.Customer) ? Forbid() : await balances.GetAsync(customerId, ct) is { } balance ? PartialView("_CustomerBalance", balance) : NotFound();
+    public async Task<IActionResult> Balance(int customerId, bool detail, CancellationToken ct)
+    {
+        if (!CanLookup(LookupType.Customer))
+        {
+            return Forbid();
+        }
+
+        if (await balances.GetAsync(customerId, ct) is not { } balance)
+        {
+            return NotFound();
+        }
+
+        ViewData["Detail"] = detail;
+        return PartialView("_CustomerBalance", balance);
+    }
 
     /// <summary>換算数量を変えたときの単価（金額の計算はサーバーだけで行う）。</summary>
     /// <param name="price">いまの単価。</param>

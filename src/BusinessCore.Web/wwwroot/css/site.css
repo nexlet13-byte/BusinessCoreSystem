@@ -55,3 +55,11 @@ main {
 #confirmModalMessage {
   white-space: pre-line;
 }
+
+/* 入金の画面の、請求書の内訳。数字の列の間をあけて、読み間違いを防ぐ。 */
+.balance-breakdown th,
+.balance-breakdown td {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+  white-space: nowrap;
+}
