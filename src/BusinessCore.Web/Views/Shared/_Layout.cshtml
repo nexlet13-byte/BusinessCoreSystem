@@ -29,7 +29,7 @@
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("Holidays") @Active("Company") @Active("Permissions")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Holidays") @Active("Company") @Active("Permissions")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
                             <ul class="dropdown-menu">
                                 @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
                                 {
@@ -58,6 +58,11 @@
                                 @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="BankBranches" asp-action="Index">銀行（支店）</a></li>
+                                    <li><a class="dropdown-item" asp-controller="BankAccounts" asp-action="Index">銀行口座（自社）</a></li>
                                 }
                                 @if (Context.Can(PermissionFeature.Permissions, PermissionLevel.View))
                                 {

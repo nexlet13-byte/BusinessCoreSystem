@@ -62,7 +62,7 @@ public static class PermissionFeatures
         PermissionFeature.SalesOrders => "受注",
         PermissionFeature.SalesSlips => "出荷・売上",
         PermissionFeature.Invoices => "請求",
-        PermissionFeature.Receipts => "入金",
+        PermissionFeature.Receipts => "入金・銀行・口座",
         PermissionFeature.Ledgers => "仕訳・元帳・試算表",
         PermissionFeature.Accounts => "勘定科目",
         PermissionFeature.Permissions => "権限設定",

@@ -161,6 +161,40 @@ internal sealed class DeliveryDestinationConfiguration : IEntityTypeConfiguratio
     }
 }
 
+/// <summary>銀行（支店）マスタのテーブル定義。</summary>
+internal sealed class BankBranchConfiguration : IEntityTypeConfiguration<BankBranch>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<BankBranch> builder)
+    {
+        builder.ToTable("BankBranches", t => t.HasComment("銀行（支店）マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(b => new { b.BankCode, b.BranchCode }).IsUnique();
+        builder.Property(b => b.BankCode).HasMaxLength(BankBranch.BankCodeLength).IsRequired();
+        builder.Property(b => b.BankName).HasMaxLength(BankBranch.NameMaxLength).IsRequired();
+        builder.Property(b => b.BranchCode).HasMaxLength(BankBranch.BranchCodeLength).IsRequired();
+        builder.Property(b => b.BranchName).HasMaxLength(BankBranch.NameMaxLength).IsRequired();
+    }
+}
+
+/// <summary>自社の銀行口座マスタのテーブル定義。</summary>
+internal sealed class BankAccountConfiguration : IEntityTypeConfiguration<BankAccount>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<BankAccount> builder)
+    {
+        builder.ToTable("BankAccounts", t => t.HasComment("自社の銀行口座マスタ"));
+        builder.ConfigureAudit();
+        builder.HasIndex(a => a.Code).IsUnique();
+        builder.HasIndex(a => new { a.BankBranchId, a.DepositType, a.AccountNumber }).IsUnique();
+        builder.Property(a => a.Code).HasMaxLength(BankAccount.CodeMaxLength).IsRequired();
+        builder.Property(a => a.DepositType).HasComment("預金の種別（1=普通、2=当座）");
+        builder.Property(a => a.AccountNumber).HasMaxLength(BankAccount.AccountNumberMaxLength).IsRequired();
+        builder.Property(a => a.HolderName).HasMaxLength(BankAccount.HolderNameMaxLength).IsRequired();
+        builder.HasOne<BankBranch>().WithMany().HasForeignKey(a => a.BankBranchId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 /// <summary>明細の区分マスタのテーブル定義。</summary>
 internal sealed class LineCategoryConfiguration : IEntityTypeConfiguration<LineCategory>
 {

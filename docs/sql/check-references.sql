@@ -10,6 +10,10 @@ SELECT N'AllowanceProvisions' AS TableName, N'JournalEntryId' AS ColumnName, N'J
 FROM [AllowanceProvisions] AS x
 WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
 UNION ALL
+SELECT N'BankAccounts' AS TableName, N'BankBranchId' AS ColumnName, N'BankBranches' AS ReferencedTable, x.[Id], x.[BankBranchId] AS MissingValue
+FROM [BankAccounts] AS x
+WHERE x.[BankBranchId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [BankBranches] AS r WHERE r.[Id] = x.[BankBranchId])
+UNION ALL
 SELECT N'CompanyProfiles' AS TableName, N'SealImageId' AS ColumnName, N'SealImages' AS ReferencedTable, x.[Id], x.[SealImageId] AS MissingValue
 FROM [CompanyProfiles] AS x
 WHERE x.[SealImageId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SealImages] AS r WHERE r.[Id] = x.[SealImageId])

@@ -1,0 +1,50 @@
+@using BusinessCore.Application.Masters.BankAccounts
+@using BusinessCore.Domain.Masters
+@model BankAccountInput
+@{
+    var branches = (IReadOnlyList<BankBranchOption>)ViewBag.Branches;
+}
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <label asp-for="Code" class="form-label required"></label>
+        <input asp-for="Code" class="form-control font-monospace" />
+        <span asp-validation-for="Code" class="text-danger small"></span>
+    </div>
+    <div class="col-md-9">
+        <label asp-for="BankBranchId" class="form-label required"></label>
+        <select asp-for="BankBranchId" class="form-select">
+            <option value="">選択してください</option>
+            @foreach (var b in branches)
+            {
+                <option value="@b.Id" selected="@(Model.BankBranchId == b.Id)">@b.Label</option>
+            }
+        </select>
+        <span asp-validation-for="BankBranchId" class="text-danger small"></span>
+        <div class="form-text">銀行（支店）が見つからないときは、先に「銀行（支店）」に登録してください。</div>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="DepositType" class="form-label required"></label>
+        <select asp-for="DepositType" class="form-select">
+            <option value="">選択してください</option>
+            @foreach (var t in Enum.GetValues<DepositType>())
+            {
+                <option value="@((int)t)" selected="@(Model.DepositType == t)">@t.DisplayName()</option>
+            }
+        </select>
+        <span asp-validation-for="DepositType" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="AccountNumber" class="form-label required"></label>
+        <input asp-for="AccountNumber" class="form-control font-monospace" inputmode="numeric" maxlength="7" />
+        <span asp-validation-for="AccountNumber" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="HolderName" class="form-label required"></label>
+        <input asp-for="HolderName" class="form-control" />
+        <span asp-validation-for="HolderName" class="text-danger small"></span>
+    </div>
+</div>

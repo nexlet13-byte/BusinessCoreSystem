@@ -19,6 +19,8 @@
 | 休日 一覧／登録／編集（削除は一覧から） | `/Holidays` | 休日の権限（削除は取消） |
 | 会社マスタ | `/Company/Edit` | 会社の権限 |
 | 明細の区分 一覧／登録／編集 | `/LineCategories` | 単位・明細の区分の権限 |
+| 銀行（支店） 一覧／登録／編集 | `/BankBranches`、`/BankBranches/Create`、`/BankBranches/Edit/{id}` | 入金・銀行・口座の照会（登録は登録・変更、無効は取消） |
+| 銀行口座（自社） 一覧／登録／編集 | `/BankAccounts`、`/BankAccounts/Create`、`/BankAccounts/Edit/{id}` | 同上 |
 | 勘定科目 一覧 | `/Accounts` | 勘定科目の照会 |
 | 自分の担当者印 | `/MySeal`（右上の自分の名前から） | ログインしていれば誰でも |
 | 受注 一覧 | `/SalesOrders` | 受注の照会 |

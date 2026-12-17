@@ -1,0 +1,29 @@
+@model BusinessCore.Application.Masters.BankBranches.BankBranchInput
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <label asp-for="BankCode" class="form-label required"></label>
+        <input asp-for="BankCode" class="form-control font-monospace" inputmode="numeric" maxlength="4" readonly="@(ViewBag.Id != null)" />
+        <span asp-validation-for="BankCode" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="BankName" class="form-label required"></label>
+        <input asp-for="BankName" class="form-control" />
+        <span asp-validation-for="BankName" class="text-danger small"></span>
+        <div class="form-text">同じ銀行コードの支店は、銀行名がそろいます。</div>
+    </div>
+    <div class="w-100 m-0"></div>
+    <div class="col-md-3">
+        <label asp-for="BranchCode" class="form-label required"></label>
+        <input asp-for="BranchCode" class="form-control font-monospace" inputmode="numeric" maxlength="3" />
+        <span asp-validation-for="BranchCode" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="BranchName" class="form-label required"></label>
+        <input asp-for="BranchName" class="form-control" />
+        <span asp-validation-for="BranchName" class="text-danger small"></span>
+    </div>
+</div>

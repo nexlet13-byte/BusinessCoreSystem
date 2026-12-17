@@ -31,6 +31,12 @@ public sealed class ActivationService(IAppDbContext db)
             throw new DomainException("所属している有効な社員がいる部署は、無効にできません。社員の部署を変えるか、社員を無効にしてから、無効にしてください。");
         }
 
+        // 有効な口座が使っている支店は、無効にできない（口座の入金先の銀行が使えなくなるのを防ぐ）。
+        if (!active && item is BankBranch && await db.BankAccounts.AnyAsync(a => a.IsActive && a.BankBranchId == id, ct))
+        {
+            throw new DomainException("有効な口座がある銀行（支店）は、無効にできません。先に口座を無効にしてください。");
+        }
+
         item.IsActive = active;
         try
         {
