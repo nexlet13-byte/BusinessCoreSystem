@@ -76,8 +76,9 @@
    */
   function loadDueForecast() {
     var customerId = $(".js-customer .js-lookup-id").val() || $due.data("customerId");
-    var params = { customerId: customerId };
-    ["ShipmentDate", "DeliveryDate", "SalesDate", "BillingDate"].forEach(function (name) {
+    // 直接売上かどうか（出荷は計上基準で計上日が決まるので、サーバーで見込みの求め方を分ける）。
+    var params = { customerId: customerId, direct: $due.data("direct") === true };
+    ["ShipmentDate", "DeliveryDate", "IssueDate", "SalesDate", "BillingDate"].forEach(function (name) {
       var value = $("[name=" + name + "]").val();
       if (value) {
         params[name.charAt(0).toLowerCase() + name.slice(1)] = value;
@@ -98,7 +99,7 @@
     $(document).on("lookup:selected", ".js-customer", function () { loadDueForecast(); });
     $(document).on("lookup:cleared", ".js-customer", function () { loadDueForecast(); });
     // 日付を変えたら、見込みを求め直す。
-    $(document).on("change", "[name=ShipmentDate], [name=DeliveryDate], [name=SalesDate], [name=BillingDate]", loadDueForecast);
+    $(document).on("change", "[name=ShipmentDate], [name=DeliveryDate], [name=IssueDate], [name=SalesDate], [name=BillingDate]", loadDueForecast);
     // 画面を開いた時点で得意先が決まっている場合。
     loadDueForecast();
   }

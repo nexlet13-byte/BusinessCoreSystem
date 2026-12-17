@@ -182,7 +182,11 @@ public class BillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(
         Assert.Contains("<td class=\"fw-bold\">346</td>", detail, StringComparison.Ordinal);
         Assert.Contains("<td>2027/03/01</td>", detail, StringComparison.Ordinal);
         Assert.Contains("の入金予定日は", detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("入金予定日を過ぎています", detail, StringComparison.Ordinal);
+
+        // 入金予定日の前なら印は出ない（実際の今日に左右されないよう、入金予定日を遠い先に固定して確かめる）。
+        await DbAsync(db => db.Database.ExecuteSqlRawAsync("UPDATE [Invoices] SET [DueDate] = '2099-12-31' WHERE [Id] = {0}", first.Id));
+        var notYet = await client.GetStringAsync($"/Lookup/Balance?customerId={customer.Id}&detail=true");
+        Assert.DoesNotContain("入金予定日を過ぎています", WebUtility.HtmlDecode(notYet), StringComparison.Ordinal);
 
         // 入金予定日を過ぎても未回収が残っていれば、印を出す。
         await DbAsync(db => db.Database.ExecuteSqlRawAsync("UPDATE [Invoices] SET [DueDate] = '2020-01-31' WHERE [Id] = {0}", first.Id));

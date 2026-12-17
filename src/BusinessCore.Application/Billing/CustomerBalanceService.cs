@@ -100,8 +100,6 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             nextDue = await dueEstimator.DueDateAsync(customer, next.Value, ct);
         }
 
-        var unpaid = last?.BilledAmount - (received + (opening?.ReceivedAfterClosing ?? 0));
-
         return new CustomerBalance(
             customer.Code, customer.Name, customer.ClosingSchedule.Label, receivable,
             last?.ClosingDate ?? opening?.ClosingDate, last?.BilledAmount ?? opening?.BillingBalance, last?.DueDate,
@@ -110,6 +108,6 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
             last is null ? null : new InvoiceBreakdown(
                 last.Id, last.InvoiceNumber, last.PreviousAmount, last.ReceiptAmount, last.CarriedOver, last.SalesAmount, last.TaxAmount, last.BilledAmount),
             nextDue,
-            last is not null && unpaid > 0 && last.DueDate < timeProvider.Today());
+            last is not null && last.BilledAmount - received > 0 && last.DueDate < timeProvider.Today());
     }
 }

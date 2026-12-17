@@ -47,31 +47,65 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
             return null;
         }
 
-        // すでに請求書を発行した締日（なければ開始残高の切替日）以前の請求日は、次の締めに載る。
-        var lastClosed = await db.Invoices.AsNoTracking()
+        var lastInvoiceDate = await db.Invoices.AsNoTracking()
             .Where(i => i.CustomerId == billingCustomerId && i.Status == InvoiceStatus.Issued)
             .Select(i => (DateOnly?)i.ClosingDate)
-            .MaxAsync(ct)
-            ?? await db.OpeningBalances.AsNoTracking()
-                .Where(o => o.CustomerId == billingCustomerId && o.Status == OpeningBalanceStatus.Active)
-                .Select(o => (DateOnly?)o.CutoverDate)
-                .FirstOrDefaultAsync(ct);
+            .MaxAsync(ct);
 
-        var from = lastClosed is { } closed && billingDate <= closed ? closed.AddDays(1) : billingDate;
-        var closing = customer.ClosingSchedule.ClosingDateFor(from);
+        DateOnly closing;
+        if (customer.ClosingSchedule.Type == ClosingType.PerTransaction)
+        {
+            // 都度締めの請求日は、伝票の請求日・前回の請求日・まだ請求書に載せていない入金日の遅い日（締め方は ClosingService と同じ）。
+            var lastReceiptDate = await db.Receipts.AsNoTracking()
+                .Where(r => r.CustomerId == billingCustomerId && r.InvoiceId == null)
+                .Select(r => (DateOnly?)r.ReceiptDate)
+                .MaxAsync(ct);
+            closing = new[] { billingDate, lastInvoiceDate ?? billingDate, lastReceiptDate ?? billingDate }.Max();
+        }
+        else
+        {
+            // すでに請求書を発行した締日（なければ開始残高の切替日）以前の請求日は、次の締めに載る。
+            var lastClosed = lastInvoiceDate
+                ?? await db.OpeningBalances.AsNoTracking()
+                    .Where(o => o.CustomerId == billingCustomerId && o.Status == OpeningBalanceStatus.Active)
+                    .Select(o => (DateOnly?)o.CutoverDate)
+                    .FirstOrDefaultAsync(ct);
+            var from = lastClosed is { } closed && billingDate <= closed ? closed.AddDays(1) : billingDate;
+            closing = customer.ClosingSchedule.ClosingDateFor(from);
+        }
+
         return new DueDateForecast(billingDate, closing, await DueDateAsync(customer, closing, ct));
     }
 
-    /// <summary>入力中の伝票の、入金予定日を見込む。</summary>
+    /// <summary>直接売上の入力中の、入金予定日を見込む。</summary>
     /// <param name="customerId">得意先の Id（請求先を持つ得意先は、その請求先の条件で求める）。</param>
-    /// <param name="shipmentDate">出荷日（出荷の入力）。</param>
-    /// <param name="deliveryDate">納品日（出荷の入力）。</param>
-    /// <param name="salesDate">売上日（直接売上の入力）。</param>
+    /// <param name="salesDate">売上日。</param>
+    /// <param name="billingDate">請求日（空なら売上日）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>見込み。得意先が見つからなければ null。売上日がまだなければ、日付のない見込み。</returns>
+    public async Task<DueDateForecast?> ForDirectSaleAsync(int customerId, DateOnly? salesDate, DateOnly? billingDate, CancellationToken ct = default)
+    {
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == customerId, ct);
+        if (customer is null)
+        {
+            return null;
+        }
+
+        return salesDate is not { } sales
+            ? new DueDateForecast(null, null, null)
+            : await ForBillingDateAsync(customer.BillingCustomerId ?? customer.Id, Later(billingDate, sales), ct);
+    }
+
+    /// <summary>出荷の入力中の、入金予定日を見込む。</summary>
+    /// <param name="customerId">得意先の Id（請求先を持つ得意先は、その請求先の条件で求める）。</param>
+    /// <param name="shipmentDate">出荷日。</param>
+    /// <param name="deliveryDate">納品日。</param>
+    /// <param name="issueDate">起票日（売上日基準の計上日。空なら今日）。</param>
     /// <param name="billingDate">請求日（空なら計上日）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>見込み。得意先が見つからなければ null。</returns>
-    public async Task<DueDateForecast?> ForEntryAsync(
-        int customerId, DateOnly? shipmentDate, DateOnly? deliveryDate, DateOnly? salesDate, DateOnly? billingDate,
+    public async Task<DueDateForecast?> ForShipmentAsync(
+        int customerId, DateOnly? shipmentDate, DateOnly? deliveryDate, DateOnly? issueDate, DateOnly? billingDate,
         CancellationToken ct = default)
     {
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == customerId, ct);
@@ -80,27 +114,35 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
             return null;
         }
 
-        // 売上を計上する日の見込み。直接売上は売上日、出荷は請求先に設定した計上基準で決まる日。
-        DateOnly? planned = salesDate ?? customer.RevenueRecognitionBasis switch
+        // 売上を計上する日の見込み。得意先自身に設定した計上基準で決まる（検収基準は検収を登録するまで決まらない）。
+        var basis = customer.RevenueRecognitionBasis;
+        DateOnly? planned = basis switch
         {
             RevenueRecognitionBasis.Delivery => deliveryDate ?? shipmentDate,
-            RevenueRecognitionBasis.SalesDate => timeProvider.Today(),
+            RevenueRecognitionBasis.SalesDate => issueDate ?? timeProvider.Today(),
             RevenueRecognitionBasis.Acceptance => null,
             _ => shipmentDate,
         };
 
         // 請求日は、計上日より前にはならない（計上するときに計上日にそろえる）。
-        DateOnly? billing = planned is { } p ? (billingDate is { } b && b > p ? b : p) : billingDate;
+        DateOnly? billing = planned is { } p ? Later(billingDate, p) : billingDate;
         if (billing is not { } date)
         {
-            return planned is null && customer.RevenueRecognitionBasis == RevenueRecognitionBasis.Acceptance
+            return basis == RevenueRecognitionBasis.Acceptance
                 ? new DueDateForecast(null, null, null, "検収基準のため、検収を登録すると決まります。")
                 : new DueDateForecast(null, null, null);
         }
 
         var forecast = await ForBillingDateAsync(customer.BillingCustomerId ?? customer.Id, date, ct);
-        return forecast is not null && planned is null
+        return forecast is not null && basis == RevenueRecognitionBasis.Acceptance
             ? forecast with { Message = "検収が遅れると、日付が変わります。" }
             : forecast;
     }
+
+    /// <summary>請求日（指定がなければ計上日）と計上日の、遅い方。</summary>
+    /// <param name="billingDate">請求日の指定。</param>
+    /// <param name="salesDate">計上日。</param>
+    /// <returns>請求日。</returns>
+    private static DateOnly Later(DateOnly? billingDate, DateOnly salesDate)
+        => billingDate is { } b && b > salesDate ? b : salesDate;
 }
