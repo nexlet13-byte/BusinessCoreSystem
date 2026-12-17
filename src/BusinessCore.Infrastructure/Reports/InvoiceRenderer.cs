@@ -124,7 +124,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
 
             (string Title, decimal Amount)[] cells =
             [
-                ("前回請求額", model.PreviousAmount), ("御入金額", model.ReceiptAmount), ("繰越金額", model.CarriedOver),
+                ("前回請求額", model.PreviousAmount), (model.Receipts.Any(r => r.IsAdjustment) ? "御入金・調整額" : "御入金額", model.ReceiptAmount), ("繰越金額", model.CarriedOver),
                 ("今回売上額", model.SalesAmount), ("消費税", model.TaxAmount), ("今回請求額", model.BilledAmount),
             ];
             foreach (var (title, _) in cells)
@@ -177,7 +177,8 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             {
                 table.Cell().Element(Cell).Text($"{receipt.ReceiptDate:yy/MM/dd}");
                 table.Cell().Element(Cell).Text(string.Empty);
-                table.Cell().Element(Cell).Text($"御入金　{receipt.Description}");
+                // 調整（貸倒れ）は入金ではないので、「御入金」とは書かない。
+                table.Cell().Element(Cell).Text(receipt.IsAdjustment ? receipt.Description : $"御入金　{receipt.Description}");
                 table.Cell().Element(Cell).Text(string.Empty);
                 table.Cell().Element(Cell).Text(string.Empty);
                 table.Cell().Element(Cell).Text(string.Empty);

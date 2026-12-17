@@ -13,7 +13,8 @@ public sealed record InvoiceModelSlip(string SlipNumber, DateOnly SalesDate, str
 /// <param name="ReceiptDate">入金日。</param>
 /// <param name="Description">内容。</param>
 /// <param name="Amount">金額。</param>
-public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, string Description, decimal Amount);
+/// <param name="IsAdjustment">入金ではなく調整（貸倒れ）の行か。得意先に渡す書類には「御入金」と書かず、「調整」として載せる。</param>
+public sealed record InvoiceModelReceipt(DateOnly ReceiptDate, string Description, decimal Amount, bool IsAdjustment = false);
 
 /// <summary>請求書に1行で印字する、移行前の売上（開始残高を載せた請求書だけ）。</summary>
 /// <param name="From">期間の開始日。</param>
