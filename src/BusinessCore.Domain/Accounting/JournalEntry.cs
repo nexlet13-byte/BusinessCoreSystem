@@ -64,6 +64,9 @@ public class JournalEntry : AuditableEntity
     {
     }
 
+    /// <summary>仕訳の種別（何の業務から作った仕訳か）。</summary>
+    public JournalSourceType SourceType { get; private set; }
+
     /// <summary>仕訳番号。</summary>
     public string EntryNumber { get; private set; } = string.Empty;
 
@@ -83,12 +86,14 @@ public class JournalEntry : AuditableEntity
     public decimal TotalCredit => Lines.Sum(l => l.Credit);
 
     /// <summary>仕訳を作る。金額が0の行は除き、貸借が一致することを確かめる。</summary>
+    /// <param name="sourceType">仕訳の種別。</param>
     /// <param name="number">仕訳番号。</param>
     /// <param name="date">仕訳の日付。</param>
     /// <param name="description">摘要。</param>
     /// <param name="lines">仕訳の行。</param>
     /// <returns>作成した仕訳。</returns>
-    public static JournalEntry Create(string number, DateOnly date, string description, IEnumerable<JournalLine> lines)
+    public static JournalEntry Create(
+        JournalSourceType sourceType, string number, DateOnly date, string description, IEnumerable<JournalLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
@@ -115,14 +120,14 @@ public class JournalEntry : AuditableEntity
             kept[i].LineNo = i + 1;
         }
 
-        return new JournalEntry { EntryNumber = number, EntryDate = date, Description = description, Lines = kept };
+        return new JournalEntry { SourceType = sourceType, EntryNumber = number, EntryDate = date, Description = description, Lines = kept };
     }
 
-    /// <summary>この仕訳を打ち消す赤仕訳を作る。</summary>
+    /// <summary>この仕訳を打ち消す赤仕訳を作る。種別は元の仕訳と同じ。</summary>
     /// <param name="number">赤仕訳の番号。</param>
     /// <param name="date">赤仕訳の日付。</param>
     /// <param name="description">摘要。</param>
     /// <returns>作成した赤仕訳。</returns>
     public JournalEntry Reverse(string number, DateOnly date, string description)
-        => new() { EntryNumber = number, EntryDate = date, Description = description, Lines = Lines.Select(l => l.Negate()).ToList() };
+        => new() { SourceType = SourceType, EntryNumber = number, EntryDate = date, Description = description, Lines = Lines.Select(l => l.Negate()).ToList() };
 }

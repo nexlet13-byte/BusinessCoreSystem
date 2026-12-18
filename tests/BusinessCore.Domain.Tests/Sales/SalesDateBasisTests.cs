@@ -14,7 +14,7 @@ public class SalesDateBasisTests
     private static readonly DateOnly Delivered = new(2027, 1, 22);
 
     private static JournalEntry Journal(DateOnly date)
-        => JournalEntry.Create("JE", date, "売上", [JournalLine.OfDebit(1, 1), JournalLine.OfCredit(2, 1)]);
+        => JournalEntry.Create(JournalSourceType.Sales, "JE", date, "売上", [JournalLine.OfDebit(1, 1), JournalLine.OfCredit(2, 1)]);
 
     private static SalesSlip Ship(RevenueRecognitionBasis basis, DateOnly? billing = null, DateOnly? delivery = null)
     {

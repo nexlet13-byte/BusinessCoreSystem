@@ -12,6 +12,7 @@ public class OpeningBalanceTests
             1, DateOnly.Parse(closing, System.Globalization.CultureInfo.InvariantCulture),
             DateOnly.Parse(cutover, System.Globalization.CultureInfo.InvariantCulture), billing, received, monthEnd,
             amount => JournalEntry.Create(
+                JournalSourceType.OpeningBalance,
                 "J-1", new DateOnly(2026, 12, 31), "開始残高",
                 [JournalLine.OfDebit(1, amount, 1), JournalLine.OfCredit(2, amount)]));
 

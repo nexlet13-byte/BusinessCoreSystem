@@ -601,6 +601,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | 列 | 型 | NULL | キー | 説明 |
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
+| SourceType | int |  |  | 仕訳の種別（1:売上 2:入金 3:締めの調整 4:開始残高 5:引当金の開始残高 6:引当金の繰入・戻入）。取消の赤仕訳は元と同じ種別 |
 | EntryNumber | nvarchar(10) |  |  | 仕訳番号 |
 | EntryDate | date |  |  | 仕訳の日付 |
 | Description | nvarchar(200) |  |  | 摘要 |

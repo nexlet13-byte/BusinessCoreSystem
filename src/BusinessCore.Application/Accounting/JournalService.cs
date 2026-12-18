@@ -63,7 +63,7 @@ public sealed class JournalService(IAppDbContext db)
 
         return entries
             .Select(e => new JournalView(
-                e.EntryNumber, e.EntryDate, e.Description,
+                e.SourceType, e.EntryNumber, e.EntryDate, e.Description,
                 e.Lines.OrderBy(l => l.LineNo)
                     .Select(l => new JournalLineView(
                         accounts[l.AccountId].Code, accounts[l.AccountId].Name,

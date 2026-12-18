@@ -313,6 +313,7 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
             customer.Id, closingDate, cutoverDate,
             input.BillingBalance ?? 0, input.ReceivedAfterClosing ?? 0, input.MonthEndBalance ?? 0,
             amount => JournalEntry.Create(
+                JournalSourceType.OpeningBalance,
                 journalNumber, cutoverDate, $"開始残高 {customer.Name}",
                 [
                     JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], amount, customer.Id),

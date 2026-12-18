@@ -15,17 +15,17 @@ public class GuardCoverageTests
     [Fact]
     public void 仕訳は借方と貸方の2行以上が必要()
     {
-        Assert.Throws<DomainException>(() => JournalEntry.Create("J", Day, "x", [JournalLine.OfDebit(1, 100)]));
-        Assert.Throws<DomainException>(() => JournalEntry.Create("J", Day, "x", [JournalLine.OfDebit(1, 0), JournalLine.OfCredit(2, 0)]));
-        Assert.Throws<DomainException>(() => JournalEntry.Create("J", Day, "x", [JournalLine.OfDebit(1, 100), JournalLine.OfDebit(2, -100)]));
-        Assert.Throws<ArgumentNullException>(() => JournalEntry.Create("J", Day, "x", null!));
+        Assert.Throws<DomainException>(() => JournalEntry.Create(JournalSourceType.Sales, "J", Day, "x", [JournalLine.OfDebit(1, 100)]));
+        Assert.Throws<DomainException>(() => JournalEntry.Create(JournalSourceType.Sales, "J", Day, "x", [JournalLine.OfDebit(1, 0), JournalLine.OfCredit(2, 0)]));
+        Assert.Throws<DomainException>(() => JournalEntry.Create(JournalSourceType.Sales, "J", Day, "x", [JournalLine.OfDebit(1, 100), JournalLine.OfDebit(2, -100)]));
+        Assert.Throws<ArgumentNullException>(() => JournalEntry.Create(JournalSourceType.Sales, "J", Day, "x", null!));
     }
 
     [Fact]
     public void 入金の取消ができない場面()
     {
         static JournalEntry Create(Receipt r)
-            => JournalEntry.Create("J", r.ReceiptDate, "入金", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]);
+            => JournalEntry.Create(JournalSourceType.Receipt, "J", r.ReceiptDate, "入金", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]);
 
         var spec = new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 1000, BankAccountId: 1);
         var receipt = Receipt.Register("R1", 1, Day, [spec], "  備考 ", Create);

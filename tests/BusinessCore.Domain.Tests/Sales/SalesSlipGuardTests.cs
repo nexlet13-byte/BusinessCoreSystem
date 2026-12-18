@@ -12,7 +12,7 @@ public class SalesSlipGuardTests
     private static readonly DateOnly Day = new(2027, 1, 10);
 
     private static JournalEntry Journal(SalesSlip slip)
-        => JournalEntry.Create("JE", slip.SalesDate ?? Day, "売上",
+        => JournalEntry.Create(JournalSourceType.Sales, "JE", slip.SalesDate ?? Day, "売上",
             [
                 JournalLine.OfDebit(1, slip.AmountIncludingTax),
                 JournalLine.OfCredit(2, slip.AmountExcludingTax),

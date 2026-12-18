@@ -15,7 +15,7 @@ public class InvoiceTests
     private static readonly DateOnly Closing = new(2027, 1, 31);
 
     private static JournalEntry Journal(decimal amount)
-        => JournalEntry.Create("JE", Closing, "テスト", [JournalLine.OfDebit(1, amount), JournalLine.OfCredit(2, amount)]);
+        => JournalEntry.Create(JournalSourceType.ClosingAdjustment, "JE", Closing, "テスト", [JournalLine.OfDebit(1, amount), JournalLine.OfCredit(2, amount)]);
 
     /// <summary>105円（10%）1個を出荷して計上した伝票。伝票の消費税は切り捨てで10円。</summary>
     private static SalesSlip Slip(TaxCalculationUnit unit = TaxCalculationUnit.Invoice)
@@ -74,8 +74,8 @@ public class InvoiceTests
     [Fact]
     public void 仕訳は借方の行と貸方の行の両方が必要で片側の行どうしの打ち消しは通らない()
     {
-        Assert.Throws<DomainException>(() => JournalEntry.Create("JE", Closing, "テスト", [JournalLine.OfCredit(2, 100), JournalLine.OfCredit(3, -100)]));
-        Assert.Throws<DomainException>(() => JournalEntry.Create("JE", Closing, "テスト", [JournalLine.OfDebit(2, 100), JournalLine.OfDebit(3, 100)]));
+        Assert.Throws<DomainException>(() => JournalEntry.Create(JournalSourceType.ClosingAdjustment, "JE", Closing, "テスト", [JournalLine.OfCredit(2, 100), JournalLine.OfCredit(3, -100)]));
+        Assert.Throws<DomainException>(() => JournalEntry.Create(JournalSourceType.ClosingAdjustment, "JE", Closing, "テスト", [JournalLine.OfDebit(2, 100), JournalLine.OfDebit(3, 100)]));
     }
 
     private static Invoice Close(decimal previous, IReadOnlyList<SalesSlip> slips, IReadOnlyList<Receipt> receipts)

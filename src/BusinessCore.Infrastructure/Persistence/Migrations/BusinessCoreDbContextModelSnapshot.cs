@@ -133,6 +133,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int>("SourceType")
+                        .HasColumnType("int")
+                        .HasComment("仕訳の種別（1:売上 2:入金 3:締めの調整 4:開始残高 5:引当金の開始残高 6:引当金の繰入・戻入）");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 

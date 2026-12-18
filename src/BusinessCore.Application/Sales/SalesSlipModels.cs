@@ -1,4 +1,5 @@
 using BusinessCore.Application.Lookup;
+using BusinessCore.Domain.Accounting;
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -173,12 +174,13 @@ public sealed record SalesSlipListItem(
 public sealed record JournalLineView(string AccountCode, string AccountName, string? CustomerName, decimal Debit, decimal Credit);
 
 /// <summary>仕訳の表示内容。</summary>
+/// <param name="SourceType">仕訳の種別。</param>
 /// <param name="EntryNumber">仕訳番号。</param>
 /// <param name="EntryDate">日付。</param>
 /// <param name="Description">摘要。</param>
 /// <param name="Lines">仕訳の行。</param>
 public sealed record JournalView(
-    string EntryNumber, DateOnly EntryDate, string Description, IReadOnlyList<JournalLineView> Lines);
+    JournalSourceType SourceType, string EntryNumber, DateOnly EntryDate, string Description, IReadOnlyList<JournalLineView> Lines);
 
 /// <summary>伝票への参照。</summary>
 /// <param name="Id">伝票の Id。</param>

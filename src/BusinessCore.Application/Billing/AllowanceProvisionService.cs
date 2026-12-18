@@ -185,12 +185,12 @@ public sealed class AllowanceProvisionService(IAppDbContext db, ReceivableAgingS
         var provision = AllowanceProvision.Register(
             preview.AsOfDate, preview.Rates, preview.Targets, preview.BalanceBefore,
             adjustment => adjustment > 0
-                ? JournalEntry.Create(number, preview.AsOfDate, $"貸倒引当金の繰入（{preview.AsOfDate:yyyy/MM}末）",
+                ? JournalEntry.Create(JournalSourceType.AllowanceProvision, number, preview.AsOfDate, $"貸倒引当金の繰入（{preview.AsOfDate:yyyy/MM}末）",
                 [
                     JournalLine.OfDebit(accounts[SystemAccountCodes.ProvisionForDoubtfulAccounts], adjustment),
                     JournalLine.OfCredit(accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], adjustment),
                 ])
-                : JournalEntry.Create(number, preview.AsOfDate, $"貸倒引当金の戻入（{preview.AsOfDate:yyyy/MM}末）",
+                : JournalEntry.Create(JournalSourceType.AllowanceProvision, number, preview.AsOfDate, $"貸倒引当金の戻入（{preview.AsOfDate:yyyy/MM}末）",
                 [
                     JournalLine.OfDebit(accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], -adjustment),
                     JournalLine.OfCredit(accounts[SystemAccountCodes.AllowanceReversal], -adjustment),

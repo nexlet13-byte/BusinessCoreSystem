@@ -13,7 +13,7 @@ public class CashSaleTests
     private static readonly DateOnly Issued = new(2027, 1, 18);
 
     private static JournalEntry Journal(DateOnly date)
-        => JournalEntry.Create("JE", date, "売上", [JournalLine.OfDebit(1, 1), JournalLine.OfCredit(2, 1)]);
+        => JournalEntry.Create(JournalSourceType.Sales, "JE", date, "売上", [JournalLine.OfDebit(1, 1), JournalLine.OfCredit(2, 1)]);
 
     /// <summary>請求単位の設定の受注から出荷した伝票を作る。</summary>
     private static SalesSlip Ship()

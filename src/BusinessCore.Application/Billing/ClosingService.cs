@@ -210,6 +210,7 @@ public sealed class ClosingService(
                     perTransaction ? date : lastDate?.AddDays(1) ?? opening?.ClosingDate.AddDays(1), context.DueDate(customer, invoiceDate),
                     perTransaction, summary, slips, receipts,
                     amount => JournalEntry.Create(
+                        JournalSourceType.ClosingAdjustment,
                         journalNumber, invoiceDate, $"消費税の調整 {invoiceNumber}",
                         [
                             JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], amount, customer.Id),

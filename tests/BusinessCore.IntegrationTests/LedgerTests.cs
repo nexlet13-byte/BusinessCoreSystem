@@ -37,7 +37,7 @@ public class LedgerTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
             names = await db.Accounts.ToDictionaryAsync(a => a.Code, a => a.Name);
 
             JournalEntry Sale(string number, DateOnly date, decimal amount, int? customerId)
-                => JournalEntry.Create(number, date, "売上",
+                => JournalEntry.Create(JournalSourceType.Sales, number, date, "売上",
                     [
                         JournalLine.OfDebit(ids["1210"], amount * 1.1m, customerId),
                         JournalLine.OfCredit(ids["4110"], amount),
@@ -48,7 +48,7 @@ public class LedgerTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
                 Sale("T-1", new DateOnly(2031, 3, 10), 1000, customer.Id), // 前の年度
                 Sale("T-2", new DateOnly(2031, 4, 10), 2000, customer.Id),
                 Sale("T-3", new DateOnly(2031, 4, 20), 3000, null),
-                JournalEntry.Create("T-4", new DateOnly(2031, 4, 30), "入金",
+                JournalEntry.Create(JournalSourceType.Receipt, "T-4", new DateOnly(2031, 4, 30), "入金",
                     [JournalLine.OfDebit(ids["1130"], 1100), JournalLine.OfCredit(ids["1210"], 1100, customer.Id)]));
             await db.SaveChangesAsync();
         }

@@ -12,7 +12,7 @@ public class AllowanceOpeningBalanceTests
     private static AllowanceOpeningBalance Register(decimal amount = 5_000)
         => AllowanceOpeningBalance.Register(
             Cutover, amount,
-            value => JournalEntry.Create("JE", Cutover, "貸倒引当金の開始残高", [JournalLine.OfDebit(1, value), JournalLine.OfCredit(2, value)]));
+            value => JournalEntry.Create(JournalSourceType.AllowanceOpeningBalance, "JE", Cutover, "貸倒引当金の開始残高", [JournalLine.OfDebit(1, value), JournalLine.OfCredit(2, value)]));
 
     [Theory]
     [InlineData(0)]
