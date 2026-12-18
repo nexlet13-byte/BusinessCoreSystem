@@ -28,7 +28,7 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
         return customer.Id;
     }
 
-    /// <summary>10%の直接売上を登録する。直接売上には担当者を入力する欄がないので、伝票に直接付ける（受注からの売上は受注の担当者が付く）。</summary>
+    /// <summary>10%の直接売上を登録する。担当者を指定しなければ、得意先の営業担当者などから決まる。</summary>
     private async Task<int> SaleAsync(int customerId, DateOnly date, decimal price, string productCode = "P-2003", int? staffId = null, decimal quantity = 1)
     {
         var productId = await DbAsync(db => db.Products.Where(p => p.Code == productCode).Select(p => p.Id).SingleAsync());
@@ -38,13 +38,9 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
         {
             CustomerId = customerId,
             SalesDate = date,
+            StaffEmployeeId = staffId,
             Lines = [new() { LineCategoryId = categoryId, ProductId = productId, Quantity = quantity, UnitPrice = price }],
         }));
-        if (staffId is { } id)
-        {
-            await DbAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE SalesSlips SET StaffEmployeeId = {id} WHERE Id = {slipId}"));
-        }
-
         return slipId;
     }
 
@@ -60,6 +56,62 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
             SalesDate = date,
             Lines = [new() { LineCategoryId = categoryId, ProductId = withProduct ? productId : null, ProductName = withProduct ? null : "手入力の品", Quantity = quantity, UnitPrice = price }],
         }));
+    }
+
+    private async Task<int> EmployeeAsync(string code, bool active = true)
+    {
+        var employee = new Employee { Code = code, Name = $"担当{code}", IsActive = active };
+        await DbAsync(async db =>
+        {
+            db.Add(employee);
+            return await db.SaveChangesAsync();
+        });
+        return employee.Id;
+    }
+
+    private Task<int?> StaffOfAsync(int slipId)
+        => DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.StaffEmployeeId).SingleAsync());
+
+    [Fact]
+    public async Task 直接売上の担当者は指定を優先し空欄なら元伝票と得意先の営業担当者から決める()
+    {
+        var owner = await EmployeeAsync("T-SE3");
+        var other = await EmployeeAsync("T-SE4");
+        var customer = new Customer { Code = "T-SS12", Name = "担当者の会社", ClosingDayValues = [10], StaffEmployeeId = owner };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+
+        // 空欄なら、得意先の営業担当者。
+        var first = await SaleAsync(customer.Id, new(2027, 3, 5), 1_000);
+        Assert.Equal(owner, await StaffOfAsync(first));
+
+        // 指定すれば、その社員。
+        var chosen = await SaleAsync(customer.Id, new(2027, 3, 6), 1_000, staffId: other);
+        Assert.Equal(other, await StaffOfAsync(chosen));
+
+        // 調整の元伝票を指定すると、元伝票の担当者を引き継ぐ（得意先の営業担当者とは別でも）。
+        var slipNumber = await DbAsync(db => db.SalesSlips.Where(s => s.Id == chosen).Select(s => s.SlipNumber).SingleAsync());
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.AmountAdjust).Select(c => c.Id).FirstAsync());
+        var adjusted = await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customer.Id,
+            SalesDate = new(2027, 3, 7),
+            Lines = [new() { LineCategoryId = categoryId, Amount = -100, RelatedSlipNumber = slipNumber, ProductName = "調整" }],
+        }));
+        Assert.Equal(other, await StaffOfAsync(adjusted));
+    }
+
+    [Fact]
+    public async Task 直接売上の担当者に無効な社員は指定できない()
+    {
+        var retired = await EmployeeAsync("T-SE5", active: false);
+        var customerId = await CustomerAsync("T-SS13");
+
+        await Assert.ThrowsAsync<DomainException>(() => SaleAsync(customerId, new(2027, 3, 5), 1_000, staffId: retired));
     }
 
     private Task<SalesSummaryModel> BuildAsync(SalesSummaryQuery query)

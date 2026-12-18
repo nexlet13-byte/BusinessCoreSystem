@@ -24,6 +24,13 @@ public sealed class DirectSaleInput
     [DataType(DataType.Date)]
     public DateOnly? BillingDate { get; set; }
 
+    /// <summary>
+    /// 担当者の社員の Id。空欄なら、調整の元伝票の担当者、得意先の営業担当者、入力した人の順で決める
+    /// （返品・値引き・調整を事務や管理者が入力しても、その得意先の営業担当者の売上として集計されるように）。
+    /// </summary>
+    [Display(Name = "担当者")]
+    public int? StaffEmployeeId { get; set; }
+
     /// <summary>備考。</summary>
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]

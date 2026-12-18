@@ -73,6 +73,39 @@ public sealed class DirectSaleService(
         return own == numbers.Count && await BillingCustomers.IsBillingCustomerAsync(db, customer.Id, ct) ? customer.Id : normal;
     }
 
+    /// <summary>
+    /// 売上の担当者を決める。指定があればその社員（在籍中だけ）、なければ調整の元伝票の担当者、得意先の営業担当者、
+    /// 入力した人の社員の順。元伝票と営業担当者は、すでに退職していても引き継ぐ。
+    /// </summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="customer">得意先。</param>
+    /// <param name="relatedSlipNumbers">調整の元伝票番号。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>担当者の社員（決まらなければ null）。</returns>
+    private async Task<Domain.Masters.Employee?> ResolveStaffAsync(
+        DirectSaleInput input, Domain.Masters.Customer customer, IEnumerable<string?> relatedSlipNumbers, CancellationToken ct)
+    {
+        if (input.StaffEmployeeId is { } chosen)
+        {
+            return await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == chosen && e.IsActive, ct)
+                ?? throw new DomainException("選択した担当者は使えません。");
+        }
+
+        var numbers = relatedSlipNumbers.OfType<string>().Distinct().ToList();
+        var related = numbers.Count == 0
+            ? null
+            : await db.SalesSlips.AsNoTracking()
+                .Where(s => numbers.Contains(s.SlipNumber) && s.StaffEmployeeId != null)
+                .OrderBy(s => s.SlipNumber).Select(s => s.StaffEmployeeId).FirstOrDefaultAsync(ct);
+        if ((related ?? customer.StaffEmployeeId) is { } inherited)
+        {
+            return await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == inherited, ct);
+        }
+
+        return await db.Employees.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
+    }
+
     /// <summary>調整の行の元伝票番号は、同じ請求先の伝票だけを指定できる。</summary>
     /// <param name="slipNumbers">元伝票番号。</param>
     /// <param name="billingCustomerId">請求先の Id。</param>
@@ -115,8 +148,7 @@ public sealed class DirectSaleService(
             throw new DomainException($"「{customer.Name}」は無効な得意先です。返品・値引き・割戻しと、マイナスの調整だけ登録できます。");
         }
 
-        var staff = await db.Employees.AsNoTracking()
-            .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
+        var staff = await ResolveStaffAsync(input, customer, specs.Select(s => s.RelatedSlipNumber), ct);
         var billingId = await BillingIdForAsync(customer, specs.Select(s => s.RelatedSlipNumber), ct);
         await CheckRelatedSlipsAsync(specs.Select(s => s.RelatedSlipNumber), billingId, ct);
 

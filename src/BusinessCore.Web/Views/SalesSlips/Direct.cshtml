@@ -6,6 +6,7 @@
     ViewData["Title"] = "直接売上の登録";
     const string templatePrefix = "Lines[__index__]";
     var customer = new LookupFieldViewModel("得意先", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem);
+    var staff = new LookupFieldViewModel("担当者", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.StaffItem);
 
     ViewDataDictionary LineViewData(string prefix)
         => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
@@ -40,7 +41,15 @@
                 <input asp-for="BillingDate" class="form-control" data-enter-skip />
                 <div class="form-text">空欄なら売上日</div>
             </div>
-            <div class="col-md-9">
+            <div class="col-md-5">
+                <label asp-for="StaffEmployeeId" class="form-label"></label>
+                <div class="js-lookup js-staff" data-type="employee">
+                    <input type="hidden" asp-for="StaffEmployeeId" class="js-lookup-id" />
+                    <partial name="_LookupField" model="staff" />
+                </div>
+                <div class="form-text">空欄なら、調整の元伝票の担当者、得意先の営業担当者、入力した人の順で決めます。</div>
+            </div>
+            <div class="col-md-7">
                 <label asp-for="Note" class="form-label"></label>
                 <input asp-for="Note" class="form-control" />
                 <span asp-validation-for="Note" class="text-danger small"></span>
