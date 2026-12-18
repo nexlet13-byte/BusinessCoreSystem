@@ -56,8 +56,8 @@ public sealed class PaymentDueEstimator(IAppDbContext db, TimeProvider timeProvi
         if (customer.ClosingSchedule.Type == ClosingType.PerTransaction)
         {
             // 都度締めの請求日は、伝票の請求日・前回の請求日・まだ請求書に載せていない入金日の遅い日（締め方は ClosingService と同じ）。
-            var lastReceiptDate = await db.Receipts.AsNoTracking()
-                .Where(r => r.CustomerId == billingCustomerId && r.InvoiceId == null && r.SalesSlipId == null)
+            var lastReceiptDate = await db.Receipts.AsNoTracking().NotInvoiced()
+                .Where(r => r.CustomerId == billingCustomerId)
                 .Select(r => (DateOnly?)r.ReceiptDate)
                 .MaxAsync(ct);
             closing = new[] { billingDate, lastInvoiceDate ?? billingDate, lastReceiptDate ?? billingDate }.Max();

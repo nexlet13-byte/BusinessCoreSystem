@@ -1,6 +1,6 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
-using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
@@ -100,12 +100,7 @@ public sealed class CustomerService(IAppDbContext db)
             return null;
         }
 
-        var receivable = await (
-            from entry in db.JournalEntries
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == id
-            select line.Debit - line.Credit).SumAsync(ct);
+        var receivable = await ReceivableLedger.Lines(db).Where(l => l.CustomerId == id).SumAsync(l => l.Amount, ct);
         var unbilled = db.SalesSlips.Where(s => s.CustomerId == id && s.InvoiceId == null && !s.IsCashSale && s.Status != SalesSlipStatus.Cancelled);
 
         return new BillingChangeImpact(
@@ -244,7 +239,7 @@ public sealed class CustomerService(IAppDbContext db)
         }
 
         var impact = await GetBillingChangeImpactAsync(customer.Id, ct);
-        var unbilledReceipts = await db.Receipts.AnyAsync(r => r.CustomerId == customer.Id && r.InvoiceId == null && r.SalesSlipId == null, ct);
+        var unbilledReceipts = await db.Receipts.NotInvoiced().AnyAsync(r => r.CustomerId == customer.Id, ct);
         if (impact is { Receivable: not 0 } || impact is { UnbilledSlipCount: > 0 } || unbilledReceipts)
         {
             throw new DomainException(

@@ -1,5 +1,4 @@
 using BusinessCore.Application.Abstractions;
-using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
@@ -66,18 +65,13 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
         }
 
         var id = customer.Id;
-        var receivable = await (
-            from entry in db.JournalEntries
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == id
-            select line.Debit - line.Credit).SumAsync(ct);
+        var receivable = await ReceivableLedger.Lines(db).Where(l => l.CustomerId == id).SumAsync(l => l.Amount, ct);
 
         var last = await db.Invoices.AsNoTracking()
             .Where(i => i.CustomerId == id && i.Status == InvoiceStatus.Issued)
             .OrderByDescending(i => i.ClosingDate).ThenByDescending(i => i.InvoiceNumber)
             .FirstOrDefaultAsync(ct);
-        var received = await db.Receipts.Where(r => r.CustomerId == id && r.InvoiceId == null && r.SalesSlipId == null).SumAsync(r => r.Total, ct);
+        var received = await db.Receipts.NotInvoiced().Where(r => r.CustomerId == id).SumAsync(r => r.Total, ct);
         var unbilled = await db.SalesSlips
             .Where(s => s.BillingCustomerId == id && s.InvoiceId == null && !s.IsCashSale && s.SalesDate != null)
             .SumAsync(s => s.AmountExcludingTax + s.TaxAmount, ct);

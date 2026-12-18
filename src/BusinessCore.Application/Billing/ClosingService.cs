@@ -298,13 +298,12 @@ public sealed class ClosingService(
     private static async Task<(List<SalesSlip> Slips, List<Receipt> Receipts)> TargetAsync(
         IQueryable<SalesSlip> slips, IQueryable<Receipt> receipts, int customerId, DateOnly closingDate, CancellationToken ct)
         => (
-            await slips.Include(s => s.Taxes)
-                .Where(s => s.BillingCustomerId == customerId && s.InvoiceId == null && s.BillingDate != null && s.BillingDate <= closingDate
-                    && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed))
+            await slips.Include(s => s.Taxes).Billable()
+                .Where(s => s.BillingCustomerId == customerId && s.BillingDate <= closingDate)
                 .OrderBy(s => s.BillingDate).ThenBy(s => s.SlipNumber)
                 .ToListAsync(ct),
-            await receipts
-                .Where(r => r.CustomerId == customerId && r.InvoiceId == null && r.SalesSlipId == null && r.ReceiptDate <= closingDate)
+            await receipts.NotInvoiced()
+                .Where(r => r.CustomerId == customerId && r.ReceiptDate <= closingDate)
                 .OrderBy(r => r.ReceiptDate).ThenBy(r => r.ReceiptNumber)
                 .ToListAsync(ct));
 

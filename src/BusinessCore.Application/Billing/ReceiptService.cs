@@ -283,13 +283,8 @@ public sealed class ReceiptService(
             return 0m;
         }
 
-        var receivable = await (
-            from entry in db.JournalEntries
-            where entry.EntryDate <= date
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == customerId
-            select line.Debit - line.Credit).SumAsync(ct);
+        var receivable = await ReceivableLedger.Lines(db)
+            .Where(l => l.EntryDate <= date && l.CustomerId == customerId).SumAsync(l => l.Amount, ct);
         var others = specs.Where(s => s.Behavior != LineBehavior.BadDebt).Sum(s => s.Amount);
         if (badDebt > receivable - others)
         {
