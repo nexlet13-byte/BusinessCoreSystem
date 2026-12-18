@@ -85,6 +85,7 @@
                         @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
                         {
                         <li class="nav-item"><a class="nav-link @Active("SalesSlips")" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("SalesSummary")" asp-controller="SalesSummary" asp-action="Index">売上集計</a></li>
                         }
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>

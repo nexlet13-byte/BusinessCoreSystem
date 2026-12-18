@@ -1,0 +1,161 @@
+@using BusinessCore.Application.Reports
+@model SalesSummaryModel?
+@{
+    ViewData["Title"] = "売上集計";
+    var input = (SalesSummaryInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var condition = new Dictionary<string, string?>
+    {
+        ["from"] = input.From,
+        ["to"] = input.To,
+        ["first"] = input.First?.ToString(),
+        ["second"] = input.Second?.ToString(),
+        ["staffCode"] = input.StaffCode,
+        ["customerCodeFrom"] = input.CustomerCodeFrom,
+        ["customerCodeTo"] = input.CustomerCodeTo,
+    };
+    var axes = Enum.GetValues<SalesSummaryAxis>();
+    var labels = Model?.Second is null ? 1 : 2;
+    var columns = labels + 1 + (Model?.ShowsQuantity == true ? 1 : 0) + 1 + (Model?.ShowsTax == true ? 2 : 0);
+}
+
+<h1 class="h3 mb-1">売上集計</h1>
+<p class="text-muted small mb-3">売上日が指定の範囲の売上を、選んだ軸で集計します。1段目と2段目を選ぶと、1段目ごとに小計を出します（日報は「売上日」、月報は「売上月」を選びます）。金額は値引き・返品・赤伝を含めた純売上で、税抜を基本に、消費税と税込も出します。商品の軸を含むときは、消費税が伝票ごとに決まるため、税抜と数量だけを出します。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">売上日（開始）</label>
+        <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">売上日（終了）</label>
+        <input type="date" id="to" name="to" value="@input.To" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="first">1段目の軸</label>
+        <select id="first" name="first" class="form-select">
+            @foreach (var axis in axes)
+            {
+                <option value="@axis" selected="@(input.First == axis)">@SalesSummaryModel.AxisName(axis)</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="second">2段目の軸</label>
+        <select id="second" name="second" class="form-select">
+            <option value="">なし</option>
+            @foreach (var axis in axes)
+            {
+                <option value="@axis" selected="@(input.Second == axis)">@SalesSummaryModel.AxisName(axis)</option>
+            }
+        </select>
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">@Model.Title　@Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")</h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="salesSummary">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>@SalesSummaryModel.AxisName(Model.First)</th>
+                    @if (Model.Second is { } second)
+                    {
+                        <th>@SalesSummaryModel.AxisName(second)</th>
+                    }
+                    <th class="text-end">伝票数</th>
+                    @if (Model.ShowsQuantity)
+                    {
+                        <th class="text-end">数量（基本単位）</th>
+                    }
+                    <th class="text-end">売上（税抜）</th>
+                    @if (Model.ShowsTax)
+                    {
+                        <th class="text-end">消費税</th>
+                        <th class="text-end">売上（税込）</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var group in Model.Groups)
+                {
+                    if (Model.Second is null)
+                    {
+                        <tr>
+                            <td>@group.Label</td>
+                            @{ Cells(group.Amounts); }
+                        </tr>
+                        continue;
+                    }
+
+                    foreach (var row in group.Rows)
+                    {
+                        <tr>
+                            <td>@group.Label</td>
+                            <td>@row.Label</td>
+                            @{ Cells(row.Amounts); }
+                        </tr>
+                    }
+
+                    <tr class="fw-semibold table-secondary">
+                        <td colspan="2">@group.Label　小計</td>
+                        @{ Cells(group.Amounts); }
+                    </tr>
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="@columns" class="text-center text-muted py-4">この条件の売上はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td colspan="@labels">合計</td>
+                        @{ Cells(Model.Total); }
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}
+
+@{
+    // 金額の列を描く。
+    void Cells(SalesSummaryAmounts a)
+    {
+        <td class="text-end">@a.Count.ToString("N0")</td>
+        if (Model!.ShowsQuantity)
+        {
+            <td class="text-end">@(a.Quantity is { } q ? q.ToString("#,##0.########") : "－")</td>
+        }
+
+        <td class="text-end">@a.Amount.ToString("N0")</td>
+        if (Model.ShowsTax)
+        {
+            <td class="text-end">@a.Tax.ToString("N0")</td>
+            <td class="text-end">@a.AmountWithTax.ToString("N0")</td>
+        }
+    }
+}
