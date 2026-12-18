@@ -1,4 +1,5 @@
 using BusinessCore.Application.Billing;
+using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
@@ -73,6 +74,13 @@ public class BillingQueriesTests(BusinessCoreWebFactory factory) : IntegrationTe
         Assert.Equal(3, candidate.SlipCount);
         Assert.Null(candidate.Blocked);
 
+        // 締めの中身：前回 0、入金 3,000、売上 10,000 − 10,000 + 5,000 = 5,000、消費税 500、請求額 2,500（締めの対象の伝票と入金の絞り込みを固定する）。
+        Assert.Equal(0m, candidate.Summary.PreviousAmount);
+        Assert.Equal(3_000m, candidate.Summary.ReceiptAmount);
+        Assert.Equal(5_000m, candidate.Summary.SalesAmount);
+        Assert.Equal(500m, candidate.Summary.TaxAmount);
+        Assert.Equal(2_500m, candidate.Summary.BilledAmount);
+
         // 帳票：元帳の期末残高と残高一覧の月末残高も、同じ 2,500。
         var ledger = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>().BuildAsync(
             new CustomerLedgerQuery(Month, new(2079, 4, 30), CustomerCodeFrom: "T-BQ1", CustomerCodeTo: "T-BQ1")));
@@ -80,6 +88,60 @@ public class BillingQueriesTests(BusinessCoreWebFactory factory) : IntegrationTe
         var list = await WithAsync(sp => sp.GetRequiredService<ReceivableBalanceService>().BuildAsync(
             new ReceivableBalanceQuery(Month, CustomerCodeFrom: "T-BQ1", CustomerCodeTo: "T-BQ1")));
         Assert.Equal(2_500m, Assert.Single(Assert.Single(list.Groups).Rows).Amounts.Balance);
+    }
+
+    [Fact]
+    public async Task 前期繰越は期間の開始日より前の仕訳だけで元帳と残高一覧の前月末残高が一致する()
+    {
+        var customerId = await CustomerAsync("T-BQ3", SettlementType.Credit);
+        await SaleAsync(customerId, new(2079, 3, 31), 10_000);
+        await SaleAsync(customerId, new(2079, 4, 1), 5_000);
+
+        // 4/1 から見ると、前期繰越は 3/31 の売上 11,000 だけ（4/1 の売上は含めない）。期末は 11,000 + 5,500 = 16,500。
+        var ledger = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>().BuildAsync(
+            new CustomerLedgerQuery(Month, new(2079, 4, 30), CustomerCodeFrom: "T-BQ3", CustomerCodeTo: "T-BQ3")));
+        var sheet = Assert.Single(ledger.Sheets);
+        Assert.Equal(11_000m, Assert.Single(sheet.Rows, r => r.Kind == CustomerLedgerRowKind.Carried).Balance);
+        Assert.Equal(16_500m, sheet.EndBalance);
+
+        // 残高一覧の4月の前月末残高も、同じ 11,000。
+        var list = await WithAsync(sp => sp.GetRequiredService<ReceivableBalanceService>().BuildAsync(
+            new ReceivableBalanceQuery(Month, CustomerCodeFrom: "T-BQ3", CustomerCodeTo: "T-BQ3")));
+        var amounts = Assert.Single(Assert.Single(list.Groups).Rows).Amounts;
+        Assert.Equal(11_000m, amounts.Previous);
+        Assert.Equal(16_500m, amounts.Balance);
+    }
+
+    [Fact]
+    public async Task 請求先を付けた得意先は請求前の手入力の入金が残っていれば請求先として扱い現金だった頃の入金だけなら扱わない()
+    {
+        var parentId = await CustomerAsync("T-BQ4", SettlementType.Credit);
+
+        // 掛けの得意先：売上を締めて請求書に載せ、そのあとに全額入金する（手入力の請求前の入金だけが残り、売掛金は 0）。
+        var manualId = await CustomerAsync("T-BQ5", SettlementType.Credit);
+        await SaleAsync(manualId, new(2079, 4, 5), 10_000);
+        await WithAsync(sp => sp.GetRequiredService<ClosingService>().CloseAsync(new(2079, 4, 30), [manualId]));
+        await ReceiptAsync(manualId, new(2079, 5, 2), 11_000);
+
+        // 現金の得意先：現金売りと同時の入金だけがあり、あとから掛けに変えて請求先を付ける（現金売りの入金は請求に数えない）。
+        var cashId = await CustomerAsync("T-BQ6", SettlementType.Cash);
+        await SaleAsync(cashId, new(2079, 4, 5), 10_000);
+
+        await DbAsync(async db =>
+        {
+            foreach (var customer in await db.Customers.Where(c => c.Id == manualId || c.Id == cashId).ToListAsync())
+            {
+                customer.BillingCustomerId = parentId;
+                customer.SettlementType = SettlementType.Credit;
+            }
+
+            return await db.SaveChangesAsync();
+        });
+
+        Assert.Equal(0m, (await WithAsync(sp => sp.GetRequiredService<CustomerBalanceService>().GetAsync(manualId)))!.Receivable);
+        Assert.True(await DbAsync(db => BillingCustomers.IsBillingCustomerAsync(db, manualId, default)));
+        Assert.Equal(0m, (await WithAsync(sp => sp.GetRequiredService<CustomerBalanceService>().GetAsync(cashId)))!.Receivable);
+        Assert.False(await DbAsync(db => BillingCustomers.IsBillingCustomerAsync(db, cashId, default)));
     }
 
     [Fact]

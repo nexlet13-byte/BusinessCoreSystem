@@ -153,7 +153,7 @@ G1 の下に、一覧を表示します。
 
 ### 3.1 請求先になる得意先（`BillingCustomers.Query`）
 
-次の**いずれか**に当てはまる得意先です。
+決済方法が掛けの得意先のうち（現金の得意先は請求書を作らないので除く）、次の**いずれか**に当てはまる得意先です。
 
 1. 請求先（`BillingCustomerId`）が設定されていない
 2. その得意先あての、未請求の伝票がある（状態が売上計上または赤伝で取消済み、請求日あり）
@@ -183,9 +183,10 @@ G1 の下に、一覧を表示します。
 |---|---|
 | CustomerId | その請求先 |
 | InvoiceId | null（未請求） |
+| SalesSlipId | null（現金売りと同時に登録した入金は除く） |
 | ReceiptDate | 締日以前 |
 
-入金の取消（マイナスの入金）も含みます。
+入金の取消（マイナスの入金）も含みます。現金売りの入金の取消は、元の売上伝票を引き継ぐので含まれません。
 
 ### 3.4 前回の請求書
 
@@ -397,10 +398,12 @@ E3 のエラーは条件を保ったまま締めの画面に戻り、E4 のエ�
 | Controller | [InvoicesController.cs](../../../src/BusinessCore.Web/Controllers/InvoicesController.cs) |
 | 締めの流れ | [ClosingService.cs](../../../src/BusinessCore.Application/Billing/ClosingService.cs) |
 | 請求先の条件 | [BillingCustomers.cs](../../../src/BusinessCore.Application/Billing/BillingCustomers.cs) |
+| 請求の対象の伝票・入金の共通の条件（`Billable` / `NotInvoiced`） | [BillingQueries.cs](../../../src/BusinessCore.Application/Billing/BillingQueries.cs) |
+| 売掛金の残高を仕訳から求める共通の問い合わせ | [ReceivableLedger.cs](../../../src/BusinessCore.Application/Billing/ReceivableLedger.cs) |
 | 計算と状態の変更 | [Invoice.cs](../../../src/BusinessCore.Domain/Billing/Invoice.cs) |
 | 締日の判定 | [ClosingSchedule.cs](../../../src/BusinessCore.Domain/Masters/ClosingSchedule.cs) |
 | 単体テスト | [InvoiceTests.cs](../../../tests/BusinessCore.Domain.Tests/Billing/InvoiceTests.cs) |
-| 結合テスト | [BillingTests.cs](../../../tests/BusinessCore.IntegrationTests/BillingTests.cs)、[ClosingReviewTests.cs](../../../tests/BusinessCore.IntegrationTests/ClosingReviewTests.cs) |
+| 結合テスト | [BillingTests.cs](../../../tests/BusinessCore.IntegrationTests/BillingTests.cs)、[ClosingReviewTests.cs](../../../tests/BusinessCore.IntegrationTests/ClosingReviewTests.cs)、[BillingQueriesTests.cs](../../../tests/BusinessCore.IntegrationTests/BillingQueriesTests.cs)（共通の問い合わせが画面と帳票で同じ判定になること） |
 
 **コードを読む順番**：`InvoicesController.Close` → `ClosingService.CloseAsync` → `ClosingSummary.Calculate` → `Invoice.Close`
 

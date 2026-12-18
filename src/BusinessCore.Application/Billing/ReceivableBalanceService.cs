@@ -112,13 +112,11 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         var receivableId = await AccountIdAsync(SystemAccountCodes.AccountsReceivable, ct);
         var taxId = await AccountIdAsync(SystemAccountCodes.ProvisionalTaxReceived, ct);
 
-        var previous = await (
-            from entry in db.JournalEntries
-            where entry.EntryDate < start
-            from line in entry.Lines
-            where line.AccountId == receivableId && line.CustomerId != null
-            group line by line.CustomerId into g
-            select new { CustomerId = g.Key!.Value, Balance = g.Sum(l => l.Debit - l.Credit) }).ToListAsync(ct);
+        // 前月末残高は、得意先の元帳の前期繰越と同じ問い合わせで求める（食い違わないように）。
+        var previous = await ReceivableLedger.Lines(db)
+            .Where(l => l.EntryDate < start)
+            .GroupBy(l => l.CustomerId)
+            .Select(g => new { CustomerId = g.Key, Balance = g.Sum(l => l.Amount) }).ToListAsync(ct);
         foreach (var p in previous)
         {
             add(p.CustomerId, a => a with { Previous = a.Previous + p.Balance });
