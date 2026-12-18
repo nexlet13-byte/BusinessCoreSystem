@@ -4,10 +4,15 @@ using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
 
-namespace BusinessCore.Application.Billing;
+namespace BusinessCore.Application.Reports;
 
 /// <summary>
-/// 請求先ごとの一覧表に共通の、対象の絞り込み（営業担当者と請求先コードの範囲）と、担当者ごとのまとめ方。
+/// 得意先（請求先）ごとの一覧表に共通の、対象の絞り込み（営業担当者と得意先コードの範囲）と、担当者ごとのまとめ方。
+/// <para>
+/// 担当者の絞り込みには2つの方式がある。この型の <see cref="LoadAsync"/> は、得意先マスタの今の営業担当者で絞る（残高一覧・年齢表・請求一覧・元帳）。
+/// 売上集計のように、売上伝票に付いている担当者で絞る帳票は、担当者を渡さずにコードの範囲だけを読み込み、
+/// 担当者は <see cref="FindStaffAsync"/> で探して、自分で絞る。
+/// </para>
 /// </summary>
 internal sealed class ReportTargets
 {
@@ -65,14 +70,10 @@ internal sealed class ReportTargets
         IAppDbContext db, string? staffCode, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct,
         string codeName = "請求先")
     {
-        var code = Normalize(staffCode);
         var from = Normalize(customerCodeFrom);
         var to = Normalize(customerCodeTo);
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
-        var staff = code is null
-            ? null
-            : employees.Values.FirstOrDefault(e => e.Code == code)
-                ?? throw new DomainException($"社員コード「{code}」の社員がありません。");
+        var staff = FindStaff(employees.Values, staffCode);
 
         // コードの範囲は、一覧や請求締めと同じく、データベースの並び順で判定する（ハイフンを含むコードは、文字コード順と違う）。
         HashSet<int>? ids = null;
@@ -103,6 +104,19 @@ internal sealed class ReportTargets
         return new ReportTargets(staff, from, to, employees, codeName, ids);
     }
 
+    /// <summary>社員コードから社員を探す。コードは全角や小文字でも一致する。指定がなければ null。</summary>
+    /// <param name="db">データベース。</param>
+    /// <param name="staffCode">社員コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>社員。指定がなければ null。</returns>
+    /// <exception cref="DomainException">社員がいないとき。</exception>
+    public static async Task<Employee?> FindStaffAsync(IAppDbContext db, string? staffCode, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var code = Normalize(staffCode);
+        return FindStaff(code is null ? [] : await db.Employees.AsNoTracking().Where(e => e.Code == code).ToListAsync(ct), staffCode);
+    }
+
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
     /// <param name="customer">請求先。</param>
     /// <returns>合えば true。</returns>
@@ -130,6 +144,18 @@ internal sealed class ReportTargets
                 .Select(g => ((string?)(g.Key.Code is null ? NoStaff : $"{g.Key.Code} {g.Key.Name}"), (IReadOnlyList<TRow>)g.ToList()))
                 .ToList()
             : [(null, rows)];
+
+    /// <summary>読み込み済みの社員から、社員コードで探す。指定がなければ null。</summary>
+    /// <param name="employees">社員。</param>
+    /// <param name="staffCode">社員コード。</param>
+    /// <returns>社員。指定がなければ null。</returns>
+    private static Employee? FindStaff(IEnumerable<Employee> employees, string? staffCode)
+    {
+        var code = Normalize(staffCode);
+        return code is null
+            ? null
+            : employees.FirstOrDefault(e => e.Code == code) ?? throw new DomainException($"社員コード「{code}」の社員がありません。");
+    }
 
     /// <summary>コードを、全角英数字や小文字でも一致するようにそろえる（マスタの検索と同じ）。空なら null。</summary>
     /// <param name="code">入力されたコード。</param>

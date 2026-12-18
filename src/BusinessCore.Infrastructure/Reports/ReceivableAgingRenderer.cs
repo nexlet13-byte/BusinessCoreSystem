@@ -56,10 +56,10 @@ public sealed class ReceivableAgingRenderer : IReceivableAgingRenderer
             // 見出しは、各ページの先頭に繰り返す。
             table.Header(header =>
             {
-                header.Cell().Element(HeadingCell).Text("請求先");
+                header.Cell().Element(ReportParts.HeadingCell).Text("請求先");
                 foreach (var heading in Headings)
                 {
-                    header.Cell().Element(HeadingCell).AlignRight().Text(heading);
+                    header.Cell().Element(ReportParts.HeadingCell).AlignRight().Text(heading);
                 }
             });
 
@@ -67,32 +67,27 @@ public sealed class ReceivableAgingRenderer : IReceivableAgingRenderer
             {
                 if (group.Label is not null)
                 {
-                    table.Cell().ColumnSpan((uint)Headings.Length + 1).Element(BodyCell).Text($"担当者：{group.Label}").Bold();
+                    table.Cell().ColumnSpan((uint)Headings.Length + 1).Element(ReportParts.BodyCell).Text($"担当者：{group.Label}").Bold();
                 }
 
                 foreach (var row in group.Rows)
                 {
-                    table.Cell().Element(BodyCell).Text($"{row.CustomerCode} {row.CustomerName}");
+                    table.Cell().Element(ReportParts.BodyCell).Text($"{row.CustomerCode} {row.CustomerName}");
                     Amounts(table, row.Amounts, bold: false);
                 }
 
                 if (group.Label is not null)
                 {
-                    table.Cell().Element(TotalCell).Text("小計").Bold();
+                    table.Cell().Element(ReportParts.TotalCell).Text("小計").Bold();
                     Amounts(table, group.Subtotal, bold: true);
                 }
             }
 
-            table.Cell().Element(TotalCell).Text(model.IsEmpty ? "該当なし" : "合計").Bold();
+            table.Cell().Element(ReportParts.TotalCell).Text(model.IsEmpty ? "該当なし" : "合計").Bold();
             Amounts(table, model.Total, bold: true);
         });
 
-        page.Footer().AlignCenter().Text(text =>
-        {
-            text.CurrentPageNumber();
-            text.Span(" / ");
-            text.TotalPages();
-        });
+        ReportParts.PageNumberFooter(page);
     }
 
     /// <summary>金額の列を1行分描く。</summary>
@@ -106,29 +101,11 @@ public sealed class ReceivableAgingRenderer : IReceivableAgingRenderer
         {
             // 内訳の列は、0を空欄にして、残っている月が目に付くようにする（合計は常に出す）。
             var blank = i < values.Length - 1 && values[i] == 0;
-            var text = table.Cell().Element(bold ? TotalCell : BodyCell).AlignRight().Text(blank ? "" : $"{values[i]:N0}");
+            var text = table.Cell().Element(bold ? ReportParts.TotalCell : ReportParts.BodyCell).AlignRight().Text(blank ? "" : $"{values[i]:N0}");
             if (bold)
             {
                 text.Bold();
             }
         }
     }
-
-    /// <summary>見出しのマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer HeadingCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2).AlignBottom();
-
-    /// <summary>明細のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer BodyCell(IContainer cell)
-        => cell.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(3).PaddingHorizontal(2);
-
-    /// <summary>小計・合計のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer TotalCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
 }

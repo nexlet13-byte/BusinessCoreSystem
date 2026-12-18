@@ -94,10 +94,10 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
         ];
         var lines = model.Groups.SelectMany(g => g.Rows).Select(r => (string[])
         [
-            Date(r.ClosingDate), Csv.Text(r.StaffCode ?? ""), Csv.Text(r.StaffName ?? ""), Csv.Text(r.CustomerCode),
+            Csv.Date(r.ClosingDate), Csv.Text(r.StaffCode ?? ""), Csv.Text(r.StaffName ?? ""), Csv.Text(r.CustomerCode),
             Csv.Text(r.CustomerName), Csv.Text(r.InvoiceNumber),
-            .. carry ? (string[])[Number(r.Previous), Number(r.Receipts), Number(r.CarriedOver)] : [],
-            Number(r.Sales), Number(r.Tax), Number(carry ? r.Billed : r.SalesWithTax), Date(r.DueDate), Number(r.MigrationSales),
+            .. carry ? (string[])[Csv.Amount(r.Previous), Csv.Amount(r.Receipts), Csv.Amount(r.CarriedOver)] : [],
+            Csv.Amount(r.Sales), Csv.Amount(r.Tax), Csv.Amount(carry ? r.Billed : r.SalesWithTax), Csv.Date(r.DueDate), Csv.Amount(r.MigrationSales),
         ]);
         return Csv.Write(new[] { header }.Concat(lines));
     }
@@ -109,13 +109,5 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
     public async Task<byte[]> CreatePdfAsync(InvoiceSummaryQuery query, CancellationToken ct = default)
         => renderer.Render(await BuildAsync(query, ct));
 
-    /// <summary>CSV に書く日付。</summary>
-    /// <param name="date">日付。</param>
-    /// <returns>yyyy/MM/dd の文字列。</returns>
-    private static string Date(DateOnly date) => date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
 
-    /// <summary>CSV に書く金額（区切り記号を付けない）。</summary>
-    /// <param name="value">金額。</param>
-    /// <returns>数値の文字列。</returns>
-    private static string Number(decimal value) => value.ToString("0", CultureInfo.InvariantCulture);
 }

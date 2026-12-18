@@ -57,11 +57,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
 
         // 担当者は、売上伝票に付いている担当者で絞る（得意先マスタの今の担当者ではない）ので、コードの範囲だけを読み込む。
         var targets = await ReportTargets.LoadAsync(db, null, query.CustomerCodeFrom, query.CustomerCodeTo, ct, "得意先");
-        var staffCode = string.IsNullOrWhiteSpace(query.StaffCode) ? null : MasterLookupService.NormalizeCode(query.StaffCode);
-        var staff = staffCode is null
-            ? null
-            : await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Code == staffCode, ct)
-                ?? throw new DomainException($"社員コード「{staffCode}」の社員がありません。");
+        var staff = await ReportTargets.FindStaffAsync(db, query.StaffCode, ct);
 
         var byProduct = query.First == SalesSummaryAxis.Product || query.Second == SalesSummaryAxis.Product;
         var facts = await LoadFactsAsync(query, targets.CustomerIds, staff?.Id, byProduct, ct);
@@ -107,10 +103,10 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
 
         string[] Cells(SalesSummaryAmounts a) =>
         [
-            Number(a.Count),
-            .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? Number(q) : string.Empty] : [],
-            Number(a.Amount),
-            .. model.ShowsTax ? (string[])[Number(a.Tax), Number(a.AmountWithTax)] : [],
+            Csv.Number(a.Count),
+            .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? Csv.Number(q) : string.Empty] : [],
+            Csv.Number(a.Amount),
+            .. model.ShowsTax ? (string[])[Csv.Number(a.Tax), Csv.Number(a.AmountWithTax)] : [],
         ];
 
         var lines = model.Groups.SelectMany(g => model.Second is null
@@ -201,8 +197,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <returns>並び順の文字列と表示。</returns>
     private static (string Sort, string Label) Key(SalesSummaryAxis axis, Fact fact, Names names) => axis switch
     {
-        SalesSummaryAxis.Day => (Iso(fact.Date), fact.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
-        SalesSummaryAxis.Month => (Iso(fact.Date)[..7], fact.Date.ToString("yyyy/MM", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Day => (Csv.IsoDate(fact.Date), fact.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Month => (Csv.IsoDate(fact.Date)[..7], fact.Date.ToString("yyyy/MM", CultureInfo.InvariantCulture)),
         SalesSummaryAxis.Customer => names.Customer(fact.CustomerId),
         SalesSummaryAxis.BillingCustomer => names.Customer(fact.BillingCustomerId),
         SalesSummaryAxis.Staff => names.Staff(fact.StaffId),
@@ -211,10 +207,6 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         _ => throw new DomainException("軸の指定が正しくありません。"),
     };
 
-    /// <summary>日付を並べ替えに使える文字列にする。</summary>
-    /// <param name="date">日付。</param>
-    /// <returns>yyyy-MM-dd の文字列。</returns>
-    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>元のデータを合計する。</summary>
     /// <param name="facts">元のデータ。</param>
@@ -232,10 +224,6 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         return new SalesSummaryAmounts(count, quantity, list.Sum(f => f.Amount), list.Sum(f => f.Tax));
     }
 
-    /// <summary>CSV に書く数値（区切り記号を付けない）。</summary>
-    /// <param name="value">数値。</param>
-    /// <returns>数値の文字列。</returns>
-    private static string Number(decimal value) => value.ToString("0.########", CultureInfo.InvariantCulture);
 
     /// <summary>集計の元になる1件（伝票、または伝票の明細）。</summary>
     /// <param name="SlipId">伝票の Id。</param>

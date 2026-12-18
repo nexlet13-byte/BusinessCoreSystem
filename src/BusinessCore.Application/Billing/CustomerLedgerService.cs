@@ -90,8 +90,8 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
         var lines = model.Sheets.SelectMany(s => s.Rows.Select(r => new[]
         {
             Csv.Text(s.CustomerCode), Csv.Text(s.CustomerName), Csv.Text(s.StaffCode ?? ""), Csv.Text(s.StaffName ?? ""),
-            r.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture), Csv.Text(r.Number), Csv.Text(r.Description),
-            Number(r.Quantity), Csv.Text(r.Unit), Number(r.UnitPrice), Number(r.Sales), Number(r.Receipt), Number(r.Balance),
+            Csv.Date(r.Date), Csv.Text(r.Number), Csv.Text(r.Description),
+            Csv.Number(r.Quantity), Csv.Text(r.Unit), Csv.Number(r.UnitPrice), Csv.Number(r.Sales), Csv.Number(r.Receipt), Csv.Number(r.Balance),
         }));
         return Csv.Write(new[] { header }.Concat(lines));
     }
@@ -103,10 +103,6 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     public async Task<byte[]> CreatePdfAsync(CustomerLedgerQuery query, CancellationToken ct = default)
         => renderer.Render(await BuildAsync(query, ct));
 
-    /// <summary>CSV に書く数値（区切り記号を付けない）。</summary>
-    /// <param name="value">値。</param>
-    /// <returns>数値の文字列。値がなければ空。</returns>
-    private static string Number(decimal? value) => value?.ToString("0.#####", CultureInfo.InvariantCulture) ?? "";
 
     /// <summary>行を日付の順に並べ、残高を付けて、1社分の元帳にする。</summary>
     /// <param name="query">条件。</param>
