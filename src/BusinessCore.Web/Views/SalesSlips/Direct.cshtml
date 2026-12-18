@@ -41,15 +41,15 @@
                 <input asp-for="BillingDate" class="form-control" data-enter-skip />
                 <div class="form-text">空欄なら売上日</div>
             </div>
-            <div class="col-md-5">
+            <div class="col-md-4">
                 <label asp-for="StaffEmployeeId" class="form-label"></label>
                 <div class="js-lookup js-staff" data-type="employee">
                     <input type="hidden" asp-for="StaffEmployeeId" class="js-lookup-id" />
                     <partial name="_LookupField" model="staff" />
                 </div>
-                <div class="form-text">空欄なら、調整の元伝票の担当者、得意先の営業担当者、入力した人の順で決めます。</div>
+                <div class="form-text">空欄なら、調整の元伝票、得意先の営業担当者、入力した人の順で決めます。</div>
             </div>
-            <div class="col-md-7">
+            <div class="col-md-5">
                 <label asp-for="Note" class="form-label"></label>
                 <input asp-for="Note" class="form-control" />
                 <span asp-validation-for="Note" class="text-danger small"></span>

@@ -74,36 +74,55 @@ public sealed class DirectSaleService(
     }
 
     /// <summary>
-    /// 売上の担当者を決める。指定があればその社員（在籍中だけ）、なければ調整の元伝票の担当者、得意先の営業担当者、
-    /// 入力した人の社員の順。元伝票と営業担当者は、すでに退職していても引き継ぐ。
+    /// 売上の担当者と部署を決める。指定があればその社員（在籍中だけ。部署は社員の部署）、なければ調整の元伝票の担当者と部署（そのまま。
+    /// 担当者なしの元伝票なら担当者なし）、得意先の営業担当者、入力した人の社員の順。
+    /// 元伝票の担当者が複数に割れるときは断る。得意先の営業担当者が退職している場合は、マイナスだけの伝票（返品・値引きなど）に限って引き継ぎ、
+    /// それ以外は入力した人にする（退職者の売上や、納品書の担当者印にしないため）。
     /// </summary>
     /// <param name="input">入力内容。</param>
     /// <param name="customer">得意先。</param>
     /// <param name="relatedSlipNumbers">調整の元伝票番号。</param>
+    /// <param name="negativeOnly">マイナスだけの伝票か（返品・値引き・割戻し・マイナスの調整だけ）。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>担当者の社員（決まらなければ null）。</returns>
-    private async Task<Domain.Masters.Employee?> ResolveStaffAsync(
-        DirectSaleInput input, Domain.Masters.Customer customer, IEnumerable<string?> relatedSlipNumbers, CancellationToken ct)
+    /// <returns>担当者の社員の Id と部署の Id（決まらなければ null）。</returns>
+    private async Task<(int? StaffId, int? DepartmentId)> ResolveStaffAsync(
+        DirectSaleInput input, Domain.Masters.Customer customer, IEnumerable<string?> relatedSlipNumbers, bool negativeOnly, CancellationToken ct)
     {
         if (input.StaffEmployeeId is { } chosen)
         {
-            return await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == chosen && e.IsActive, ct)
+            var employee = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == chosen && e.IsActive, ct)
                 ?? throw new DomainException("選択した担当者は使えません。");
+            return (employee.Id, employee.DepartmentId);
         }
 
+        // 元伝票があれば、その担当者と部署を、登録した時点の値のまま引き継ぐ（異動や退職があっても、元の売上の担当者・部署の分から引く）。
         var numbers = relatedSlipNumbers.OfType<string>().Distinct().ToList();
-        var related = numbers.Count == 0
-            ? null
-            : await db.SalesSlips.AsNoTracking()
-                .Where(s => numbers.Contains(s.SlipNumber) && s.StaffEmployeeId != null)
-                .OrderBy(s => s.SlipNumber).Select(s => s.StaffEmployeeId).FirstOrDefaultAsync(ct);
-        if ((related ?? customer.StaffEmployeeId) is { } inherited)
+        if (numbers.Count > 0)
         {
-            return await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == inherited, ct);
+            var owners = (await db.SalesSlips.AsNoTracking()
+                .Where(s => numbers.Contains(s.SlipNumber))
+                .Select(s => new { s.StaffEmployeeId, s.DepartmentId }).ToListAsync(ct))
+                .Distinct().ToList();
+            if (owners.Count > 1)
+            {
+                throw new DomainException("元伝票の担当者が違います。担当者を選ぶか、伝票を分けて登録してください。");
+            }
+
+            if (owners.Count == 1)
+            {
+                return (owners[0].StaffEmployeeId, owners[0].DepartmentId);
+            }
         }
 
-        return await db.Employees.AsNoTracking()
+        if (customer.StaffEmployeeId is { } owner
+            && await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == owner && (e.IsActive || negativeOnly), ct) is { } own)
+        {
+            return (own.Id, own.DepartmentId);
+        }
+
+        var me = await db.Employees.AsNoTracking()
             .FirstOrDefaultAsync(e => e.UserName == currentUser.UserName && e.IsActive, ct);
+        return (me?.Id, me?.DepartmentId);
     }
 
     /// <summary>調整の行の元伝票番号は、同じ請求先の伝票だけを指定できる。</summary>
@@ -143,18 +162,19 @@ public sealed class DirectSaleService(
         var date = input.SalesDate ?? throw new DomainException("売上日を入力してください。");
         var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], ct);
         // 取引をやめた（無効な）得意先には、新しい売上は登録できないが、取引後の返品や値引きは処理できるようにする。
-        if (!customer.IsActive && !specs.All(s => s.Behavior.IsNegative() || (s.Behavior.IsAdjustment() && s.Amount < 0)))
+        var negativeOnly = specs.All(s => s.Behavior.IsNegative() || (s.Behavior.IsAdjustment() && s.Amount < 0));
+        if (!customer.IsActive && !negativeOnly)
         {
             throw new DomainException($"「{customer.Name}」は無効な得意先です。返品・値引き・割戻しと、マイナスの調整だけ登録できます。");
         }
 
-        var staff = await ResolveStaffAsync(input, customer, specs.Select(s => s.RelatedSlipNumber), ct);
         var billingId = await BillingIdForAsync(customer, specs.Select(s => s.RelatedSlipNumber), ct);
         await CheckRelatedSlipsAsync(specs.Select(s => s.RelatedSlipNumber), billingId, ct);
+        var (staffId, departmentId) = await ResolveStaffAsync(input, customer, specs.Select(s => s.RelatedSlipNumber), negativeOnly, ct);
 
         var slip = SalesSlip.Direct(
             await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, billingId, date,
-            await SettingsForAsync(customer, ct, ownSettings: billingId == customer.Id), specs, staff?.Id, staff?.DepartmentId, SalesPosting.Entered(input.TaxAdjustments), input.Note,
+            await SettingsForAsync(customer, ct, ownSettings: billingId == customer.Id), specs, staffId, departmentId, SalesPosting.Entered(input.TaxAdjustments), input.Note,
             input.BillingDate);
         SalesPosting.CheckBillingDate(input.BillingDate, date);
         await posting.PostAsync(slip, date, ct);

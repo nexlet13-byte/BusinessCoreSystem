@@ -58,9 +58,9 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
         }));
     }
 
-    private async Task<int> EmployeeAsync(string code, bool active = true)
+    private async Task<int> EmployeeAsync(string code, bool active = true, int? departmentId = null)
     {
-        var employee = new Employee { Code = code, Name = $"担当{code}", IsActive = active };
+        var employee = new Employee { Code = code, Name = $"担当{code}", IsActive = active, DepartmentId = departmentId };
         await DbAsync(async db =>
         {
             db.Add(employee);
@@ -112,6 +112,121 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
         var customerId = await CustomerAsync("T-SS13");
 
         await Assert.ThrowsAsync<DomainException>(() => SaleAsync(customerId, new(2027, 3, 5), 1_000, staffId: retired));
+    }
+
+    private async Task<int> DepartmentAsync(string code)
+    {
+        var department = new Department { Code = code, Name = $"部署{code}" };
+        await DbAsync(async db =>
+        {
+            db.Add(department);
+            return await db.SaveChangesAsync();
+        });
+        return department.Id;
+    }
+
+    private Task<int?> DepartmentOfAsync(int slipId)
+        => DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.DepartmentId).SingleAsync());
+
+    private async Task<int> AdjustAsync(int customerId, string slipNumber, int? staffId = null)
+    {
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.AmountAdjust).Select(c => c.Id).FirstAsync());
+        return await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = new(2027, 3, 20),
+            StaffEmployeeId = staffId,
+            Lines = [new() { LineCategoryId = categoryId, Amount = -100, RelatedSlipNumber = slipNumber, ProductName = "調整" }],
+        }));
+    }
+
+    private Task<string> SlipNumberAsync(int slipId)
+        => DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.SlipNumber).SingleAsync());
+
+    [Fact]
+    public async Task 元伝票から引き継ぐときは担当者と部署を登録した時点のまま引き継ぐ()
+    {
+        var tokyo = await DepartmentAsync("T-SD1");
+        var osaka = await DepartmentAsync("T-SD2");
+        var staff = await EmployeeAsync("T-SE6", departmentId: tokyo);
+        var customerId = await CustomerAsync("T-SS14");
+        var original = await SaleAsync(customerId, new(2027, 3, 5), 1_000, staffId: staff);
+        Assert.Equal(tokyo, await DepartmentOfAsync(original));
+
+        // 担当者が大阪へ異動したあとに調整しても、元伝票の部署（東京）で引く。
+        await DbAsync(db => db.Employees.Where(e => e.Id == staff).ExecuteUpdateAsync(u => u.SetProperty(e => e.DepartmentId, osaka)));
+        var adjusted = await AdjustAsync(customerId, await SlipNumberAsync(original));
+
+        Assert.Equal(staff, await StaffOfAsync(adjusted));
+        Assert.Equal(tokyo, await DepartmentOfAsync(adjusted));
+    }
+
+    [Fact]
+    public async Task 担当者なしの元伝票は担当者なしのまま引き継ぎ担当者が割れる元伝票は断る()
+    {
+        var owner = await EmployeeAsync("T-SE7");
+        var a = await EmployeeAsync("T-SE8");
+        var b = await EmployeeAsync("T-SE9");
+        var customer = new Customer { Code = "T-SS15", Name = "元伝票の会社", ClosingDayValues = [10] };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+        // 得意先に営業担当者がいない状態で、担当者なしの元伝票を作る。
+        var noStaff = await SaleAsync(customer.Id, new(2027, 3, 5), 1_000);
+        Assert.Null(await StaffOfAsync(noStaff));
+        await DbAsync(db => db.Customers.Where(c => c.Id == customer.Id).ExecuteUpdateAsync(u => u.SetProperty(c => c.StaffEmployeeId, owner)));
+
+        // 得意先にあとから営業担当者が付いても、元伝票が担当者なしなら担当者なしのまま。
+        Assert.Null(await StaffOfAsync(await AdjustAsync(customer.Id, await SlipNumberAsync(noStaff))));
+
+        // 担当者が違う元伝票を同時に指定すると断る。
+        var slipA = await SaleAsync(customer.Id, new(2027, 3, 6), 1_000, staffId: a);
+        var slipB = await SaleAsync(customer.Id, new(2027, 3, 7), 1_000, staffId: b);
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.AmountAdjust).Select(c => c.Id).FirstAsync());
+        var numberA = await SlipNumberAsync(slipA);
+        var numberB = await SlipNumberAsync(slipB);
+        var ex = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customer.Id,
+            SalesDate = new(2027, 3, 20),
+            Lines =
+            [
+                new() { LineCategoryId = categoryId, Amount = -100, RelatedSlipNumber = numberA, ProductName = "調整" },
+                new() { LineCategoryId = categoryId, Amount = -100, RelatedSlipNumber = numberB, ProductName = "調整" },
+            ],
+        })));
+        Assert.Contains("担当者が違います", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 退職した営業担当者はマイナスだけの伝票に限って引き継ぐ()
+    {
+        var retired = await EmployeeAsync("T-SE10", active: false);
+        var customer = new Customer { Code = "T-SS16", Name = "退職者の会社", ClosingDayValues = [10], StaffEmployeeId = retired };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+
+        // プラスの売上は、退職者の売上にしない（入力した人に落ちる。この環境では社員に紐づかないので担当者なし）。
+        Assert.Null(await StaffOfAsync(await SaleAsync(customer.Id, new(2027, 3, 5), 1_000)));
+
+        // 返品（マイナスだけの伝票）は、退職者の売上を打ち消すので引き継ぐ。
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Return).Select(c => c.Id).FirstAsync());
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var returned = await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customer.Id,
+            SalesDate = new(2027, 3, 6),
+            Lines = [new() { LineCategoryId = categoryId, ProductId = productId, Quantity = 1, UnitPrice = 100 }],
+        }));
+        Assert.Equal(retired, await StaffOfAsync(returned));
     }
 
     private Task<SalesSummaryModel> BuildAsync(SalesSummaryQuery query)
