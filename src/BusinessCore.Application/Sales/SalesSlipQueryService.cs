@@ -137,7 +137,9 @@ public sealed class SalesSlipQueryService(
         }
         else if (slip.IsCashSale)
         {
-            dueNote = "現金売りです（売上と同時に入金しています）。";
+            dueNote = slip.AmountIncludingTax < 0
+                ? "現金売りです（返品の分を、売上と同時に現金で払い戻しています）。"
+                : "現金売りです（売上と同時に入金しています）。";
         }
         else if (slip is { Status: SalesSlipStatus.Posted, IsReversal: false, BillingDate: { } billingDate })
         {

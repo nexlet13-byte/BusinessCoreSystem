@@ -164,6 +164,46 @@ public class CashCustomerTests(BusinessCoreWebFactory factory) : IntegrationTest
     }
 
     [Fact]
+    public async Task 返品を訂正すると払戻しを取り消し訂正後の金額で払い戻し直す()
+    {
+        var customerId = await CustomerAsync("T-CS18", SettlementType.Cash);
+        var slipId = await ReturnAsync(customerId, new(2079, 3, 10), 10_000);
+        var slip = await DbAsync(db => db.SalesSlips.Include(s => s.Lines).SingleAsync(s => s.Id == slipId));
+
+        var correctedId = await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().CorrectAsync(slipId, new SlipCorrectionInput
+        {
+            RowVersion = Convert.ToBase64String(slip.RowVersion),
+            Lines = [new() { LineNo = Assert.Single(slip.Lines).LineNo, Quantity = 2, UnitPrice = 10_000 }],
+        }));
+
+        // 元の払戻しは取り消され（合計0）、訂正後の返品の分（-22,000）が払い戻される。売掛金は0のまま。
+        Assert.Equal(0m, (await ReceiptsOfAsync(slipId)).Sum(r => r.Total));
+        Assert.Equal(-22_000m, Assert.Single(await ReceiptsOfAsync(correctedId)).Total);
+        Assert.Equal(0m, await ReceivableAsync(customerId));
+    }
+
+    [Fact]
+    public async Task 払戻しは得意先元帳と年齢表でも売掛金を0にし単独の取消はできない()
+    {
+        var customerId = await CustomerAsync("T-CS19", SettlementType.Cash);
+        var slipId = await ReturnAsync(customerId, new(2079, 3, 10), 10_000);
+
+        var ledger = await WithAsync(sp => sp.GetRequiredService<CustomerLedgerService>().BuildAsync(
+            new CustomerLedgerQuery(new(2079, 3, 1), new(2079, 3, 31), CustomerCodeFrom: "T-CS19", CustomerCodeTo: "T-CS19")));
+        var sheet = Assert.Single(ledger.Sheets);
+        Assert.Equal(0m, sheet.EndBalance);
+        Assert.Contains(sheet.Rows, r => r.Receipt == -11_000m && r.Description.StartsWith("払戻し：", StringComparison.Ordinal));
+
+        var aging = await WithAsync(sp => sp.GetRequiredService<ReceivableAgingService>().BuildAsync(
+            new ReceivableAgingQuery(new(2079, 3, 1), CustomerCodeFrom: "T-CS19", CustomerCodeTo: "T-CS19")));
+        Assert.Empty(aging.Groups.SelectMany(g => g.Rows));
+
+        var refund = Assert.Single(await ReceiptsOfAsync(slipId));
+        await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<ReceiptService>().ReverseAsync(
+            refund.Id, new(2079, 3, 11), Convert.ToBase64String(refund.RowVersion))));
+    }
+
+    [Fact]
     public async Task 現金の得意先には売掛金の開始残高を登録できない()
     {
         var customerId = await CustomerAsync("T-CS16", SettlementType.Cash);

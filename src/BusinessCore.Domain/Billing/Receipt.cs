@@ -161,7 +161,9 @@ public class Receipt : AuditableEntity
         receipt.Total = receipt.Lines.Sum(l => l.Amount);
         if (refund ? receipt.Total >= 0 : receipt.Total <= 0)
         {
-            throw new DomainException("入金の合計は0より大きくしてください（入金差額のマイナスは、ほかの明細の合計までです）。");
+            throw new DomainException(refund
+                ? "現金の払戻しの合計は、マイナスにしてください。"
+                : "入金の合計は0より大きくしてください（入金差額のマイナスは、ほかの明細の合計までです）。");
         }
 
         receipt.JournalEntry = createJournal(receipt);
@@ -252,7 +254,7 @@ public class Receipt : AuditableEntity
         }
 
         // 入金差額（端数）だけは、多く受け取った場合にマイナスで入力する。
-        if (spec.Amount < 0 && spec.Behavior != LineBehavior.Difference && !refund)
+        if (spec.Amount < 0 && spec.Behavior != LineBehavior.Difference && !(refund && spec.Behavior == LineBehavior.Cash))
         {
             throw new DomainException($"{lineNo}行目：{spec.CategoryName}の金額はプラスで入力してください。");
         }
