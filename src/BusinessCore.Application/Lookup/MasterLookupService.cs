@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text;
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Masters;
@@ -265,17 +266,11 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         var closing = outstanding == OutstandingFor.Closing;
         return customers.Where(c => c.IsActive
             // 売掛金の残高が0でない。
-            || (from entry in db.JournalEntries
-                from line in entry.Lines
-                join account in db.Accounts on line.AccountId equals account.Id
-                where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == c.Id
-                select line.Debit - line.Credit).Sum() != 0
+            || ReceivableLedger.Lines(db).Where(l => l.CustomerId == c.Id).Sum(l => l.Amount) != 0
             // 入金の画面では、検収で売上になる前の伝票。締めの画面では、締めの対象になる未請求の伝票と入金。
-            || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null
-                && (closing
-                    ? s.BillingDate != null && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed)
-                    : s.Status == SalesSlipStatus.AwaitingAcceptance))
-            || (closing && db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null && r.SalesSlipId == null)));
+            || (closing && db.SalesSlips.Billable().Any(s => s.BillingCustomerId == c.Id))
+            || (!closing && db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.Status == SalesSlipStatus.AwaitingAcceptance))
+            || (closing && db.Receipts.NotInvoiced().Any(r => r.CustomerId == c.Id)));
     }
 
     /// <summary>画面の再表示用。選択済みのマスタは、無効になっていても表示する。</summary>

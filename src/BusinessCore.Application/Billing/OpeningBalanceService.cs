@@ -387,12 +387,8 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
         }
 
         // 切替日より後の取引は、開始残高と重ならないので、先に入力していてもよい。
-        var receivable = await (
-            from entry in db.JournalEntries
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == customerId && entry.EntryDate <= cutoverDate
-            select line.Debit - line.Credit).SumAsync(ct);
+        var receivable = await ReceivableLedger.Lines(db)
+            .Where(l => l.CustomerId == customerId && l.EntryDate <= cutoverDate).SumAsync(l => l.Amount, ct);
         if (receivable != 0
             || await db.SalesSlips.AnyAsync(s => s.BillingCustomerId == customerId && s.SalesDate != null && s.SalesDate <= cutoverDate, ct)
             || await db.Receipts.AnyAsync(r => r.CustomerId == customerId && r.ReceiptDate <= cutoverDate, ct))

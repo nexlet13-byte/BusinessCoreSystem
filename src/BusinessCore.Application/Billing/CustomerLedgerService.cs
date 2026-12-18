@@ -274,21 +274,15 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     /// <returns>得意先の Id と残高。</returns>
     private async Task<Dictionary<int, decimal>> CarriedAsync(DateOnly from, List<int>? ids, CancellationToken ct)
     {
-        var lines =
-            from entry in db.JournalEntries
-            where entry.EntryDate < @from
-            from line in entry.Lines
-            join account in db.Accounts on line.AccountId equals account.Id
-            where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId != null
-            select line;
+        var lines = ReceivableLedger.Lines(db).Where(l => l.EntryDate < @from);
         if (ids is not null)
         {
-            lines = lines.Where(l => ids.Contains(l.CustomerId!.Value));
+            lines = lines.Where(l => ids.Contains(l.CustomerId));
         }
 
         var totals = await lines
             .GroupBy(l => l.CustomerId)
-            .Select(g => new { CustomerId = g.Key!.Value, Balance = g.Sum(l => l.Debit - l.Credit) })
+            .Select(g => new { CustomerId = g.Key, Balance = g.Sum(l => l.Amount) })
             .ToListAsync(ct);
         return totals.ToDictionary(t => t.CustomerId, t => t.Balance);
     }

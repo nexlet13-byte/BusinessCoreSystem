@@ -19,17 +19,12 @@ internal static class BillingCustomers
     /// <returns>得意先の問い合わせ。</returns>
     public static IQueryable<Customer> Query(IAppDbContext db)
         => db.Customers.Where(c => c.SettlementType == SettlementType.Credit).Where(c => c.BillingCustomerId == null
-            || db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.BillingDate != null
-                && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed))
-            || db.Receipts.Any(r => r.CustomerId == c.Id && r.InvoiceId == null && r.SalesSlipId == null)
+            || db.SalesSlips.Billable().Any(s => s.BillingCustomerId == c.Id)
+            || db.Receipts.NotInvoiced().Any(r => r.CustomerId == c.Id)
             // まだ締めに使っていない開始残高（月末残高が0でも、請求残高は最初の締めに必要）。
             || (db.OpeningBalances.Any(o => o.CustomerId == c.Id && o.Status == OpeningBalanceStatus.Active)
                 && !db.Invoices.Any(i => i.CustomerId == c.Id && i.Status == InvoiceStatus.Issued))
-            || (from entry in db.JournalEntries
-                from line in entry.Lines
-                join account in db.Accounts on line.AccountId equals account.Id
-                where account.Code == SystemAccountCodes.AccountsReceivable && line.CustomerId == c.Id
-                select line.Debit - line.Credit).Sum() != 0);
+            || ReceivableLedger.Lines(db).Where(l => l.CustomerId == c.Id).Sum(l => l.Amount) != 0);
 
     /// <summary>指定した得意先が請求先として扱われるかを返す。</summary>
     /// <param name="db">データベース。</param>
