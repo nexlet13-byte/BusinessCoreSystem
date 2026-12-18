@@ -139,7 +139,10 @@ public static class Csv
     /// <returns>数値の文字列。</returns>
     public static string Amount(decimal value) => value.ToString("0", CultureInfo.InvariantCulture);
 
-    /// <summary>CSV に書く数値（数量・単価・税率など。小数点以下は8桁まで、末尾の 0 は省き、区切り記号を付けない）。</summary>
+    /// <summary>
+    /// CSV に書く数値（数量・単価・税率など。小数点以下は8桁まで、末尾の 0 は省き、区切り記号を付けない）。
+    /// 8桁は、売上集計の数量（伝票の数量の小数5桁 × 換算数量の小数3桁）が丸められない桁数。
+    /// </summary>
     /// <param name="value">数値。</param>
     /// <returns>数値の文字列。値がなければ空。</returns>
     public static string Number(decimal? value) => value?.ToString("0.########", CultureInfo.InvariantCulture) ?? string.Empty;

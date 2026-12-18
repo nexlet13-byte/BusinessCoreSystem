@@ -2,7 +2,6 @@ using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Billing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace BusinessCore.Infrastructure.Reports;
 

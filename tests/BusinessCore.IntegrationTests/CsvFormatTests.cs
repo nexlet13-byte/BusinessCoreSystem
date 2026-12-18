@@ -6,16 +6,22 @@ namespace BusinessCore.IntegrationTests;
 public class CsvFormatTests
 {
     [Theory]
-    [InlineData(1234567.4, "1234567")]
-    [InlineData(-1500, "-1500")]
-    [InlineData(0, "0")]
-    public void 金額は円で小数点以下を丸め区切り記号を付けない(double value, string expected)
-        => Assert.Equal(expected, Csv.Amount((decimal)value));
+    [InlineData("1234567.4", "1234567")]
+    [InlineData("2.5", "3")]
+    [InlineData("-2.5", "-3")]
+    [InlineData("0.5", "1")]
+    [InlineData("-1500", "-1500")]
+    [InlineData("0", "0")]
+    public void 金額は円で小数点以下を四捨五入し区切り記号を付けない(string value, string expected)
+        => Assert.Equal(expected, Csv.Amount(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture)));
 
     [Theory]
     [InlineData("1500", "1500")]
     [InlineData("1.50", "1.5")]
     [InlineData("0.12345678", "0.12345678")]
+    [InlineData("0.123456789", "0.12345679")]
+    [InlineData("0.33335", "0.33335")]
+    [InlineData("1500.000", "1500")]
     [InlineData("-2.5", "-2.5")]
     [InlineData("0", "0")]
     public void 数値は小数点以下8桁までで末尾の0を省く(string value, string expected)

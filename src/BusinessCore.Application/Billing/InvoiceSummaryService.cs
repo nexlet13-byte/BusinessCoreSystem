@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using BusinessCore.Application.Abstractions;
+﻿using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Billing;
@@ -108,6 +107,5 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
     /// <returns>PDF の中身。</returns>
     public async Task<byte[]> CreatePdfAsync(InvoiceSummaryQuery query, CancellationToken ct = default)
         => renderer.Render(await BuildAsync(query, ct));
-
 
 }

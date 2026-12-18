@@ -44,37 +44,37 @@ internal static class ReportParts
     public static IContainer BodyCell(IContainer cell)
         => cell.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>一覧表の小計・合計のマス。</summary>
+    /// <summary>一覧表の小計・合計のマス（売掛金残高一覧表・年齢表・請求一覧表の小計と合計。売上集計は専用のマスを使う）。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer TotalCell(IContainer cell)
         => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>一覧表の、1段目の小計のマス（2段の集計で、合計より細い罫線にする）。</summary>
+    /// <summary>売上集計の、1段目の小計のマス（2段の集計で、合計より細い罫線にする）。ほかの一覧表の小計は <see cref="TotalCell"/> を使う。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer SubtotalCell(IContainer cell)
         => cell.BorderBottom(0.5f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>一覧表の、見出しと同じ濃さの合計のマス（売上集計）。</summary>
+    /// <summary>売上集計の合計のマス（見出しと同じ濃さ）。ほかの一覧表の合計は <see cref="TotalCell"/> を使う。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer GrandTotalCell(IContainer cell)
         => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>行が多い表（得意先元帳）の見出しのマス。行の高さを抑えるため、下寄せにしない。</summary>
+    /// <summary>得意先元帳の見出しのマス。元帳は見出しが1行なので、下寄せにしていない（作ったときのまま）。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer CompactHeadingCell(IContainer cell)
         => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>行が多い表（得意先元帳）の明細のマス。縦の余白を狭くする。</summary>
+    /// <summary>得意先元帳の明細のマス。行が多いので、縦の余白を狭くする。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer CompactBodyCell(IContainer cell)
         => cell.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(2).PaddingHorizontal(2);
 
-    /// <summary>行が多い表（得意先元帳）の合計のマス。縦の余白を狭くする。</summary>
+    /// <summary>得意先元帳の合計のマス。行が多いので、縦の余白を狭くする。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer CompactTotalCell(IContainer cell)

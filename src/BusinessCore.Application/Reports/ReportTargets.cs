@@ -22,10 +22,10 @@ internal sealed class ReportTargets
     /// <summary>絞り込む担当者。指定なしは null。</summary>
     private readonly Employee? _staff;
 
-    /// <summary>請求先コードの開始。指定なしは null。</summary>
+    /// <summary>得意先（請求先）コードの開始。指定なしは null。</summary>
     private readonly string? _from;
 
-    /// <summary>請求先コードの終了。指定なしは null。</summary>
+    /// <summary>得意先（請求先）コードの終了。指定なしは null。</summary>
     private readonly string? _to;
 
     /// <summary>条件の表示で使う、コードの呼び方。</summary>
@@ -39,8 +39,8 @@ internal sealed class ReportTargets
 
     /// <summary>条件を作る。</summary>
     /// <param name="staff">絞り込む担当者。</param>
-    /// <param name="from">請求先コードの開始。</param>
-    /// <param name="to">請求先コードの終了。</param>
+    /// <param name="from">得意先（請求先）コードの開始。</param>
+    /// <param name="to">得意先（請求先）コードの終了。</param>
     /// <param name="employees">社員の一覧。</param>
     /// <param name="codeName">コードの呼び方。</param>
     /// <param name="customerIds">条件に合う得意先の Id。</param>
@@ -61,8 +61,8 @@ internal sealed class ReportTargets
     /// <summary>入力された条件を読み込む。</summary>
     /// <param name="db">データベース。</param>
     /// <param name="staffCode">営業担当者の社員コード。</param>
-    /// <param name="customerCodeFrom">請求先コードの開始。</param>
-    /// <param name="customerCodeTo">請求先コードの終了。</param>
+    /// <param name="customerCodeFrom">得意先（請求先）コードの開始。</param>
+    /// <param name="customerCodeTo">得意先（請求先）コードの終了。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <param name="codeName">コードの呼び方（請求先、得意先）。</param>
     /// <returns>条件。</returns>
@@ -73,7 +73,10 @@ internal sealed class ReportTargets
         var from = Normalize(customerCodeFrom);
         var to = Normalize(customerCodeTo);
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
-        var staff = FindStaff(employees.Values, staffCode);
+        var staffKey = Normalize(staffCode);
+        var staff = staffKey is null
+            ? null
+            : employees.Values.FirstOrDefault(e => e.Code == staffKey) ?? throw StaffNotFound(staffKey);
 
         // コードの範囲は、一覧や請求締めと同じく、データベースの並び順で判定する（ハイフンを含むコードは、文字コード順と違う）。
         HashSet<int>? ids = null;
@@ -114,7 +117,9 @@ internal sealed class ReportTargets
     {
         ArgumentNullException.ThrowIfNull(db);
         var code = Normalize(staffCode);
-        return FindStaff(code is null ? [] : await db.Employees.AsNoTracking().Where(e => e.Code == code).ToListAsync(ct), staffCode);
+        return code is null
+            ? null
+            : await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Code == code, ct) ?? throw StaffNotFound(code);
     }
 
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
@@ -145,17 +150,11 @@ internal sealed class ReportTargets
                 .ToList()
             : [(null, rows)];
 
-    /// <summary>読み込み済みの社員から、社員コードで探す。指定がなければ null。</summary>
-    /// <param name="employees">社員。</param>
-    /// <param name="staffCode">社員コード。</param>
-    /// <returns>社員。指定がなければ null。</returns>
-    private static Employee? FindStaff(IEnumerable<Employee> employees, string? staffCode)
-    {
-        var code = Normalize(staffCode);
-        return code is null
-            ? null
-            : employees.FirstOrDefault(e => e.Code == code) ?? throw new DomainException($"社員コード「{code}」の社員がありません。");
-    }
+    /// <summary>社員が見つからないときの例外。</summary>
+    /// <param name="code">正規化した社員コード。</param>
+    /// <returns>例外。</returns>
+    private static DomainException StaffNotFound(string code)
+        => new($"社員コード「{code}」の社員がありません。");
 
     /// <summary>コードを、全角英数字や小文字でも一致するようにそろえる（マスタの検索と同じ）。空なら null。</summary>
     /// <param name="code">入力されたコード。</param>

@@ -66,5 +66,4 @@ public sealed class SalesDetailCsvService(IAppDbContext db)
         return Csv.Write(new[] { (IEnumerable<string>)Header }.Concat(rows));
     }
 
-
 }

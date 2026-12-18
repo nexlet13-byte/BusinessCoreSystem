@@ -103,7 +103,6 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     public async Task<byte[]> CreatePdfAsync(CustomerLedgerQuery query, CancellationToken ct = default)
         => renderer.Render(await BuildAsync(query, ct));
 
-
     /// <summary>行を日付の順に並べ、残高を付けて、1社分の元帳にする。</summary>
     /// <param name="query">条件。</param>
     /// <param name="customer">得意先。</param>

@@ -1,8 +1,6 @@
 using System.Globalization;
 using BusinessCore.Application.Abstractions;
-using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
-using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
@@ -104,7 +102,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         string[] Cells(SalesSummaryAmounts a) =>
         [
             Csv.Number(a.Count),
-            .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? Csv.Number(q) : string.Empty] : [],
+            .. model.ShowsQuantity ? (string[])[Csv.Number(a.Quantity)] : [],
             Csv.Number(a.Amount),
             .. model.ShowsTax ? (string[])[Csv.Number(a.Tax), Csv.Number(a.AmountWithTax)] : [],
         ];
@@ -197,8 +195,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <returns>並び順の文字列と表示。</returns>
     private static (string Sort, string Label) Key(SalesSummaryAxis axis, Fact fact, Names names) => axis switch
     {
-        SalesSummaryAxis.Day => (Csv.IsoDate(fact.Date), fact.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
-        SalesSummaryAxis.Month => (Csv.IsoDate(fact.Date)[..7], fact.Date.ToString("yyyy/MM", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Day => (fact.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), fact.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Month => (fact.Date.ToString("yyyy-MM", CultureInfo.InvariantCulture), fact.Date.ToString("yyyy/MM", CultureInfo.InvariantCulture)),
         SalesSummaryAxis.Customer => names.Customer(fact.CustomerId),
         SalesSummaryAxis.BillingCustomer => names.Customer(fact.BillingCustomerId),
         SalesSummaryAxis.Staff => names.Staff(fact.StaffId),
@@ -206,7 +204,6 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         SalesSummaryAxis.Product => names.Product(fact.ProductId),
         _ => throw new DomainException("軸の指定が正しくありません。"),
     };
-
 
     /// <summary>元のデータを合計する。</summary>
     /// <param name="facts">元のデータ。</param>
@@ -223,7 +220,6 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             : (decimal?)null;
         return new SalesSummaryAmounts(count, quantity, list.Sum(f => f.Amount), list.Sum(f => f.Tax));
     }
-
 
     /// <summary>集計の元になる1件（伝票、または伝票の明細）。</summary>
     /// <param name="SlipId">伝票の Id。</param>
