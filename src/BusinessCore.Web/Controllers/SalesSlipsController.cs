@@ -184,6 +184,9 @@ public sealed class SalesSlipsController(
         var productIds = input.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         int[] customerIds = input.CustomerId is { } customerId ? [customerId] : [];
         ViewBag.CustomerItem = (await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct)).Values.FirstOrDefault();
+        ViewBag.StaffItem = input.StaffEmployeeId is { } staffId
+            ? (await lookup.GetByIdsAsync(LookupType.Employee, [staffId], ct)).GetValueOrDefault(staffId)
+            : null;
         ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
         ViewBag.LineCategories = await directSales.LineCategoriesAsync(ct);
         ViewBag.Totals = await directSales.PreviewDirectAsync(input, ct);
