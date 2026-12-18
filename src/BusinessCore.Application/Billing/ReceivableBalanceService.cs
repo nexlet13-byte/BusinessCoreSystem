@@ -100,6 +100,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
     /// <summary>
     /// 仕訳の売掛金から、前月末残高と当月の売上・消費税を集計する。
     /// 開始残高の仕訳は売上ではないので前月末残高に入れる。入金の仕訳は、入金の明細から別に集計する。
+    /// 仕訳の種別で分類する。新しい種別の仕訳は、ここに分類を足さないと例外になる（残高から黙って消えて、試算表とずれるのを防ぐ）。
     /// </summary>
     /// <param name="start">月の初日。</param>
     /// <param name="end">月末。</param>
@@ -127,24 +128,32 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
             where entry.EntryDate >= start && entry.EntryDate <= end && entry.Lines.Any(l => l.AccountId == receivableId)
             from line in entry.Lines
             where line.AccountId == receivableId || line.AccountId == taxId
-            select new { EntryId = entry.Id, line.AccountId, line.CustomerId, line.Debit, line.Credit }).ToListAsync(ct);
+            select new { EntryId = entry.Id, entry.SourceType, line.AccountId, line.CustomerId, line.Debit, line.Credit }).ToListAsync(ct);
 
-        var openings = await db.OpeningBalances.AsNoTracking()
-            .Select(o => new { o.JournalEntryId, o.CancelJournalEntryId }).ToListAsync(ct);
-        var openingEntries = openings.SelectMany(o => new[] { o.JournalEntryId, o.CancelJournalEntryId }).OfType<int>().ToHashSet();
-        var receiptEntries = (await db.Receipts
-            .Where(r => r.ReceiptDate >= start && r.ReceiptDate <= end && r.JournalEntryId != null)
-            .Select(r => r.JournalEntryId!.Value).ToListAsync(ct)).ToHashSet();
-
-        foreach (var entry in lines.GroupBy(l => l.EntryId).Where(g => !receiptEntries.Contains(g.Key)))
+        // 仕訳の種別で分類する（入金は入金の明細から別に集計するので、ここでは数えない）。
+        foreach (var entry in lines.GroupBy(l => l.EntryId))
         {
+            var sourceType = entry.First().SourceType;
             var tax = entry.Where(l => l.AccountId == taxId).Sum(l => l.Credit - l.Debit);
             foreach (var line in entry.Where(l => l.AccountId == receivableId && l.CustomerId != null))
             {
                 var amount = line.Debit - line.Credit;
-                add(line.CustomerId!.Value, openingEntries.Contains(entry.Key)
-                    ? a => a with { Previous = a.Previous + amount }
-                    : a => a with { Sales = a.Sales + amount - tax, Tax = a.Tax + tax });
+                switch (sourceType)
+                {
+                    case JournalSourceType.Receipt:
+                    case JournalSourceType.AllowanceOpeningBalance:
+                    case JournalSourceType.AllowanceProvision:
+                        break;
+                    case JournalSourceType.OpeningBalance:
+                        add(line.CustomerId!.Value, a => a with { Previous = a.Previous + amount });
+                        break;
+                    case JournalSourceType.Sales:
+                    case JournalSourceType.ClosingAdjustment:
+                        add(line.CustomerId!.Value, a => a with { Sales = a.Sales + amount - tax, Tax = a.Tax + tax });
+                        break;
+                    default:
+                        throw new InvalidOperationException($"仕訳の種別 {sourceType} の分類がありません（仕訳 {entry.Key}）。");
+                }
             }
         }
     }

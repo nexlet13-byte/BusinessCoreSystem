@@ -10,7 +10,7 @@ public class AllowanceProvisionTests
     private static readonly DateOnly MonthEnd = new(2027, 1, 31);
 
     private static JournalEntry Journal(decimal amount)
-        => JournalEntry.Create("J1", MonthEnd, "テスト", [JournalLine.OfDebit(1, amount), JournalLine.OfCredit(2, amount)]);
+        => JournalEntry.Create(JournalSourceType.AllowanceProvision, "J1", MonthEnd, "テスト", [JournalLine.OfDebit(1, amount), JournalLine.OfCredit(2, amount)]);
 
     [Fact]
     public void 区分ごとの対象額に率を掛けて円未満は四捨五入する()

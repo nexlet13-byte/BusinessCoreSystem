@@ -15,7 +15,7 @@ public class BadDebtReceiptTests
     private static Receipt Register(decimal amount, TaxCategory? category, DateOnly? occurredOn)
         => Receipt.Register(
             "RC", 1, Day, [new ReceiptLineSpec(LineBehavior.BadDebt, "貸倒れ", amount, category, null, occurredOn)], null,
-            r => JournalEntry.Create("JE", Day, "テスト", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]));
+            r => JournalEntry.Create(JournalSourceType.Receipt, "JE", Day, "テスト", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]));
 
     [Theory]
     [InlineData(5_500, TaxCategory.Standard, 500)]
@@ -69,7 +69,7 @@ public class BadDebtReceiptTests
     {
         var receipt = Receipt.Register(
             "RC", 1, Day, [new ReceiptLineSpec(LineBehavior.BankTransfer, "振込", 1_000, null, null, Occurred, 1)], null,
-            r => JournalEntry.Create("JE", Day, "テスト", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]));
+            r => JournalEntry.Create(JournalSourceType.Receipt, "JE", Day, "テスト", [JournalLine.OfDebit(1, r.Total), JournalLine.OfCredit(2, r.Total)]));
 
         Assert.Null(Assert.Single(receipt.Lines).OccurredOn);
     }

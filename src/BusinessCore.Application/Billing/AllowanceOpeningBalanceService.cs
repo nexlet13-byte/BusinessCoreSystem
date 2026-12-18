@@ -88,7 +88,7 @@ public sealed class AllowanceOpeningBalanceService(IAppDbContext db, IDocumentNu
         var number = await numbers.NextAsync(DocumentType.Journal, ct);
         var balance = AllowanceOpeningBalance.Register(
             cutover, amount,
-            value => JournalEntry.Create(number, cutover, "貸倒引当金の開始残高",
+            value => JournalEntry.Create(JournalSourceType.AllowanceOpeningBalance, number, cutover, "貸倒引当金の開始残高",
             [
                 JournalLine.OfDebit(accounts[SystemAccountCodes.OpeningBalance], value),
                 JournalLine.OfCredit(accounts[SystemAccountCodes.AllowanceForDoubtfulAccounts], value),

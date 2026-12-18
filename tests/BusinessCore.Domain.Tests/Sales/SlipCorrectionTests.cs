@@ -13,7 +13,7 @@ public class SlipCorrectionTests
     private static readonly DateOnly Closing = new(2027, 1, 31);
 
     private static JournalEntry Journal(SalesSlip slip)
-        => JournalEntry.Create("JE", Day, "売上",
+        => JournalEntry.Create(JournalSourceType.Sales, "JE", Day, "売上",
             [
                 JournalLine.OfDebit(1, slip.AmountIncludingTax),
                 JournalLine.OfCredit(2, slip.AmountExcludingTax),

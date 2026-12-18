@@ -28,7 +28,7 @@ public class SalesSlipTests
     }
 
     private static JournalEntry Journal(SalesSlip slip)
-        => JournalEntry.Create("JE1", slip.SalesDate!.Value, "売上",
+        => JournalEntry.Create(JournalSourceType.Sales, "JE1", slip.SalesDate!.Value, "売上",
             [
                 JournalLine.OfDebit(Receivable, slip.AmountIncludingTax, slip.BillingCustomerId),
                 JournalLine.OfCredit(Revenue, slip.AmountExcludingTax),
@@ -138,6 +138,6 @@ public class SalesSlipTests
 
     [Fact]
     public void 借方と貸方が一致しない仕訳は作れない()
-        => Assert.Throws<DomainException>(() => JournalEntry.Create("JE", OrderDate, "誤り",
+        => Assert.Throws<DomainException>(() => JournalEntry.Create(JournalSourceType.Sales, "JE", OrderDate, "誤り",
             [JournalLine.OfDebit(Receivable, 100), JournalLine.OfCredit(Revenue, 99)]));
 }

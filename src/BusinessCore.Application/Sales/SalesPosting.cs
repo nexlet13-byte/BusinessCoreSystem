@@ -90,12 +90,14 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
             await numbers.NextAsync(DocumentType.Receipt, ct), slip, date, categoryName,
             r => r.Total > 0
                 ? JournalEntry.Create(
+                    JournalSourceType.Receipt,
                     journalNumber, date, $"入金 {r.ReceiptNumber}",
                     [
                         JournalLine.OfDebit(accounts[SystemAccountCodes.Cash], r.Total),
                         JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], r.Total, r.CustomerId),
                     ])
                 : JournalEntry.Create(
+                    JournalSourceType.Receipt,
                     journalNumber, date, $"現金払戻し {r.ReceiptNumber}",
                     [
                         JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], -r.Total, r.CustomerId),
@@ -152,6 +154,7 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
     internal static JournalEntry SalesJournal(
         SalesSlip posted, string number, DateOnly date, Dictionary<string, int> accounts)
         => JournalEntry.Create(
+            JournalSourceType.Sales,
             number, date, $"売上 {posted.SlipNumber}",
             [
                 JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], posted.AmountIncludingTax, posted.BillingCustomerId),

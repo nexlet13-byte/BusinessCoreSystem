@@ -243,7 +243,7 @@ public sealed class ReceiptService(
 
         var receipt = Receipt.Register(
             await numbers.NextAsync(DocumentType.Receipt, ct), customer.Id, date, specs, input.Note,
-            r => JournalEntry.Create(journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, bankAccounts, allowanceBalance, fiscalYear)));
+            r => JournalEntry.Create(JournalSourceType.Receipt, journalNumber, date, $"入金 {r.ReceiptNumber}", JournalLines(r, accounts, bankAccounts, allowanceBalance, fiscalYear)));
 
         db.Receipts.Add(receipt);
         submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);

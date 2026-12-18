@@ -75,7 +75,7 @@ public class CompanyProfileTests(BusinessCoreWebFactory factory) : IClassFixture
         {
             var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
             var ids = await db.Accounts.ToDictionaryAsync(a => a.Code, a => a.Id);
-            db.JournalEntries.Add(BusinessCore.Domain.Accounting.JournalEntry.Create("T-FM", new DateOnly(2031, 4, 10), "確認",
+            db.JournalEntries.Add(BusinessCore.Domain.Accounting.JournalEntry.Create(BusinessCore.Domain.Accounting.JournalSourceType.Sales, "T-FM", new DateOnly(2031, 4, 10), "確認",
                 [BusinessCore.Domain.Accounting.JournalLine.OfDebit(ids["1130"], 100), BusinessCore.Domain.Accounting.JournalLine.OfCredit(ids["4110"], 100)]));
             await db.SaveChangesAsync();
         }

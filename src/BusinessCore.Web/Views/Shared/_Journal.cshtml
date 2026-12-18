@@ -3,7 +3,7 @@
 <div class="table-responsive">
     <table class="table table-sm table-bordered mb-3 align-middle">
         <caption class="caption-top py-1">
-            <span class="font-monospace">@Model.EntryNumber</span>　@Model.EntryDate.ToString("yyyy/MM/dd")　@Model.Description
+            <span class="badge text-bg-light border me-1">@Model.SourceType.DisplayName()</span><span class="font-monospace">@Model.EntryNumber</span>　@Model.EntryDate.ToString("yyyy/MM/dd")　@Model.Description
         </caption>
         <thead class="table-light">
             <tr>
