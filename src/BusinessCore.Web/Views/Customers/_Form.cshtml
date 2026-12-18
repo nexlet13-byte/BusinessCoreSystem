@@ -62,7 +62,7 @@
         <div class="col-md-5">
             <label asp-for="SettlementType" class="form-label"></label>
             <select asp-for="SettlementType" asp-items="Html.GetEnumSelectList<SettlementType>()" class="form-select"></select>
-            <div class="form-text">現金は、売上を計上すると同時に現金の入金を自動で登録します。請求書は作らないので、請求先は指定できません。</div>
+            <div class="form-text">現金は、売上を計上すると同時に現金の入金を自動で登録します。請求書は作らないので、請求先は指定できません。納品書を適格請求書として渡すため、消費税の計算単位は、下の指定にかかわらず「伝票」になります。</div>
         </div>
         <div class="w-100 m-0"></div>
         <div class="col-md-7">

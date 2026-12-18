@@ -67,7 +67,7 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
 
     /// <summary>
     /// 現金売りの伝票なら、売上と同時に現金の入金を登録する（借方 現金／貸方 売掛金）。
-    /// 税込額が 0 以下の伝票（サンプルだけの伝票や、返品でマイナスになる伝票）は、入金を作らない。
+    /// 返品などで税込額がマイナスの伝票は、現金の払戻し（借方 売掛金／貸方 現金）を登録する。税込額が 0 の伝票（サンプルだけの伝票）は、入金を作らない。
     /// </summary>
     /// <param name="slip">計上した伝票。</param>
     /// <param name="date">入金日（売上の計上日）。</param>
@@ -75,7 +75,7 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
     /// <returns>非同期の処理。</returns>
     internal async Task AddCashReceiptAsync(SalesSlip slip, DateOnly date, CancellationToken ct)
     {
-        if (!slip.IsCashSale || slip.AmountIncludingTax <= 0)
+        if (!slip.IsCashSale || slip.AmountIncludingTax == 0)
         {
             return;
         }
@@ -88,12 +88,19 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
         var receipt = Receipt.RegisterCashSale(
             await numbers.NextAsync(DocumentType.Receipt, ct), slip, date, categoryName,
-            r => JournalEntry.Create(
-                journalNumber, date, $"入金 {r.ReceiptNumber}",
-                [
-                    JournalLine.OfDebit(accounts[SystemAccountCodes.Cash], r.Total),
-                    JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], r.Total, r.CustomerId),
-                ]));
+            r => r.Total > 0
+                ? JournalEntry.Create(
+                    journalNumber, date, $"入金 {r.ReceiptNumber}",
+                    [
+                        JournalLine.OfDebit(accounts[SystemAccountCodes.Cash], r.Total),
+                        JournalLine.OfCredit(accounts[SystemAccountCodes.AccountsReceivable], r.Total, r.CustomerId),
+                    ])
+                : JournalEntry.Create(
+                    journalNumber, date, $"現金払戻し {r.ReceiptNumber}",
+                    [
+                        JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], -r.Total, r.CustomerId),
+                        JournalLine.OfCredit(accounts[SystemAccountCodes.Cash], -r.Total),
+                    ]));
         db.Receipts.Add(receipt);
     }
 

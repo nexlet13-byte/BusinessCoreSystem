@@ -8,6 +8,7 @@ using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
+using BusinessCore.Domain.Tax;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,20 @@ public class CashCustomerTests(BusinessCoreWebFactory factory) : IntegrationTest
         var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
         var categoryId = await DbAsync(db => db.LineCategories
             .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        return await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = date,
+            Lines = [new() { LineCategoryId = categoryId, ProductId = productId, Quantity = 1, UnitPrice = price }],
+        }));
+    }
+
+    /// <summary>10%の返品の直接売上を登録する（税込は価格の1.1倍のマイナス）。戻り値は伝票の Id。</summary>
+    private async Task<int> ReturnAsync(int customerId, DateOnly date, decimal price)
+    {
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Return).Select(c => c.Id).FirstAsync());
         return await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
         {
             CustomerId = customerId,
@@ -81,6 +96,85 @@ public class CashCustomerTests(BusinessCoreWebFactory factory) : IntegrationTest
             where account.Code == SystemAccountCodes.Cash
             select line.Debit - line.Credit).SumAsync());
         Assert.Equal(11_000m, cash);
+    }
+
+    [Fact]
+    public async Task 現金の得意先は計算単位が伝票に固定され納品書が適格請求書になる()
+    {
+        // 得意先が請求単位を指定していても、現金の得意先は伝票単位になる。
+        var customer = new Customer
+        {
+            Code = "T-CS14", Name = "現金の会社T-CS14", ClosingDayValues = [20], SettlementType = SettlementType.Cash,
+            TaxCalculationUnit = TaxCalculationUnit.Invoice,
+        };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+        var slipId = await SaleAsync(customer.Id, new(2079, 1, 10), 10_000);
+
+        Assert.Equal(TaxCalculationUnit.Slip, await DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.TaxUnit).SingleAsync()));
+        var note = await WithAsync(sp => sp.GetRequiredService<BusinessCore.Application.Reports.DeliveryNoteService>().BuildAsync(slipId));
+        Assert.True(note.IsQualifiedInvoice);
+        Assert.NotNull(note.Issuer.RegistrationNumber);
+    }
+
+    [Fact]
+    public async Task 現金の返品は現金の払戻しが登録され赤伝で取り消せる()
+    {
+        var customerId = await CustomerAsync("T-CS15", SettlementType.Cash);
+        var slipId = await ReturnAsync(customerId, new(2079, 1, 10), 10_000);
+
+        // 売掛金がマイナスで残らず、マイナスの現金の入金（借方 売掛金／貸方 現金）ができる。
+        Assert.Equal(0m, await ReceivableAsync(customerId));
+        var refund = Assert.Single(await ReceiptsOfAsync(slipId));
+        Assert.Equal(-11_000m, refund.Total);
+        Assert.Equal(-11_000m, Assert.Single(refund.Lines).Amount);
+        Assert.Contains("現金払戻し", refund.Note, StringComparison.Ordinal);
+        var cash = await DbAsync(db => (
+            from line in db.Receipts.Where(r => r.Id == refund.Id).SelectMany(r => r.JournalEntry!.Lines)
+            join account in db.Accounts on line.AccountId equals account.Id
+            where account.Code == SystemAccountCodes.Cash
+            select line.Debit - line.Credit).SumAsync());
+        Assert.Equal(-11_000m, cash);
+
+        // 返品を赤伝で取り消すと、払戻しも取り消され、売掛金は返品の前の状態（0）に戻る。
+        var rowVersion = Convert.ToBase64String(await DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.RowVersion).SingleAsync()));
+        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().ReverseAsync(slipId, new(2079, 1, 12), rowVersion));
+        var receipts = await ReceiptsOfAsync(slipId);
+        Assert.Equal(2, receipts.Count);
+        Assert.Equal(11_000m, receipts[1].Total);
+        Assert.Equal(0m, await ReceivableAsync(customerId));
+    }
+
+    [Fact]
+    public async Task 現金の払戻しは売掛金残高一覧の入金から引かれ月末残高は0になる()
+    {
+        var customer = await CustomerAsync("T-CS17", SettlementType.Cash);
+        await SaleAsync(customer, new(2079, 2, 10), 10_000);
+        await ReturnAsync(customer, new(2079, 2, 12), 1_000);
+
+        var model = await WithAsync(sp => sp.GetRequiredService<ReceivableBalanceService>().BuildAsync(
+            new ReceivableBalanceQuery(new(2079, 2, 1), CustomerCodeFrom: "T-CS17", CustomerCodeTo: "T-CS17")));
+
+        var amounts = Assert.Single(Assert.Single(model.Groups).Rows).Amounts;
+        Assert.Equal(9_900m, amounts.ReceiptTotal);
+        Assert.Equal(0m, amounts.Balance);
+    }
+
+    [Fact]
+    public async Task 現金の得意先には売掛金の開始残高を登録できない()
+    {
+        var customerId = await CustomerAsync("T-CS16", SettlementType.Cash);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<OpeningBalanceService>().CreateAsync(
+            new OpeningBalanceInput { CustomerId = customerId, ClosingDate = new(2078, 12, 20), CutoverDate = new(2078, 12, 31), MonthEndBalance = 1_000 })));
+        Assert.Contains("現金の得意先", ex.Message, StringComparison.Ordinal);
+
+        var template = System.Text.Encoding.UTF8.GetString(
+            await WithAsync(sp => sp.GetRequiredService<OpeningBalanceService>().TemplateAsync(new(2078, 12, 31))));
+        Assert.DoesNotContain("T-CS16", template, StringComparison.Ordinal);
     }
 
     [Fact]
