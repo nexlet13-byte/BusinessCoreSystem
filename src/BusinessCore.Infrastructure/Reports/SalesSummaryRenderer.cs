@@ -125,7 +125,7 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
         string[] values =
         [
             $"{a.Count:N0}",
-            .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? $"{q:#,##0.####}" : "－"] : [],
+            .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? $"{q:#,##0.########}" : "－"] : [],
             $"{a.Amount:N0}",
             .. model.ShowsTax ? (string[])[$"{a.Tax:N0}", $"{a.AmountWithTax:N0}"] : [],
         ];

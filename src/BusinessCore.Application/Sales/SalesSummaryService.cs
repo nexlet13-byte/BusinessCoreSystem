@@ -5,6 +5,7 @@ using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Sales;
@@ -42,6 +43,11 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         if (query.From > query.To)
         {
             throw new DomainException("売上日の開始は、終了以前の日付にしてください。");
+        }
+
+        if (!Enum.IsDefined(query.First) || (query.Second is { } defined && !Enum.IsDefined(defined)))
+        {
+            throw new DomainException("軸の指定が正しくありません。");
         }
 
         if (query.Second is { } second && second == query.First)
@@ -166,13 +172,27 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             select new
             {
                 s.Id, SalesDate = s.SalesDate!.Value, s.CustomerId, s.BillingCustomerId, s.StaffEmployeeId, s.DepartmentId,
-                l.ProductId, l.Quantity, l.ConversionQuantity, l.Amount, IsReversal = s.ReversalOfId != null,
+                l.ProductId, l.Behavior, l.Quantity, l.ConversionQuantity, l.Amount, IsReversal = s.ReversalOfId != null,
             }).ToListAsync(ct))
             .Select(l => new Fact(
                 l.Id, l.SalesDate, l.CustomerId, l.BillingCustomerId, l.StaffEmployeeId, l.DepartmentId, l.ProductId,
-                l.IsReversal ? -1 : 1, l.Quantity * l.ConversionQuantity, l.Amount, 0m))
+                l.IsReversal ? -1 : 1, SignedQuantity(l.Behavior, l.Quantity * l.ConversionQuantity), l.Amount, 0m))
             .ToList();
     }
+
+    /// <summary>
+    /// 集計に使う数量（基本単位）。返品は、伝票では数量がプラスで金額だけがマイナスなので、数量もマイナスにして、売った数量から引く。
+    /// 値引き・割戻し・送料・諸口・調整の行は、物の数量ではないので数えない。赤伝の明細は、数量がもともとマイナスで保存されている。
+    /// </summary>
+    /// <param name="behavior">区分の扱い。</param>
+    /// <param name="baseQuantity">伝票に保存した基本単位の数量。</param>
+    /// <returns>集計に使う数量。</returns>
+    private static decimal SignedQuantity(LineBehavior behavior, decimal baseQuantity) => behavior switch
+    {
+        LineBehavior.Normal or LineBehavior.Sample => baseQuantity,
+        LineBehavior.Return => -baseQuantity,
+        _ => 0m,
+    };
 
     /// <summary>行を軸の値で分けるための、並び順と表示。</summary>
     /// <param name="axis">軸。</param>
@@ -205,8 +225,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var list = facts as IReadOnlyCollection<Fact> ?? facts.ToList();
         // 伝票数は、同じ伝票の明細が何行あっても1回だけ数える。
         var count = list.DistinctBy(f => f.SlipId).Sum(f => f.Sign);
-        // 数量は、商品が1つだけのときに限って意味がある（単位が違う商品を足さない）。
-        var quantity = byProduct && list.Select(f => f.ProductId).Distinct().Count() <= 1
+        // 数量は、商品が1つだけのときに限って意味がある（単位が違う商品を足さない）。商品のない行（送料・諸口など）は数えない。
+        var quantity = byProduct && list.All(f => f.ProductId is not null) && list.Select(f => f.ProductId).Distinct().Count() <= 1
             ? list.Sum(f => f.Quantity)
             : (decimal?)null;
         return new SalesSummaryAmounts(count, quantity, list.Sum(f => f.Amount), list.Sum(f => f.Tax));
@@ -215,7 +235,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <summary>CSV に書く数値（区切り記号を付けない）。</summary>
     /// <param name="value">数値。</param>
     /// <returns>数値の文字列。</returns>
-    private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+    private static string Number(decimal value) => value.ToString("0.########", CultureInfo.InvariantCulture);
 
     /// <summary>集計の元になる1件（伝票、または伝票の明細）。</summary>
     /// <param name="SlipId">伝票の Id。</param>

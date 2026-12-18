@@ -48,6 +48,20 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
         return slipId;
     }
 
+    /// <summary>区分の扱いを指定して、商品の有無を選べる直接売上を登録する。</summary>
+    private async Task SaleLineAsync(int customerId, DateOnly date, LineBehavior behavior, decimal price, decimal quantity, bool withProduct)
+    {
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+        await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = date,
+            Lines = [new() { LineCategoryId = categoryId, ProductId = withProduct ? productId : null, ProductName = withProduct ? null : "手入力の品", Quantity = quantity, UnitPrice = price }],
+        }));
+    }
+
     private Task<SalesSummaryModel> BuildAsync(SalesSummaryQuery query)
         => WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildAsync(query));
 
@@ -139,6 +153,41 @@ public class SalesSummaryTests(BusinessCoreWebFactory factory) : IntegrationTest
         // 商品が2段目のときは、1段目の小計に複数の商品が混ざりうるので、商品が1つでない限り数量は出さない。
         Assert.Equal(2, byDay.Groups.Count);
         Assert.Equal(3m, byDay.Groups[0].Rows.Single().Amounts.Quantity);
+    }
+
+    [Fact]
+    public async Task 返品は数量を引き値引きと商品のない行の数量は数えない()
+    {
+        var customerId = await CustomerAsync("T-SS10");
+        await SaleAsync(customerId, new(2027, 3, 5), 100, quantity: 10);
+        await SaleLineAsync(customerId, new(2027, 3, 6), LineBehavior.Return, 100, 3, withProduct: true);
+        await SaleLineAsync(customerId, new(2027, 3, 7), LineBehavior.Discount, 50, 1, withProduct: true);
+
+        var model = await BuildAsync(Only("T-SS10", SalesSummaryAxis.Product));
+
+        // 商品の行は、金額が 1000 − 300、数量は 10 − 3。値引きは商品のない行にまとまり、数量は出さない。
+        var product = Assert.Single(model.Groups, g => g.Label != "商品なし");
+        Assert.Equal(700m, product.Amounts.Amount);
+        Assert.Equal(7m, product.Amounts.Quantity);
+        var discount = Assert.Single(model.Groups, g => g.Label == "商品なし");
+        Assert.Equal(-50m, discount.Amounts.Amount);
+        Assert.Null(discount.Amounts.Quantity);
+    }
+
+    [Fact]
+    public async Task 商品のない行は数量を出さず軸の不正な値を断る()
+    {
+        var customerId = await CustomerAsync("T-SS11");
+        await SaleLineAsync(customerId, new(2027, 3, 5), LineBehavior.Misc, 400, 1, withProduct: false);
+        await SaleAsync(customerId, new(2027, 3, 6), 100, quantity: 0.33m);
+
+        var model = await BuildAsync(Only("T-SS11", SalesSummaryAxis.Product));
+
+        Assert.Equal(2, model.Groups.Count);
+        Assert.Null(Assert.Single(model.Groups, g => g.Label == "商品なし").Amounts.Quantity);
+        Assert.Equal(0.33m, Assert.Single(model.Groups, g => g.Label != "商品なし").Amounts.Quantity);
+
+        await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new SalesSummaryQuery(From, To, (SalesSummaryAxis)99)));
     }
 
     [Fact]

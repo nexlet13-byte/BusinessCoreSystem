@@ -148,7 +148,7 @@
         <td class="text-end">@a.Count.ToString("N0")</td>
         if (Model!.ShowsQuantity)
         {
-            <td class="text-end">@(a.Quantity is { } q ? q.ToString("#,##0.####") : "－")</td>
+            <td class="text-end">@(a.Quantity is { } q ? q.ToString("#,##0.########") : "－")</td>
         }
 
         <td class="text-end">@a.Amount.ToString("N0")</td>
