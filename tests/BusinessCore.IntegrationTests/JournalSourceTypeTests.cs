@@ -1,7 +1,8 @@
+using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
+using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Accounting;
-using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -103,10 +104,53 @@ public class JournalSourceTypeTests(BusinessCoreWebFactory factory) : Integratio
         Assert.Equal(JournalSourceType.OpeningBalance, await TypeOfAsync(entries.CancelJournalEntryId));
     }
 
+    /// <summary>売上・赤伝・入金・入金の取消を1か月（2079年7月）に作る。売上は 5,000 円（消費税 500 円）、入金は取り消して 0 円になり、残高は 5,500 円。</summary>
+    /// <param name="code">得意先コード。</param>
+    /// <returns>得意先の Id。</returns>
+    private async Task<int> JulyScenarioAsync(string code)
+    {
+        var customerId = await CustomerAsync(code, SettlementType.Credit);
+        var first = await SaleAsync(customerId, new(2079, 7, 5), 10_000);
+        await SaleAsync(customerId, new(2079, 7, 6), 5_000);
+        var rowVersion = Convert.ToBase64String(await DbAsync(db => db.SalesSlips.Where(s => s.Id == first).Select(s => s.RowVersion).SingleAsync()));
+        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().ReverseAsync(first, new(2079, 7, 8), rowVersion));
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == LineBehavior.Cash).Select(c => c.Id).FirstAsync());
+        var receiptId = await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
+        {
+            CustomerId = customerId, ReceiptDate = new(2079, 7, 10), Lines = [new ReceiptLineInput { LineCategoryId = categoryId, Amount = 1_000 }],
+        }));
+        var receiptVersion = Convert.ToBase64String(await DbAsync(db => db.Receipts.Where(r => r.Id == receiptId).Select(r => r.RowVersion).SingleAsync()));
+        await WithAsync(sp => sp.GetRequiredService<ReceiptService>().ReverseAsync(receiptId, new(2079, 7, 11), receiptVersion));
+        return customerId;
+    }
+
+    [Fact]
+    public async Task 売上と赤伝と入金の取消を混ぜた月でも残高一覧の分類が正しく合計が試算表の売掛金と一致する()
+    {
+        await JulyScenarioAsync("T-JS4");
+        var month = new DateOnly(2079, 7, 1);
+
+        // 売上は 10,000 − 10,000 + 5,000 = 5,000、消費税 500、入金は取り消して 0。残高は 5,500。
+        var model = await WithAsync(sp => sp.GetRequiredService<ReceivableBalanceService>().BuildAsync(
+            new ReceivableBalanceQuery(month, CustomerCodeFrom: "T-JS4", CustomerCodeTo: "T-JS4")));
+        var amounts = Assert.Single(Assert.Single(model.Groups).Rows).Amounts;
+        Assert.Equal(5_000m, amounts.Sales);
+        Assert.Equal(500m, amounts.Tax);
+        Assert.Equal(0m, amounts.CashReceipts);
+        Assert.Equal(5_500m, amounts.Balance);
+
+        // 全得意先の合計は、試算表の売掛金と一致する（分類から漏れた仕訳があるとずれる）。
+        var all = await WithAsync(sp => sp.GetRequiredService<ReceivableBalanceService>().BuildAsync(new ReceivableBalanceQuery(month)));
+        var trial = await WithAsync(sp => sp.GetRequiredService<LedgerService>().GetTrialBalanceAsync(new LedgerPeriod(month, new(2079, 7, 31))));
+        Assert.Equal(Assert.Single(trial.Rows, r => r.Account.Code == SystemAccountCodes.AccountsReceivable).Net, all.Total.Balance);
+    }
+
     [Fact]
     public async Task どの業務の仕訳も種別が決まっていて業務の表と仕訳の種別が食い違わない()
     {
-        // 他のテストが作ったデータも含めて、データベース全体で確かめる。
+        // 売上・赤伝・入金・入金の取消を作ってから、このデータベースにある全仕訳で確かめる（締めの調整と引当金は、他のテストの分は含まない）。
+        await JulyScenarioAsync("T-JS5");
         var (undefined, mismatches) = await DbAsync(async db =>
         {
             var all = await db.JournalEntries.Select(j => new { j.Id, j.SourceType }).ToDictionaryAsync(j => j.Id, j => j.SourceType);

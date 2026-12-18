@@ -100,7 +100,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
     /// <summary>
     /// 仕訳の売掛金から、前月末残高と当月の売上・消費税を集計する。
     /// 開始残高の仕訳は売上ではないので前月末残高に入れる。入金の仕訳は、入金の明細から別に集計する。
-    /// 仕訳の種別で分類するので、新しい種別の仕訳は、ここに分類を足すまで売上には数えない。
+    /// 仕訳の種別で分類する。新しい種別の仕訳は、ここに分類を足さないと例外になる（残高から黙って消えて、試算表とずれるのを防ぐ）。
     /// </summary>
     /// <param name="start">月の初日。</param>
     /// <param name="end">月末。</param>
@@ -131,14 +131,19 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
             select new { EntryId = entry.Id, entry.SourceType, line.AccountId, line.CustomerId, line.Debit, line.Credit }).ToListAsync(ct);
 
         // 仕訳の種別で分類する（入金は入金の明細から別に集計するので、ここでは数えない）。
-        foreach (var entry in lines.GroupBy(l => (l.EntryId, l.SourceType)))
+        foreach (var entry in lines.GroupBy(l => l.EntryId))
         {
+            var sourceType = entry.First().SourceType;
             var tax = entry.Where(l => l.AccountId == taxId).Sum(l => l.Credit - l.Debit);
             foreach (var line in entry.Where(l => l.AccountId == receivableId && l.CustomerId != null))
             {
                 var amount = line.Debit - line.Credit;
-                switch (entry.Key.SourceType)
+                switch (sourceType)
                 {
+                    case JournalSourceType.Receipt:
+                    case JournalSourceType.AllowanceOpeningBalance:
+                    case JournalSourceType.AllowanceProvision:
+                        break;
                     case JournalSourceType.OpeningBalance:
                         add(line.CustomerId!.Value, a => a with { Previous = a.Previous + amount });
                         break;
@@ -146,6 +151,8 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
                     case JournalSourceType.ClosingAdjustment:
                         add(line.CustomerId!.Value, a => a with { Sales = a.Sales + amount - tax, Tax = a.Tax + tax });
                         break;
+                    default:
+                        throw new InvalidOperationException($"仕訳の種別 {sourceType} の分類がありません（仕訳 {entry.Key}）。");
                 }
             }
         }

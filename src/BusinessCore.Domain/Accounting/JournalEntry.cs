@@ -96,6 +96,10 @@ public class JournalEntry : AuditableEntity
         JournalSourceType sourceType, string number, DateOnly date, string description, IEnumerable<JournalLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
+        if (!Enum.IsDefined(sourceType))
+        {
+            throw new DomainException("仕訳の種別が正しくありません。");
+        }
 
         // 金額が0の行（消費税0円など）は作らない。
         var kept = lines.Where(l => l.Debit != 0 || l.Credit != 0).ToList();

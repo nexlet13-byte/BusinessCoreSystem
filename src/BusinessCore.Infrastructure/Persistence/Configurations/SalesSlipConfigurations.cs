@@ -123,7 +123,7 @@ internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<Journ
         builder.ConfigureAudit();
         builder.HasIndex(j => j.EntryNumber).IsUnique();
         builder.HasIndex(j => j.EntryDate);
-        builder.Property(j => j.SourceType).HasComment("仕訳の種別（1:売上 2:入金 3:締めの調整 4:開始残高 5:引当金の開始残高 6:引当金の繰入・戻入）");
+        builder.Property(j => j.SourceType).HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入）");
         builder.Property(j => j.EntryNumber).HasMaxLength(10).IsRequired().HasComment("仕訳番号");
         builder.Property(j => j.EntryDate).HasComment("仕訳の日付");
         builder.Property(j => j.Description).HasMaxLength(200).IsRequired().HasComment("摘要");
