@@ -74,7 +74,11 @@ public partial class SalesSlip
         }
     }
 
-    /// <summary>現金の得意先の売上にする（計上する前に呼ぶ）。請求日を付けず、請求の対象にしない。</summary>
+    /// <summary>
+    /// 現金の得意先の売上にする（計上する前に呼ぶ）。請求日を付けず、請求の対象にしない。
+    /// 請求書がなく、納品書を適格請求書として渡すので、消費税の計算単位は、受注の時点の設定にかかわらず伝票にそろえる
+    /// （受注のあとに現金へ切り替えた得意先でも、計上の税額は伝票単位で計算し直す）。
+    /// </summary>
     public void MarkCashSale()
     {
         if (Status != SalesSlipStatus.AwaitingAcceptance)
@@ -83,6 +87,7 @@ public partial class SalesSlip
         }
 
         IsCashSale = true;
+        TaxUnit = TaxCalculationUnit.Slip;
     }
 
     /// <summary>

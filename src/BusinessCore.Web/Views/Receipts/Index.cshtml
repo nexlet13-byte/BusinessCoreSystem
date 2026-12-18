@@ -72,6 +72,11 @@
                         {
                             <span class="badge text-bg-danger">赤</span>
                         }
+                        else if (r.Total < 0)
+                        {
+                            @* 取消でないマイナスの入金は、現金売りの返品で自動登録した払戻し。 *@
+                            <span class="badge text-bg-warning">払戻</span>
+                        }
                     </td>
                 </tr>
             }

@@ -126,7 +126,7 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
         OpeningBalance.EnsureCutoverDate(cutoverDate);
 
         var customers = await db.Customers.AsNoTracking()
-            .Where(c => c.BillingCustomerId == null
+            .Where(c => c.BillingCustomerId == null && c.SettlementType == SettlementType.Credit
                 && !db.OpeningBalances.Any(o => o.CustomerId == c.Id && o.Status == OpeningBalanceStatus.Active)
                 && !db.Invoices.Any(i => i.CustomerId == c.Id && i.Status == InvoiceStatus.Issued))
             .OrderBy(c => c.Code)
@@ -295,6 +295,11 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
         if (customer.BillingCustomerId is not null)
         {
             throw new DomainException($"「{customer.Name}」には請求先があります。開始残高は請求先に登録してください。");
+        }
+
+        if (customer.SettlementType == SettlementType.Cash)
+        {
+            throw new DomainException($"「{customer.Name}」は現金の得意先なので、売掛金の開始残高は登録できません。");
         }
 
         var closingDate = input.ClosingDate ?? throw new DomainException("基準日を入力してください。");

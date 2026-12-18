@@ -30,7 +30,11 @@
             <dd class="col-sm-4 fw-bold">@receipt.Total.ToString("N0") 円</dd>
             <dt class="col-sm-2">請求書</dt>
             <dd class="col-sm-4">
-                @if (receipt.InvoiceId is null)
+                @if (receipt.SalesSlipId is not null)
+                {
+                    <span class="text-muted">請求しない（現金売り）</span>
+                }
+                else if (receipt.InvoiceId is null)
                 {
                     <span class="text-muted">次の締めで載せます</span>
                 }

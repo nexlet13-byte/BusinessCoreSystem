@@ -353,10 +353,12 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
         foreach (var receipt in receipts)
         {
             var cancel = receipt.ReversalOfId is null ? "" : "の取消";
+            // 取消でないマイナスの入金は、現金売りの返品で自動登録した払戻し。
+            var kind = receipt.ReversalOfId is null && receipt.Total < 0 ? "払戻し" : "入金";
             foreach (var line in receipt.Lines.OrderBy(l => l.LineNo))
             {
                 add(receipt.CustomerId, new CustomerLedgerRow(
-                    CustomerLedgerRowKind.Receipt, receipt.ReceiptDate, receipt.ReceiptNumber, $"入金：{line.CategoryName}{cancel}")
+                    CustomerLedgerRowKind.Receipt, receipt.ReceiptDate, receipt.ReceiptNumber, $"{kind}：{line.CategoryName}{cancel}")
                 {
                     Receipt = line.Amount,
                 });

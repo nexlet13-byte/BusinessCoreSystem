@@ -123,6 +123,20 @@ public class Receipt : AuditableEntity
     public static Receipt Register(
         string number, int customerId, DateOnly date, IReadOnlyList<ReceiptLineSpec> lines, string? note,
         Func<Receipt, JournalEntry> createJournal)
+        => Register(number, customerId, date, lines, note, createJournal, refund: false);
+
+    /// <summary>入金（または現金売りの払戻し）を登録して、仕訳を作る。</summary>
+    /// <param name="number">入金番号。</param>
+    /// <param name="customerId">請求先の得意先の Id。</param>
+    /// <param name="date">入金日。</param>
+    /// <param name="lines">入金の明細。</param>
+    /// <param name="note">備考。</param>
+    /// <param name="createJournal">仕訳を作る処理。</param>
+    /// <param name="refund">現金売りの払戻し（金額がマイナスの入金）か。</param>
+    /// <returns>登録した入金。</returns>
+    private static Receipt Register(
+        string number, int customerId, DateOnly date, IReadOnlyList<ReceiptLineSpec> lines, string? note,
+        Func<Receipt, JournalEntry> createJournal, bool refund)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(createJournal);
@@ -141,13 +155,15 @@ public class Receipt : AuditableEntity
 
         foreach (var (spec, index) in lines.Select((l, i) => (l, i)))
         {
-            receipt.Lines.Add(CreateLine(spec, index + 1, date));
+            receipt.Lines.Add(CreateLine(spec, index + 1, date, refund));
         }
 
         receipt.Total = receipt.Lines.Sum(l => l.Amount);
-        if (receipt.Total <= 0)
+        if (refund ? receipt.Total >= 0 : receipt.Total <= 0)
         {
-            throw new DomainException("入金の合計は0より大きくしてください（入金差額のマイナスは、ほかの明細の合計までです）。");
+            throw new DomainException(refund
+                ? "現金の払戻しの合計は、マイナスにしてください。"
+                : "入金の合計は0より大きくしてください（入金差額のマイナスは、ほかの明細の合計までです）。");
         }
 
         receipt.JournalEntry = createJournal(receipt);
@@ -156,6 +172,7 @@ public class Receipt : AuditableEntity
 
     /// <summary>
     /// 現金売りの入金を登録する。売上を計上したと同時に、税込額の現金を受け取ったことにして、売掛金を消す。
+    /// 返品などで税込額がマイナスの伝票は、現金を払い戻したことにして（金額がマイナスの入金）、マイナスの売掛金を消す。
     /// </summary>
     /// <param name="number">入金番号。</param>
     /// <param name="slip">売上伝票（現金売り）。</param>
@@ -167,9 +184,10 @@ public class Receipt : AuditableEntity
         string number, SalesSlip slip, DateOnly date, string categoryName, Func<Receipt, JournalEntry> createJournal)
     {
         ArgumentNullException.ThrowIfNull(slip);
+        var refund = slip.AmountIncludingTax < 0;
         var receipt = Register(
             number, slip.BillingCustomerId, date, [new ReceiptLineSpec(LineBehavior.Cash, categoryName, slip.AmountIncludingTax)],
-            $"現金売り 売上伝票 {slip.SlipNumber}", createJournal);
+            $"{(refund ? "現金払戻し" : "現金売り")} 売上伝票 {slip.SlipNumber}", createJournal, refund);
         receipt.SalesSlip = slip;
         return receipt;
     }
@@ -221,8 +239,9 @@ public class Receipt : AuditableEntity
     /// <param name="spec">入力された明細。</param>
     /// <param name="lineNo">行番号。</param>
     /// <param name="date">入金日。</param>
+    /// <param name="refund">現金売りの払戻しか（マイナスの金額を許す）。</param>
     /// <returns>入金の明細。</returns>
-    private static ReceiptLine CreateLine(ReceiptLineSpec spec, int lineNo, DateOnly date)
+    private static ReceiptLine CreateLine(ReceiptLineSpec spec, int lineNo, DateOnly date, bool refund = false)
     {
         if (!spec.Behavior.IsReceipt())
         {
@@ -235,7 +254,7 @@ public class Receipt : AuditableEntity
         }
 
         // 入金差額（端数）だけは、多く受け取った場合にマイナスで入力する。
-        if (spec.Amount < 0 && spec.Behavior != LineBehavior.Difference)
+        if (spec.Amount < 0 && spec.Behavior != LineBehavior.Difference && !(refund && spec.Behavior == LineBehavior.Cash))
         {
             throw new DomainException($"{lineNo}行目：{spec.CategoryName}の金額はプラスで入力してください。");
         }
