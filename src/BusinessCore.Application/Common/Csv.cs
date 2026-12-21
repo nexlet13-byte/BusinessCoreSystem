@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using BusinessCore.Domain.Common;
 
@@ -132,6 +133,29 @@ public static class Csv
         ArgumentNullException.ThrowIfNull(value);
         return value.Length > 0 && "=+-@\t\r".Contains(value[0], StringComparison.Ordinal) ? "'" + value : value;
     }
+
+    /// <summary>CSV に書く金額（円。小数点以下は四捨五入して、区切り記号を付けない）。</summary>
+    /// <param name="value">金額。</param>
+    /// <returns>数値の文字列。</returns>
+    public static string Amount(decimal value) => value.ToString("0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// CSV に書く数値（数量・単価・税率など。小数点以下は8桁まで、末尾の 0 は省き、区切り記号を付けない）。
+    /// 8桁は、売上集計の数量（伝票の数量の小数5桁 × 換算数量の小数3桁）が丸められない桁数。
+    /// </summary>
+    /// <param name="value">数値。</param>
+    /// <returns>数値の文字列。値がなければ空。</returns>
+    public static string Number(decimal? value) => value?.ToString("0.########", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    /// <summary>CSV に書く日付（人が読む帳票の形式）。</summary>
+    /// <param name="date">日付。</param>
+    /// <returns>yyyy/MM/dd の文字列。</returns>
+    public static string Date(DateOnly date) => date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+
+    /// <summary>CSV に書く日付（連携ツールが読みやすい形式）。</summary>
+    /// <param name="date">日付。</param>
+    /// <returns>yyyy-MM-dd の文字列。</returns>
+    public static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>区切りや改行を含む値を、引用符で囲む。</summary>
     /// <param name="value">値。</param>

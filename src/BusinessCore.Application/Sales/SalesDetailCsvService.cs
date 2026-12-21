@@ -52,27 +52,18 @@ public sealed class SalesDetailCsvService(IAppDbContext db)
 
         var rows = slips.SelectMany(slip => slip.Lines.OrderBy(l => l.LineNo).Select(line => (string[])
         [
-            Csv.Text(slip.SlipNumber), line.LineNo.ToString(CultureInfo.InvariantCulture), Date(slip.SalesDate!.Value),
+            Csv.Text(slip.SlipNumber), line.LineNo.ToString(CultureInfo.InvariantCulture), Csv.IsoDate(slip.SalesDate!.Value),
             Csv.Text(customers[slip.CustomerId].Code), Csv.Text(customers[slip.CustomerId].Name),
             Csv.Text(line.ProductId is { } id ? productCodes.GetValueOrDefault(id, string.Empty) : string.Empty),
             Csv.Text(line.ProductName),
-            Number(line.Quantity), Csv.Text(line.Unit), Number(line.UnitPrice), Number(line.Amount),
+            Csv.Number(line.Quantity), Csv.Text(line.Unit), Csv.Number(line.UnitPrice), Csv.Number(line.Amount),
             Csv.Text(line.TaxCategory.ToString()),
             // 税率は、伝票に計上した時点の値（後から税率表が変わっても変わらない）。
-            Number(slip.Taxes.FirstOrDefault(t => t.TaxCategory == line.TaxCategory)?.TaxRate ?? 0m),
-            Number(line.TaxDelta),
+            Csv.Number(slip.Taxes.FirstOrDefault(t => t.TaxCategory == line.TaxCategory)?.TaxRate ?? 0m),
+            Csv.Number(line.TaxDelta),
             slip.ReversalOfId is null ? "0" : "1",
         ]));
         return Csv.Write(new[] { (IEnumerable<string>)Header }.Concat(rows));
     }
 
-    /// <summary>CSV に書く日付。</summary>
-    /// <param name="date">日付。</param>
-    /// <returns>yyyy-MM-dd の文字列（連携ツールが読みやすい形式）。</returns>
-    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    /// <summary>CSV に書く数値（区切り記号を付けない）。</summary>
-    /// <param name="value">数値。</param>
-    /// <returns>数値の文字列。</returns>
-    private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 }

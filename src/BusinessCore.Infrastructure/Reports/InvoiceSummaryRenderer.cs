@@ -1,7 +1,6 @@
 using BusinessCore.Application.Reports;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace BusinessCore.Infrastructure.Reports;
 
@@ -63,22 +62,22 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
                 // 見出しは、各ページの先頭に繰り返す。
                 table.Header(header =>
                 {
-                    header.Cell().Element(HeadingCell).Text("請求先");
-                    header.Cell().Element(HeadingCell).Text("締日");
-                    header.Cell().Element(HeadingCell).Text("請求番号");
+                    header.Cell().Element(ReportParts.HeadingCell).Text("請求先");
+                    header.Cell().Element(ReportParts.HeadingCell).Text("締日");
+                    header.Cell().Element(ReportParts.HeadingCell).Text("請求番号");
                     foreach (var heading in headings)
                     {
-                        header.Cell().Element(HeadingCell).AlignRight().Text(heading);
+                        header.Cell().Element(ReportParts.HeadingCell).AlignRight().Text(heading);
                     }
 
-                    header.Cell().Element(HeadingCell).AlignRight().Text("入金予定日");
+                    header.Cell().Element(ReportParts.HeadingCell).AlignRight().Text("入金予定日");
                 });
 
                 foreach (var group in model.Groups)
                 {
                     if (group.Label is not null)
                     {
-                        table.Cell().ColumnSpan((uint)headings.Length + 4).Element(BodyCell).Text($"担当者：{group.Label}").Bold();
+                        table.Cell().ColumnSpan((uint)headings.Length + 4).Element(ReportParts.BodyCell).Text($"担当者：{group.Label}").Bold();
                     }
 
                     foreach (var row in group.Rows)
@@ -101,12 +100,7 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
             }
         });
 
-        page.Footer().AlignCenter().Text(text =>
-        {
-            text.CurrentPageNumber();
-            text.Span(" / ");
-            text.TotalPages();
-        });
+        ReportParts.PageNumberFooter(page);
     }
 
     /// <summary>請求書を1行描く。</summary>
@@ -115,18 +109,18 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
     /// <param name="carry">繰越に関わる列を出すか。</param>
     private static void Row(TableDescriptor table, InvoiceSummaryRow row, bool carry)
     {
-        table.Cell().Element(BodyCell).Text($"{row.CustomerCode} {row.CustomerName}");
-        table.Cell().Element(BodyCell).Text($"{row.ClosingDate:yyyy/MM/dd}");
-        table.Cell().Element(BodyCell).Text(row.InvoiceNumber);
+        table.Cell().Element(ReportParts.BodyCell).Text($"{row.CustomerCode} {row.CustomerName}");
+        table.Cell().Element(ReportParts.BodyCell).Text($"{row.ClosingDate:yyyy/MM/dd}");
+        table.Cell().Element(ReportParts.BodyCell).Text(row.InvoiceNumber);
         foreach (var value in carry ? new[] { row.Previous, row.Receipts, row.CarriedOver } : [])
         {
-            table.Cell().Element(BodyCell).AlignRight().Text($"{value:N0}");
+            table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{value:N0}");
         }
 
-        table.Cell().Element(BodyCell).AlignRight().Text($"{(row.MigrationSales != 0 ? "※" : "")}{row.Sales:N0}");
-        table.Cell().Element(BodyCell).AlignRight().Text($"{row.Tax:N0}");
-        table.Cell().Element(BodyCell).AlignRight().Text($"{(carry ? row.Billed : row.SalesWithTax):N0}");
-        table.Cell().Element(BodyCell).AlignRight().Text($"{row.DueDate:yyyy/MM/dd}");
+        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{(row.MigrationSales != 0 ? "※" : "")}{row.Sales:N0}");
+        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{row.Tax:N0}");
+        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{(carry ? row.Billed : row.SalesWithTax):N0}");
+        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{row.DueDate:yyyy/MM/dd}");
     }
 
     /// <summary>小計・合計を1行描く。</summary>
@@ -136,32 +130,14 @@ public sealed class InvoiceSummaryRenderer : IInvoiceSummaryRenderer
     /// <param name="carry">繰越に関わる列を出すか。</param>
     private static void Total(TableDescriptor table, string label, InvoiceSummaryAmounts a, bool carry)
     {
-        table.Cell().ColumnSpan(3).Element(TotalCell).Text(label).Bold();
+        table.Cell().ColumnSpan(3).Element(ReportParts.TotalCell).Text(label).Bold();
         foreach (var value in carry
             ? new[] { a.Previous, a.Receipts, a.CarriedOver, a.Sales, a.Tax, a.Billed }
             : [a.Sales, a.Tax, a.SalesWithTax])
         {
-            table.Cell().Element(TotalCell).AlignRight().Text($"{value:N0}").Bold();
+            table.Cell().Element(ReportParts.TotalCell).AlignRight().Text($"{value:N0}").Bold();
         }
 
-        table.Cell().Element(TotalCell);
+        table.Cell().Element(ReportParts.TotalCell);
     }
-
-    /// <summary>見出しのマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer HeadingCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2).AlignBottom();
-
-    /// <summary>明細のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer BodyCell(IContainer cell)
-        => cell.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(3).PaddingHorizontal(2);
-
-    /// <summary>小計・合計のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer TotalCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
 }

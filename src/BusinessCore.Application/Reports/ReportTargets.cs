@@ -4,10 +4,15 @@ using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
 
-namespace BusinessCore.Application.Billing;
+namespace BusinessCore.Application.Reports;
 
 /// <summary>
-/// 請求先ごとの一覧表に共通の、対象の絞り込み（営業担当者と請求先コードの範囲）と、担当者ごとのまとめ方。
+/// 得意先（請求先）ごとの一覧表に共通の、対象の絞り込み（営業担当者と得意先コードの範囲）と、担当者ごとのまとめ方。
+/// <para>
+/// 担当者の絞り込みには2つの方式がある。この型の <see cref="LoadAsync"/> は、得意先マスタの今の営業担当者で絞る（残高一覧・年齢表・請求一覧・元帳）。
+/// 売上集計のように、売上伝票に付いている担当者で絞る帳票は、担当者を渡さずにコードの範囲だけを読み込み、
+/// 担当者は <see cref="FindStaffAsync"/> で探して、自分で絞る。
+/// </para>
 /// </summary>
 internal sealed class ReportTargets
 {
@@ -17,10 +22,10 @@ internal sealed class ReportTargets
     /// <summary>絞り込む担当者。指定なしは null。</summary>
     private readonly Employee? _staff;
 
-    /// <summary>請求先コードの開始。指定なしは null。</summary>
+    /// <summary>得意先（請求先）コードの開始。指定なしは null。</summary>
     private readonly string? _from;
 
-    /// <summary>請求先コードの終了。指定なしは null。</summary>
+    /// <summary>得意先（請求先）コードの終了。指定なしは null。</summary>
     private readonly string? _to;
 
     /// <summary>条件の表示で使う、コードの呼び方。</summary>
@@ -34,8 +39,8 @@ internal sealed class ReportTargets
 
     /// <summary>条件を作る。</summary>
     /// <param name="staff">絞り込む担当者。</param>
-    /// <param name="from">請求先コードの開始。</param>
-    /// <param name="to">請求先コードの終了。</param>
+    /// <param name="from">得意先（請求先）コードの開始。</param>
+    /// <param name="to">得意先（請求先）コードの終了。</param>
     /// <param name="employees">社員の一覧。</param>
     /// <param name="codeName">コードの呼び方。</param>
     /// <param name="customerIds">条件に合う得意先の Id。</param>
@@ -56,8 +61,8 @@ internal sealed class ReportTargets
     /// <summary>入力された条件を読み込む。</summary>
     /// <param name="db">データベース。</param>
     /// <param name="staffCode">営業担当者の社員コード。</param>
-    /// <param name="customerCodeFrom">請求先コードの開始。</param>
-    /// <param name="customerCodeTo">請求先コードの終了。</param>
+    /// <param name="customerCodeFrom">得意先（請求先）コードの開始。</param>
+    /// <param name="customerCodeTo">得意先（請求先）コードの終了。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <param name="codeName">コードの呼び方（請求先、得意先）。</param>
     /// <returns>条件。</returns>
@@ -65,14 +70,13 @@ internal sealed class ReportTargets
         IAppDbContext db, string? staffCode, string? customerCodeFrom, string? customerCodeTo, CancellationToken ct,
         string codeName = "請求先")
     {
-        var code = Normalize(staffCode);
         var from = Normalize(customerCodeFrom);
         var to = Normalize(customerCodeTo);
         var employees = await db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
-        var staff = code is null
+        var staffKey = Normalize(staffCode);
+        var staff = staffKey is null
             ? null
-            : employees.Values.FirstOrDefault(e => e.Code == code)
-                ?? throw new DomainException($"社員コード「{code}」の社員がありません。");
+            : employees.Values.FirstOrDefault(e => e.Code == staffKey) ?? throw StaffNotFound(staffKey);
 
         // コードの範囲は、一覧や請求締めと同じく、データベースの並び順で判定する（ハイフンを含むコードは、文字コード順と違う）。
         HashSet<int>? ids = null;
@@ -103,6 +107,21 @@ internal sealed class ReportTargets
         return new ReportTargets(staff, from, to, employees, codeName, ids);
     }
 
+    /// <summary>社員コードから社員を探す。コードは全角や小文字でも一致する。指定がなければ null。</summary>
+    /// <param name="db">データベース。</param>
+    /// <param name="staffCode">社員コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>社員。指定がなければ null。</returns>
+    /// <exception cref="DomainException">社員がいないとき。</exception>
+    public static async Task<Employee?> FindStaffAsync(IAppDbContext db, string? staffCode, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var code = Normalize(staffCode);
+        return code is null
+            ? null
+            : await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Code == code, ct) ?? throw StaffNotFound(code);
+    }
+
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
     /// <param name="customer">請求先。</param>
     /// <returns>合えば true。</returns>
@@ -130,6 +149,12 @@ internal sealed class ReportTargets
                 .Select(g => ((string?)(g.Key.Code is null ? NoStaff : $"{g.Key.Code} {g.Key.Name}"), (IReadOnlyList<TRow>)g.ToList()))
                 .ToList()
             : [(null, rows)];
+
+    /// <summary>社員が見つからないときの例外。</summary>
+    /// <param name="code">正規化した社員コード。</param>
+    /// <returns>例外。</returns>
+    private static DomainException StaffNotFound(string code)
+        => new($"社員コード「{code}」の社員がありません。");
 
     /// <summary>コードを、全角英数字や小文字でも一致するようにそろえる（マスタの検索と同じ）。空なら null。</summary>
     /// <param name="code">入力されたコード。</param>

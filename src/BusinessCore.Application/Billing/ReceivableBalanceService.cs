@@ -85,7 +85,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
                 a.DiscountReceipts, a.OtherReceipts, a.ReceiptTotal, a.Balance, a.Unbilled,
             ];
             return new[] { month, Csv.Text(r.StaffCode ?? ""), Csv.Text(r.StaffName ?? ""), Csv.Text(r.CustomerCode), Csv.Text(r.CustomerName) }
-                .Concat(values.Select(v => v.ToString("0", CultureInfo.InvariantCulture)));
+                .Concat(values.Select(v => Csv.Amount(v)));
         });
         return Csv.Write(new[] { header.AsEnumerable() }.Concat(lines));
     }

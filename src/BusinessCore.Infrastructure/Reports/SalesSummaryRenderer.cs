@@ -58,15 +58,15 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
             // 見出しは、各ページの先頭に繰り返す。
             table.Header(header =>
             {
-                header.Cell().Element(HeadingCell).Text(SalesSummaryModel.AxisName(model.First));
+                header.Cell().Element(ReportParts.HeadingCell).Text(SalesSummaryModel.AxisName(model.First));
                 if (model.Second is { } second)
                 {
-                    header.Cell().Element(HeadingCell).Text(SalesSummaryModel.AxisName(second));
+                    header.Cell().Element(ReportParts.HeadingCell).Text(SalesSummaryModel.AxisName(second));
                 }
 
                 foreach (var heading in Headings(model))
                 {
-                    header.Cell().Element(HeadingCell).AlignRight().Text(heading);
+                    header.Cell().Element(ReportParts.HeadingCell).AlignRight().Text(heading);
                 }
             });
 
@@ -74,32 +74,27 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
             {
                 if (model.Second is null)
                 {
-                    table.Cell().Element(BodyCell).Text(group.Label);
-                    Amounts(table, group.Amounts, model, BodyCell, bold: false);
+                    table.Cell().Element(ReportParts.BodyCell).Text(group.Label);
+                    Amounts(table, group.Amounts, model, ReportParts.BodyCell, bold: false);
                     continue;
                 }
 
                 foreach (var row in group.Rows)
                 {
-                    table.Cell().Element(BodyCell).Text(group.Label);
-                    table.Cell().Element(BodyCell).Text(row.Label);
-                    Amounts(table, row.Amounts, model, BodyCell, bold: false);
+                    table.Cell().Element(ReportParts.BodyCell).Text(group.Label);
+                    table.Cell().Element(ReportParts.BodyCell).Text(row.Label);
+                    Amounts(table, row.Amounts, model, ReportParts.BodyCell, bold: false);
                 }
 
-                table.Cell().ColumnSpan(2).Element(SubtotalCell).Text($"{group.Label}　小計").Bold();
-                Amounts(table, group.Amounts, model, SubtotalCell, bold: true);
+                table.Cell().ColumnSpan(2).Element(ReportParts.SubtotalCell).Text($"{group.Label}　小計").Bold();
+                Amounts(table, group.Amounts, model, ReportParts.SubtotalCell, bold: true);
             }
 
-            table.Cell().ColumnSpan((uint)labels).Element(TotalCell).Text(model.IsEmpty ? "該当なし" : "合計").Bold();
-            Amounts(table, model.Total, model, TotalCell, bold: true);
+            table.Cell().ColumnSpan((uint)labels).Element(ReportParts.GrandTotalCell).Text(model.IsEmpty ? "該当なし" : "合計").Bold();
+            Amounts(table, model.Total, model, ReportParts.GrandTotalCell, bold: true);
         });
 
-        page.Footer().AlignCenter().Text(text =>
-        {
-            text.CurrentPageNumber();
-            text.Span(" / ");
-            text.TotalPages();
-        });
+        ReportParts.PageNumberFooter(page);
     }
 
     /// <summary>金額の列の見出し。</summary>
@@ -138,28 +133,4 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
             }
         }
     }
-
-    /// <summary>見出しのマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer HeadingCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2).AlignBottom();
-
-    /// <summary>明細のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer BodyCell(IContainer cell)
-        => cell.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(3).PaddingHorizontal(2);
-
-    /// <summary>小計のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer SubtotalCell(IContainer cell)
-        => cell.BorderBottom(0.5f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
-
-    /// <summary>合計のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer TotalCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2);
 }

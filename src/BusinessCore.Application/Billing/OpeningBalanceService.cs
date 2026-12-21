@@ -142,8 +142,8 @@ public sealed class OpeningBalanceService(IAppDbContext db, IDocumentNumberGener
             return (IEnumerable<string>)
             [
                 Csv.Text(c.Code), Csv.Text(c.Name), schedule.Label,
-                closingDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
-                cutoverDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture),
+                Csv.Date(closingDate),
+                Csv.Date(cutoverDate),
                 string.Empty, string.Empty, string.Empty,
             ];
         });

@@ -1,7 +1,6 @@
 using BusinessCore.Application.Reports;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace BusinessCore.Infrastructure.Reports;
 
@@ -83,12 +82,7 @@ public sealed class CustomerLedgerRenderer : ICustomerLedgerRenderer
                 : "※は軽減税率の商品です。請求の締めで生じる消費税の調整は含みません。");
         });
 
-        page.Footer().AlignCenter().Text(text =>
-        {
-            text.CurrentPageNumber();
-            text.Span(" / ");
-            text.TotalPages();
-        });
+        ReportParts.PageNumberFooter(page);
     }
 
     /// <summary>元帳の表を描く。</summary>
@@ -116,30 +110,30 @@ public sealed class CustomerLedgerRenderer : ICustomerLedgerRenderer
         // 見出しは、各ページの先頭に繰り返す。
         table.Header(header =>
         {
-            header.Cell().Element(HeadingCell).Text("日付");
-            header.Cell().Element(HeadingCell).Text("伝票番号");
-            header.Cell().Element(HeadingCell).Text("摘要");
-            header.Cell().Element(HeadingCell).AlignRight().Text("数量");
-            header.Cell().Element(HeadingCell).Text("単位");
+            header.Cell().Element(ReportParts.CompactHeadingCell).Text("日付");
+            header.Cell().Element(ReportParts.CompactHeadingCell).Text("伝票番号");
+            header.Cell().Element(ReportParts.CompactHeadingCell).Text("摘要");
+            header.Cell().Element(ReportParts.CompactHeadingCell).AlignRight().Text("数量");
+            header.Cell().Element(ReportParts.CompactHeadingCell).Text("単位");
             foreach (var title in balances ? BalanceHeadings : SalesHeadings)
             {
-                header.Cell().Element(HeadingCell).AlignRight().Text(title);
+                header.Cell().Element(ReportParts.CompactHeadingCell).AlignRight().Text(title);
             }
         });
 
         foreach (var row in sheet.Rows)
         {
-            table.Cell().Element(BodyCell).Text($"{row.Date:yyyy/MM/dd}");
-            table.Cell().Element(BodyCell).Text(row.Number);
-            table.Cell().Element(BodyCell).Text(row.Description);
-            table.Cell().Element(BodyCell).AlignRight().Text($"{row.Quantity:#,##0.#####}");
-            table.Cell().Element(BodyCell).Text(row.Unit);
-            table.Cell().Element(BodyCell).AlignRight().Text($"{row.UnitPrice:#,##0.##}");
-            table.Cell().Element(BodyCell).AlignRight().Text($"{row.Sales:N0}");
+            table.Cell().Element(ReportParts.CompactBodyCell).Text($"{row.Date:yyyy/MM/dd}");
+            table.Cell().Element(ReportParts.CompactBodyCell).Text(row.Number);
+            table.Cell().Element(ReportParts.CompactBodyCell).Text(row.Description);
+            table.Cell().Element(ReportParts.CompactBodyCell).AlignRight().Text($"{row.Quantity:#,##0.#####}");
+            table.Cell().Element(ReportParts.CompactBodyCell).Text(row.Unit);
+            table.Cell().Element(ReportParts.CompactBodyCell).AlignRight().Text($"{row.UnitPrice:#,##0.##}");
+            table.Cell().Element(ReportParts.CompactBodyCell).AlignRight().Text($"{row.Sales:N0}");
             if (balances)
             {
-                table.Cell().Element(BodyCell).AlignRight().Text($"{row.Receipt:N0}");
-                table.Cell().Element(BodyCell).AlignRight().Text($"{row.Balance:N0}");
+                table.Cell().Element(ReportParts.CompactBodyCell).AlignRight().Text($"{row.Receipt:N0}");
+                table.Cell().Element(ReportParts.CompactBodyCell).AlignRight().Text($"{row.Balance:N0}");
             }
         }
 
@@ -158,30 +152,12 @@ public sealed class CustomerLedgerRenderer : ICustomerLedgerRenderer
     /// <param name="balance">残高の欄の金額。</param>
     private static void Total(TableDescriptor table, bool balances, string label, decimal sales, decimal? receipts, decimal? balance)
     {
-        table.Cell().ColumnSpan(6).Element(TotalCell).AlignRight().Text(label).Bold();
-        table.Cell().Element(TotalCell).AlignRight().Text($"{sales:N0}").Bold();
+        table.Cell().ColumnSpan(6).Element(ReportParts.CompactTotalCell).AlignRight().Text(label).Bold();
+        table.Cell().Element(ReportParts.CompactTotalCell).AlignRight().Text($"{sales:N0}").Bold();
         if (balances)
         {
-            table.Cell().Element(TotalCell).AlignRight().Text($"{receipts:N0}").Bold();
-            table.Cell().Element(TotalCell).AlignRight().Text($"{balance:N0}").Bold();
+            table.Cell().Element(ReportParts.CompactTotalCell).AlignRight().Text($"{receipts:N0}").Bold();
+            table.Cell().Element(ReportParts.CompactTotalCell).AlignRight().Text($"{balance:N0}").Bold();
         }
     }
-
-    /// <summary>見出しのマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer HeadingCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten3).PaddingVertical(3).PaddingHorizontal(2);
-
-    /// <summary>明細のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer BodyCell(IContainer cell)
-        => cell.BorderBottom(0.25f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(2).PaddingHorizontal(2);
-
-    /// <summary>合計のマス。</summary>
-    /// <param name="cell">マス。</param>
-    /// <returns>装飾したマス。</returns>
-    private static IContainer TotalCell(IContainer cell)
-        => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten4).PaddingVertical(2).PaddingHorizontal(2);
 }
