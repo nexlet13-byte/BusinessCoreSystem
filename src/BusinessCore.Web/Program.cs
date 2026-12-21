@@ -6,6 +6,8 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Infrastructure;
 using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Web.Infrastructure;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +33,10 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Account/AccessDenied";
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
+
+    // JSON API（/api）は、ログイン画面や権限エラーの画面へリダイレクトせず、401・403 を返す（fetch が HTML を受け取らないように）。
+    options.Events.OnRedirectToLogin = context => RespondOrRedirect(context, StatusCodes.Status401Unauthorized);
+    options.Events.OnRedirectToAccessDenied = context => RespondOrRedirect(context, StatusCodes.Status403Forbidden);
 });
 
 builder.Services.AddControllersWithViews(options =>
@@ -80,6 +86,24 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 await app.RunAsync();
+
+/// <summary>JSON API（/api）への要求なら指定のステータスだけを返し、そのほかはリダイレクトする（Cookie 認証の既定の動き）。</summary>
+/// <param name="context">リダイレクトの内容。</param>
+/// <param name="statusCode">API のときに返すステータス。</param>
+/// <returns>完了を表すタスク。</returns>
+static Task RespondOrRedirect(RedirectContext<CookieAuthenticationOptions> context, int statusCode)
+{
+    if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = statusCode;
+    }
+    else
+    {
+        context.Response.Redirect(context.RedirectUri);
+    }
+
+    return Task.CompletedTask;
+}
 
 /// <summary>結合テスト（WebApplicationFactory）から参照するための宣言。</summary>
 public partial class Program;

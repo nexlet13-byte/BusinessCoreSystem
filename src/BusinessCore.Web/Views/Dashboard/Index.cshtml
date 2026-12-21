@@ -1,0 +1,16 @@
+@{
+    ViewData["Title"] = "売上ダッシュボード";
+}
+
+<h1 class="h3 mb-1">売上ダッシュボード</h1>
+<p class="text-muted small mb-3">売上の推移と、得意先別・商品別の上位を、グラフで見ます。金額は売上集計と同じ税抜で、赤伝・返品・値引きを引いた金額です。</p>
+
+@* 画面の中身は、TypeScript（tools/sales-dashboard）で作った部品が、この入れ物の中に描く。 *@
+<div id="dashboard-root">
+    <noscript>このページの表示には、JavaScript が必要です。</noscript>
+</div>
+
+@section Scripts {
+    <link rel="stylesheet" href="~/dashboard/dashboard.css" asp-append-version="true" />
+    <script type="module" src="~/dashboard/dashboard.js" asp-append-version="true"></script>
+}
