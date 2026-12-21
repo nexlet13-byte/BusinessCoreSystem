@@ -104,9 +104,9 @@
                             <td>@line.Customer</td>
                             <td>@line.Product</td>
                             <td>@line.Category</td>
-                            <td class="text-end">@line.Quantity.ToString("#,##0.########")</td>
+                            <td class="text-end">@(line.Quantity is { } quantity ? quantity.ToString("#,##0.########") : "")</td>
                             <td>@line.Unit</td>
-                            <td class="text-end">@line.UnitPrice.ToString("#,##0.##")</td>
+                            <td class="text-end">@(line.UnitPrice is { } unitPrice ? unitPrice.ToString("#,##0.###") : "")</td>
                             <td class="text-end @(line.Amount < 0 ? "text-danger" : null)">@line.Amount.ToString("N0")</td>
                             <td>@line.TaxCategory</td>
                             <td>@line.Note</td>
@@ -133,7 +133,10 @@
             {
                 <tfoot class="table-light">
                     <tr class="fw-bold">
-                        <td colspan="9">合計　@Model.Total.Count.ToString("N0")件</td>
+                        <td colspan="6">合計　@Model.Total.Count.ToString("N0")件</td>
+                        <td class="text-end">@(Model.Total.Quantity is { } totalQuantity ? totalQuantity.ToString("#,##0.########") : "")</td>
+                        <td>@Model.Total.QuantityUnit</td>
+                        <td></td>
                         <td class="text-end">@Model.Total.Amount.ToString("N0")</td>
                         <td colspan="2"></td>
                     </tr>

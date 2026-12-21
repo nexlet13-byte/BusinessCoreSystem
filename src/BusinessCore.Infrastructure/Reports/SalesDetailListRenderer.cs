@@ -114,9 +114,9 @@ public sealed class SalesDetailListRenderer : ISalesDetailListRenderer
         table.Cell().Element(ReportParts.BodyCell).Text(line.Customer);
         table.Cell().Element(ReportParts.BodyCell).Text(line.Product);
         table.Cell().Element(ReportParts.BodyCell).Text(line.Category);
-        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{line.Quantity:#,##0.########}");
+        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text(line.Quantity is { } quantity ? $"{quantity:#,##0.########}" : string.Empty);
         table.Cell().Element(ReportParts.BodyCell).Text(line.Unit);
-        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{line.UnitPrice:#,##0.##}");
+        table.Cell().Element(ReportParts.BodyCell).AlignRight().Text(line.UnitPrice is { } unitPrice ? $"{unitPrice:#,##0.###}" : string.Empty);
         table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{line.Amount:N0}");
         table.Cell().Element(ReportParts.BodyCell).Text(line.TaxCategory);
         table.Cell().Element(ReportParts.BodyCell).Text(line.Note);

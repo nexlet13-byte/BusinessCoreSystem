@@ -109,6 +109,52 @@ public class SalesDetailListTests(BusinessCoreWebFactory factory) : IntegrationT
     }
 
     [Fact]
+    public async Task 調整の行は数量と単価を空にして消費税のみの調整額を備考に出す()
+    {
+        var customerId = await CustomerAsync("T-SL06");
+        var original = await SaleAsync(customerId, new(2030, 3, 5), 1_000);
+        var number = await DbAsync(db => db.SalesSlips.Where(s => s.Id == original).Select(s => s.SlipNumber).SingleAsync());
+        foreach (var (behavior, amount) in new[] { (LineBehavior.AmountAdjust, -100m), (LineBehavior.TaxAdjust, 50m) })
+        {
+            var categoryId = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+            await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+            {
+                CustomerId = customerId,
+                SalesDate = new(2030, 3, 6),
+                Lines = [new() { LineCategoryId = categoryId, Amount = amount, RelatedSlipNumber = number, ProductName = "調整" }],
+            }));
+        }
+
+        var lines = Lines(await BuildAsync(Only("T-SL06", "T-SL06"))).ToList();
+
+        Assert.Equal(3, lines.Count);
+        Assert.NotNull(lines[0].Quantity);
+        Assert.All(lines.Skip(1), l => Assert.True(l.Quantity is null && l.UnitPrice is null && l.Unit.Length == 0));
+        Assert.Equal([-100m, 0m], lines.Skip(1).Select(l => l.Amount));
+        Assert.Contains($"元伝票 {number}", lines[1].Note, StringComparison.Ordinal);
+        Assert.Contains("消費税のみ +50 円", lines[2].Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("消費税のみ", lines[1].Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 返品は数量の小計から引かれ商品コードは全角でも探せる()
+    {
+        var customerId = await CustomerAsync("T-SL07");
+        await SaleAsync(customerId, new(2030, 3, 5), 1_000);
+        await SaleAsync(customerId, new(2030, 3, 6), 1_000);
+        await SaleAsync(customerId, new(2030, 3, 7), 400, behavior: LineBehavior.Return);
+
+        // 商品の指定は、全角・小文字でもマスタのコードに直して探す。
+        var model = await BuildAsync(Only("T-SL07", "T-SL07", SalesDetailSort.Product, product: "ｐ－２００３"));
+
+        Assert.Equal(3, Lines(model).Count());
+        Assert.Equal(1m, model.Total.Quantity); // 売上2 - 返品1
+        Assert.Equal(1m, model.Entries.Single(e => e.IsSubtotal).Totals!.Quantity);
+        Assert.Equal(1_600m, model.Total.Amount);
+        Assert.StartsWith("P-2003 ", model.Entries.Single(e => e.IsSubtotal).Label, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 並びごとに明細の順と小計と合計がそろう()
     {
         var a = await CustomerAsync("T-SL04");
@@ -197,6 +243,7 @@ public class SalesDetailListTests(BusinessCoreWebFactory factory) : IntegrationT
         Assert.Equal(1, Regex.Count(page2, "<td class=\"text-nowrap\">2030/03/05</td>"));
         Assert.Contains("　小計", page2, StringComparison.Ordinal);
         Assert.Contains("101件", page2, StringComparison.Ordinal);
+        Assert.Contains("全 101 件", page2, StringComparison.Ordinal); // ページ送りの件数は、小計の行を数えない
         Assert.Contains("1,010", page2, StringComparison.Ordinal);
 
         var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/SalesDetails/Csv?{Query}", UriKind.Relative)));

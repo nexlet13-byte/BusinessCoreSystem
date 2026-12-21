@@ -26,15 +26,15 @@ public enum SalesDetailSort
 /// <param name="ProductCode">商品コード（品名を直接入力した行は空）。</param>
 /// <param name="ProductName">品名（起票した時点）。</param>
 /// <param name="Category">区分の名称（売上・返品・値引きなど。起票した時点）。</param>
-/// <param name="Quantity">数量（伝票の単位。赤伝はマイナス）。</param>
+/// <param name="Quantity">数量（伝票の単位。赤伝はマイナス）。調整の行は空。</param>
 /// <param name="Unit">伝票の単位。</param>
-/// <param name="UnitPrice">単価（税抜）。</param>
+/// <param name="UnitPrice">単価（税抜）。調整の行は空。</param>
 /// <param name="Amount">金額（税抜。赤伝や返品はマイナス）。</param>
 /// <param name="TaxCategory">税区分の表示。</param>
-/// <param name="Note">備考（赤伝、調整の元伝票番号）。</param>
+/// <param name="Note">備考（赤伝、調整の元伝票番号、消費税のみの調整額）。</param>
 public sealed record SalesDetailLine(
     int SlipId, DateOnly Date, string SlipNumber, int LineNo, string CustomerCode, string CustomerName, string ProductCode,
-    string ProductName, string Category, decimal Quantity, string Unit, decimal UnitPrice, decimal Amount, string TaxCategory, string Note)
+    string ProductName, string Category, decimal? Quantity, string Unit, decimal? UnitPrice, decimal Amount, string TaxCategory, string Note)
 {
     /// <summary>得意先（「コード 名称」）。</summary>
     public string Customer => $"{CustomerCode} {CustomerName}";

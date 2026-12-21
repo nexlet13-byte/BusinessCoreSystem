@@ -1,8 +1,10 @@
 using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
@@ -98,7 +100,7 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     /// <exception cref="DomainException">商品がないとき。</exception>
     private async Task<ProductKey?> FindProductAsync(string? code, CancellationToken ct)
     {
-        var normalized = code?.Trim();
+        var normalized = MasterLookupService.NormalizeCode(code);
         if (string.IsNullOrEmpty(normalized))
         {
             return null;
@@ -139,7 +141,7 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
                     {
                         s.Id, s.SlipNumber, SalesDate = s.SalesDate!.Value, s.CustomerId, IsReversal = s.ReversalOfId != null,
                         l.LineNo, l.ProductId, l.CategoryName, l.ProductName, l.Unit, l.BaseUnit, l.ConversionQuantity,
-                        l.Quantity, l.UnitPrice, l.Behavior, l.TaxCategory, l.Amount, l.RelatedSlipNumber,
+                        l.Quantity, l.UnitPrice, l.Behavior, l.TaxCategory, l.Amount, l.TaxDelta, l.RelatedSlipNumber,
                     };
         if (productId is { } pid)
         {
@@ -152,15 +154,21 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
             .ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct);
         var productKeys = loaded.Select(l => l.ProductId).OfType<int>().Distinct().ToList();
         var products = await db.Products.AsNoTracking().Where(p => productKeys.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+            .ToDictionaryAsync(p => p.Id, p => (p.Code, p.Name), ct);
 
-        return loaded.Select(l => new Row(
-            new SalesDetailLine(
-                l.Id, l.SalesDate, l.SlipNumber, l.LineNo, customers[l.CustomerId].Code, customers[l.CustomerId].Name,
-                l.ProductId is { } id ? products.GetValueOrDefault(id, string.Empty) : string.Empty, l.ProductName,
-                l.CategoryName, l.Quantity, l.Unit, l.UnitPrice, l.Amount, TaxName(l.TaxCategory), Note(l.IsReversal, l.RelatedSlipNumber)),
-            l.CustomerId, l.ProductId, SalesSummaryService.SignedQuantity(l.Behavior, l.Quantity * l.ConversionQuantity), l.BaseUnit))
-            .ToList();
+        return loaded.Select(l =>
+        {
+            // 調整の行は、伝票の詳細や納品書と同じく、数量・単位・単価を空にする（数量1×単価0に見えるため）。
+            var adjustment = l.Behavior.IsAdjustment();
+            var master = l.ProductId is { } id && products.TryGetValue(id, out var found) ? found : (Code: string.Empty, Name: string.Empty);
+            return new Row(
+                new SalesDetailLine(
+                    l.Id, l.SalesDate, l.SlipNumber, l.LineNo, customers[l.CustomerId].Code, customers[l.CustomerId].Name,
+                    master.Code, l.ProductName, l.CategoryName, adjustment ? null : l.Quantity, adjustment ? string.Empty : l.Unit,
+                    adjustment ? null : l.UnitPrice, l.Amount, TaxName(l.TaxCategory), Note(l.IsReversal, l.RelatedSlipNumber, l.TaxDelta)),
+                l.CustomerId, l.ProductId, SalesSummaryService.SignedQuantity(l.Behavior, l.Quantity * l.ConversionQuantity), l.BaseUnit,
+                master.Code.Length > 0 ? $"{master.Code} {master.Name}" : "商品なし");
+        }).ToList();
     }
 
     /// <summary>明細と小計を、並びの順に並べる。</summary>
@@ -171,16 +179,18 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     {
         var entries = new List<SalesDetailEntry>();
 
+        // 明細の行を、売上日・伝票番号・行の順に足す。
         void AddDetails(IEnumerable<Row> group)
             => entries.AddRange(group.OrderBy(r => r.Line.Date).ThenBy(r => r.Line.SlipNumber, StringComparer.Ordinal).ThenBy(r => r.Line.LineNo)
                 .Select(r => new SalesDetailEntry(r.Line, string.Empty, 0, null)));
 
+        // 小計の行を足す。
         void AddSubtotal(string label, int level, IReadOnlyCollection<Row> group)
             => entries.Add(new SalesDetailEntry(null, $"{label}　小計", level, Totals(group)));
 
-        // 商品の並び順（商品コードの順。商品のない明細は最後）と見出し。
+        // 商品の並び順（商品コードの順。商品のない明細は最後）。小計の見出しは、マスタの今の名称（Row.ProductLabel）を使う。
         static string ProductSort(Row r) => r.Line.ProductCode.Length > 0 ? r.Line.ProductCode : LastKey;
-        static string ProductLabel(Row r) => r.Line.ProductCode.Length > 0 ? r.Line.Product : "商品なし";
+        static string ProductLabel(Row r) => r.ProductLabel;
 
         switch (sort)
         {
@@ -248,9 +258,15 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     /// <summary>備考（赤伝、調整の元伝票番号）。</summary>
     /// <param name="isReversal">赤伝か。</param>
     /// <param name="relatedSlipNumber">調整の元伝票番号。</param>
+    /// <param name="taxDelta">消費税だけの調整額（金額に入らない分）。</param>
     /// <returns>備考。</returns>
-    private static string Note(bool isReversal, string? relatedSlipNumber)
-        => string.Join(" ", new[] { isReversal ? "赤伝" : null, string.IsNullOrEmpty(relatedSlipNumber) ? null : $"元伝票 {relatedSlipNumber}" }.OfType<string>());
+    private static string Note(bool isReversal, string? relatedSlipNumber, decimal taxDelta)
+        => string.Join(" ", new[]
+        {
+            isReversal ? "赤伝" : null,
+            string.IsNullOrEmpty(relatedSlipNumber) ? null : $"元伝票 {relatedSlipNumber}",
+            taxDelta == 0 ? null : $"消費税のみ {taxDelta.ToString("+#,##0;-#,##0", CultureInfo.InvariantCulture)} 円",
+        }.OfType<string>());
 
     /// <summary>絞り込む商品。</summary>
     /// <param name="Id">商品の Id。</param>
@@ -264,5 +280,6 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     /// <param name="ProductId">商品の Id（品名を直接入力した行は null）。</param>
     /// <param name="BaseQuantity">小計に使う数量（基本単位。返品はマイナス、物でない行は0）。</param>
     /// <param name="BaseUnit">基本単位の名称。</param>
-    private sealed record Row(SalesDetailLine Line, int CustomerId, int? ProductId, decimal BaseQuantity, string BaseUnit);
+    /// <param name="ProductLabel">商品の小計の見出し（マスタの今の「コード 名称」。商品のない行は「商品なし」）。</param>
+    private sealed record Row(SalesDetailLine Line, int CustomerId, int? ProductId, decimal BaseQuantity, string BaseUnit, string ProductLabel);
 }

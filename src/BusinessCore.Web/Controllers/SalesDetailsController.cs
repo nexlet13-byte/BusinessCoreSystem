@@ -47,7 +47,8 @@ public sealed class SalesDetailsController(
         {
             var paged = Paginate(model.Entries, input.Page);
             ViewBag.Entries = paged;
-            ViewBag.Pager = PagerViewModel.From(paged, new Dictionary<string, string?>
+            // 件数は、小計の行を除いた明細の数（合計の行と同じ数）にする。
+            ViewBag.Pager = new PagerViewModel(paged.Page, paged.TotalPages, model.Total.Count, new Dictionary<string, string?>
             {
                 ["from"] = input.From,
                 ["to"] = input.To,
