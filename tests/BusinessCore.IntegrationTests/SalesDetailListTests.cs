@@ -155,6 +155,41 @@ public class SalesDetailListTests(BusinessCoreWebFactory factory) : IntegrationT
     }
 
     [Fact]
+    public async Task ケースで売った数量は基本単位に換算して小計し明細は伝票の単位のまま出る()
+    {
+        // ペーパーフィルター（P-2003）は箱が基本単位で、ケース＝10箱。
+        var customerId = await CustomerAsync("T-SL08");
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var sales = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        var returns = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Return).Select(c => c.Id).FirstAsync());
+        async Task SellAsync(DateOnly date, int category, decimal quantity, string? unit, decimal? conversion, decimal price)
+            => await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+            {
+                CustomerId = customerId,
+                SalesDate = date,
+                Lines = [new() { LineCategoryId = category, ProductId = productId, Quantity = quantity, UnitPrice = price, ProductUnit = unit, ConversionQuantity = conversion }],
+            }));
+
+        await SellAsync(new(2030, 3, 5), sales, 2, "ケース", 10, 1_050);   // 20箱
+        await SellAsync(new(2030, 3, 6), sales, 3, null, null, 105);       // 3箱
+        await SellAsync(new(2030, 3, 7), returns, 1, "ケース", 10, 1_050); // 返品 10箱
+
+        var model = await BuildAsync(Only("T-SL08", "T-SL08", SalesDetailSort.Product));
+
+        // 明細は、伝票に書いた単位と数量のまま。
+        var lines = Lines(model).ToList();
+        Assert.Equal([2m, 3m, 1m], lines.Select(l => l.Quantity!.Value));
+        Assert.Equal("ケース", lines[0].Unit);
+        Assert.Equal("ケース", lines[2].Unit);
+        // 小計・合計は基本単位（箱）に直して足す: 20 + 3 - 10 = 13。
+        var subtotal = model.Entries.Single(e => e.IsSubtotal).Totals!;
+        Assert.Equal(13m, subtotal.Quantity);
+        Assert.Equal(13m, model.Total.Quantity);
+        Assert.Equal("箱", model.Total.QuantityUnit);
+        Assert.Equal(2_100m + 315m - 1_050m, model.Total.Amount);
+    }
+
+    [Fact]
     public async Task 並びごとに明細の順と小計と合計がそろう()
     {
         var a = await CustomerAsync("T-SL04");
