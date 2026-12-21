@@ -26,6 +26,8 @@ services:
       Database__MigrateOnStartup: "true"
       Database__SeedSampleData: "true"
       Database__SeedDemoData: "true"
+      # 前年同期比などを確かめられるように、過去2年分の履歴も入れる。
+      Database__SeedDemoHistory: "true"
       Demo__Enabled: "true"
       Demo__AllowImageUpload: "true"
     ports:

@@ -17,6 +17,7 @@ public static partial class DatabaseInitializer
     /// Database:MigrateOnStartup … マイグレーションを適用する（ローカル開発用。本番は CI/CD で適用する）。
     /// Database:SeedSampleData … サンプルの得意先・商品を入れる（デモ環境用）。
     /// Database:SeedDemoData … 受注から請求までのデモ用の取引を入れる（受注が1件もない場合だけ）。
+    /// Database:SeedDemoHistory … デモ用の取引の前に、過去2年分の履歴も入れる（前年同期比などの確認用。受注が1件もない場合だけ）。
     /// </summary>
     /// <param name="services">サービスの提供元。</param>
     /// <param name="configuration">アプリの設定。</param>
@@ -42,7 +43,7 @@ public static partial class DatabaseInitializer
             // デモ用の取引は無くても使えるので、作成に失敗しても起動は続ける。
             try
             {
-                await services.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
+                await services.GetRequiredService<DemoDataSeeder>().SeedAsync(configuration.GetValue<bool>("Database:SeedDemoHistory"), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

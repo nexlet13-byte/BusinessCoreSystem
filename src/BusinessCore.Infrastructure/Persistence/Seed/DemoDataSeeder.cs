@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace BusinessCore.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// デモ用の取引データ（受注 → 出荷・売上 → 入金 → 請求締め）。前々月から当日までの分を作る。
+/// デモ用の取引データ（受注 → 出荷・売上 → 入金 → 請求締め）。前々月から当日までの分を作る（設定により、その前の2年分の履歴も作る）。
 /// 画面と同じユースケースを通すので、仕訳や請求残高は実際の操作と同じ結果になる。
 /// 受注が1件でもあれば何もしない（入力済みのデータは変えない）。
 /// </summary>
@@ -25,9 +25,10 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
     private readonly Dictionary<string, int> _employees = [];
 
     /// <summary>デモ用の取引データを作る。</summary>
+    /// <param name="includeHistory">過去2年分の履歴（前年同期比などの確認用）も作るか。作るのは、取引がまだない DB だけ。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    public async Task SeedAsync(CancellationToken ct = default)
+    public async Task SeedAsync(bool includeHistory = false, CancellationToken ct = default)
     {
         if (await DbAsync(db => db.SalesOrders.AnyAsync(ct))
             || !await DbAsync(db => db.Customers.AnyAsync(c => c.Code == "C0001", ct)))
@@ -36,6 +37,12 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         }
 
         await SeedMastersAsync(ct);
+        if (includeHistory)
+        {
+            // 履歴は、請求締めが日付の順になるように、今の取引より先に作る。
+            await SeedHistoryAsync(ct);
+        }
+
         await SeedTransactionsAsync(ct);
         LogSeeded();
     }

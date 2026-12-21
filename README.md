@@ -6,7 +6,7 @@
 画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
 
 - 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Playwright / Testcontainers / GitHub Actions
-- 規模：単体テスト 326 件、結合テスト 386 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 33 件（画面の JavaScript の動き）
+- 規模：単体テスト 326 件、結合テスト 387 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 33 件（画面の JavaScript の動き）
 - デモ：公開サイトはありません。[手元で起動](#ローカルで動かす)すると、ログイン画面の「デモユーザーでログイン」ボタンで、パスワードなしで試せます。
 
 ## 特徴
@@ -153,7 +153,7 @@ dotnet run --project src/BusinessCore.Web
 ```
 
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境の設定（`Demo:Enabled=true`）で使えます（既定は無効）。
-- 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。
+- 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。開発環境と Docker では、その前の2年分の履歴（月ごとの売上・入金・請求締め）も作るので、前年同期との比較などを確かめられます（`Database:SeedDemoHistory`。起動が少し長くなります）。**履歴は、取引がまだない DB にだけ作ります。** すでに起動したことのある DB には入らないので、履歴が欲しいときは DB を作り直してください（LocalDB なら `sqllocaldb stop MSSQLLocalDB -k` のあと DB を削除、Docker なら `docker compose down -v`）。
 - LocalDB がない場合は `docker compose up -d sqlserver` で SQL Server だけを起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
 
 ## テスト
