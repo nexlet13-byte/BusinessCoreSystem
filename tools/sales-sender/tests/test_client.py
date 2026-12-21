@@ -15,8 +15,8 @@ def line(no: int) -> SalesLine:
     """テスト用の明細を作る。"""
     return SalesLine(
         slip_number="SL1", line_no=no, sales_date=date(2027, 5, 10), customer_code="C1", customer_name="会社",
-        product_code="P1", product_name="商品", quantity=Decimal("1.5"), unit="個", unit_price=Decimal("100"),
-        amount=Decimal("150"), tax_category="Standard", tax_rate=Decimal("0.1"), tax_adjustment=Decimal("0"),
+        product_code="P1", product_name="商品", quantity=Decimal("1.5"), unit="個", unit_price=Decimal(100),
+        amount=Decimal(150), tax_category="Standard", tax_rate=Decimal("0.1"), tax_adjustment=Decimal(0),
         is_reversal=False,
     )  # fmt: skip
 
@@ -27,7 +27,7 @@ def ok(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json={"accepted": count, "duplicates": 0})
 
 
-def send(lines: list[SalesLine], handler, **options):  # noqa: ANN001, ANN201
+def send(lines: list[SalesLine], handler, **options):
     """MockTransport と待ち時間なしで send_lines を呼ぶ。"""
     waits: list[float] = []
     result = send_lines(

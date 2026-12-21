@@ -72,7 +72,9 @@ def parse(text: str) -> list[SalesLine]:
             errors.append(f"{number}行目: {ex}")
             continue
         if line.key in seen:
-            errors.append(f"{number}行目: 伝票番号 {line.slip_number} の {line.line_no} 行目が重複しています。")
+            errors.append(
+                f"{number}行目: 伝票番号 {line.slip_number} の {line.line_no} 行目が重複しています。"
+            )
         seen.add(line.key)
         lines.append(line)
 

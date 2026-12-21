@@ -36,9 +36,13 @@ def _positive_int(value: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """コマンドラインの引数の定義を作る。"""
-    parser = argparse.ArgumentParser(prog="sales_sender", description="基幹システムの売上明細 CSV を WebAPI へ送る。")
+    parser = argparse.ArgumentParser(
+        prog="sales_sender", description="基幹システムの売上明細 CSV を WebAPI へ送る。"
+    )
     parser.add_argument("csv_file", type=Path, help="基幹システムが出力した売上明細 CSV")
-    parser.add_argument("--url", help="受け口の URL（省略時は環境変数 SALES_SENDER_URL、なければ http://127.0.0.1:8000）")
+    parser.add_argument(
+        "--url", help="受け口の URL（省略時は環境変数 SALES_SENDER_URL、なければ http://127.0.0.1:8000）"
+    )
     parser.add_argument("--batch-size", type=_positive_int, default=500, help="1回に送る件数（既定 500）")
     parser.add_argument("--dry-run", action="store_true", help="CSV を読んで検証するだけで、送らない")
     parser.add_argument("-v", "--verbose", action="store_true", help="詳しい経過も表示する")

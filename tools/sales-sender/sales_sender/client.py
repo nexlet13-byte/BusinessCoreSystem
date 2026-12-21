@@ -51,12 +51,20 @@ def send_lines(
         SendError: 送信できなかったとき。
     """
     accepted = duplicates = 0
-    with httpx.Client(base_url=url, headers={"X-API-Key": api_key}, timeout=timeout, transport=transport) as client:
+    with httpx.Client(
+        base_url=url, headers={"X-API-Key": api_key}, timeout=timeout, transport=transport
+    ) as client:
         for number, batch in enumerate(chunks(lines, batch_size), start=1):
             body = _post_with_retry(client, [line.to_payload() for line in batch], retries, sleep)
             accepted += int(body["accepted"])
             duplicates += int(body["duplicates"])
-            logger.info("%d 回目: %d 件送信（登録 %s 件、登録済み %s 件）", number, len(batch), body["accepted"], body["duplicates"])
+            logger.info(
+                "%d 回目: %d 件送信（登録 %s 件、登録済み %s 件）",
+                number,
+                len(batch),
+                body["accepted"],
+                body["duplicates"],
+            )
     return SendResult(accepted, duplicates)
 
 
