@@ -212,7 +212,8 @@ def monthly_chart(analysis: Analysis) -> Figure:
         ax.plot(positions, previous, color="#555555", linestyle="--", label="前年同月")
     ax.set_ylabel("万円")
     ax.set_title("月別の売上")
-    ax.legend(loc="upper left")
+    ax.set_ylim(top=ax.get_ylim()[1] * 1.15)  # 凡例が棒に重ならないよう、上に余白を取る
+    ax.legend(loc="upper left", ncol=3)
     step = max(1, math.ceil(len(labels) / 18))
     ax.set_xticks(positions[::step])
     ax.set_xticklabels(labels[::step], rotation=45, ha="right")
