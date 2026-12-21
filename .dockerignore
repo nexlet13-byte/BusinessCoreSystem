@@ -3,9 +3,11 @@
 **/obj/
 **/.vs/
 **/*.user
-node_modules/
+**/node_modules/
 tests/
 tools/
+# 売上ダッシュボード（TypeScript）は、イメージのビルドの中で作る
+!tools/sales-dashboard/
 docs/
 .git/
 .github/

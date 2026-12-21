@@ -111,6 +111,37 @@ jobs:
       - name: テスト（pytest）
         run: pytest
 
+  # 売上ダッシュボード（TypeScript）の静的解析・型検査・テスト・ビルド。.NET のジョブとは独立に動く
+  frontend:
+    name: ダッシュボード（TypeScript）の検査とテスト
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/sales-dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/sales-dashboard/package-lock.json
+
+      - name: ライブラリの導入
+        run: npm ci
+
+      - name: 静的解析（ESLint）
+        run: npm run lint
+
+      - name: 型検査（tsc）
+        run: npm run typecheck
+
+      - name: テスト（Vitest）
+        run: npm test
+
+      - name: ビルド
+        run: npm run build
+
   # Dockerfile が壊れていないかを確認する（イメージはどこにも公開しない）
   docker-build:
     name: コンテナのビルド
@@ -120,6 +151,10 @@ jobs:
 
       - name: イメージのビルド
         run: docker build --tag businesscore-web .
+
+      # ダッシュボード（TypeScript）の成果物がイメージに入っていること（入っていないと、画面が空になる）
+      - name: ダッシュボードの成果物の確認
+        run: docker run --rm --entrypoint ls businesscore-web wwwroot/dashboard/dashboard.js wwwroot/dashboard/dashboard.css
 
       # compose の定義が正しく、アプリとデータベースが実際に起動してログイン画面が開くことを確認する
       - name: compose の起動確認

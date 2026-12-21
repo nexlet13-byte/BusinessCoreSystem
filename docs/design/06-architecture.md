@@ -99,6 +99,14 @@ flowchart TD
 - 郵便番号は日本郵便の公開データを変換して同梱し、メモリ上で引く（`tools/build-postal-data.js` で更新）。
 - 受注が1件もない開発環境では、受注から請求締めまでのデモ用の取引を業務処理を通して作る（`Database:SeedDemoData`）。設定（`Database:SeedDemoHistory`）があれば、その前の24か月前から3か月前までの履歴も、月の順に（月の中は日付の順に）作る（前年同期比などの確認用。数量は季節の波と月ごとの伸び（足し算で1か月1%）で決め、乱数は使わない。取引先によっては前半だけ・後半だけにして、前年だけ・今年だけの行を作る）。履歴を作るのは新しい DB だけで、取引（受注・売上・入金・請求書・開始残高）がある DB には足さない（過去の売上が次の請求締めに混ざるため）。
 
+## JSON API とダッシュボード（TypeScript）
+
+- 売上ダッシュボード用に、**読み取り専用の JSON API** を 1 本持つ（`GET /api/sales-dashboard?from=&to=`、`SalesDashboardApiController`）。書き込みの API はない。
+- 認証は画面と同じ Cookie。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、未ログインなら 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
+- 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。得意先・商品は上位 10 件と構成比。
+- ブラウザ側は `tools/sales-dashboard`（React + TypeScript + Vite）。ビルドの成果物を `wwwroot/dashboard` に出力し、画面（`Views/Dashboard/Index.cshtml`）が読み込む。成果物はコミットせず、CI と Docker でビルドする（静的ファイルの一覧はビルドのときに決まるので、`dotnet build`・`publish` より前に作る）。
+- API の形は、`SalesDashboardModel`（C#）と、TypeScript の `api/types.ts`・`api/parse.ts` の 3 か所を同じにする。
+
 ## 入力チェックとエラー
 
 | 段階 | 内容 |
@@ -134,6 +142,7 @@ flowchart TD
 | 単体テスト（326件） | ドメインの業務ルール | xUnit |
 | 結合テスト（440件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
+| ダッシュボードのテスト（TypeScript、54件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
 | ブラウザテスト（33件） | 画面の JavaScript の動き（虫眼鏡、Enter 移動、区分の切り替え、合計の再計算） | Playwright |
 
 画面の見た目（レイアウト）は自動テストの対象外で、ブラウザで確認している。
@@ -143,7 +152,7 @@ flowchart TD
 - `main` 向けの Pull Request と `main` への push で、ビルド（警告はエラー扱い）とテストを実行する（GitHub Actions）。
 - マイグレーションは `Database:MigrateOnStartup` が有効ならアプリの起動時に適用する。開発環境の既定は有効。
 - 列の置き換えを含むマイグレーションは、登録済みのデータを移し替えてから古い列を削除する。
-- CI には、ビルドとテストのほかに、Python ツールの検査とテスト（`python-tools`：ruff の検査と書式の確認、pytest）と、コンテナのビルドの確認（`docker-build`）がある。イメージをビルドしたあと、`docker compose up` でアプリと SQL Server を実際に起動し、ログイン画面が開くことまで確認する。
+- CI には、ビルドとテストのほかに、ダッシュボードの検査とテスト（`frontend`：ESLint、tsc、Vitest、ビルド）と、Python ツールの検査とテスト（`python-tools`：ruff の検査と書式の確認、pytest）と、コンテナのビルドの確認（`docker-build`）がある。イメージをビルドしたあと、`docker compose up` でアプリと SQL Server を実際に起動し、ログイン画面が開くことまで確認する。
 - Docker での起動は `docker compose up -d --build` で、ブラウザで `http://localhost:8080` を開く（起動時にデータベースの作成とデモ用のデータの投入を行う）。手順の詳細は README にある。
 
 ## 既知の制限
