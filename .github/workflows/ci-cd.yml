@@ -84,6 +84,7 @@ jobs:
     name: Python ツールの検査とテスト
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false # 片方のツールが失敗しても、もう片方の結果を見られるようにする
       matrix:
         tool: [sales-sender, sales-analysis]
     defaults:
@@ -102,7 +103,10 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 検査（ruff）
-        run: ruff check .
+        run: ruff check --output-format=github .
+
+      - name: 書式の確認（ruff format）
+        run: ruff format --check .
 
       - name: テスト（pytest）
         run: pytest

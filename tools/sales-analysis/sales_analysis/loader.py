@@ -6,6 +6,7 @@ CSV の列の見出しは、基幹側（SalesDetailCsvService.Header）と連携
 
 import csv
 import io
+import re
 from collections.abc import Callable, Iterable
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -25,6 +26,13 @@ COLUMNS: list[str] = [
     "quantity", "unit", "unit_price", "amount", "tax_category", "tax_rate", "tax_adjustment", "is_reversal",
 ]  # fmt: skip
 
+#: 金額（円）の絶対値の上限（1兆円）。これを超える値は、打ち間違いか桁ずれとして断る。
+_MAX_YEN = 10**12
+
+#: 基幹が出す日付（yyyy-MM-dd）と数値（区切りなし、指数表記なし）の形。
+_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+_NUMBER_PATTERN = re.compile(r"-?\d+(\.\d+)?")
+
 #: Excel が式として実行しないよう、基幹が文字の先頭に付ける ' の対象になる文字。
 _FORMULA_STARTS = "=+-@\t\r"
 
@@ -42,11 +50,20 @@ def decode(content: bytes) -> str:
 
     基幹の出力は BOM 付き UTF-8。Excel で保存し直すと Shift_JIS（cp932）になるので、
     UTF-8 として読めなければ cp932 として読む。
+
+    Raises:
+        CsvFormatError: どちらの文字コードでも読めないとき（UTF-16 で保存したファイルやバイナリなど）。
     """
     try:
         return content.decode("utf-8-sig")
     except UnicodeDecodeError:
+        pass
+    try:
         return content.decode("cp932")
+    except UnicodeDecodeError as ex:
+        raise CsvFormatError(
+            ["文字コードを判別できません（UTF-8 か Shift_JIS の CSV で保存してください）。"]
+        ) from ex
 
 
 def load_files(paths: Iterable[Path]) -> pd.DataFrame:
@@ -90,7 +107,10 @@ def load_files(paths: Iterable[Path]) -> pd.DataFrame:
 
 def _parse_rows(text: str) -> list[tuple[int, dict[str, object]]]:
     """CSV の文字列を、（行番号, 1行分の値）の一覧にする。ファイルの中の重複も、ここで見つける。"""
-    rows = list(csv.reader(io.StringIO(text, newline="")))
+    try:
+        rows = list(csv.reader(io.StringIO(text, newline="")))
+    except csv.Error as ex:
+        raise CsvFormatError([f"CSV として読めません：{ex}"]) from ex
     if not rows or rows[0] != EXPECTED_HEADER:
         raise CsvFormatError(["1行目: 列の見出しが想定と違います（基幹の売上明細 CSV か確認してください）。"])
 
@@ -99,7 +119,8 @@ def _parse_rows(text: str) -> list[tuple[int, dict[str, object]]]:
     seen: set[tuple[str, int]] = set()
     # 1行目は見出しなので、データは2行目から。
     for number, row in enumerate(rows[1:], start=2):
-        if not row:
+        # 空行と、全部の列が空の行（Excel で保存し直すと足されることがある）は飛ばす。
+        if not any(cell.strip() for cell in row):
             continue
         try:
             record = _parse_row(row)
@@ -126,8 +147,8 @@ def _parse_row(row: list[str]) -> dict[str, object]:
 
     return {
         "slip_number": _required_text(cell, "伝票番号"),
-        "line_no": _convert(cell, "行番号", int),
-        "sales_date": _convert(cell, "売上日", date.fromisoformat),
+        "line_no": _convert(cell, "行番号", _line_no),
+        "sales_date": _convert(cell, "売上日", _date),
         "customer_code": _required_text(cell, "得意先コード"),
         "customer_name": _required_text(cell, "得意先名"),
         # 商品を選ばない行（調整など）は、商品コードが空になる。
@@ -174,17 +195,30 @@ def _flag(cell: dict[str, str], name: str) -> bool:
     return cell[name] == "1"
 
 
-def _decimal(value: str) -> Decimal:
-    """文字を Decimal にする。NaN や Infinity のような有限でない値は誤りにする。"""
-    number = Decimal(value)
-    if not number.is_finite():
+def _line_no(value: str) -> int:
+    """行番号（1 以上の整数）を読む。"""
+    if not re.fullmatch(r"\d+", value) or int(value) < 1:
         raise ValueError(value)
-    return number
+    return int(value)
+
+
+def _date(value: str) -> date:
+    """yyyy-MM-dd の日付を読む（20270105 や週番号の形は誤りにする）。"""
+    if not _DATE_PATTERN.fullmatch(value):
+        raise ValueError(value)
+    return date.fromisoformat(value)
+
+
+def _decimal(value: str) -> Decimal:
+    """文字を Decimal にする。基幹が出す形（符号と数字と小数点だけ）以外は、指数表記や空白つきも含めて誤りにする。"""
+    if not _NUMBER_PATTERN.fullmatch(value):
+        raise ValueError(value)
+    return Decimal(value)
 
 
 def _yen(value: str) -> int:
-    """金額（円）を整数にする。円未満の端数がある値は誤りにする。"""
+    """金額（円）を整数にする。円未満の端数がある値と、上限（1兆円）を超える値は誤りにする。"""
     number = _decimal(value)
-    if number != number.to_integral_value():
+    if number != number.to_integral_value() or abs(number) > _MAX_YEN:
         raise ValueError(value)
     return int(number)

@@ -6,6 +6,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 import pandas as pd
@@ -35,6 +36,9 @@ class Summary:
         lines: 明細の数。
         customers: 得意先の数。
         products: 商品の数（商品コードのない行は数えない）。
+        reversal_lines: 赤伝（訂正・取消の伝票）の明細の数。
+        reversal_amount: 赤伝の明細の金額の合計（元の伝票を打ち消すので、通常はマイナスの値）。
+        last_date: 最後の売上日。
     """
 
     first_month: pd.Period
@@ -46,16 +50,29 @@ class Summary:
     lines: int
     customers: int
     products: int
+    reversal_lines: int
+    reversal_amount: int
+    last_date: date
 
     @property
     def negative_rate(self) -> float | None:
-        """マイナスの金額の率（プラスの金額に対する割合。プラスの金額がなければ None）。"""
+        """マイナスの金額の率（プラスの金額に対する割合。プラスの金額がなければ None）。
+
+        返品・値引きのほかに、赤伝（訂正・取消）のマイナスの行も含む。赤伝は元の伝票の分と打ち消し合うので、
+        訂正や取消が多いと、返品がなくても率が上がる（赤伝の分は reversal_lines と reversal_amount で分かる）。
+        """
         return -self.negative_amount / self.gross_amount if self.gross_amount > 0 else None
 
 
 @dataclass(frozen=True)
 class Forecast:
-    """次の月の予測。直近の月の移動平均をそのまま使う単純な予測で、季節性や傾向は見ていない。"""
+    """次の月の予測。直近の月の移動平均をそのまま使う単純な予測で、季節性や傾向は見ていない。
+
+    Attributes:
+        month: 予測する月。
+        amount: 予測する売上金額。
+        basis_months: 平均に使った月の数。
+    """
 
     month: pd.Period
     amount: float
@@ -64,7 +81,18 @@ class Forecast:
 
 @dataclass(frozen=True)
 class Analysis:
-    """分析の結果のまとめ。"""
+    """分析の結果のまとめ。
+
+    Attributes:
+        summary: 期間全体の概要。
+        monthly: 月別の推移（monthly_summary の表）。
+        forecast: 次の月の予測（月が足りなければ None）。
+        abc_customers: 得意先別の ABC 分析（abc_analysis の表）。
+        abc_products: 商品別の ABC 分析（abc_analysis の表）。
+        threshold_a: A ランクの累積構成比の上限。
+        threshold_b: B ランクの累積構成比の上限。
+        partial_month: 最後の売上日が月末でないときの、その月（月の途中までのデータ）。月末までそろっていれば None。
+    """
 
     summary: Summary
     monthly: pd.DataFrame
@@ -73,6 +101,7 @@ class Analysis:
     abc_products: pd.DataFrame
     threshold_a: float
     threshold_b: float
+    partial_month: pd.Period | None
 
 
 def analyze(sales: pd.DataFrame, threshold_a: float = 0.7, threshold_b: float = 0.9) -> Analysis:
@@ -83,29 +112,48 @@ def analyze(sales: pd.DataFrame, threshold_a: float = 0.7, threshold_b: float = 
         threshold_a: A ランクの累積構成比の上限（既定 70%）。
         threshold_b: B ランクの累積構成比の上限（既定 90%）。
 
+    Returns:
+        月別の推移、予測、得意先別・商品別の ABC 分析などをまとめた結果。最後の月が月の途中までのときは、
+        その月の値が少なく出るので、予測にはその月を使わない（partial_month にその月が入る）。
+
     Raises:
         AnalysisError: 明細がないとき、またはランクの基準が 0 < A < B <= 1 でないとき。
     """
     if sales.empty:
         raise AnalysisError("売上明細がありません。")
     monthly = monthly_summary(sales)
+    summary = summarize(sales)
+    partial_month = None if _is_month_end(summary.last_date) else summary.last_month
+    complete = monthly.iloc[:-1] if partial_month is not None else monthly
     return Analysis(
-        summary=summarize(sales),
+        summary=summary,
         monthly=monthly,
-        forecast=forecast_next_month(monthly),
+        forecast=forecast_next_month(complete),
         abc_customers=abc_analysis(sales, "customer_code", "customer_name", threshold_a, threshold_b),
         abc_products=abc_analysis(
-            _with_product_label(sales), "product_code", "product_name", threshold_a, threshold_b, with_quantity=True
+            _with_product_label(sales),
+            "product_code",
+            "product_name",
+            threshold_a,
+            threshold_b,
+            with_quantity=True,
         ),
         threshold_a=threshold_a,
         threshold_b=threshold_b,
+        partial_month=partial_month,
     )
+
+
+def _is_month_end(day: date) -> bool:
+    """その日が月の最後の日か。"""
+    return (pd.Timestamp(day) + pd.Timedelta(days=1)).day == 1
 
 
 def summarize(sales: pd.DataFrame) -> Summary:
     """期間全体の概要を出す。"""
     amount = sales["amount"]
     months = sales["sales_date"].dt.to_period("M")
+    reversal = amount[sales["is_reversal"]]
     return Summary(
         first_month=months.min(),
         last_month=months.max(),
@@ -116,6 +164,9 @@ def summarize(sales: pd.DataFrame) -> Summary:
         lines=len(sales),
         customers=int(sales["customer_code"].nunique()),
         products=int(sales.loc[sales["product_code"] != "", "product_code"].nunique()),
+        reversal_lines=len(reversal),
+        reversal_amount=int(reversal.sum()),
+        last_date=sales["sales_date"].max().date(),
     )
 
 
@@ -152,16 +203,24 @@ def monthly_summary(sales: pd.DataFrame) -> pd.DataFrame:
     previous = table["amount"].shift(12)
     table["previous_year_amount"] = previous.astype("Int64")
     table["year_over_year"] = (table["amount"] / previous).where(previous > 0)
-    table["moving_average"] = table["amount"].rolling(MOVING_AVERAGE_MONTHS, min_periods=MOVING_AVERAGE_MONTHS).mean()
+    table["moving_average"] = (
+        table["amount"].rolling(MOVING_AVERAGE_MONTHS, min_periods=MOVING_AVERAGE_MONTHS).mean()
+    )
     return table
 
 
 def forecast_next_month(monthly: pd.DataFrame) -> Forecast | None:
-    """最後の月の次の月の売上を、直近 3 か月の平均として予測する。月が 3 か月に満たなければ None。"""
+    """最後の月の次の月の売上を、直近 3 か月の平均として予測する。月が 3 か月に満たなければ None。
+
+    Args:
+        monthly: 月別の推移の表（月末までそろった月だけを渡す）。
+    """
     if len(monthly) < MOVING_AVERAGE_MONTHS:
         return None
     recent = monthly["amount"].tail(MOVING_AVERAGE_MONTHS)
-    return Forecast(month=monthly.index[-1] + 1, amount=float(recent.mean()), basis_months=MOVING_AVERAGE_MONTHS)
+    return Forecast(
+        month=monthly.index[-1] + 1, amount=float(recent.mean()), basis_months=MOVING_AVERAGE_MONTHS
+    )
 
 
 def abc_analysis(
@@ -201,7 +260,9 @@ def abc_analysis(
     latest_name = sales.sort_values("sales_date", kind="mergesort").groupby(code)[name].last()
     totals = sales.groupby(code)["amount"].sum().rename_axis("code").reset_index()
     totals.insert(1, "name", totals["code"].map(latest_name))
-    totals = totals.sort_values(["amount", "code"], ascending=[False, True], kind="mergesort").reset_index(drop=True)
+    totals = totals.sort_values(["amount", "code"], ascending=[False, True], kind="mergesort").reset_index(
+        drop=True
+    )
 
     base = sum(int(x) for x in totals["amount"] if x > 0)
     limit_a, limit_b = Decimal(str(threshold_a)) * base, Decimal(str(threshold_b)) * base
@@ -243,7 +304,8 @@ def _quantity_texts(sales: pd.DataFrame, code: str) -> dict[str, str]:
     totals: defaultdict[str, defaultdict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
     for key, unit, quantity in zip(sales[code], sales["unit"], sales["quantity"], strict=True):
         totals[key][unit] += quantity
+    # 足して 0 になった単位（出荷と返品が打ち消し合ったものなど）は出さない。
     return {
-        key: "、".join(f"{total.normalize():,f}{unit}" for unit, total in sorted(units.items()))
+        key: "、".join(f"{total.normalize():,f}{unit}" for unit, total in sorted(units.items()) if total != 0)
         for key, units in totals.items()
     }

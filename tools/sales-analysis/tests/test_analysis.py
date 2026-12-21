@@ -23,7 +23,9 @@ def small() -> pd.DataFrame:
     return load_files([DATA])
 
 
-def sale(slip: str, day: str, customer: str, amount: int, product: str = "P1") -> tuple[str, int, str, str, str, str, str, int, int]:
+def sale(
+    slip: str, day: str, customer: str, amount: int, product: str = "P1"
+) -> tuple[str, int, str, str, str, str, str, int, int]:
     """1明細（数量1・個）の指定。"""
     return (slip, 1, day, customer, product, "1", "個", amount, 0)
 
@@ -62,11 +64,13 @@ def test_売上のない月も0の行として入る(make_sales) -> None:
 
 
 def test_前年同月比は前年同月がある月だけ出る(make_sales) -> None:
-    sales = make_sales([
-        sale("S1", "2026-03-05", "C1", 1000),
-        sale("S2", "2027-03-05", "C1", 1500),
-        sale("S3", "2027-02-05", "C1", 700),
-    ])
+    sales = make_sales(
+        [
+            sale("S1", "2026-03-05", "C1", 1000),
+            sale("S2", "2027-03-05", "C1", 1500),
+            sale("S3", "2027-02-05", "C1", 700),
+        ]
+    )
 
     monthly = monthly_summary(sales)
 
@@ -144,11 +148,13 @@ def test_ABCのランクの境界(make_sales, amounts: list[int], expected: list
 
 
 def test_合計がマイナスの行は構成比を出さずCの末尾に置く(make_sales) -> None:
-    sales = make_sales([
-        sale("S1", "2027-01-05", "C1", 1000),
-        sale("S2", "2027-01-05", "C2", 500),
-        sale("S3", "2027-01-05", "C3", -300),
-    ])
+    sales = make_sales(
+        [
+            sale("S1", "2027-01-05", "C1", 1000),
+            sale("S2", "2027-01-05", "C2", 500),
+            sale("S3", "2027-01-05", "C3", -300),
+        ]
+    )
 
     table = abc_analysis(sales, "customer_code", "customer_name")
 
@@ -193,3 +199,57 @@ def test_1行だけでも分析できる(make_sales) -> None:
     assert analysis.summary.net_amount == 100
     assert analysis.forecast is None
     assert analysis.abc_customers["abc"].tolist() == ["A"]
+
+
+def test_ABCの基準はfloatの誤差が出る値でも正しく比べる(make_sales) -> None:
+    # float では 0.55 * 100 = 55.00000000000001 になり、1行目（55）を足したあとの累積が基準に届いていないと誤判定される。
+    sales = make_sales([sale("S1", "2027-01-05", "C1", 55), sale("S2", "2027-01-05", "C2", 45)])
+
+    table = abc_analysis(sales, "customer_code", "customer_name", 0.55, 0.9)
+
+    assert table["abc"].tolist() == ["A", "B"]
+
+
+def test_最後の月が月の途中までなら予測には使わず印を付ける(make_sales) -> None:
+    sales = make_sales(
+        [
+            sale("S1", "2027-01-31", "C1", 100),
+            sale("S2", "2027-02-28", "C1", 200),
+            sale("S3", "2027-03-31", "C1", 300),
+            sale("S4", "2027-04-10", "C1", 50),
+        ]
+    )
+
+    result = analyze(sales)
+
+    assert result.partial_month == pd.Period("2027-04")
+    assert result.forecast is not None
+    assert result.forecast.month == pd.Period("2027-04")  # 月末までそろった 1〜3 月の平均で、4月を予測する
+    assert result.forecast.amount == pytest.approx(200)
+
+
+def test_最後の売上日が月末なら途中の印は付かない(small) -> None:
+    assert analyze(small).partial_month is None
+
+
+def test_赤伝の件数と金額を別に数える(small) -> None:
+    summary = summarize(small)
+
+    assert summary.reversal_lines == 1
+    assert summary.reversal_amount == -10000
+    assert summary.last_date.isoformat() == "2027-03-31"
+
+
+def test_数量が足して0になった単位は出さない(make_sales) -> None:
+    sales = make_sales(
+        [
+            ("S1", 1, "2027-01-05", "C1", "P1", "10", "個", 1000, 0),
+            ("S2", 1, "2027-01-06", "C1", "P1", "-10", "個", -1000, 0),
+            ("S3", 1, "2027-01-07", "C1", "P2", "3", "ケース", 300, 0),
+        ]
+    )
+
+    table = analyze(sales).abc_products.set_index("code")
+
+    assert table.loc["P1", "quantity"] == ""
+    assert table.loc["P2", "quantity"] == "3ケース"

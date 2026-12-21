@@ -4,4 +4,4 @@ matplotlib>=3.9
 
 # テスト・検査用
 pytest>=8.0
-ruff>=0.6
+ruff==0.17.8

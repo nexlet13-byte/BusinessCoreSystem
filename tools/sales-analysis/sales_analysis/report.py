@@ -3,7 +3,9 @@
 import base64
 import html
 import io
+import logging
 import math
+import os
 from pathlib import Path
 
 import matplotlib
@@ -16,6 +18,11 @@ from matplotlib import font_manager
 from matplotlib.figure import Figure
 
 from sales_analysis.analysis import Analysis
+
+logger = logging.getLogger(__name__)
+
+#: 集計 CSV の文字の列で、Excel が式として実行しないよう先頭に ' を付ける対象の文字（基幹の CSV と同じ）。
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 #: グラフの日本語に使うフォントの候補（先に見つかったものを使う。どれもなければ、日本語は表示されない）。
 FONT_CANDIDATES = ["Yu Gothic", "Meiryo", "Noto Sans CJK JP", "IPAexGothic", "IPAGothic", "MS Gothic"]
@@ -30,37 +37,48 @@ CUSTOMERS_FILE = "abc_customers.csv"
 PRODUCTS_FILE = "abc_products.csv"
 
 
-def configure_fonts() -> str | None:
-    """日本語を表示できるフォントを探して、matplotlib に設定する。見つかったフォントの名前（なければ None）を返す。"""
+def find_japanese_font() -> str | None:
+    """日本語を表示できるフォントを探して、見つかったフォントの名前を返す（どれもなければ None）。"""
     available = {font.name for font in font_manager.fontManager.ttflist}
-    for candidate in FONT_CANDIDATES:
-        if candidate in available:
-            plt.rcParams["font.family"] = candidate
-            plt.rcParams["axes.unicode_minus"] = False
-            return candidate
-    return None
+    return next((candidate for candidate in FONT_CANDIDATES if candidate in available), None)
 
 
 def write_outputs(analysis: Analysis, out_dir: Path) -> list[Path]:
-    """レポートと集計の CSV を、出力先のフォルダ（なければ作る）に書く。書いたファイルの一覧を返す。"""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    paths = {
-        MONTHLY_FILE: out_dir / MONTHLY_FILE,
-        CUSTOMERS_FILE: out_dir / CUSTOMERS_FILE,
-        PRODUCTS_FILE: out_dir / PRODUCTS_FILE,
-        REPORT_FILE: out_dir / REPORT_FILE,
+    """レポートと集計の CSV を、出力先のフォルダ（なければ作る）に書く。書いたファイルの一覧を返す。
+
+    先にすべての内容をメモリ上で作り、一時ファイルに書いてから置き換える。途中で失敗しても
+    （Excel で開いているファイルに書けないときなど）、前回のファイルと新しいファイルが混ざらないようにする。
+
+    Raises:
+        OSError: 出力先に書けないとき。
+    """
+    # Excel で開いても文字化けしないよう、CSV は BOM 付き UTF-8 で書く。
+    contents = {
+        MONTHLY_FILE: monthly_csv(analysis).to_csv().encode("utf-8-sig"),
+        CUSTOMERS_FILE: abc_csv(analysis.abc_customers, "得意先").to_csv().encode("utf-8-sig"),
+        PRODUCTS_FILE: abc_csv(analysis.abc_products, "商品").to_csv().encode("utf-8-sig"),
+        REPORT_FILE: build_html(analysis).encode("utf-8"),
     }
-    # Excel で開いても文字化けしないよう、BOM 付き UTF-8 で書く。
-    monthly_csv(analysis).to_csv(paths[MONTHLY_FILE], encoding="utf-8-sig")
-    abc_csv(analysis.abc_customers, "得意先").to_csv(paths[CUSTOMERS_FILE], encoding="utf-8-sig")
-    abc_csv(analysis.abc_products, "商品").to_csv(paths[PRODUCTS_FILE], encoding="utf-8-sig")
-    paths[REPORT_FILE].write_text(build_html(analysis), encoding="utf-8")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = {name: out_dir / name for name in contents}
+    temporaries = {name: path.with_name(path.name + ".tmp") for name, path in paths.items()}
+    try:
+        for name, temporary in temporaries.items():
+            temporary.write_bytes(contents[name])
+        for name, temporary in temporaries.items():
+            os.replace(temporary, paths[name])
+    finally:
+        for temporary in temporaries.values():
+            temporary.unlink(missing_ok=True)
     return list(paths.values())
 
 
 def monthly_csv(analysis: Analysis) -> pd.DataFrame:
-    """月別の集計を、CSV に出す列名（日本語）の表にする。"""
+    """月別の集計を、CSV に出す列名（日本語）の表にする。率と平均は小数点以下 4 桁に丸める。"""
     table = analysis.monthly.copy()
+    table[["negative_rate", "year_over_year", "moving_average"]] = table[
+        ["negative_rate", "year_over_year", "moving_average"]
+    ].round(4)
     table.index = table.index.astype(str)
     table.index.name = "月"
     return table.rename(
@@ -79,7 +97,17 @@ def monthly_csv(analysis: Analysis) -> pd.DataFrame:
 
 
 def abc_csv(table: pd.DataFrame, label: str) -> pd.DataFrame:
-    """ABC 分析の表を、CSV に出す列名（日本語）の表にする。"""
+    """ABC 分析の表を、CSV に出す列名（日本語）の表にする。
+
+    コード・名称・数量の文字は、基幹の CSV と同じく、式の始まりの文字（= + - @）で始まるものの前に ' を付ける
+    （読み込みで外した ' を戻す。Excel で開いたときに式として実行されないようにする）。
+    構成比は小数点以下 4 桁に丸める。
+    """
+    table = table.copy()
+    for column in ("code", "name", "quantity"):
+        if column in table:
+            table[column] = table[column].map(_csv_text)
+    table[["share", "cumulative_share"]] = table[["share", "cumulative_share"]].round(4)
     return table.rename(
         columns={
             "code": f"{label}コード",
@@ -93,11 +121,30 @@ def abc_csv(table: pd.DataFrame, label: str) -> pd.DataFrame:
     ).rename_axis("順位")
 
 
+def _csv_text(value: object) -> str:
+    """CSV に出す文字。式の始まりの文字で始まるときは、先頭に ' を付ける。"""
+    text = str(value)
+    return "'" + text if text.startswith(_FORMULA_STARTS) else text
+
+
 def build_html(analysis: Analysis) -> str:
     """グラフと表をまとめた、1枚の HTML を作る（グラフは画像を埋め込むので、ファイルは1つで完結する）。"""
-    configure_fonts()
+    font = find_japanese_font()
+    if font is None:
+        logger.warning(
+            "日本語のフォントが見つからないため、グラフの日本語は表示されません（%s など）。",
+            FONT_CANDIDATES[0],
+        )
+    # フォントの設定は、このレポートを作る間だけにする（プロセス全体の設定は変えない）。
+    with plt.rc_context({"font.family": font or "sans-serif", "axes.unicode_minus": False}):
+        return _build_html(analysis)
+
+
+def _build_html(analysis: Analysis) -> str:
+    """build_html の本体（フォントの設定の中で呼ばれる）。"""
     summary = analysis.summary
     rate = summary.negative_rate
+    negative = _yen(summary.negative_amount) + (f"（{_percent(rate)}）" if rate is not None else "")
     parts = [
         "<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><title>売上分析レポート</title>",
         _STYLE,
@@ -107,14 +154,23 @@ def build_html(analysis: Analysis) -> str:
             f"<p class='note'>期間 {summary.first_month}〜{summary.last_month}。金額は税抜の円。"
             "返品・値引き・赤伝はマイナスの金額として売上から引いています。</p>"
         ),
+        _partial_note(analysis),
         "<h2>概要</h2>",
         "<table class='kv'>",
         _row("売上金額", _yen(summary.net_amount)),
         _row("プラスの金額", _yen(summary.gross_amount)),
-        _row("マイナスの金額（返品・値引き・赤伝）", f"{_yen(summary.negative_amount)}（{_percent(rate)}）"),
+        _row("マイナスの金額（返品・値引き・赤伝）", negative),
+        _row(
+            "うち赤伝（訂正・取消）の行：件数 / 金額",
+            f"{summary.reversal_lines:,} / {_yen(summary.reversal_amount)}",
+        ),
         _row("伝票数 / 明細数", f"{summary.slips:,} / {summary.lines:,}"),
         _row("得意先数 / 商品数", f"{summary.customers:,} / {summary.products:,}"),
         "</table>",
+        (
+            "<p class='note'>マイナスの率には赤伝（訂正・取消）の行も含みます。赤伝は元の伝票の分と打ち消し合うので、"
+            "訂正や取消が多いと、返品がなくても率が上がります。</p>"
+        ),
         "<h2>月別の推移</h2>",
         _image(monthly_chart(analysis)),
         _forecast_html(analysis),
@@ -130,21 +186,35 @@ def build_html(analysis: Analysis) -> str:
     return "\n".join(parts)
 
 
+def _partial_note(analysis: Analysis) -> str:
+    """最後の月が月の途中までのときの注意書き（そうでなければ空）。"""
+    month = analysis.partial_month
+    if month is None:
+        return ""
+    return (
+        f"<p class='warn'>最後の売上日は {analysis.summary.last_date} で月末ではありません。{month} は月の途中までの金額なので、"
+        "その月の売上・移動平均・前年同月比は少なめに出ています（予測にもその月は使っていません）。</p>"
+    )
+
+
 def monthly_chart(analysis: Analysis) -> Figure:
     """月別の売上（棒）、前年同月（折れ線）、3 か月移動平均（折れ線）のグラフを描く。"""
     monthly = analysis.monthly
     labels = [str(month) for month in monthly.index]
+    positions = list(
+        range(len(labels))
+    )  # 月の文字を軸にすると日付と間違えられるので、位置で描いてラベルを付ける。
     fig, ax = plt.subplots(figsize=(11, 4.2))
-    ax.bar(labels, monthly["amount"] / 10_000, color="#7aa6d8", label="売上金額")
-    ax.plot(labels, monthly["moving_average"] / 10_000, color="#d9822b", marker="o", label="3か月移動平均")
+    ax.bar(positions, monthly["amount"] / 10_000, color="#7aa6d8", label="売上金額")
+    ax.plot(positions, monthly["moving_average"] / 10_000, color="#d9822b", marker="o", label="3か月移動平均")
     previous = monthly["previous_year_amount"].astype("float64") / 10_000
     if previous.notna().any():
-        ax.plot(labels, previous, color="#555555", linestyle="--", label="前年同月")
+        ax.plot(positions, previous, color="#555555", linestyle="--", label="前年同月")
     ax.set_ylabel("万円")
     ax.set_title("月別の売上")
     ax.legend(loc="upper left")
     step = max(1, math.ceil(len(labels) / 18))
-    ax.set_xticks(range(0, len(labels), step))
+    ax.set_xticks(positions[::step])
     ax.set_xticklabels(labels[::step], rotation=45, ha="right")
     fig.tight_layout()
     return fig
@@ -152,18 +222,18 @@ def monthly_chart(analysis: Analysis) -> Figure:
 
 def pareto_chart(table: pd.DataFrame, title: str) -> Figure:
     """金額の棒（ランクごとの色）と、累積構成比の折れ線（パレート図）を描く。プラスの金額の行だけを描く。"""
-    shown = table[table["share"].notna()].head(30)
+    positive = table[table["share"].notna()]
+    shown = positive.head(30)
+    positions = list(range(len(shown)))
     fig, ax = plt.subplots(figsize=(11, 4.2))
-    ax.bar(
-        [str(code) for code in shown["code"]],
-        shown["amount"] / 10_000,
-        color=[_RANK_COLORS[rank] for rank in shown["abc"]],
-    )
+    ax.bar(positions, shown["amount"] / 10_000, color=[_RANK_COLORS[rank] for rank in shown["abc"]])
+    ax.set_xticks(positions)
+    # コードに $ が 2 つあると数式として読まれて描けなくなるので、\$ にする。
+    ax.set_xticklabels([str(code).replace("$", r"\$") for code in shown["code"]], rotation=60, ha="right")
     ax.set_ylabel("万円")
-    ax.set_title(title + ("（上位30件）" if len(table) > 30 else ""))
-    ax.tick_params(axis="x", rotation=60)
+    ax.set_title(title + ("（上位30件）" if len(positive) > 30 else ""))
     line = ax.twinx()
-    line.plot([str(code) for code in shown["code"]], shown["cumulative_share"] * 100, color="#d9822b", marker="o")
+    line.plot(positions, shown["cumulative_share"] * 100, color="#d9822b", marker="o")
     line.set_ylim(0, 105)
     line.set_ylabel("累積構成比（%）")
     fig.tight_layout()
@@ -191,7 +261,10 @@ def _forecast_html(analysis: Analysis) -> str:
 
 def _monthly_table(analysis: Analysis) -> str:
     """月別の表を HTML にする。"""
-    head = "".join(f"<th>{h}</th>" for h in ["月", "売上金額", "伝票数", "前年同月", "前年同月比", "3か月移動平均", "マイナスの率"])
+    head = "".join(
+        f"<th>{h}</th>"
+        for h in ["月", "売上金額", "伝票数", "前年同月", "前年同月比", "3か月移動平均", "マイナスの率"]
+    )
     rows = []
     for month, row in analysis.monthly.iterrows():
         previous = row["previous_year_amount"]
@@ -210,8 +283,8 @@ def _abc_note(analysis: Analysis) -> str:
     """ランクの基準の説明を作る。"""
     a, b = analysis.threshold_a, analysis.threshold_b
     return (
-        f"<p class='note'>金額の大きい順に並べ、累積構成比が {a:.0%} に届くまでを A、{b:.0%} に届くまでを B、残りを C としています。"
-        "合計がプラスでないものは C の末尾です。</p>"
+        f"<p class='note'>金額の大きい順に並べ、累積構成比が {a * 100:g}% に届くまでを A、{b * 100:g}% に届くまでを B、残りを C としています。"
+        "合計が 0 以下のものは C の末尾です。</p>"
     )
 
 
@@ -257,6 +330,7 @@ _STYLE = """<style>
 body { font-family: 'Yu Gothic', Meiryo, sans-serif; margin: 2rem auto; max-width: 1100px; color: #222; }
 h1 { font-size: 1.6rem; } h2 { margin-top: 2rem; font-size: 1.25rem; border-bottom: 2px solid #7aa6d8; }
 .note { color: #555; font-size: 0.9rem; }
+.warn { color: #8a4b00; background: #fff4e0; border: 1px solid #e0b060; padding: 6px 10px; font-size: 0.9rem; }
 table { border-collapse: collapse; margin: 0.8rem 0; font-size: 0.85rem; }
 th, td { border: 1px solid #ccc; padding: 3px 8px; }
 th { background: #eef3f9; } .n { text-align: right; } img { max-width: 100%; }

@@ -8,6 +8,8 @@ requires-python = ">=3.12"
 # tests から sales_analysis を import できるようにする。
 pythonpath = ["."]
 testpaths = ["tests"]
+# CI（Linux）には日本語のフォントがなく、グラフの文字がないという警告が出る（見た目はテストの対象外）。
+filterwarnings = ["ignore:Glyph .* missing from font"]
 
 [tool.ruff]
 line-length = 110

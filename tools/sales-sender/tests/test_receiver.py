@@ -42,7 +42,9 @@ def test_APIキーがないか違うと断る(client: TestClient) -> None:
 
 
 def test_受け取った明細をファイルに記録する(client: TestClient, data_file: Path) -> None:
-    response = client.post("/sales", json={"lines": [payload(line_no=1), payload(line_no=2)]}, headers=HEADERS)
+    response = client.post(
+        "/sales", json={"lines": [payload(line_no=1), payload(line_no=2)]}, headers=HEADERS
+    )
 
     assert response.json() == {"accepted": 2, "duplicates": 0}
     saved = [json.loads(x) for x in data_file.read_text(encoding="utf-8").splitlines()]
@@ -53,7 +55,9 @@ def test_同じ明細を再送しても二重に記録しない(client: TestClie
     body = {"lines": [payload(line_no=1), payload(line_no=2)]}
     client.post("/sales", json=body, headers=HEADERS)
 
-    response = client.post("/sales", json={"lines": [payload(line_no=2), payload(line_no=3)]}, headers=HEADERS)
+    response = client.post(
+        "/sales", json={"lines": [payload(line_no=2), payload(line_no=3)]}, headers=HEADERS
+    )
 
     assert response.json() == {"accepted": 1, "duplicates": 1}
     assert len(data_file.read_text(encoding="utf-8").splitlines()) == 3
@@ -62,14 +66,22 @@ def test_同じ明細を再送しても二重に記録しない(client: TestClie
 def test_再起動しても記録済みの明細を覚えている(data_file: Path) -> None:
     TestClient(create_app(KEY, data_file)).post("/sales", json={"lines": [payload()]}, headers=HEADERS)
 
-    again = TestClient(create_app(KEY, data_file)).post("/sales", json={"lines": [payload()]}, headers=HEADERS)
+    again = TestClient(create_app(KEY, data_file)).post(
+        "/sales", json={"lines": [payload()]}, headers=HEADERS
+    )
 
     assert again.json() == {"accepted": 0, "duplicates": 1}
 
 
 @pytest.mark.parametrize(
     "change",
-    [{"sales_date": "2027/05/10"}, {"quantity": "abc"}, {"tax_rate": "10"}, {"customer_code": ""}, {"line_no": 0}],
+    [
+        {"sales_date": "2027/05/10"},
+        {"quantity": "abc"},
+        {"tax_rate": "10"},
+        {"customer_code": ""},
+        {"line_no": 0},
+    ],
 )
 def test_正しくない内容は422で断る(client: TestClient, change: dict[str, object]) -> None:
     response = client.post("/sales", json={"lines": [payload() | change]}, headers=HEADERS)

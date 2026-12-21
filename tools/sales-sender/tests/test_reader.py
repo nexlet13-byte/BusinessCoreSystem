@@ -23,7 +23,12 @@ GOOD_ROW = "SL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0"
 def test_基幹の出力を読める() -> None:
     lines = read_file(DATA)
 
-    assert [(x.slip_number, x.line_no) for x in lines] == [("SL000001", 1), ("SL000001", 2), ("SL000002", 1), ("SL000003", 1)]
+    assert [(x.slip_number, x.line_no) for x in lines] == [
+        ("SL000001", 1),
+        ("SL000001", 2),
+        ("SL000002", 1),
+        ("SL000003", 1),
+    ]
     first = lines[0]
     assert first.sales_date == date(2027, 5, 10)
     assert first.quantity == Decimal(3)
@@ -33,7 +38,9 @@ def test_基幹の出力を読める() -> None:
 
 
 def test_赤伝はマイナスで読み_元と合計すると0になる() -> None:
-    lines = [x for x in read_file(DATA) if x.slip_number in ("SL000001", "SL000002") and x.product_code == "P-1001"]
+    lines = [
+        x for x in read_file(DATA) if x.slip_number in ("SL000001", "SL000002") and x.product_code == "P-1001"
+    ]
 
     assert [x.is_reversal for x in lines] == [False, True]
     assert sum(x.amount for x in lines) == 0

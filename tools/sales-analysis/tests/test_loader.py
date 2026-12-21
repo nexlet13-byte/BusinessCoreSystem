@@ -101,7 +101,11 @@ def test_値の誤りは行番号と列の名前つきで報告する(tmp_path: 
 
 
 def test_誤りは全部まとめて報告する(tmp_path: Path) -> None:
-    path = write_text(tmp_path / "a.csv", GOOD.replace("2027-05-10", "x"), GOOD.replace("SL1,1", "SL2,1").replace(",100,100,", ",y,100,"))
+    path = write_text(
+        tmp_path / "a.csv",
+        GOOD.replace("2027-05-10", "x"),
+        GOOD.replace("SL1,1", "SL2,1").replace(",100,100,", ",y,100,"),
+    )
 
     with pytest.raises(CsvFormatError) as error:
         load_files([path])
@@ -128,3 +132,49 @@ def test_書き出したCSVを読み直せる(tmp_path: Path) -> None:
     sales = load_files([path])
 
     assert sales.iloc[0]["quantity"] == Decimal("2.5")
+
+
+def test_文字コードを判別できないファイルは誤りとして報告する(tmp_path: Path) -> None:
+    path = tmp_path / "utf16.csv"
+    path.write_bytes((HEADER + "\r\n" + GOOD + "\r\n").encode("utf-16"))
+
+    with pytest.raises(CsvFormatError) as error:
+        load_files([path])
+
+    assert "文字コード" in error.value.errors[0]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        GOOD.replace("2027-05-10", "20270510"),
+        GOOD.replace("2027-05-10", "2027-W19-1"),
+        GOOD.replace(",1,個,100,100,", ",1e3,個,100,100,"),
+        GOOD.replace(",1,個,100,100,", ", 1,個,100,100,"),
+        GOOD.replace(",1,個,100,100,", ",1_000,個,100,100,"),
+        GOOD.replace("SL1,1,", "SL1,0,"),
+        GOOD.replace("SL1,1,", "SL1,-1,"),
+        GOOD.replace(",個,100,100,", ",個,100,1" + "0" * 13 + ","),
+    ],
+    ids=[
+        "日付8桁",
+        "週番号",
+        "指数表記",
+        "前に空白",
+        "アンダースコア",
+        "行番号0",
+        "行番号マイナス",
+        "金額が大きすぎる",
+    ],
+)
+def test_基幹が出さない形の値は断る(tmp_path: Path, row: str) -> None:
+    path = write_text(tmp_path / "a.csv", row)
+
+    with pytest.raises(CsvFormatError):
+        load_files([path])
+
+
+def test_全部の列が空の行は飛ばす(tmp_path: Path) -> None:
+    path = write_text(tmp_path / "a.csv", GOOD, "," * 14)
+
+    assert len(load_files([path])) == 1

@@ -1,5 +1,6 @@
 """レポート（HTML）と集計 CSV の出力のテスト。"""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -37,9 +38,10 @@ def test_HTMLに主要な数値が入る(analysis) -> None:
 
 
 def test_HTMLの文字は無害化される(analysis) -> None:
-    analysis.abc_customers.loc[1, "name"] = "<script>alert(1)</script>"
+    abc_customers = analysis.abc_customers.copy()
+    abc_customers.loc[1, "name"] = "<script>alert(1)</script>"
 
-    html = build_html(analysis)
+    html = build_html(replace(analysis, abc_customers=abc_customers))  # 共有のデータは書き換えない
 
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
@@ -78,3 +80,59 @@ def test_ABCのCSV(analysis, tmp_path: Path) -> None:
 def test_グラフが描ける(analysis) -> None:
     for figure in (monthly_chart(analysis), pareto_chart(analysis.abc_customers, "題")):
         assert figure.get_axes()
+
+
+def test_集計CSVの文字は数式として実行されないよう引用符を付ける(make_sales, tmp_path: Path) -> None:
+    sales = make_sales([("S1", 1, "2027-01-05", "C1", "P1", "1", "個", 100, 0)])
+    sales["customer_name"] = "=HYPERLINK(1)"
+    sales["product_name"] = "+cmd"
+
+    write_outputs(analyze(sales), tmp_path)
+
+    customers = (tmp_path / CUSTOMERS_FILE).read_text(encoding="utf-8-sig")
+    products = (tmp_path / PRODUCTS_FILE).read_text(encoding="utf-8-sig")
+    assert "'=HYPERLINK(1)" in customers
+    assert "'+cmd" in products
+
+
+def test_コードにドル記号が2つあってもグラフが描ける(make_sales) -> None:
+    sales = make_sales([("S1", 1, "2027-01-05", "C$1$", "P1", "1", "個", 100, 0)])
+
+    assert pareto_chart(analyze(sales).abc_customers, "題").get_axes()
+
+
+def test_月の途中までのデータには注意書きを出す(make_sales) -> None:
+    sales = make_sales([("S1", 1, "2027-01-10", "C1", "P1", "1", "個", 100, 0)])
+
+    html = build_html(analyze(sales))
+
+    assert "月末ではありません" in html and "2027-01" in html
+
+
+def test_概要に赤伝の件数と金額が出る(analysis) -> None:
+    html = build_html(analysis)
+
+    assert "赤伝（訂正・取消）の行" in html and "1 / -10,000円" in html
+
+
+def test_書く前に失敗したら何も書かない(analysis, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_analysis) -> str:
+        raise ValueError("失敗")
+
+    monkeypatch.setattr("sales_analysis.report.build_html", broken)
+
+    with pytest.raises(ValueError, match="失敗"):
+        write_outputs(analysis, tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_日本語のフォントがないと警告を出す(
+    analysis, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr("sales_analysis.report.find_japanese_font", lambda: None)
+
+    with caplog.at_level("WARNING", logger="sales_analysis"):
+        build_html(analysis)
+
+    assert "フォント" in caplog.text
