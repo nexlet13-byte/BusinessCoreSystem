@@ -1,7 +1,6 @@
 using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
-using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
@@ -53,7 +52,7 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
         // 担当者は、売上伝票に付いている担当者で絞る（得意先マスタの今の担当者ではない）ので、コードの範囲だけを読み込む。
         var targets = await ReportTargets.LoadAsync(db, null, query.CustomerCodeFrom, query.CustomerCodeTo, ct, "得意先");
         var staff = await ReportTargets.FindStaffAsync(db, query.StaffCode, ct);
-        var product = await FindProductAsync(query.ProductCode, ct);
+        var product = await ReportTargets.FindProductAsync(db, query.ProductCode, ct);
 
         var rows = await LoadRowsAsync(query, targets.CustomerIds, staff?.Id, product?.Id, ct);
         var description = string.Join("　", new[]
@@ -92,24 +91,6 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     /// <returns>PDF の中身。</returns>
     public async Task<byte[]> CreatePdfAsync(SalesDetailListQuery query, CancellationToken ct = default)
         => renderer.Render(await BuildAsync(query, ct));
-
-    /// <summary>商品コードから商品を探す。指定がなければ null。</summary>
-    /// <param name="code">商品コード。</param>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>商品の Id・コード・名称。指定がなければ null。</returns>
-    /// <exception cref="DomainException">商品がないとき。</exception>
-    private async Task<ProductKey?> FindProductAsync(string? code, CancellationToken ct)
-    {
-        var normalized = MasterLookupService.NormalizeCode(code);
-        if (string.IsNullOrEmpty(normalized))
-        {
-            return null;
-        }
-
-        return await db.Products.AsNoTracking().Where(p => p.Code == normalized)
-                .Select(p => new ProductKey(p.Id, p.Code, p.Name)).FirstOrDefaultAsync(ct)
-            ?? throw new DomainException($"商品コード「{normalized}」の商品がありません。");
-    }
 
     /// <summary>条件に合う明細を読む。売上日がある伝票を対象にする（未検収・出荷取消は売上日がない）。</summary>
     /// <param name="query">条件。</param>
@@ -267,12 +248,6 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
             string.IsNullOrEmpty(relatedSlipNumber) ? null : $"元伝票 {relatedSlipNumber}",
             taxDelta == 0 ? null : $"消費税のみ {taxDelta.ToString("+#,##0;-#,##0", CultureInfo.InvariantCulture)} 円",
         }.OfType<string>());
-
-    /// <summary>絞り込む商品。</summary>
-    /// <param name="Id">商品の Id。</param>
-    /// <param name="Code">商品コード。</param>
-    /// <param name="Name">商品名。</param>
-    private sealed record ProductKey(int Id, string Code, string Name);
 
     /// <summary>一覧の元になる明細1件と、小計に使う値。</summary>
     /// <param name="Line">表示する明細。</param>
