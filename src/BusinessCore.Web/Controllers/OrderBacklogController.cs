@@ -1,4 +1,5 @@
 using System.Globalization;
+using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
@@ -13,7 +14,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>受注残一覧（画面・CSV・PDF）。いま受注残がある受注明細を、1明細1行で並べる。</summary>
 [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.View)]
-public sealed class OrderBacklogController(OrderBacklogService service, MasterLookupService lookup) : AppController
+public sealed class OrderBacklogController(OrderBacklogService service, MasterLookupService lookup, TimeProvider timeProvider) : AppController
 {
     /// <summary>画面の1ページに出す行数（明細の行と小計の行）。</summary>
     private const int PageSize = 100;
@@ -68,7 +69,7 @@ public sealed class OrderBacklogController(OrderBacklogService service, MasterLo
             return NotFound();
         }
 
-        return File(file, "text/csv", "order-backlog.csv");
+        return File(file, "text/csv", $"order-backlog-{timeProvider.Today():yyyyMMdd}.csv");
     }
 
     /// <summary>一覧の PDF を返す。</summary>

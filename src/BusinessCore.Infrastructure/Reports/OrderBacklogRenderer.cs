@@ -48,13 +48,13 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
                 columns.RelativeColumn(1.1f); // 受注日
                 columns.RelativeColumn(1.5f); // 受注番号
                 columns.RelativeColumn(0.45f); // 行
-                columns.RelativeColumn(2.3f); // 得意先
-                columns.RelativeColumn(2.3f); // 商品
+                columns.RelativeColumn(2.1f); // 得意先
+                columns.RelativeColumn(2.1f); // 商品
                 columns.RelativeColumn(0.8f); // 区分
                 columns.RelativeColumn(1.1f); // 希望納期
-                columns.RelativeColumn(1.2f); // 受注数量
-                columns.RelativeColumn(1.2f); // 出荷済
-                columns.RelativeColumn(1.3f); // 受注残
+                columns.RelativeColumn(1.5f); // 受注数量
+                columns.RelativeColumn(1.4f); // 出荷済
+                columns.RelativeColumn(1.6f); // 受注残
                 columns.RelativeColumn(1f); // 単価
                 columns.RelativeColumn(1.6f); // 受注残金額
                 columns.RelativeColumn(1f); // 備考
@@ -104,17 +104,18 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
     /// <param name="line">明細。</param>
     private static void DetailRow(TableDescriptor table, OrderBacklogLine line)
     {
-        Action<TextDescriptor, string> text = (cell, value) =>
+        // 文字を書く。納期超過の行は赤字にする。
+        void Write(TextDescriptor cell, string value)
         {
             var span = cell.Span(value);
             if (line.IsOverdue)
             {
                 span.FontColor(Colors.Red.Darken2);
             }
-        };
+        }
 
-        void Left(string value) => table.Cell().Element(ReportParts.BodyCell).Text(t => text(t, value));
-        void Right(string value) => table.Cell().Element(ReportParts.BodyCell).AlignRight().Text(t => text(t, value));
+        void Left(string value) => table.Cell().Element(ReportParts.BodyCell).Text(t => Write(t, value));
+        void Right(string value) => table.Cell().Element(ReportParts.BodyCell).AlignRight().Text(t => Write(t, value));
 
         Left($"{line.OrderDate:yyyy/MM/dd}");
         Left(line.OrderNumber);

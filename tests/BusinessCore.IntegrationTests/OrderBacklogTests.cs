@@ -6,6 +6,7 @@ using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
+using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,14 +15,15 @@ namespace BusinessCore.IntegrationTests;
 /// <summary>受注残一覧（残のある明細だけ、ケースの換算、絞り込み、並びと小計、値引き、ページ、出力）の確認。</summary>
 public class OrderBacklogTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
-    private static readonly DateOnly Today = TimeProvider.System.Today();
+    /// <summary>今日（サービスと同じ時計で取る）。</summary>
+    private DateOnly Today => Factory.Services.GetRequiredService<TimeProvider>().Today();
 
     /// <summary>受注の明細1行の指定。商品コードが null なら品名の直接入力（手数料など）。</summary>
-    private sealed record Spec(string? Product, decimal Quantity, decimal Price, string? Unit = null, decimal? Conversion = null, LineBehavior Behavior = LineBehavior.Normal);
+    private sealed record Spec(string? Product, decimal Quantity, decimal Price, string? Unit = null, decimal? Conversion = null, LineBehavior Behavior = LineBehavior.Normal, decimal? Amount = null);
 
-    private async Task<int> CustomerAsync(string code)
+    private async Task<int> CustomerAsync(string code, int? staffId = null, RoundingMode? amountRounding = null, RevenueRecognitionBasis basis = RevenueRecognitionBasis.Shipment)
     {
-        var customer = new Customer { Code = code, Name = $"残の会社{code}", ClosingDayValues = [10, 20] };
+        var customer = new Customer { Code = code, Name = $"残の会社{code}", ClosingDayValues = [10, 20], StaffEmployeeId = staffId, AmountRounding = amountRounding, RevenueRecognitionBasis = basis };
         await DbAsync(async db =>
         {
             db.Add(customer);
@@ -60,6 +62,7 @@ public class OrderBacklogTests(BusinessCoreWebFactory factory) : IntegrationTest
                 UnitPrice = spec.Price,
                 ProductUnit = spec.Unit,
                 ConversionQuantity = spec.Conversion,
+                Amount = spec.Amount,
             });
         }
 
@@ -88,14 +91,32 @@ public class OrderBacklogTests(BusinessCoreWebFactory factory) : IntegrationTest
             return await shipments.CreateAsync(input);
         });
 
-    /// <summary>受注の明細（1行目）の受注残をすべて失注にする。</summary>
-    private Task<int> LoseAsync(int orderId)
+    /// <summary>受注の明細（1行目）の受注残をすべて失注にする（restore が true なら失注を戻す）。</summary>
+    private Task<int> LoseAsync(int orderId, bool restore = false)
         => WithAsync(async sp =>
         {
             var orders = sp.GetRequiredService<SalesOrderService>();
-            await orders.SetLostAsync(orderId, 1, false, (await orders.GetDetailAsync(orderId)).RowVersion);
+            await orders.SetLostAsync(orderId, 1, restore, (await orders.GetDetailAsync(orderId)).RowVersion);
             return 0;
         });
+
+    /// <summary>伝票の行バージョン。</summary>
+    private async Task<string> SlipRowVersionAsync(int slipId)
+        => Convert.ToBase64String(await DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.RowVersion).SingleAsync()));
+
+    /// <summary>
+    /// ケース（10箱）で2ケース受注して、5箱を出荷する。出荷の時点で売上に計上する得意先（既定）の伝票は計上済み、
+    /// 検収基準の得意先の伝票は未検収になる。
+    /// </summary>
+    private async Task<(int Order, int Slip)> ShippedCaseOrderAsync(string customerCode, RevenueRecognitionBasis basis = RevenueRecognitionBasis.Shipment)
+    {
+        var customerId = await CustomerAsync(customerCode, basis: basis);
+        var order = await OrderAsync(customerId, Today.AddDays(-5), null, null, new Spec("P-2003", 2, 1_050, "ケース", 10));
+        return (order, await ShipAsync(order, 5, "箱"));
+    }
+
+    private async Task<OrderBacklogLine?> OnlyLineAsync(string customerCode)
+        => Lines(await BuildAsync(Only(customerCode))).SingleOrDefault();
 
     /// <summary>受注を取り消す。</summary>
     private Task<int> CancelOrderAsync(int orderId)
@@ -216,6 +237,7 @@ public class OrderBacklogTests(BusinessCoreWebFactory factory) : IntegrationTest
 
         var both = await Sorted(OrderBacklogSort.CustomerProduct);
         Assert.Equal([1, 1, 1, 2, 1, 2], both.Entries.Where(e => e.IsSubtotal).Select(e => e.Level));
+        Assert.Contains("商品なし", both.Entries.Where(e => e.IsSubtotal).ElementAt(2).Label, StringComparison.Ordinal); // 得意先ごとに、商品なしは最後
         Assert.Equal(1_550m, both.Total.Amount);
         Assert.Equal(5, both.Total.Count);
         Assert.Equal(both.Total.Amount, both.Entries.Where(e => e.Level == 2).Sum(e => e.Totals!.Amount));
@@ -272,5 +294,145 @@ public class OrderBacklogTests(BusinessCoreWebFactory factory) : IntegrationTest
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/OrderBacklog/Csv?from=2030-02-01&to=2030-01-01", UriKind.Relative))).StatusCode);
         var anonymous = Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         Assert.NotEqual(HttpStatusCode.OK, (await anonymous.GetAsync(new Uri("/OrderBacklog", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
+    public async Task 出荷を取り消すと受注残が元に戻る()
+    {
+        var (_, slip) = await ShippedCaseOrderAsync("T-OB10", RevenueRecognitionBasis.Acceptance); // 未検収の伝票だけ、出荷を取り消せる
+        Assert.Equal(("1ケース5箱", 1_575m), ((await OnlyLineAsync("T-OB10"))!.RemainingText, (await OnlyLineAsync("T-OB10"))!.RemainingAmount));
+
+        await WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<SalesSlipService>().CancelShipmentAsync(slip, await SlipRowVersionAsync(slip));
+            return 0;
+        });
+
+        var line = (await OnlyLineAsync("T-OB10"))!;
+        Assert.Equal((20m, 0m, 20m, "2ケース", 2_100m), (line.OrderedQuantity, line.ShippedQuantity, line.RemainingQuantity, line.RemainingText, line.RemainingAmount));
+    }
+
+    [Fact]
+    public async Task 計上後に赤伝を切ると受注残が元に戻る()
+    {
+        var (_, slip) = await ShippedCaseOrderAsync("T-OB11");
+        Assert.Equal(15m, (await OnlyLineAsync("T-OB11"))!.RemainingQuantity);
+
+        await WithAsync(async sp => await sp.GetRequiredService<SalesSlipService>().ReverseAsync(slip, Today, await SlipRowVersionAsync(slip)));
+
+        var line = (await OnlyLineAsync("T-OB11"))!;
+        Assert.Equal((20m, "2ケース"), (line.RemainingQuantity, line.RemainingText));
+    }
+
+    [Fact]
+    public async Task 訂正で数量を減らすと減らした分が受注残に戻る()
+    {
+        var (_, slip) = await ShippedCaseOrderAsync("T-OB12");
+
+        await WithAsync(async sp =>
+        {
+            var slips = sp.GetRequiredService<SalesSlipService>();
+            var (_, input) = await slips.PrepareCorrectionAsync(slip);
+            input.Lines[0].Quantity = 3; // 5箱 → 3箱
+            return await slips.CorrectAsync(slip, input);
+        });
+
+        var line = (await OnlyLineAsync("T-OB12"))!;
+        Assert.Equal((3m, 17m, "1ケース7箱"), (line.ShippedQuantity, line.RemainingQuantity, line.RemainingText));
+    }
+
+    [Fact]
+    public async Task 失注にすると消え失注を戻すと再び出る()
+    {
+        var customerId = await CustomerAsync("T-OB13");
+        var order = await OrderAsync(customerId, Today.AddDays(-1), null, null, new Spec("P-2001", 2, 3_150));
+
+        await LoseAsync(order);
+        Assert.Null(await OnlyLineAsync("T-OB13"));
+
+        await LoseAsync(order, restore: true);
+        Assert.Equal(6_300m, (await OnlyLineAsync("T-OB13"))!.RemainingAmount);
+    }
+
+    [Fact]
+    public async Task 金額を直した明細は手つかずなら直した金額で出し一部出荷した残は数量と単価で出す()
+    {
+        var customerId = await CustomerAsync("T-OB14");
+        // 4個 × 3,150 = 12,600 を 12,000 に直す。単価0・数量1の値引きは、金額だけ 300 を入れる。
+        var order = await OrderAsync(customerId, Today.AddDays(-1), null, null,
+            new Spec("P-2001", 4, 3_150, Amount: 12_000), new Spec(null, 1, 0, Behavior: LineBehavior.Discount, Amount: 300));
+
+        Assert.Equal([12_000m, -300m], Lines(await BuildAsync(Only("T-OB14"))).Select(l => l.RemainingAmount));
+
+        await ShipAsync(order, 1); // 1行目は1個だけ出荷 → 残3個は 3 × 3,150（2行目の値引きは、初期値の残の全部を出荷して残がなくなる）
+        Assert.Equal([9_450m], Lines(await BuildAsync(Only("T-OB14"))).Select(l => l.RemainingAmount));
+    }
+
+    [Fact]
+    public async Task CSVにケース受注の換算した数量と金額と備考が出る()
+    {
+        var customerId = await CustomerAsync("T-OB15");
+        var order = await OrderAsync(customerId, Today.AddDays(-5), Today.AddDays(-1), null, new Spec("P-2003", 2, 1_050, "ケース", 10));
+        await ShipAsync(order, 5, "箱");
+
+        var csv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>().CreateCsvAsync(Only("T-OB15"))));
+
+        var row = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries)[1];
+        Assert.Contains($",{Today.AddDays(-1):yyyy/MM/dd},20,5,15,箱,ケース,10,1050,1575,納期超過", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 担当者は受注の担当者で絞り得意先マスタの担当者では絞らない()
+    {
+        var orderStaff = await EmployeeAsync("T-OE2");
+        var masterStaff = await EmployeeAsync("T-OE3");
+        var withMaster = await CustomerAsync("T-OB16", masterStaff);
+        var other = await CustomerAsync("T-OB17");
+        await OrderAsync(withMaster, Today.AddDays(-1), null, orderStaff, new Spec("P-2001", 1, 100));
+        await OrderAsync(other, Today.AddDays(-1), null, orderStaff, new Spec("P-2001", 1, 200));
+
+        Assert.Equal([100m, 200m], (await BuildAsync(new OrderBacklogQuery(null, null, StaffCode: "T-OE2", CustomerCodeFrom: "T-OB16", CustomerCodeTo: "T-OB17"))).Entries.Select(e => e.Line!.RemainingAmount));
+        Assert.Equal([100m], (await BuildAsync(Only("T-OB16", staff: "T-OE2"))).Entries.Select(e => e.Line!.RemainingAmount));
+        Assert.Empty((await BuildAsync(new OrderBacklogQuery(null, null, StaffCode: "T-OE3", CustomerCodeFrom: "T-OB16", CustomerCodeTo: "T-OB17"))).Entries);
+    }
+
+    [Fact]
+    public async Task サンプルの行は金額0で数量の小計には入る()
+    {
+        var customerId = await CustomerAsync("T-OB18");
+        await OrderAsync(customerId, Today.AddDays(-1), null, null,
+            new Spec("P-2003", 3, 100), new Spec("P-2003", 1, 100, Behavior: LineBehavior.Sample));
+
+        var model = await BuildAsync(Only("T-OB18", OrderBacklogSort.Product));
+
+        Assert.Equal([300m, 0m], Lines(model).Select(l => l.RemainingAmount));
+        Assert.Equal(4m, model.Total.Quantity); // 売上3 + サンプル1（受注には返品の区分がない）
+        Assert.Equal(300m, model.Total.Amount);
+    }
+
+    [Fact]
+    public async Task 割り切れない換算の残は得意先の端数処理で円にする()
+    {
+        // 1ケース（10箱）を 1,005円で受注して3箱を出荷 → 残7箱は 7 × 1,005 ÷ 10 = 703.5円。
+        foreach (var (code, rounding, expected) in new[] { ("T-OB19", RoundingMode.Floor, 703m), ("T-OB20", RoundingMode.HalfUp, 704m) })
+        {
+            var customerId = await CustomerAsync(code, amountRounding: rounding);
+            var order = await OrderAsync(customerId, Today.AddDays(-1), null, null, new Spec("P-2003", 1, 1_005, "ケース", 10));
+            await ShipAsync(order, 3, "箱");
+
+            Assert.Equal(expected, (await OnlyLineAsync(code))!.RemainingAmount);
+        }
+    }
+
+    [Fact]
+    public async Task 受注日の範囲は開始日も終了日もその日を含む()
+    {
+        var customerId = await CustomerAsync("T-OB21");
+        var date = Today.AddDays(-7);
+        await OrderAsync(customerId, date, null, null, new Spec("P-2001", 1, 100));
+
+        Assert.Single(Lines(await BuildAsync(Only("T-OB21", from: date, to: date))));
+        Assert.Empty(Lines(await BuildAsync(Only("T-OB21", to: date.AddDays(-1)))));
+        Assert.Empty(Lines(await BuildAsync(Only("T-OB21", from: date.AddDays(1)))));
     }
 }

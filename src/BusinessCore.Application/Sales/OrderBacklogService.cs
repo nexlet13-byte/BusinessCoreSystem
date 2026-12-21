@@ -117,7 +117,9 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
     private async Task<List<Row>> LoadRowsAsync(
         OrderBacklogQuery query, IReadOnlySet<int>? customerIds, int? staffId, int? productId, DateOnly today, CancellationToken ct)
     {
-        var orders = db.SalesOrders.AsNoTracking().Where(o => o.Status != SalesOrderStatus.Cancelled);
+        // 受注残があるのは「受注」か「一部出荷」の受注だけ（出荷済・失注・取消は残がない。状態の決め方は SalesOrder.RecalculateStatus）。
+        var orders = db.SalesOrders.AsNoTracking()
+            .Where(o => o.Status == SalesOrderStatus.Ordered || o.Status == SalesOrderStatus.PartiallyShipped);
         if (query.From is { } from)
         {
             orders = orders.Where(o => o.OrderDate >= from);
@@ -145,6 +147,7 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
         }
 
         // 受注残 = 受注数量（基準単位） − 出荷済 − 失注。計算プロパティは SQL にならないので、式を書く。
+        // 受注残の数量と金額は明細のメソッドで求めるため、明細はエンティティのまま読む（読み取り専用で追跡しない）。
         var lines = from o in orders
                     from l in o.Lines
                     where l.Quantity * l.ConversionQuantity - l.ShippedQuantity - l.LostQuantity > 0
@@ -169,11 +172,14 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
             var customer = customers[x.Order.CustomerId];
             var remaining = l.RemainingQuantity;
             var overdue = x.Order.RequestedDeliveryDate is { } requested && requested < today;
+            // 一度も出荷・失注していない明細は、受注の金額（直した金額を含む）。全部出荷したときの売上と同じ（SalesSlip.ShipmentAmount）。
+            // 一部だけ出荷した残は、出荷と同じく数量×単価から求める。
+            var amount = remaining == l.BaseQuantity ? l.Amount : l.AmountOfBaseQuantity(remaining, x.Order.AmountRounding);
             return new Row(
                 new OrderBacklogLine(
                     x.Order.Id, x.Order.OrderDate, x.Order.OrderNumber, l.LineNo, customer.Code, customer.Name, master.Code, l.ProductName,
                     l.CategoryName, x.Order.RequestedDeliveryDate, l.BaseQuantity, l.ShippedQuantity, remaining, l.ConversionQuantity,
-                    l.Unit, l.BaseUnit, l.UnitPrice, l.AmountOfBaseQuantity(remaining, x.Order.AmountRounding), overdue),
+                    l.Unit, l.BaseUnit, l.UnitPrice, amount, overdue),
                 x.Order.CustomerId, l.ProductId, SalesSummaryService.SignedQuantity(l.Behavior, remaining),
                 master.Code.Length > 0 ? $"{master.Code} {master.Name}" : "商品なし");
         }).ToList();
@@ -187,13 +193,15 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
     {
         var entries = new List<OrderBacklogEntry>();
 
-        // 明細の行を、受注日・受注番号・行の順に足す（納期順は、希望納期が先。納期のない明細は最後）。
+        // 明細の行を、受注日・受注番号・行の順に足す（納期順は、希望納期・受注日・受注番号・行の順。納期のない明細は最後）。
         void AddDetails(IEnumerable<Row> group)
-            => entries.AddRange((sort == OrderBacklogSort.Delivery
-                    ? group.OrderBy(r => r.Line.RequestedDate is { } d ? d.ToString("yyyyMMdd", CultureInfo.InvariantCulture) : LastKey, StringComparer.Ordinal)
-                    : group.OrderBy(r => r.Line.OrderDate))
-                .ThenBy(r => r.Line.OrderDate).ThenBy(r => r.Line.OrderNumber, StringComparer.Ordinal).ThenBy(r => r.Line.LineNo)
+        {
+            var ordered = sort == OrderBacklogSort.Delivery
+                ? group.OrderBy(r => r.Line.RequestedDate is null).ThenBy(r => r.Line.RequestedDate).ThenBy(r => r.Line.OrderDate)
+                : group.OrderBy(r => r.Line.OrderDate);
+            entries.AddRange(ordered.ThenBy(r => r.Line.OrderNumber, StringComparer.Ordinal).ThenBy(r => r.Line.LineNo)
                 .Select(r => new OrderBacklogEntry(r.Line, string.Empty, 0, null)));
+        }
 
         // 小計の行を足す。
         void AddSubtotal(string label, int level, IReadOnlyCollection<Row> group)
