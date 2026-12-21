@@ -26,8 +26,8 @@ def test_基幹の出力を読める() -> None:
     assert [(x.slip_number, x.line_no) for x in lines] == [("SL000001", 1), ("SL000001", 2), ("SL000002", 1), ("SL000003", 1)]
     first = lines[0]
     assert first.sales_date == date(2027, 5, 10)
-    assert first.quantity == Decimal("3")
-    assert first.amount == Decimal("1500")
+    assert first.quantity == Decimal(3)
+    assert first.amount == Decimal(1500)
     assert first.tax_rate == Decimal("0.1")
     assert first.is_reversal is False
 
@@ -48,7 +48,7 @@ def test_商品がない行と引用符つきの値を読める() -> None:
 
     assert adjustment.customer_name == "北海道,商会"
     assert adjustment.product_code == ""
-    assert adjustment.tax_adjustment == Decimal("-10")
+    assert adjustment.tax_adjustment == Decimal(-10)
     # 基幹が式の始まりの文字の前に付けた ' は外す。
     assert adjustment.product_name == "=消費税の調整"
 

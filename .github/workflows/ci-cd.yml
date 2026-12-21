@@ -79,6 +79,34 @@ jobs:
           name: test-results
           path: TestResults
 
+  # Python の連携ツール・分析ツールの検査（ruff）とテスト（pytest）。.NET のジョブとは独立に動く
+  python-tools:
+    name: Python ツールの検査とテスト
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tool: [sales-sender, sales-analysis]
+    defaults:
+      run:
+        working-directory: tools/${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/${{ matrix.tool }}/requirements.txt
+
+      - name: ライブラリの導入
+        run: pip install -r requirements.txt
+
+      - name: 検査（ruff）
+        run: ruff check .
+
+      - name: テスト（pytest）
+        run: pytest
+
   # Dockerfile が壊れていないかを確認する（イメージはどこにも公開しない）
   docker-build:
     name: コンテナのビルド

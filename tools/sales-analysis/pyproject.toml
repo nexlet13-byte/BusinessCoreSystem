@@ -1,0 +1,13 @@
+[project]
+name = "sales-analysis"
+version = "0.1.0"
+description = "基幹システムの売上明細 CSV から、月別の推移・前年同月比・ABC 分析を出す分析ツール"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+# tests から sales_analysis を import できるようにする。
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
