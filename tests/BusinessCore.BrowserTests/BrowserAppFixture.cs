@@ -234,6 +234,9 @@ public sealed class BrowserAppFixture : IAsyncLifetime
             builder.UseSetting("ConnectionStrings:BusinessCore", _connectionString);
             builder.UseSetting("Database:MigrateOnStartup", "true");
             builder.UseSetting("Database:SeedSampleData", "true");
+            // デモの取引は、下の SeedAsync() だけで作る（履歴を入れると、出荷済みの受注が増えて受注の探し方が変わる）。
+            builder.UseSetting("Database:SeedDemoData", "false");
+            builder.UseSetting("Database:SeedDemoHistory", "false");
             builder.UseSetting("Demo:Enabled", "true");
             builder.UseSetting("Demo:AllowImageUpload", "true");
         }

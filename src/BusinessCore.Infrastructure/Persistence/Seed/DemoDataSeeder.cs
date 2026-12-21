@@ -12,12 +12,15 @@ using Microsoft.Extensions.Logging;
 namespace BusinessCore.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// デモ用の取引データ（受注 → 出荷・売上 → 入金 → 請求締め）。前々月から当日までの分を作る。
+/// デモ用の取引データ（受注 → 出荷・売上 → 入金 → 請求締め）。前々月から当日までの分を作る（設定により、その前の2年分の履歴も作る）。
 /// 画面と同じユースケースを通すので、仕訳や請求残高は実際の操作と同じ結果になる。
 /// 受注が1件でもあれば何もしない（入力済みのデータは変えない）。
 /// </summary>
 public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<DemoDataSeeder> logger)
 {
+    /// <summary>既存の取引を作り始める月（今月の何か月前か。前々月から）。履歴はこの前の月までを作る。</summary>
+    private const int TransactionsStartMonthsAgo = 2;
+
     private static readonly string[] RequiredUnits = ["箱", "本"];
 
     private readonly Dictionary<string, int> _customers = [];
@@ -25,18 +28,36 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
     private readonly Dictionary<string, int> _employees = [];
 
     /// <summary>デモ用の取引データを作る。</summary>
+    /// <param name="includeHistory">過去2年分の履歴（前年同期比などの確認用）も作るか。作るのは、取引がまだない DB だけ（受注・売上・入金・請求書・開始残高のどれかがあれば作らない）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    public async Task SeedAsync(CancellationToken ct = default)
+    public async Task SeedAsync(bool includeHistory = false, CancellationToken ct = default)
     {
         if (await DbAsync(db => db.SalesOrders.AnyAsync(ct))
             || !await DbAsync(db => db.Customers.AnyAsync(c => c.Code == "C0001", ct)))
         {
+            LogSkipped();
             return;
         }
 
+        // 今日の日付は1回だけ取り、履歴と今の取引で同じ日付を使う（処理中に日付が変わっても、月が抜けたり重なったりしない）。
+        var today = timeProvider.Today();
         await SeedMastersAsync(ct);
-        await SeedTransactionsAsync(ct);
+        if (includeHistory)
+        {
+            if (await HasOtherTransactionsAsync(ct))
+            {
+                // 履歴を後から足すと、過去の売上が次の請求締めに混ざるので足さない。
+                LogHistorySkipped();
+            }
+            else
+            {
+                // 履歴は、請求締めが日付の順になるように、今の取引より先に作る。
+                await SeedHistoryAsync(today, ct);
+            }
+        }
+
+        await SeedTransactionsAsync(today, ct);
         LogSeeded();
     }
 
@@ -136,20 +157,36 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         });
     }
 
+    /// <summary>受注以外の取引（売上・入金・請求書・開始残高）が1件でもあるか。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>1件でもあれば true。</returns>
+    private Task<bool> HasOtherTransactionsAsync(CancellationToken ct)
+        => DbAsync(async db => await db.SalesSlips.AnyAsync(ct)
+            || await db.Receipts.AnyAsync(ct)
+            || await db.Invoices.AnyAsync(ct)
+            || await db.OpeningBalances.AnyAsync(ct));
+
+    /// <summary>その月の指定した日（その月にない日は月末）。</summary>
+    /// <param name="month">月（その月の1日）。</param>
+    /// <param name="day">日。</param>
+    /// <returns>日付。</returns>
+    private static DateOnly MonthDay(DateOnly month, int day)
+        => new(month.Year, month.Month, Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)));
+
     /// <summary>受注から請求締めまでの取引を作る。</summary>
+    /// <param name="today">今日の日付（この日より先の日付は作らない）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    private async Task SeedTransactionsAsync(CancellationToken ct)
+    private async Task SeedTransactionsAsync(DateOnly today, CancellationToken ct)
     {
-        var today = timeProvider.Today();
         var thisMonth = new DateOnly(today.Year, today.Month, 1);
         var lastMonth = thisMonth.AddMonths(-1);
-        var twoMonthsAgo = thisMonth.AddMonths(-2);
+        var twoMonthsAgo = thisMonth.AddMonths(-TransactionsStartMonthsAgo);
 
         // 当日より先の日付は作らない。
         DateOnly Day(DateOnly month, int day)
         {
-            var date = new DateOnly(month.Year, month.Month, Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)));
+            var date = MonthDay(month, day);
             return date > today ? today : date;
         }
 
@@ -399,4 +436,10 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
 
     [LoggerMessage(Level = LogLevel.Information, Message = "デモ用の取引データを作成しました。")]
     private partial void LogSeeded();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "すでに受注があるので、デモ用の取引データは作成しません（履歴が欲しいときは DB を作り直してください）。")]
+    private partial void LogSkipped();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "すでに売上・入金・請求書・開始残高があるので、デモ用の履歴は作成しません。")]
+    private partial void LogHistorySkipped();
 }
