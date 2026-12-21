@@ -139,7 +139,7 @@ docker compose up -d --build
 
 起動したら <http://localhost:8080> を開き、ログイン画面の「デモユーザーでログイン」から入ります。初回の起動は、データベースの作成とデモデータの登録のため、1〜2分かかります。
 
-- 起動時にマイグレーションを適用し、サンプルのマスタと、受注から請求までのデモ用の取引を入れます。
+- 起動時にマイグレーションを適用し、サンプルのマスタと、受注から請求までのデモ用の取引（その前の2年分の履歴を含む）を入れます。履歴の作成には、初回だけ30秒以上かかります。
 - 止めるときは `docker compose down`（データは残ります）、データも消すときは `docker compose down -v` です。
 - パスワードと「デモユーザーでログイン」は、手元で試す専用の設定です。誰でもアクセスできる環境では使わないでください。
 
@@ -153,7 +153,7 @@ dotnet run --project src/BusinessCore.Web
 ```
 
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境の設定（`Demo:Enabled=true`）で使えます（既定は無効）。
-- 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。開発環境と Docker では、その前の2年分の履歴（月ごとの売上・入金・請求締め）も作るので、前年同期との比較などを確かめられます（`Database:SeedDemoHistory`。起動が少し長くなります）。**履歴は、取引がまだない DB にだけ作ります。** すでに起動したことのある DB には入らないので、履歴が欲しいときは DB を作り直してください（LocalDB なら `sqllocaldb stop MSSQLLocalDB -k` のあと DB を削除、Docker なら `docker compose down -v`）。
+- 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。開発環境と Docker では、その前の2年分の履歴（月ごとの売上・入金・請求締め）も作るので、前年同期との比較などを確かめられます（`Database:SeedDemoHistory`。起動が少し長くなります）。**履歴は、取引がまだない DB にだけ作ります。** すでに起動したことのある DB には入らないので、履歴が欲しいときは DB を作り直してください（LocalDB なら `dotnet ef database drop --force --project src/BusinessCore.Infrastructure --startup-project src/BusinessCore.Web`、Docker なら `docker compose down -v`）。作成中（初回の起動で30秒ほど）にアプリを止めると、履歴が途中までしか入らないので、そのときも DB を作り直してください。
 - LocalDB がない場合は `docker compose up -d sqlserver` で SQL Server だけを起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
 
 ## テスト

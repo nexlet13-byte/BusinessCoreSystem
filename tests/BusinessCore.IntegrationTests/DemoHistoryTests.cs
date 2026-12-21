@@ -1,6 +1,6 @@
+using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
-using BusinessCore.Domain.Sales;
 using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +19,8 @@ public class DemoHistoryTests(BusinessCoreWebFactory factory) : IClassFixture<Bu
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        // シーダーと同じ日付（日本時間の今日）を使う。サーバーの時刻帯に左右されない。
+        var today = scope.ServiceProvider.GetRequiredService<TimeProvider>().Today();
         var thisMonth = new DateOnly(today.Year, today.Month, 1);
 
         // 24か月前から今月まで、どの月にも売上がある。
@@ -38,6 +39,14 @@ public class DemoHistoryTests(BusinessCoreWebFactory factory) : IClassFixture<Bu
             .Select(s => s.SalesDate!.Value).ToListAsync();
         Assert.DoesNotContain(hinode, d => d < thisMonth.AddMonths(-12));
         Assert.Contains(hinode, d => d >= thisMonth.AddMonths(-12));
+
+        // 入金のない得意先を作らない（残高が積み上がると、年齢表や前回請求額がデモとして不自然になる）。
+        var receiptCounts = await db.Receipts.AsNoTracking()
+            .Join(db.Customers, r => r.CustomerId, c => c.Id, (r, c) => c.Code).GroupBy(code => code)
+            .Select(g => new { Code = g.Key, Count = g.Count() }).ToListAsync();
+        Assert.True(receiptCounts.Single(r => r.Code == "C0007").Count >= 20);
+        Assert.True(receiptCounts.Single(r => r.Code == "C0006").Count >= 10);
+        Assert.True(receiptCounts.Single(r => r.Code == "C0005").Count >= 6);
 
         // 仕訳の貸借が一致し、売掛金の残高が「直近の請求額 ＋ 未請求の売上 − 未請求の入金」と一致する（デモデータと同じ確認）。
         var journals = await db.JournalEntries.AsNoTracking().Include(j => j.Lines).ToListAsync();
