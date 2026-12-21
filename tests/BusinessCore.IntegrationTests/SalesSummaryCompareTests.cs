@@ -40,6 +40,20 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         }));
     }
 
+    /// <summary>区分の扱いを指定して売上の明細を1行だけの直接売上を登録する（返品など）。</summary>
+    private async Task LineAsync(int customerId, DateOnly date, LineBehavior behavior, decimal price)
+    {
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+        await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = date,
+            Lines = [new() { LineCategoryId = categoryId, ProductId = productId, Quantity = 1, UnitPrice = price }],
+        }));
+    }
+
     private Task<SalesSummaryModel> BuildAsync(SalesSummaryQuery query)
         => WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildAsync(query));
 
@@ -197,6 +211,9 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         // 前年だけの商品は、今の金額0の行で出る。
         var previousOnly = Assert.Single(group.Rows, r => r.Amounts.Amount == 0);
         Assert.Equal(600m, previousOnly.PreviousAmount);
+        // 前年だけの行の数量・税額・伝票数は0。今の行の数量に、前年の数量は混ざらない。
+        Assert.Equal(new SalesSummaryAmounts(0, 0m, 0m, 0m), previousOnly.Amounts);
+        Assert.Equal(1m, Assert.Single(group.Rows, r => r.Amounts.Amount == 1_000).Amounts.Quantity);
         Assert.Equal(1_000m, group.PreviousAmount);
         Assert.Equal(1_000m, model.PreviousAmount);
     }
@@ -216,6 +233,8 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         Assert.Contains("前年同期：2028/03/01〜2028/03/31", html, StringComparison.Ordinal);
         Assert.Contains(">前年比</th>", html, StringComparison.Ordinal);
         Assert.Contains("125.0%", html, StringComparison.Ordinal);
+        Assert.Matches("id=\"compare\"[^>]*checked", html);
+        Assert.Contains("compare=true", html, StringComparison.Ordinal);
         Assert.Contains("+200", html, StringComparison.Ordinal);
 
         var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/SalesSummary/Csv?{Base}&compare=true", UriKind.Relative)));
@@ -229,8 +248,59 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         // チェックしなければ、列は出ない。
         var plain = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesSummary?{Base}", UriKind.Relative)));
         Assert.DoesNotContain("前年同期：", plain, StringComparison.Ordinal);
+        Assert.DoesNotMatch("id=\"compare\"[^>]*checked", plain);
         Assert.DoesNotContain(">前年比</th>", plain, StringComparison.Ordinal);
         var plainCsv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/SalesSummary/Csv?{Base}", UriKind.Relative)));
         Assert.Equal("得意先,伝票数,売上（税抜）,消費税,売上（税込）", plainCsv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries)[0]);
+    }
+
+    [Fact]
+    public async Task 開始日が2月29日のときは前年の2月28日を今の期間の外として重ねない()
+    {
+        var customerId = await CustomerAsync("T-YY10");
+        await SaleAsync(customerId, new(2028, 2, 29), 100);
+        await SaleAsync(customerId, new(2027, 2, 28), 900);
+        await SaleAsync(customerId, new(2027, 3, 5), 300);
+
+        var model = await BuildAsync(new SalesSummaryQuery(
+            new(2028, 2, 29), new(2028, 3, 31), SalesSummaryAxis.Day, CustomerCodeFrom: "T-YY10", CustomerCodeTo: "T-YY10", Compare: true));
+
+        // 前年の2月28日は、今の期間（2月29日から）より前の日付に重なるので含めない。
+        Assert.Equal(["2028/02/29", "2028/03/05"], model.Groups.Select(g => g.Label));
+        Assert.Equal(0m, model.Groups[0].PreviousAmount);
+        Assert.Equal(300m, model.Groups[1].PreviousAmount);
+        Assert.Equal(300m, model.PreviousAmount);
+    }
+
+    [Fact]
+    public async Task 前年同期がマイナスのときは増減を出し前年比は比べられない()
+    {
+        var customerId = await CustomerAsync("T-YY11");
+        await SaleAsync(customerId, new(2029, 3, 5), 1_000);
+        await SaleAsync(customerId, new(2028, 3, 5), 100);
+        await LineAsync(customerId, new(2028, 3, 6), LineBehavior.Return, 500);
+
+        var model = await BuildAsync(new SalesSummaryQuery(
+            MarchFrom, MarchTo, SalesSummaryAxis.Customer, CustomerCodeFrom: "T-YY11", CustomerCodeTo: "T-YY11", Compare: true));
+
+        var group = Assert.Single(model.Groups);
+        Assert.Equal(-400m, group.PreviousAmount);
+        Assert.Equal(1_400m, group.Difference);
+        Assert.Null(group.Ratio);
+        // 前年の返品の伝票数は、今の伝票数に混ざらない。
+        Assert.Equal(1, group.Amounts.Count);
+    }
+
+    [Fact]
+    public async Task 今も前年も売上がない期間は空で前年同期も0になり西暦1年は比べられない()
+    {
+        var model = await BuildAsync(new SalesSummaryQuery(
+            new(2031, 1, 1), new(2031, 1, 31), SalesSummaryAxis.Customer, Compare: true));
+        Assert.True(model.IsEmpty);
+        Assert.Equal(0m, model.PreviousAmount);
+        Assert.Null(model.Ratio);
+
+        await Assert.ThrowsAsync<BusinessCore.Domain.Common.DomainException>(() => BuildAsync(new SalesSummaryQuery(
+            new(1, 1, 1), new(1, 12, 31), SalesSummaryAxis.Day, Compare: true)));
     }
 }

@@ -62,6 +62,11 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var staff = await ReportTargets.FindStaffAsync(db, query.StaffCode, ct);
 
         var byProduct = query.First == SalesSummaryAxis.Product || query.Second == SalesSummaryAxis.Product;
+        if (query.Compare && query.From.Year <= PreviousYears)
+        {
+            throw new DomainException("前年同期と比べられる売上日の範囲を指定してください。");
+        }
+
         var period = new ReportPeriod(query.From, query.To);
         var facts = await LoadFactsAsync(period, targets.CustomerIds, staff?.Id, byProduct, ct);
 
@@ -70,7 +75,9 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         ReportPeriod? previousPeriod = query.Compare ? period.YearsEarlier(PreviousYears) : null;
         var previous = previousPeriod is { } p
             ? (await LoadFactsAsync(p, targets.CustomerIds, staff?.Id, byProduct, ct))
-                .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true }).ToList()
+                .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true })
+                // 2月29日などで1年ずらすと範囲の外に出る日（前年の2/28が今の2/29始まりの期間より前になる）は、今の期間に重ねない。
+                .Where(f => f.Date >= period.From && f.Date <= period.To).ToList()
             : [];
         var names = await Names.LoadAsync(db, [.. facts, .. previous], ct);
 

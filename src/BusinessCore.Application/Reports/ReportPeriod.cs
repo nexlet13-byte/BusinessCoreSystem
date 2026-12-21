@@ -13,6 +13,7 @@ public readonly record struct ReportPeriod(DateOnly From, DateOnly To)
     /// <returns>前の期間。</returns>
     public ReportPeriod YearsEarlier(int years)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(years);
         var to = To.AddYears(-years);
         if (To.Day == DateTime.DaysInMonth(To.Year, To.Month))
         {

@@ -52,12 +52,13 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
                 for (var i = 0; i < labels; i++)
                 {
                     // 比較の列が増えると金額の列が狭くなって見出しが折り返すので、そのときだけ軸の列を狭くする。
-                    columns.RelativeColumn(model.Compare ? 2.2f : 3);
+                    columns.RelativeColumn(model.Compare ? 1.7f : 3);
                 }
 
-                foreach (var _ in Headings(model))
+                foreach (var heading in Headings(model))
                 {
-                    columns.RelativeColumn();
+                    // 比較のときは、桁数の少ない伝票数と前年比の列を狭くして、金額の列（符号付きの増減を含む）を広げる。
+                    columns.RelativeColumn(model.Compare && heading is "伝票数" or "前年比" ? 0.55f : 1);
                 }
             });
 
@@ -81,7 +82,7 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
                 if (model.Second is null)
                 {
                     table.Cell().Element(ReportParts.BodyCell).Text(group.Label);
-                    Amounts(table, group.Amounts, group.PreviousAmount, model, ReportParts.BodyCell, bold: false);
+                    Amounts(table, group.Amounts, group.PreviousAmount, group.Difference, group.Ratio, model, ReportParts.BodyCell, bold: false);
                     continue;
                 }
 
@@ -89,15 +90,15 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
                 {
                     table.Cell().Element(ReportParts.BodyCell).Text(group.Label);
                     table.Cell().Element(ReportParts.BodyCell).Text(row.Label);
-                    Amounts(table, row.Amounts, row.PreviousAmount, model, ReportParts.BodyCell, bold: false);
+                    Amounts(table, row.Amounts, row.PreviousAmount, row.Difference, row.Ratio, model, ReportParts.BodyCell, bold: false);
                 }
 
                 table.Cell().ColumnSpan(2).Element(ReportParts.SubtotalCell).Text($"{group.Label}　小計").Bold();
-                Amounts(table, group.Amounts, group.PreviousAmount, model, ReportParts.SubtotalCell, bold: true);
+                Amounts(table, group.Amounts, group.PreviousAmount, group.Difference, group.Ratio, model, ReportParts.SubtotalCell, bold: true);
             }
 
             table.Cell().ColumnSpan((uint)labels).Element(ReportParts.GrandTotalCell).Text(model.IsEmpty ? "該当なし" : "合計").Bold();
-            Amounts(table, model.Total, model.PreviousAmount, model, ReportParts.GrandTotalCell, bold: true);
+            Amounts(table, model.Total, model.PreviousAmount, model.Difference, model.Ratio, model, ReportParts.GrandTotalCell, bold: true);
         });
 
         ReportParts.PageNumberFooter(page);
@@ -120,11 +121,13 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
     /// <param name="table">表。</param>
     /// <param name="a">金額。</param>
     /// <param name="previous">前年同期の売上（税抜）。比較しないときは null。</param>
+    /// <param name="difference">増減。比較しないときは null。</param>
+    /// <param name="ratio">前年比（1.0 が100%）。比べられないときは null。</param>
     /// <param name="model">集計の内容。</param>
     /// <param name="style">マスの装飾。</param>
     /// <param name="bold">太字にするか。</param>
     private static void Amounts(
-        TableDescriptor table, SalesSummaryAmounts a, decimal? previous, SalesSummaryModel model, Func<IContainer, IContainer> style, bool bold)
+        TableDescriptor table, SalesSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio, SalesSummaryModel model, Func<IContainer, IContainer> style, bool bold)
     {
         string[] values =
         [
@@ -135,8 +138,8 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
             .. model.Compare
                 ? (string[])[
                     $"{previous ?? 0m:N0}",
-                    SalesSummaryComparison.DifferenceText(SalesSummaryComparison.Difference(a.Amount, previous)),
-                    SalesSummaryComparison.RatioText(SalesSummaryComparison.Ratio(a.Amount, previous))]
+                    SalesSummaryComparison.DifferenceText(difference),
+                    SalesSummaryComparison.RatioText(ratio)]
                 : [],
         ];
         foreach (var value in values)
