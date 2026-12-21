@@ -108,6 +108,8 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
             "/SalesSummary", "/SalesSummary?from=2020-01-01&to=2030-12-31&first=Customer&second=Product&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003",
             "/SalesSummary/Csv?from=2020-01-01&to=2030-12-31&first=Month&second=Staff", "/SalesSummary/Pdf?from=2020-01-01&to=2030-12-31&first=Day",
             "/SalesSummary/Pdf?from=2020-01-01&to=2030-12-31&first=Department&second=Product",
+            "/SalesSummary?from=2020-01-01&to=2030-12-31&first=Month&second=Customer&compare=true", "/SalesSummary/Csv?from=2020-01-01&to=2030-12-31&first=Product&compare=true",
+            "/SalesSummary/Pdf?from=2020-01-01&to=2030-12-31&first=Customer&second=Product&compare=true",
             "/InvoiceSummary", "/InvoiceSummary?from=2020-01-01&to=2030-12-31&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&subtotals=true&excludeZero=true",
             "/InvoiceSummary/Csv?from=2020-01-01&to=2030-12-31", "/InvoiceSummary/Pdf?from=2020-01-01&to=2030-12-31&subtotals=true",
             "/CustomerLedgers", "/CustomerLedgers?from=2020-01-01&to=2030-12-31&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&show=C0001", "/CustomerLedgers?from=2020-01-01&to=2030-12-31&unit=customer",

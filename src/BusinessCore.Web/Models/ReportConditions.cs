@@ -118,4 +118,7 @@ public sealed class SalesSummaryInput
 
     /// <summary>得意先コードの終了。</summary>
     public string? CustomerCodeTo { get; set; }
+
+    /// <summary>前年同期（売上日の範囲を1年前にずらした期間）の売上と比べるか。</summary>
+    public bool Compare { get; set; }
 }
