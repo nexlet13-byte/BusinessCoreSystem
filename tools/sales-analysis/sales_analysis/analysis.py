@@ -32,7 +32,7 @@ class Summary:
         net_amount: 売上金額（マイナスの行を引いた後）。
         gross_amount: プラスの金額の合計。
         negative_amount: マイナスの金額の合計（返品・値引き・赤伝。マイナスの値）。
-        slips: 伝票の数。
+        slips: 伝票の数（基幹の売上集計と同じく、赤伝は 1 件を引く）。
         lines: 明細の数。
         customers: 得意先の数。
         products: 商品の数（商品コードのない行は数えない）。
@@ -144,6 +144,12 @@ def analyze(sales: pd.DataFrame, threshold_a: float = 0.7, threshold_b: float = 
     )
 
 
+def _slip_count(sales: pd.DataFrame) -> int:
+    """伝票の数。同じ伝票の明細が何行あっても 1 回だけ数え、赤伝は 1 件を引く（基幹の売上集計と同じ）。"""
+    reversal = sales["is_reversal"]
+    return int(sales.loc[~reversal, "slip_number"].nunique() - sales.loc[reversal, "slip_number"].nunique())
+
+
 def _is_month_end(day: date) -> bool:
     """その日が月の最後の日か。"""
     return (pd.Timestamp(day) + pd.Timedelta(days=1)).day == 1
@@ -160,7 +166,7 @@ def summarize(sales: pd.DataFrame) -> Summary:
         net_amount=int(amount.sum()),
         gross_amount=int(amount[amount > 0].sum()),
         negative_amount=int(amount[amount < 0].sum()),
-        slips=int(sales["slip_number"].nunique()),
+        slips=_slip_count(sales),
         lines=len(sales),
         customers=int(sales["customer_code"].nunique()),
         products=int(sales.loc[sales["product_code"] != "", "product_code"].nunique()),
@@ -189,7 +195,7 @@ def monthly_summary(sales: pd.DataFrame) -> pd.DataFrame:
     table = pd.DataFrame(
         {
             "amount": grouped["amount"].sum(),
-            "slips": grouped["slip_number"].nunique(),
+            "slips": data.groupby("month").apply(_slip_count, include_groups=False),
             "lines": grouped.size(),
             "gross_amount": data[data["amount"] > 0].groupby("month")["amount"].sum(),
             "negative_amount": data[data["amount"] < 0].groupby("month")["amount"].sum(),

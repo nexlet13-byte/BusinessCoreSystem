@@ -35,7 +35,7 @@ def test_月別の金額と件数(small: pd.DataFrame) -> None:
 
     assert [str(m) for m in monthly.index] == ["2027-01", "2027-02", "2027-03"]
     assert monthly["amount"].tolist() == [80000, 35800, 10000]
-    assert monthly["slips"].tolist() == [2, 3, 2]
+    assert monthly["slips"].tolist() == [2, 3, 0]  # 3月は通常の伝票 1 件と赤伝 1 件で、赤伝は 1 件を引く
     assert monthly["lines"].tolist() == [3, 3, 2]
 
 
@@ -106,7 +106,7 @@ def test_期間全体の概要(small: pd.DataFrame) -> None:
     summary = summarize(small)
 
     assert (summary.net_amount, summary.gross_amount, summary.negative_amount) == (125800, 135800, -10000)
-    assert (summary.slips, summary.lines, summary.customers, summary.products) == (7, 8, 3, 2)
+    assert (summary.slips, summary.lines, summary.customers, summary.products) == (5, 8, 3, 2)
     assert summary.negative_rate == pytest.approx(10000 / 135800)
     assert (str(summary.first_month), str(summary.last_month)) == ("2027-01", "2027-03")
 
