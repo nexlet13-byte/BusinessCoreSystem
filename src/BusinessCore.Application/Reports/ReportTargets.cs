@@ -122,6 +122,22 @@ internal sealed class ReportTargets
             : await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Code == code, ct) ?? throw StaffNotFound(code);
     }
 
+    /// <summary>商品コードから商品を探す。コードは全角や小文字でも一致する。指定がなければ null。</summary>
+    /// <param name="db">データベース。</param>
+    /// <param name="productCode">商品コード。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>商品。指定がなければ null。</returns>
+    /// <exception cref="DomainException">商品がないとき。</exception>
+    public static async Task<Product?> FindProductAsync(IAppDbContext db, string? productCode, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var code = MasterLookupService.NormalizeCode(productCode);
+        return code.Length == 0
+            ? null
+            : await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Code == code, ct)
+                ?? throw new DomainException($"商品コード「{code}」の商品がありません。");
+    }
+
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
     /// <param name="customer">請求先。</param>
     /// <returns>合えば true。</returns>

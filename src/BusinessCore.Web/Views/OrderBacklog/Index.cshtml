@@ -1,0 +1,164 @@
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Application.Reports
+@model OrderBacklogModel?
+@{
+    ViewData["Title"] = "受注残一覧";
+    var input = (OrderBacklogInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var product = (LookupItem?)ViewBag.Product;
+    var productField = new LookupFieldViewModel("商品", product, InputName: "productCode", Value: input.ProductCode);
+    var condition = new Dictionary<string, string?>
+    {
+        ["from"] = input.From,
+        ["to"] = input.To,
+        ["sort"] = input.Sort?.ToString(),
+        ["staffCode"] = input.StaffCode,
+        ["customerCodeFrom"] = input.CustomerCodeFrom,
+        ["customerCodeTo"] = input.CustomerCodeTo,
+        ["productCode"] = input.ProductCode,
+        ["overdueOnly"] = input.OverdueOnly ? "true" : null,
+    };
+    var sorts = Enum.GetValues<OrderBacklogSort>();
+}
+
+<h1 class="h3 mb-1">受注残一覧</h1>
+<p class="text-muted small mb-3">いま受注残（受注数量 − 出荷済 − 失注）がある受注明細を、1明細1行で並べます。過去のある日の受注残は出せません（基準日は今日です）。希望納期を過ぎた明細は赤字で、備考に「納期超過」と出ます。受注残の金額は、出荷済の分を引いた税抜の金額です。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">受注日（開始）</label>
+        <input type="date" id="from" name="from" value="@input.From" class="form-control" />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">受注日（終了）</label>
+        <input type="date" id="to" name="to" value="@input.To" class="form-control" />
+    </div>
+    <div class="col-md-3 col-lg-3">
+        <label class="form-label small mb-1" for="sort">並び</label>
+        <select id="sort" name="sort" class="form-select">
+            @foreach (var sort in sorts)
+            {
+                <option value="@sort" selected="@(input.Sort == sort)">@OrderBacklogModel.SortName(sort)</option>
+            }
+        </select>
+    </div>
+    <div class="col-lg-4">
+        <span class="form-label small mb-1 d-block">商品（任意）</span>
+        <div class="js-lookup js-product" data-type="product" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@product?.Id" />
+            <partial name="_LookupField" model="productField" />
+        </div>
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-auto">
+        <div class="form-check mb-2">
+            <input type="checkbox" id="overdueOnly" name="overdueOnly" value="true" class="form-check-input" checked="@input.OverdueOnly" />
+            <label class="form-check-label small" for="overdueOnly">納期超過のみ</label>
+        </div>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    var entries = (PagedResult<OrderBacklogEntry>)ViewBag.Entries;
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">
+            @OrderBacklogModel.SortName(Model.Sort)　基準日 @Model.AsOf.ToString("yyyy/MM/dd")
+            @if (Model.Conditions.Length > 0)
+            {
+                <small class="text-muted fs-6">（@Model.Conditions）</small>
+            }
+        </h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="orderBacklog">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>受注日</th>
+                    <th>受注番号</th>
+                    <th class="text-end">行</th>
+                    <th>得意先</th>
+                    <th>商品</th>
+                    <th>区分</th>
+                    <th>希望納期</th>
+                    <th class="text-end">受注数量</th>
+                    <th class="text-end">出荷済</th>
+                    <th class="text-end">受注残</th>
+                    <th class="text-end">単価</th>
+                    <th class="text-end">残金額（税抜）</th>
+                    <th>備考</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in entries.Items)
+                {
+                    if (entry.Line is { } line)
+                    {
+                        <tr class="@(line.IsOverdue ? "text-danger" : null)">
+                            <td class="text-nowrap">@line.OrderDate.ToString("yyyy/MM/dd")</td>
+                            <td><a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@line.OrderId">@line.OrderNumber</a></td>
+                            <td class="text-end">@line.LineNo</td>
+                            <td>@line.Customer</td>
+                            <td>@line.Product</td>
+                            <td>@line.Category</td>
+                            <td class="text-nowrap">@(line.RequestedDate is { } requested ? requested.ToString("yyyy/MM/dd") : "")</td>
+                            <td class="text-end text-nowrap">@line.OrderedText</td>
+                            <td class="text-end text-nowrap">@line.ShippedText</td>
+                            <td class="text-end text-nowrap">@line.RemainingText</td>
+                            <td class="text-end">@line.UnitPrice.ToString("#,##0.###")</td>
+                            <td class="text-end">@line.RemainingAmount.ToString("N0")</td>
+                            <td>@line.Note</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr class="fw-semibold @(entry.Level >= 2 ? "table-secondary" : "table-light")">
+                            <td colspan="7">@entry.Label　@entry.Totals!.Count.ToString("N0")件</td>
+                            <td colspan="2"></td>
+                            <td class="text-end text-nowrap">@(entry.Totals.Quantity is { } q ? q.ToString("#,##0.#####") + entry.Totals.QuantityUnit : "")</td>
+                            <td></td>
+                            <td class="text-end">@entry.Totals.Amount.ToString("N0")</td>
+                            <td></td>
+                        </tr>
+                    }
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="13" class="text-center text-muted py-4">受注残のある明細はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td colspan="7">合計　@Model.Total.Count.ToString("N0")件</td>
+                        <td colspan="2"></td>
+                        <td class="text-end text-nowrap">@(Model.Total.Quantity is { } totalQuantity ? totalQuantity.ToString("#,##0.#####") + Model.Total.QuantityUnit : "")</td>
+                        <td></td>
+                        <td class="text-end">@Model.Total.Amount.ToString("N0")</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+
+    <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

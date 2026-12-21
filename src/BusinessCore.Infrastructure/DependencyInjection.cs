@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddSingleton<IInvoiceSummaryRenderer, InvoiceSummaryRenderer>();
         services.AddSingleton<ISalesSummaryRenderer, SalesSummaryRenderer>();
         services.AddSingleton<ISalesDetailListRenderer, SalesDetailListRenderer>();
+        services.AddSingleton<IOrderBacklogRenderer, OrderBacklogRenderer>();
         services.AddSingleton<ICustomerLedgerRenderer, CustomerLedgerRenderer>();
 
         services

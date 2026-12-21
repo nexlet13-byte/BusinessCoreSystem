@@ -81,6 +81,7 @@
                         @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View))
                         {
                         <li class="nav-item"><a class="nav-link @Active("SalesOrders")" asp-controller="SalesOrders" asp-action="Index">受注</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("OrderBacklog")" asp-controller="OrderBacklog" asp-action="Index">受注残一覧</a></li>
                         }
                         @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
                         {

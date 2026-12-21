@@ -150,3 +150,34 @@ public sealed class SalesDetailListInput
     /// <summary>ページ番号（画面だけ）。</summary>
     public int Page { get; set; } = 1;
 }
+
+/// <summary>受注残一覧の画面の条件。</summary>
+public sealed class OrderBacklogInput
+{
+    /// <summary>受注日の開始（yyyy-MM-dd。指定なしは空）。</summary>
+    public string? From { get; set; }
+
+    /// <summary>受注日の終了（yyyy-MM-dd。指定なしは空）。</summary>
+    public string? To { get; set; }
+
+    /// <summary>並び。指定がなければ受注日順。</summary>
+    public OrderBacklogSort? Sort { get; set; }
+
+    /// <summary>受注の担当者の社員コード。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>得意先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>得意先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
+
+    /// <summary>商品コード。</summary>
+    public string? ProductCode { get; set; }
+
+    /// <summary>納期超過だけにするか。</summary>
+    public bool OverdueOnly { get; set; }
+
+    /// <summary>ページ番号（画面だけ）。</summary>
+    public int Page { get; set; } = 1;
+}
