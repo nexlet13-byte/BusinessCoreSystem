@@ -216,7 +216,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <param name="behavior">区分の扱い。</param>
     /// <param name="baseQuantity">伝票に保存した基本単位の数量。</param>
     /// <returns>集計に使う数量。</returns>
-    private static decimal SignedQuantity(LineBehavior behavior, decimal baseQuantity) => behavior switch
+    internal static decimal SignedQuantity(LineBehavior behavior, decimal baseQuantity) => behavior switch
     {
         LineBehavior.Normal or LineBehavior.Sample => baseQuantity,
         LineBehavior.Return => -baseQuantity,

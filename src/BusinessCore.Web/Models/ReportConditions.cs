@@ -122,3 +122,31 @@ public sealed class SalesSummaryInput
     /// <summary>前年同期（売上日の範囲を1年前にずらした期間）の売上と比べるか。</summary>
     public bool Compare { get; set; }
 }
+
+/// <summary>売上明細一覧の画面の条件。</summary>
+public sealed class SalesDetailListInput
+{
+    /// <summary>売上日の開始（yyyy-MM-dd）。</summary>
+    public string? From { get; set; }
+
+    /// <summary>売上日の終了（yyyy-MM-dd）。</summary>
+    public string? To { get; set; }
+
+    /// <summary>並び。指定がなければ売上日順。</summary>
+    public SalesDetailSort? Sort { get; set; }
+
+    /// <summary>売上伝票の担当者の社員コード。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>得意先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>得意先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
+
+    /// <summary>商品コード。</summary>
+    public string? ProductCode { get; set; }
+
+    /// <summary>ページ番号（画面だけ）。</summary>
+    public int Page { get; set; } = 1;
+}
