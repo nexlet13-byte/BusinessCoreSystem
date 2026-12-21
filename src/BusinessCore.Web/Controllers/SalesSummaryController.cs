@@ -93,6 +93,6 @@ public sealed class SalesSummaryController(
 
         return new SalesSummaryQuery(
             Date(input.From), Date(input.To), input.First ?? SalesSummaryAxis.Day, input.Second,
-            input.StaffCode, input.CustomerCodeFrom, input.CustomerCodeTo);
+            input.StaffCode, input.CustomerCodeFrom, input.CustomerCodeTo, input.Compare);
     }
 }

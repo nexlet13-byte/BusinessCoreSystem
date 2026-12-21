@@ -33,6 +33,11 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
                 row.ConstantItem(200).AlignRight().AlignBottom()
                     .Text($"売上日 {model.From:yyyy年M月d日}〜{model.To:yyyy年M月d日}").FontSize(9);
             });
+            if (model.PreviousPeriod is { } previous)
+            {
+                column.Item().AlignRight().Text($"前年同期 {previous.From:yyyy年M月d日}〜{previous.To:yyyy年M月d日}").FontSize(9);
+            }
+
             if (model.Conditions.Length > 0)
             {
                 column.Item().Text(model.Conditions);
@@ -46,7 +51,8 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
             {
                 for (var i = 0; i < labels; i++)
                 {
-                    columns.RelativeColumn(3);
+                    // 比較の列が増えると金額の列が狭くなって見出しが折り返すので、そのときだけ軸の列を狭くする。
+                    columns.RelativeColumn(model.Compare ? 2.2f : 3);
                 }
 
                 foreach (var _ in Headings(model))
@@ -75,7 +81,7 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
                 if (model.Second is null)
                 {
                     table.Cell().Element(ReportParts.BodyCell).Text(group.Label);
-                    Amounts(table, group.Amounts, model, ReportParts.BodyCell, bold: false);
+                    Amounts(table, group.Amounts, group.PreviousAmount, model, ReportParts.BodyCell, bold: false);
                     continue;
                 }
 
@@ -83,15 +89,15 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
                 {
                     table.Cell().Element(ReportParts.BodyCell).Text(group.Label);
                     table.Cell().Element(ReportParts.BodyCell).Text(row.Label);
-                    Amounts(table, row.Amounts, model, ReportParts.BodyCell, bold: false);
+                    Amounts(table, row.Amounts, row.PreviousAmount, model, ReportParts.BodyCell, bold: false);
                 }
 
                 table.Cell().ColumnSpan(2).Element(ReportParts.SubtotalCell).Text($"{group.Label}　小計").Bold();
-                Amounts(table, group.Amounts, model, ReportParts.SubtotalCell, bold: true);
+                Amounts(table, group.Amounts, group.PreviousAmount, model, ReportParts.SubtotalCell, bold: true);
             }
 
             table.Cell().ColumnSpan((uint)labels).Element(ReportParts.GrandTotalCell).Text(model.IsEmpty ? "該当なし" : "合計").Bold();
-            Amounts(table, model.Total, model, ReportParts.GrandTotalCell, bold: true);
+            Amounts(table, model.Total, model.PreviousAmount, model, ReportParts.GrandTotalCell, bold: true);
         });
 
         ReportParts.PageNumberFooter(page);
@@ -104,18 +110,21 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
     [
         "伝票数",
         .. model.ShowsQuantity ? (string[])["数量"] : [],
-        "売上（税抜）",
-        .. model.ShowsTax ? (string[])["消費税", "売上（税込）"] : [],
+        // 比較の列が増えると金額の列が狭くなるので、そのときだけ短い見出しにする。
+        model.Compare ? "税抜売上" : "売上（税抜）",
+        .. model.ShowsTax ? (string[])["消費税", model.Compare ? "税込売上" : "売上（税込）"] : [],
+        .. model.Compare ? (string[])["前年同期", "増減", "前年比"] : [],
     ];
 
     /// <summary>金額の列を描く。</summary>
     /// <param name="table">表。</param>
     /// <param name="a">金額。</param>
+    /// <param name="previous">前年同期の売上（税抜）。比較しないときは null。</param>
     /// <param name="model">集計の内容。</param>
     /// <param name="style">マスの装飾。</param>
     /// <param name="bold">太字にするか。</param>
     private static void Amounts(
-        TableDescriptor table, SalesSummaryAmounts a, SalesSummaryModel model, Func<IContainer, IContainer> style, bool bold)
+        TableDescriptor table, SalesSummaryAmounts a, decimal? previous, SalesSummaryModel model, Func<IContainer, IContainer> style, bool bold)
     {
         string[] values =
         [
@@ -123,6 +132,12 @@ public sealed class SalesSummaryRenderer : ISalesSummaryRenderer
             .. model.ShowsQuantity ? (string[])[a.Quantity is { } q ? $"{q:#,##0.########}" : "－"] : [],
             $"{a.Amount:N0}",
             .. model.ShowsTax ? (string[])[$"{a.Tax:N0}", $"{a.AmountWithTax:N0}"] : [],
+            .. model.Compare
+                ? (string[])[
+                    $"{previous ?? 0m:N0}",
+                    SalesSummaryComparison.DifferenceText(SalesSummaryComparison.Difference(a.Amount, previous)),
+                    SalesSummaryComparison.RatioText(SalesSummaryComparison.Ratio(a.Amount, previous))]
+                : [],
         ];
         foreach (var value in values)
         {

@@ -13,14 +13,15 @@
         ["staffCode"] = input.StaffCode,
         ["customerCodeFrom"] = input.CustomerCodeFrom,
         ["customerCodeTo"] = input.CustomerCodeTo,
+        ["compare"] = input.Compare ? "true" : null,
     };
     var axes = Enum.GetValues<SalesSummaryAxis>();
     var labels = Model?.Second is null ? 1 : 2;
-    var columns = labels + 1 + (Model?.ShowsQuantity == true ? 1 : 0) + 1 + (Model?.ShowsTax == true ? 2 : 0);
+    var columns = labels + 1 + (Model?.ShowsQuantity == true ? 1 : 0) + 1 + (Model?.ShowsTax == true ? 2 : 0) + (Model?.Compare == true ? 3 : 0);
 }
 
 <h1 class="h3 mb-1">売上集計</h1>
-<p class="text-muted small mb-3">売上日が指定の範囲の売上を、選んだ軸で集計します。1段目と2段目を選ぶと、1段目ごとに小計を出します（日報は「売上日」、月報は「売上月」を選びます）。金額は値引き・返品・赤伝を含めた純売上で、税抜を基本に、消費税と税込も出します。商品の軸を含むときは、消費税が伝票ごとに決まるため、税抜と数量だけを出します。</p>
+<p class="text-muted small mb-3">売上日が指定の範囲の売上を、選んだ軸で集計します。1段目と2段目を選ぶと、1段目ごとに小計を出します（日報は「売上日」、月報は「売上月」を選びます）。金額は値引き・返品・赤伝を含めた純売上で、税抜を基本に、消費税と税込も出します。商品の軸を含むときは、消費税が伝票ごとに決まるため、税抜と数量だけを出します。「前年同期と比べる」にチェックすると、売上日の範囲を1年前にずらした期間の売上（税抜）と、増減・前年比を並べます（前年にだけある行も出します）。</p>
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -52,6 +53,12 @@
             }
         </select>
     </div>
+    <div class="col-md-3 col-lg-2">
+        <div class="form-check">
+            <input type="checkbox" id="compare" name="compare" value="true" class="form-check-input" checked="@input.Compare" />
+            <label class="form-check-label small" for="compare">前年同期と比べる</label>
+        </div>
+    </div>
     <div class="w-100 m-0"></div>
     <partial name="_ReportTargetFields" model="targets" />
     <div class="col-auto">
@@ -62,7 +69,13 @@
 @if (Model is not null)
 {
     <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h5 m-0">@Model.Title　@Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")</h2>
+        <h2 class="h5 m-0">
+            @Model.Title　@Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")
+            @if (Model.PreviousPeriod is { } previous)
+            {
+                <small class="text-muted fs-6" id="previousPeriod">（前年同期：@previous.From.ToString("yyyy/MM/dd")〜@previous.To.ToString("yyyy/MM/dd")）</small>
+            }
+        </h2>
         <div class="d-flex gap-2">
             <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
             <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
@@ -89,6 +102,12 @@
                         <th class="text-end">消費税</th>
                         <th class="text-end">売上（税込）</th>
                     }
+                    @if (Model.Compare)
+                    {
+                        <th class="text-end">前年同期</th>
+                        <th class="text-end">増減</th>
+                        <th class="text-end">前年比</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -98,7 +117,7 @@
                     {
                         <tr>
                             <td>@group.Label</td>
-                            @{ Cells(group.Amounts); }
+                            @{ Cells(group.Amounts, group.PreviousAmount, group.Difference, group.Ratio); }
                         </tr>
                         continue;
                     }
@@ -108,13 +127,13 @@
                         <tr>
                             <td>@group.Label</td>
                             <td>@row.Label</td>
-                            @{ Cells(row.Amounts); }
+                            @{ Cells(row.Amounts, row.PreviousAmount, row.Difference, row.Ratio); }
                         </tr>
                     }
 
                     <tr class="fw-semibold table-secondary">
                         <td colspan="2">@group.Label　小計</td>
-                        @{ Cells(group.Amounts); }
+                        @{ Cells(group.Amounts, group.PreviousAmount, group.Difference, group.Ratio); }
                     </tr>
                 }
                 @if (Model.IsEmpty)
@@ -127,7 +146,7 @@
                 <tfoot class="table-light">
                     <tr class="fw-bold">
                         <td colspan="@labels">合計</td>
-                        @{ Cells(Model.Total); }
+                        @{ Cells(Model.Total, Model.PreviousAmount, Model.Difference, Model.Ratio); }
                     </tr>
                 </tfoot>
             }
@@ -143,7 +162,7 @@
 
 @{
     // 金額の列を描く。
-    void Cells(SalesSummaryAmounts a)
+    void Cells(SalesSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio)
     {
         <td class="text-end">@a.Count.ToString("N0")</td>
         if (Model!.ShowsQuantity)
@@ -156,6 +175,13 @@
         {
             <td class="text-end">@a.Tax.ToString("N0")</td>
             <td class="text-end">@a.AmountWithTax.ToString("N0")</td>
+        }
+
+        if (Model.Compare)
+        {
+            <td class="text-end">@((previous ?? 0m).ToString("N0"))</td>
+            <td class="text-end @(difference < 0 ? "text-danger" : null)">@SalesSummaryComparison.DifferenceText(difference)</td>
+            <td class="text-end">@SalesSummaryComparison.RatioText(ratio)</td>
         }
     }
 }

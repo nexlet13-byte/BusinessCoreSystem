@@ -16,9 +16,10 @@ namespace BusinessCore.Application.Sales;
 /// <param name="StaffCode">売上伝票の担当者の社員コード（指定なしは全員）。</param>
 /// <param name="CustomerCodeFrom">得意先コードの開始。</param>
 /// <param name="CustomerCodeTo">得意先コードの終了。</param>
+/// <param name="Compare">前年同期（売上日の範囲を1年前にずらした期間）の売上と比べるか。</param>
 public sealed record SalesSummaryQuery(
     DateOnly From, DateOnly To, SalesSummaryAxis First, SalesSummaryAxis? Second = null,
-    string? StaffCode = null, string? CustomerCodeFrom = null, string? CustomerCodeTo = null);
+    string? StaffCode = null, string? CustomerCodeFrom = null, string? CustomerCodeTo = null, bool Compare = false);
 
 /// <summary>
 /// 売上日の期間の売上を、選んだ軸（1〜2段）で集計する。値引き・返品・赤伝・金額調整を含めた純売上で、
@@ -30,6 +31,9 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
 {
     /// <summary>軸の値がない行（担当者なし、部署なし、商品なし）の並び順で最後にする文字。</summary>
     private const string LastKey = "\uFFFF";
+
+    /// <summary>前年同期は、何年前の期間か。</summary>
+    private const int PreviousYears = 1;
 
     /// <summary>集計の内容を作る。</summary>
     /// <param name="query">条件。</param>
@@ -58,19 +62,38 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var staff = await ReportTargets.FindStaffAsync(db, query.StaffCode, ct);
 
         var byProduct = query.First == SalesSummaryAxis.Product || query.Second == SalesSummaryAxis.Product;
-        var facts = await LoadFactsAsync(query, targets.CustomerIds, staff?.Id, byProduct, ct);
-        var names = await Names.LoadAsync(db, facts, ct);
+        var period = new ReportPeriod(query.From, query.To);
+        var facts = await LoadFactsAsync(period, targets.CustomerIds, staff?.Id, byProduct, ct);
+
+        // 前年同期と比べるときは、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
+        // こうすると、日・月の軸も、文字列で突き合わせずに今までの軸の関数でそのまま同じ行になる。
+        ReportPeriod? previousPeriod = query.Compare ? period.YearsEarlier(PreviousYears) : null;
+        var previous = previousPeriod is { } p
+            ? (await LoadFactsAsync(p, targets.CustomerIds, staff?.Id, byProduct, ct))
+                .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true }).ToList()
+            : [];
+        var names = await Names.LoadAsync(db, [.. facts, .. previous], ct);
 
         var axes = new[] { query.First }.Concat(query.Second is { } s ? [s] : []).ToArray();
-        var groups = facts.GroupBy(f => Key(axes[0], f, names)).OrderBy(g => g.Key.Sort, StringComparer.Ordinal)
-            .Select(g => new SalesSummaryGroup(
-                g.Key.Label,
-                Sum(g, byProduct),
-                axes.Length == 1
-                    ? []
-                    : g.GroupBy(f => Key(axes[1], f, names)).OrderBy(r => r.Key.Sort, StringComparer.Ordinal)
-                        .Select(r => new SalesSummaryRow(r.Key.Label, Sum(r, byProduct)))
-                        .ToList()))
+
+        // 金額は今の期間の分、前年同期は前年の分だけを合計する（前年だけにある行は、今の金額が0になる）。
+        SalesSummaryRow Row(string label, IEnumerable<Fact> current, IEnumerable<Fact> before)
+            => new(label, Sum(current, byProduct), query.Compare ? before.Sum(f => f.Amount) : null);
+
+        var groups = facts.Concat(previous).GroupBy(f => Key(axes[0], f, names)).OrderBy(g => g.Key.Sort, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var group = Row(g.Key.Label, g.Where(f => !f.IsPrevious), g.Where(f => f.IsPrevious));
+                return new SalesSummaryGroup(
+                    group.Label,
+                    group.Amounts,
+                    axes.Length == 1
+                        ? []
+                        : g.GroupBy(f => Key(axes[1], f, names)).OrderBy(r => r.Key.Sort, StringComparer.Ordinal)
+                            .Select(r => Row(r.Key.Label, r.Where(f => !f.IsPrevious), r.Where(f => f.IsPrevious)))
+                            .ToList(),
+                    group.PreviousAmount);
+            })
             .ToList();
 
         var description = string.Join("　", new[]
@@ -79,7 +102,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             targets.Description.Length == 0 ? null : targets.Description,
         }.OfType<string>());
         return new SalesSummaryModel(
-            query.From, query.To, description, query.First, query.Second, groups, Sum(facts, byProduct), !byProduct, byProduct);
+            query.From, query.To, description, query.First, query.Second, groups, Sum(facts, byProduct), !byProduct, byProduct,
+            previousPeriod, query.Compare ? previous.Sum(f => f.Amount) : null);
     }
 
     /// <summary>集計を CSV にする。表計算ソフトで加工できるように、1段目と2段目の値を別の列にして、小計と合計の行は入れない。</summary>
@@ -97,19 +121,21 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             .. model.ShowsQuantity ? (string[])["数量（基本単位）"] : [],
             "売上（税抜）",
             .. model.ShowsTax ? (string[])["消費税", "売上（税込）"] : [],
+            .. model.Compare ? (string[])["前年同期", "増減", "前年比（%）"] : [],
         ];
 
-        string[] Cells(SalesSummaryAmounts a) =>
+        string[] Cells(SalesSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio) =>
         [
             Csv.Number(a.Count),
             .. model.ShowsQuantity ? (string[])[Csv.Number(a.Quantity)] : [],
             Csv.Number(a.Amount),
             .. model.ShowsTax ? (string[])[Csv.Number(a.Tax), Csv.Number(a.AmountWithTax)] : [],
+            .. model.Compare ? (string[])[Csv.Number(previous), Csv.Number(difference), Csv.Number(SalesSummaryComparison.Percent(ratio))] : [],
         ];
 
         var lines = model.Groups.SelectMany(g => model.Second is null
-            ? [(string[])[Csv.Text(g.Label), .. Cells(g.Amounts)]]
-            : g.Rows.Select(r => (string[])[Csv.Text(g.Label), Csv.Text(r.Label), .. Cells(r.Amounts)]));
+            ? [(string[])[Csv.Text(g.Label), .. Cells(g.Amounts, g.PreviousAmount, g.Difference, g.Ratio)]]
+            : g.Rows.Select(r => (string[])[Csv.Text(g.Label), Csv.Text(r.Label), .. Cells(r.Amounts, r.PreviousAmount, r.Difference, r.Ratio)]));
         return Csv.Write(new[] { header }.Concat(lines));
     }
 
@@ -124,17 +150,19 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// 売上の元になるデータを読む。商品の軸がなければ伝票ごとに1件（伝票の金額と税額）、あれば明細ごとに1件にする。
     /// 売上日がある伝票を対象にする（未検収・出荷取消は売上日がない）。赤伝は金額がマイナスなので、取り消された売上は合計すると0になる。
     /// </summary>
-    /// <param name="query">条件。</param>
+    /// <param name="period">売上日の期間。</param>
     /// <param name="customerIds">条件に合う得意先の Id。指定なしは null。</param>
     /// <param name="staffId">絞り込む担当者の Id。指定なしは null。</param>
     /// <param name="byProduct">明細ごとに読むか。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>元になるデータ。</returns>
     private async Task<List<Fact>> LoadFactsAsync(
-        SalesSummaryQuery query, IReadOnlySet<int>? customerIds, int? staffId, bool byProduct, CancellationToken ct)
+        ReportPeriod period, IReadOnlySet<int>? customerIds, int? staffId, bool byProduct, CancellationToken ct)
     {
+        var from = period.From;
+        var to = period.To;
         var slips = db.SalesSlips.AsNoTracking()
-            .Where(s => s.SalesDate >= query.From && s.SalesDate <= query.To);
+            .Where(s => s.SalesDate >= from && s.SalesDate <= to);
         if (staffId is { } sid)
         {
             slips = slips.Where(s => s.StaffEmployeeId == sid);
@@ -233,9 +261,10 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <param name="Quantity">数量（基本単位。赤伝の明細はもともとマイナス）。</param>
     /// <param name="Amount">売上（税抜。赤伝の明細はもともとマイナス）。</param>
     /// <param name="Tax">消費税（赤伝はもともとマイナス）。</param>
+    /// <param name="IsPrevious">前年同期のデータか（日付は、今の期間に重ねるために1年進めてある）。</param>
     private sealed record Fact(
         int SlipId, DateOnly Date, int CustomerId, int BillingCustomerId, int? StaffId, int? DepartmentId, int? ProductId,
-        int Sign, decimal Quantity, decimal Amount, decimal Tax);
+        int Sign, decimal Quantity, decimal Amount, decimal Tax, bool IsPrevious = false);
 
     /// <summary>軸の値の名称（得意先・担当者・部署・商品）。</summary>
     private sealed class Names
