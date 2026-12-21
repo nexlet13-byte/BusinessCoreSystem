@@ -1,0 +1,155 @@
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Application.Reports
+@model SalesDetailListModel?
+@{
+    ViewData["Title"] = "売上明細一覧";
+    var input = (SalesDetailListInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var product = (LookupItem?)ViewBag.Product;
+    var productField = new LookupFieldViewModel("商品", product, InputName: "productCode", Value: input.ProductCode);
+    var condition = new Dictionary<string, string?>
+    {
+        ["from"] = input.From,
+        ["to"] = input.To,
+        ["sort"] = input.Sort?.ToString(),
+        ["staffCode"] = input.StaffCode,
+        ["customerCodeFrom"] = input.CustomerCodeFrom,
+        ["customerCodeTo"] = input.CustomerCodeTo,
+        ["productCode"] = input.ProductCode,
+    };
+    var sorts = Enum.GetValues<SalesDetailSort>();
+}
+
+<h1 class="h3 mb-1">売上明細一覧</h1>
+<p class="text-muted small mb-3">売上日が指定の範囲の売上伝票の明細を、1明細1行で並べます（赤伝・返品・値引きを含みます。マイナスの金額は返品や赤伝です）。並びを「得意先別」「商品別」「得意先別・商品別」にすると、小計を付けます。消費税は伝票ごとに決まるため、税抜の金額だけを出します。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">売上日（開始）</label>
+        <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">売上日（終了）</label>
+        <input type="date" id="to" name="to" value="@input.To" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-3">
+        <label class="form-label small mb-1" for="sort">並び</label>
+        <select id="sort" name="sort" class="form-select">
+            @foreach (var sort in sorts)
+            {
+                <option value="@sort" selected="@(input.Sort == sort)">@SalesDetailListModel.SortName(sort)</option>
+            }
+        </select>
+    </div>
+    <div class="col-lg-4">
+        <span class="form-label small mb-1 d-block">商品（任意）</span>
+        <div class="js-lookup js-product" data-type="product" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@product?.Id" />
+            <partial name="_LookupField" model="productField" />
+        </div>
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    var entries = (PagedResult<SalesDetailEntry>)ViewBag.Entries;
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">
+            @SalesDetailListModel.SortName(Model.Sort)　@Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")
+            @if (Model.Conditions.Length > 0)
+            {
+                <small class="text-muted fs-6">（@Model.Conditions）</small>
+            }
+        </h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="salesDetailList">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>売上日</th>
+                    <th>伝票番号</th>
+                    <th class="text-end">行</th>
+                    <th>得意先</th>
+                    <th>商品</th>
+                    <th>区分</th>
+                    <th class="text-end">数量</th>
+                    <th>単位</th>
+                    <th class="text-end">単価</th>
+                    <th class="text-end">金額（税抜）</th>
+                    <th>税区分</th>
+                    <th>備考</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in entries.Items)
+                {
+                    if (entry.Line is { } line)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@line.Date.ToString("yyyy/MM/dd")</td>
+                            <td><a asp-controller="SalesSlips" asp-action="Details" asp-route-id="@line.SlipId">@line.SlipNumber</a></td>
+                            <td class="text-end">@line.LineNo</td>
+                            <td>@line.Customer</td>
+                            <td>@line.Product</td>
+                            <td>@line.Category</td>
+                            <td class="text-end">@(line.Quantity is { } quantity ? quantity.ToString("#,##0.########") : "")</td>
+                            <td>@line.Unit</td>
+                            <td class="text-end">@(line.UnitPrice is { } unitPrice ? unitPrice.ToString("#,##0.###") : "")</td>
+                            <td class="text-end @(line.Amount < 0 ? "text-danger" : null)">@line.Amount.ToString("N0")</td>
+                            <td>@line.TaxCategory</td>
+                            <td>@line.Note</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr class="fw-semibold @(entry.Level >= 2 ? "table-secondary" : "table-light")">
+                            <td colspan="6">@entry.Label　@entry.Totals!.Count.ToString("N0")件</td>
+                            <td class="text-end">@(entry.Totals.Quantity is { } q ? q.ToString("#,##0.########") : "")</td>
+                            <td>@entry.Totals.QuantityUnit</td>
+                            <td></td>
+                            <td class="text-end">@entry.Totals.Amount.ToString("N0")</td>
+                            <td colspan="2"></td>
+                        </tr>
+                    }
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="12" class="text-center text-muted py-4">この条件の売上明細はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td colspan="6">合計　@Model.Total.Count.ToString("N0")件</td>
+                        <td class="text-end">@(Model.Total.Quantity is { } totalQuantity ? totalQuantity.ToString("#,##0.########") : "")</td>
+                        <td>@Model.Total.QuantityUnit</td>
+                        <td></td>
+                        <td class="text-end">@Model.Total.Amount.ToString("N0")</td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+
+    <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

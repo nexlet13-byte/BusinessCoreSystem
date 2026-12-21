@@ -50,13 +50,13 @@ internal static class ReportParts
     public static IContainer TotalCell(IContainer cell)
         => cell.BorderBottom(0.8f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>売上集計の、1段目の小計のマス（2段の集計で、合計より細い罫線にする）。ほかの一覧表の小計は <see cref="TotalCell"/> を使う。</summary>
+    /// <summary>売上集計・売上明細一覧の、1段目の小計のマス（2段の集計で、合計より細い罫線にする）。ほかの一覧表の小計は <see cref="TotalCell"/> を使う。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer SubtotalCell(IContainer cell)
         => cell.BorderBottom(0.5f).Background(Colors.Grey.Lighten4).PaddingVertical(3).PaddingHorizontal(2);
 
-    /// <summary>売上集計の合計のマス（見出しと同じ濃さ）。ほかの一覧表の合計は <see cref="TotalCell"/> を使う。</summary>
+    /// <summary>売上集計・売上明細一覧の合計のマス（見出しと同じ濃さ）。ほかの一覧表の合計は <see cref="TotalCell"/> を使う。</summary>
     /// <param name="cell">マス。</param>
     /// <returns>装飾したマス。</returns>
     public static IContainer GrandTotalCell(IContainer cell)
