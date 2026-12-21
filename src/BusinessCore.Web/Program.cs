@@ -35,8 +35,11 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
 
     // JSON API（/api）は、ログイン画面や権限エラーの画面へリダイレクトせず、401・403 を返す（fetch が HTML を受け取らないように）。
-    options.Events.OnRedirectToLogin = context => RespondOrRedirect(context, StatusCodes.Status401Unauthorized);
-    options.Events.OnRedirectToAccessDenied = context => RespondOrRedirect(context, StatusCodes.Status403Forbidden);
+    // それ以外は、Cookie 認証の既定の動き（Ajax なら 401・403、画面ならリダイレクト）のままにする。
+    var defaultRedirectToLogin = options.Events.OnRedirectToLogin;
+    var defaultRedirectToAccessDenied = options.Events.OnRedirectToAccessDenied;
+    options.Events.OnRedirectToLogin = context => RespondOrDefault(context, StatusCodes.Status401Unauthorized, defaultRedirectToLogin);
+    options.Events.OnRedirectToAccessDenied = context => RespondOrDefault(context, StatusCodes.Status403Forbidden, defaultRedirectToAccessDenied);
 });
 
 builder.Services.AddControllersWithViews(options =>
@@ -87,22 +90,17 @@ app.MapControllerRoute(
 
 await app.RunAsync();
 
-/// <summary>JSON API（/api）への要求なら指定のステータスだけを返し、そのほかはリダイレクトする（Cookie 認証の既定の動き）。</summary>
-/// <param name="context">リダイレクトの内容。</param>
-/// <param name="statusCode">API のときに返すステータス。</param>
-/// <returns>完了を表すタスク。</returns>
-static Task RespondOrRedirect(RedirectContext<CookieAuthenticationOptions> context, int statusCode)
+// JSON API（/api）への要求なら、指定のステータス（context の statusCode）だけを返す。
+// そのほかは、Cookie 認証の既定の処理（defaultHandler）に任せる。
+static Task RespondOrDefault(RedirectContext<CookieAuthenticationOptions> context, int statusCode, Func<RedirectContext<CookieAuthenticationOptions>, Task> defaultHandler)
 {
     if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = statusCode;
-    }
-    else
-    {
-        context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
     }
 
-    return Task.CompletedTask;
+    return defaultHandler(context);
 }
 
 /// <summary>結合テスト（WebApplicationFactory）から参照するための宣言。</summary>
