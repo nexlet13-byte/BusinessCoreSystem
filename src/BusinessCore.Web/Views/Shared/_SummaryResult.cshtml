@@ -1,0 +1,85 @@
+@using BusinessCore.Application.Reports
+@model SummaryResultViewModel
+@{
+    // 集計の結果（見出し・PDF/CSV のリンク・表）。売上集計と入金集計で共通。
+    var table = Model.Table;
+    var labels = table.LabelHeadings.Count;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h5 m-0">
+        @table.Title　@table.From.ToString("yyyy/MM/dd")〜@table.To.ToString("yyyy/MM/dd")
+        @if (table.PreviousPeriod is { } previous)
+        {
+            <small class="text-muted fs-6" id="previousPeriod">（前年同期：@previous.From.ToString("yyyy/MM/dd")〜@previous.To.ToString("yyyy/MM/dd")）</small>
+            @if (table.LeapNote is { } note)
+            {
+                <small class="text-muted fs-6" id="leapNote">@note</small>
+            }
+        }
+    </h2>
+    <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="Model.Condition" target="_blank" rel="noopener">PDF</a>
+        <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="Model.Condition">CSV</a>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm table-hover align-middle small" id="@table.Id">
+        <thead class="table-light text-nowrap">
+            <tr>
+                @foreach (var heading in table.LabelHeadings)
+                {
+                    <th>@heading</th>
+                }
+                @foreach (var column in table.Columns)
+                {
+                    <th class="text-end">@column.Heading</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in table.Rows)
+            {
+                if (row.Kind == SummaryRowKind.Subtotal)
+                {
+                    <tr class="fw-semibold table-secondary">
+                        <td colspan="@labels">@row.Labels[0]</td>
+                        @foreach (var cell in row.Cells)
+                        {
+                            <td class="text-end @(cell.RedOnScreen ? "text-danger" : null)">@cell.Text</td>
+                        }
+                    </tr>
+                    continue;
+                }
+
+                <tr>
+                    @foreach (var label in row.Labels)
+                    {
+                        <td>@label</td>
+                    }
+                    @foreach (var cell in row.Cells)
+                    {
+                        <td class="text-end @(cell.RedOnScreen ? "text-danger" : null)">@cell.Text</td>
+                    }
+                </tr>
+            }
+            @if (table.IsEmpty)
+            {
+                <tr><td colspan="@table.ColumnCount" class="text-center text-muted py-4">@table.EmptyMessage</td></tr>
+            }
+        </tbody>
+        @if (!table.IsEmpty)
+        {
+            <tfoot class="table-light">
+                <tr class="fw-bold">
+                    <td colspan="@labels">合計</td>
+                    @foreach (var cell in table.TotalCells)
+                    {
+                        <td class="text-end @(cell.RedOnScreen ? "text-danger" : null)">@cell.Text</td>
+                    }
+                </tr>
+            </tfoot>
+        }
+    </table>
+</div>

@@ -41,22 +41,8 @@ public sealed record ReceiptSummaryModel(
     DateOnly From, DateOnly To, string Conditions, ReceiptSummaryAxis First, ReceiptSummaryAxis? Second,
     IReadOnlyList<SummaryGroup<ReceiptSummaryAmounts>> Groups, ReceiptSummaryAmounts Total,
     ReportPeriod? PreviousPeriod = null, decimal? PreviousAmount = null)
+    : SummaryModel<ReceiptSummaryAxis, ReceiptSummaryAmounts>(From, To, Conditions, First, Second, Groups, Total, PreviousPeriod, PreviousAmount)
 {
-    /// <summary>前年同期と比べるか。</summary>
-    public bool Compare => PreviousPeriod is not null;
-
-    /// <summary>
-    /// 入金日の開始が2月29日で前年同期と比べるか。このとき前年同期の見出しは前年の2月28日から始まるが、
-    /// 1年進めると今の期間の外になるので、前年の2月28日の入金は前年同期に入らない。
-    /// </summary>
-    public bool PreviousStartsAfterHeading => Compare && From is { Month: 2, Day: 29 };
-
-    /// <summary>合計の増減。</summary>
-    public decimal? Difference => SummaryComparison.Difference(Total.Amount, PreviousAmount);
-
-    /// <summary>合計の前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SummaryComparison.Ratio(Total.Amount, PreviousAmount);
-
     /// <summary>軸の名前（見出し）。</summary>
     /// <param name="axis">軸。</param>
     /// <returns>表示名。</returns>
@@ -71,11 +57,17 @@ public sealed record ReceiptSummaryModel(
         _ => axis.ToString(),
     };
 
-    /// <summary>集計の見出し（「請求先別」「請求先別・区分別」など）。</summary>
-    public string Title => Second is { } second ? $"{AxisName(First)}別・{AxisName(second)}別" : $"{AxisName(First)}別";
+    /// <inheritdoc/>
+    public override string AxisLabel(ReceiptSummaryAxis axis) => AxisName(axis);
 
-    /// <summary>行がないか。</summary>
-    public bool IsEmpty => Groups.Count == 0;
+    /// <inheritdoc/>
+    protected override SummaryTemplate<ReceiptSummaryAmounts> Template => new(
+        "receiptSummary", "入金集計", "入金日", "入金", true,
+        [
+            new("件数", "件数", true, a => new($"{a.Count:N0}")),
+            // マイナスの入金額（赤伝だけの期間など）は赤字にする（入金明細一覧と同じ）。
+            new("入金額", "入金額", false, a => new($"{a.Amount:N0}", a.Amount < 0, a.Amount < 0)),
+        ]);
 }
 
 /// <summary>入金集計の PDF を作る。</summary>

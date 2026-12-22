@@ -1,4 +1,5 @@
 @using BusinessCore.Application.Reports
+@using BusinessCore.Web.Models
 @model ReceiptSummaryModel?
 @{
     ViewData["Title"] = "入金集計";
@@ -16,8 +17,6 @@
         ["compare"] = input.Compare ? "true" : null,
     };
     var axes = Enum.GetValues<ReceiptSummaryAxis>();
-    var labels = Model?.Second is null ? 1 : 2;
-    var columns = labels + 2 + (Model?.Compare == true ? 3 : 0);
 }
 
 <h1 class="h3 mb-1">入金集計</h1>
@@ -68,104 +67,11 @@
 
 @if (Model is not null)
 {
-    <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h5 m-0">
-            @Model.Title　@Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")
-            @if (Model.PreviousPeriod is { } previous)
-            {
-                <small class="text-muted fs-6" id="previousPeriod">（前年同期：@previous.From.ToString("yyyy/MM/dd")〜@previous.To.ToString("yyyy/MM/dd")）</small>
-                @if (Model.PreviousStartsAfterHeading)
-                {
-                    <small class="text-muted fs-6" id="leapNote">入金日の開始が2月29日のため、前年の2月28日の入金は前年同期に含みません。</small>
-                }
-            }
-        </h2>
-        <div class="d-flex gap-2">
-            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
-            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
-        </div>
-    </div>
-
-    <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle small" id="receiptSummary">
-            <thead class="table-light text-nowrap">
-                <tr>
-                    <th>@ReceiptSummaryModel.AxisName(Model.First)</th>
-                    @if (Model.Second is { } second)
-                    {
-                        <th>@ReceiptSummaryModel.AxisName(second)</th>
-                    }
-                    <th class="text-end">件数</th>
-                    <th class="text-end">入金額</th>
-                    @if (Model.Compare)
-                    {
-                        <th class="text-end">前年同期</th>
-                        <th class="text-end">増減</th>
-                        <th class="text-end">前年比</th>
-                    }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var group in Model.Groups)
-                {
-                    if (Model.Second is null)
-                    {
-                        <tr>
-                            <td>@group.Label</td>
-                            @{ Cells(group.Amounts, group.PreviousAmount, group.Difference, group.Ratio); }
-                        </tr>
-                        continue;
-                    }
-
-                    foreach (var row in group.Rows)
-                    {
-                        <tr>
-                            <td>@group.Label</td>
-                            <td>@row.Label</td>
-                            @{ Cells(row.Amounts, row.PreviousAmount, row.Difference, row.Ratio); }
-                        </tr>
-                    }
-
-                    <tr class="fw-semibold table-secondary">
-                        <td colspan="2">@group.Label　小計</td>
-                        @{ Cells(group.Amounts, group.PreviousAmount, group.Difference, group.Ratio); }
-                    </tr>
-                }
-                @if (Model.IsEmpty)
-                {
-                    <tr><td colspan="@columns" class="text-center text-muted py-4">この条件の入金はありません。</td></tr>
-                }
-            </tbody>
-            @if (!Model.IsEmpty)
-            {
-                <tfoot class="table-light">
-                    <tr class="fw-bold">
-                        <td colspan="@labels">合計</td>
-                        @{ Cells(Model.Total, Model.PreviousAmount, Model.Difference, Model.Ratio); }
-                    </tr>
-                </tfoot>
-            }
-        </table>
-    </div>
+    <partial name="_SummaryResult" model="new SummaryResultViewModel(Model.ToTable(), condition)" />
 }
 
 <partial name="_LookupModal" />
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
-}
-
-@{
-    // 金額の列を描く。
-    void Cells(ReceiptSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio)
-    {
-        <td class="text-end">@a.Count.ToString("N0")</td>
-        <td class="text-end @(a.Amount < 0 ? "text-danger" : null)">@a.Amount.ToString("N0")</td>
-        if (Model!.Compare)
-        {
-            <td class="text-end">@((previous ?? 0m).ToString("N0"))</td>
-            <td class="text-end @(difference < 0 ? "text-danger" : null)">@SummaryComparison.DifferenceText(difference)</td>
-            <td class="text-end">@SummaryComparison.RatioText(ratio)</td>
-        }
-    }
 }
