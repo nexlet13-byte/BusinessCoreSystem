@@ -36,7 +36,9 @@ npm.cmd run build        # ../../src/BusinessCore.Web/wwwroot/dashboard に dash
 ```
 
 そのあと、基幹をいつもどおり起動して（F5 など）、ログイン後にメニューの「ダッシュボード」を開きます。
-**`npm run build` は、基幹のビルド（`dotnet build`）より前に行います。** 基幹の静的ファイルの一覧はビルドのときに決まるので、ビルドのあとに作ったファイルは配られません（作り直したら、基幹をもう一度ビルドします）。成果物はコミットしません（`.gitignore` 済み）。CI と Docker のイメージは、ビルドの前に作ります。
+
+**Debug のビルド（F5 や `dotnet build`）では、この `npm run build` が自動で走ります**（`BusinessCore.Web.csproj` の `BuildDashboard`。初回は `npm ci` も。ソースが変わっていなければ作り直しません）。止めたいときは `-p:SkipDashboardBuild=true` を付けます。Node.js がないときは、案内を出して続けます。
+Release（CI・Docker）は自動では作らず、それぞれの手順で、`dotnet publish` より前に作ります（静的ファイルの一覧はビルドのときに決まるため）。成果物はコミットしません（`.gitignore` 済み）。
 
 ### 手早く試す（開発サーバー）
 

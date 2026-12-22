@@ -13,12 +13,12 @@ interface RankingTableProps {
 export function RankingTable({ title, rows }: RankingTableProps) {
   return (
     <section aria-label={title}>
-      <h2 className="dashboard-heading">{title}</h2>
+      <h2 className="h5 border-bottom pb-1 mb-2">{title}</h2>
       {rows.length === 0 ? (
-        <p className="dashboard-empty">該当するデータがありません。</p>
+        <p className="text-muted">該当するデータがありません。</p>
       ) : (
-        <table className="dashboard-table">
-          <thead>
+        <table className="table table-sm table-hover align-middle small dashboard-table">
+          <thead className="table-light text-nowrap">
             <tr>
               <th scope="col">順位</th>
               <th scope="col">名称</th>
@@ -29,9 +29,9 @@ export function RankingTable({ title, rows }: RankingTableProps) {
           <tbody>
             {rows.map((row, index) => (
               <tr key={row.label}>
-                <td className="num">{index + 1}</td>
+                <td className="text-end text-nowrap">{index + 1}</td>
                 <td>{row.label}</td>
-                <td className="num">{formatYen(row.amount)}</td>
+                <td className="text-end text-nowrap">{formatYen(row.amount)}</td>
                 <td className="share">
                   <span className="share-bar" style={{ width: `${Math.round(row.share * 100)}%` }} aria-hidden="true" />
                   <span className="share-text">{formatShare(row.share)}</span>

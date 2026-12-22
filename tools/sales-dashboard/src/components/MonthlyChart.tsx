@@ -29,7 +29,7 @@ export function MonthlyChart({ months, from, to }: MonthlyChartProps) {
 
   return (
     <section aria-label="月別の売上">
-      <h2 className="dashboard-heading">月別の売上</h2>
+      <h2 className="h5 border-bottom pb-1 mb-2">月別の売上</h2>
       {/* グラフの図形は、読み上げでは意味が伝わらないので隠し、同じ数字の表（「数字で見る」）を読んでもらう。 */}
       <figure className="dashboard-chart">
         <figcaption className="visually-hidden">月別の売上（棒）と前年同月（折れ線）のグラフ。同じ数字は、下の「数字で見る」の表にあります。</figcaption>
@@ -44,22 +44,22 @@ export function MonthlyChart({ months, from, to }: MonthlyChartProps) {
                 labelFormatter={(label) => (typeof label === 'string' ? formatMonth(label) : '')}
               />
               <Legend />
-              <Bar dataKey="amount" name="売上" fill="#2f6fba" isAnimationActive={false} />
-              <Line dataKey="previousAmount" name="前年同月" stroke="#d9822b" strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
+              <Bar dataKey="amount" name="売上" fill="#0d6efd" isAnimationActive={false} />
+              <Line dataKey="previousAmount" name="前年同月" stroke="#fd7e14" strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
       </figure>
       {!isMonthStart(from) && (
-        <p className="dashboard-note">最初の月（{formatMonth(from.slice(0, 7))}）は、{from} からの売上です（月の途中からなので、少なめに出ます）。</p>
+        <p className="text-muted small mb-1">最初の月（{formatMonth(from.slice(0, 7))}）は、{from} からの売上です（月の途中からなので、少なめに出ます）。</p>
       )}
       {!isMonthEnd(to) && (
-        <p className="dashboard-note">最後の月（{formatMonth(to.slice(0, 7))}）は、{to} までの売上です（月の途中なので、少なめに出ます）。</p>
+        <p className="text-muted small mb-1">最後の月（{formatMonth(to.slice(0, 7))}）は、{to} までの売上です（月の途中なので、少なめに出ます）。</p>
       )}
       <details>
         <summary>数字で見る</summary>
-        <table className="dashboard-table">
-          <thead>
+        <table className="table table-sm table-hover align-middle small dashboard-table mt-2">
+          <thead className="table-light text-nowrap">
             <tr>
               <th scope="col">月</th>
               <th scope="col">売上（税抜）</th>
@@ -72,10 +72,10 @@ export function MonthlyChart({ months, from, to }: MonthlyChartProps) {
             {months.map((m) => (
               <tr key={m.month}>
                 <th scope="row">{formatMonth(m.month)}</th>
-                <td className="num">{formatYen(m.amount)}</td>
-                <td className="num">{m.previousAmount === null ? '－' : formatYen(m.previousAmount)}</td>
-                <td className="num">{formatPercent(m.percent)}</td>
-                <td className="num">{m.count}</td>
+                <td className="text-end text-nowrap">{formatYen(m.amount)}</td>
+                <td className="text-end text-nowrap">{m.previousAmount === null ? '－' : formatYen(m.previousAmount)}</td>
+                <td className="text-end text-nowrap">{formatPercent(m.percent)}</td>
+                <td className="text-end text-nowrap">{m.count}</td>
               </tr>
             ))}
           </tbody>

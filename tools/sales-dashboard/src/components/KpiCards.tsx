@@ -4,10 +4,10 @@ import { formatPercent, formatYen } from '../format'
 /** 数字 1 つぶんのカード。 */
 function Card({ title, value, note }: { readonly title: string; readonly value: string; readonly note?: string }) {
   return (
-    <div className="dashboard-card">
-      <div className="dashboard-card-title">{title}</div>
-      <div className="dashboard-card-value">{value}</div>
-      {note !== undefined && <div className="dashboard-card-note">{note}</div>}
+    <div className="card card-body py-2">
+      <div className="text-muted small">{title}</div>
+      <div className="fs-4 fw-semibold">{value}</div>
+      {note !== undefined && <div className="text-muted small">{note}</div>}
     </div>
   )
 }

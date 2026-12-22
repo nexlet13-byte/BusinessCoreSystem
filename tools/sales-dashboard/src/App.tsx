@@ -13,32 +13,32 @@ function ErrorMessage({ error, onRetry }: { readonly error: ApiError; readonly o
   switch (error.kind) {
     case 'unauthorized':
       return (
-        <p role="alert" className="dashboard-error">
+        <p role="alert" className="alert alert-danger py-2 mb-0">
           ログインの有効期限が切れました。<a href="/Account/Login">ログイン画面</a>から入り直してください。
         </p>
       )
     case 'forbidden':
       return (
-        <p role="alert" className="dashboard-error">
+        <p role="alert" className="alert alert-danger py-2 mb-0">
           売上を照会する権限がありません。管理者に権限を依頼してください。
         </p>
       )
     case 'badRequest':
       return (
-        <p role="alert" className="dashboard-error">
+        <p role="alert" className="alert alert-danger py-2 mb-0">
           {error.message}
         </p>
       )
     case 'invalidResponse':
       return (
-        <p role="alert" className="dashboard-error">
+        <p role="alert" className="alert alert-danger py-2 mb-0">
           サーバーの応答が想定と違います（画面と API の版が合っていない可能性があります）。{error.message}
         </p>
       )
     case 'network':
     case 'server':
       return (
-        <p role="alert" className="dashboard-error">
+        <p role="alert" className="alert alert-danger py-2 mb-0">
           {error.message}{' '}
           <button type="button" onClick={onRetry}>
             再読み込み
@@ -66,7 +66,7 @@ export function App() {
     <div className="dashboard">
       <PeriodForm value={range} onSubmit={submit} />
       {/* 読み上げソフトが変化に気づけるよう、枠は最初から置いておき、中身だけ入れ替える。 */}
-      <div role="status" className="dashboard-loading">
+      <div role="status" className="dashboard-loading text-muted">
         {state.status === 'loading' ? '読み込み中…' : ''}
       </div>
       {state.status === 'error' && <ErrorMessage error={state.error} onRetry={reload} />}

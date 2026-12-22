@@ -152,17 +152,11 @@ docker compose up -d --build
 Docker を使わずに動かす場合。必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）。売上ダッシュボード（TypeScript）の画面を使うときは、Node.js 22.12 以上も必要です。
 
 ```bash
-# 売上ダッシュボードの画面を作る（初回だけ。dotnet のビルドより前に行う）
-cd tools/sales-dashboard
-npm ci
-npm run build
-cd ../..
-
 dotnet tool restore
 dotnet run --project src/BusinessCore.Web
 ```
 
-- ダッシュボードの画面は、`dotnet` のビルドより前に作ります（基幹の静的ファイルの一覧がビルドのときに決まるため）。作っていないと、メニューの「ダッシュボード」は「読み込んでいます」の案内のまま変わりません。ほかの画面には影響しません。詳しくは [tools/sales-dashboard/README.md](tools/sales-dashboard/README.md) を見てください。
+- ダッシュボードの画面（TypeScript）は、Debug のビルドのときに自動で作られます（`BusinessCore.Web.csproj` の `BuildDashboard`。初回は `npm ci` も走るので少し時間がかかります）。Node.js がないと作られず、メニューの「ダッシュボード」は「読み込んでいます」の案内のまま変わりません（ほかの画面には影響しません）。Release のビルド（CI・Docker）は、それぞれの手順で作ります。詳しくは [tools/sales-dashboard/README.md](tools/sales-dashboard/README.md) を見てください。
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境の設定（`Demo:Enabled=true`）で使えます（既定は無効）。
 - 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。開発環境と Docker では、その前の2年分の履歴（月ごとの売上・入金・請求締め）も作るので、売上集計の「前年同期と比べる」を確かめられます（`Database:SeedDemoHistory`。起動が少し長くなります。月ごとの比べ方は、売上日の範囲を年初から今日までにして、1段目の軸を「売上月」にすると見やすいです）。**履歴は、取引がまだない DB にだけ作ります。** すでに起動したことのある DB には入らないので、履歴が欲しいときは DB を作り直してください（LocalDB なら `dotnet ef database drop --force --project src/BusinessCore.Infrastructure --startup-project src/BusinessCore.Web`、Docker なら `docker compose down -v`）。作成中（初回の起動で30秒ほど）にアプリを止めると、履歴が途中までしか入らないので、そのときも DB を作り直してください。
 - LocalDB がない場合は `docker compose up -d sqlserver` で SQL Server だけを起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。

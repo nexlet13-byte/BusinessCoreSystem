@@ -34,10 +34,11 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
 
   return (
     <form className="dashboard-period" onSubmit={submit} noValidate>
-      <label>
+      <label className="d-flex flex-column small gap-1">
         売上日（開始）
         <input
           type="date"
+          className="form-control"
           required
           aria-invalid={message !== ''}
           aria-describedby={message !== '' ? MESSAGE_ID : undefined}
@@ -47,10 +48,11 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
           }}
         />
       </label>
-      <label>
+      <label className="d-flex flex-column small gap-1">
         売上日（終了）
         <input
           type="date"
+          className="form-control"
           required
           aria-invalid={message !== ''}
           aria-describedby={message !== '' ? MESSAGE_ID : undefined}
@@ -60,9 +62,9 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
           }}
         />
       </label>
-      <button type="submit">表示</button>
+      <button type="submit" className="btn btn-outline-secondary">表示</button>
       {message !== '' && (
-        <p id={MESSAGE_ID} role="alert" className="dashboard-error">
+        <p id={MESSAGE_ID} role="alert" className="alert alert-danger py-2 mb-0">
           {message}
         </p>
       )}
