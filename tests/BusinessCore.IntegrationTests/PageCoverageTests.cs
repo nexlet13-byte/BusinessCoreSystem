@@ -105,6 +105,8 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
             "/ReceivableAging", "/ReceivableAging?month=2027-01&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&subtotals=true",
             "/ReceivableAging/Csv?month=2027-01", "/ReceivableAging/Pdf?month=2027-01&subtotals=true",
             "/ReceiptBalanceList", "/ReceiptBalanceList?searched=true&asOf=2027-01-31&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003&sort=Overdue&overdueOnly=true&subtotals=true",
+            "/ReceiptDetails", "/ReceiptDetails?from=2020-01-01&to=2030-12-31&sort=Category&behavior=BankTransfer&page=2&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003",
+            "/ReceiptDetails/Csv?from=2020-01-01&to=2030-12-31&sort=Customer", "/ReceiptDetails/Pdf?from=2020-01-01&to=2030-12-31&sort=Category",
             "/ReceiptBalanceList/Csv?asOf=2027-01-31", "/ReceiptBalanceList/Pdf?asOf=2027-01-31&subtotals=true",
             "/AllowanceProvisions", "/AllowanceProvisions/Create", "/AllowanceProvisions/Opening",
             "/SalesSummary", "/SalesSummary?from=2020-01-01&to=2030-12-31&first=Customer&second=Product&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003",

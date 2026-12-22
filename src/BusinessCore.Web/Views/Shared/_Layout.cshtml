@@ -92,7 +92,7 @@
                         <li class="nav-item"><a class="nav-link @Active("SalesDetails")" asp-controller="SalesDetails" asp-action="Index">売上明細一覧</a></li>
                         }
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("ReceiptBalanceList") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
+                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("ReceiptBalanceList") @Active("ReceiptDetails") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
                             <ul class="dropdown-menu">
                                 @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit))
                                 {
@@ -106,6 +106,7 @@
                                 @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Receipts" asp-action="Index">入金</a></li>
+                                    <li><a class="dropdown-item" asp-controller="ReceiptDetails" asp-action="Index">入金明細一覧</a></li>
                                 }
                                 @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.View))
                                 {
