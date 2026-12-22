@@ -119,7 +119,12 @@ public sealed class ReceiptDetailListRenderer : IReceiptDetailListRenderer
     private static void Totals(TableDescriptor table, string label, ReceiptDetailTotals totals, Func<IContainer, IContainer> style)
     {
         table.Cell().ColumnSpan(LabelColumns).Element(style).Text(label).Bold();
-        table.Cell().Element(style).AlignRight().Text($"{totals.Amount:N0}").Bold();
+        var amount = table.Cell().Element(style).AlignRight().Text($"{totals.Amount:N0}").Bold();
+        if (totals.Amount < 0)
+        {
+            amount.FontColor(Colors.Red.Medium);
+        }
+
         table.Cell().ColumnSpan(3).Element(style).Text(string.Empty);
     }
 }

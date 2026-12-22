@@ -11,7 +11,7 @@ public enum ReceiptDetailSort
     /// <summary>請求先別（請求先ごとに小計）。</summary>
     Customer = 2,
 
-    /// <summary>区分別（振込・手数料・相殺などの区分ごとに小計）。</summary>
+    /// <summary>区分別（振込・手数料・相殺などの区分の扱いごとに小計。区分マスタのコードの順）。</summary>
     Category = 3,
 }
 
@@ -22,14 +22,17 @@ public enum ReceiptDetailSort
 /// <param name="LineNo">行番号。</param>
 /// <param name="CustomerCode">請求先コード。</param>
 /// <param name="CustomerName">請求先名（今のマスタの名称）。</param>
+/// <param name="StaffCode">請求先の営業担当者の社員コード（今のマスタ。担当者なしは空）。</param>
+/// <param name="StaffName">請求先の営業担当者の氏名（担当者なしは空）。</param>
 /// <param name="Behavior">区分の扱い（区分別の小計と絞り込みに使う）。</param>
 /// <param name="Category">区分の名称（登録した時点）。</param>
-/// <param name="Amount">金額（取消の赤伝はマイナス）。</param>
-/// <param name="BankAccount">振込先の自社の銀行口座（振込以外は空）。</param>
+/// <param name="Amount">金額（取消の赤伝、現金売りの払戻し、入金差額などはマイナスになる）。</param>
+/// <param name="BankAccount">振込先の自社の銀行口座（入金画面と同じ表示。振込以外は空）。</param>
 /// <param name="InvoiceNumber">この入金を載せた請求書の番号（まだ載せていなければ空）。</param>
-/// <param name="Note">備考（明細の備考、入金の備考、赤伝・取消済・現金売り）。</param>
+/// <param name="Note">備考（赤伝・取消済の印、明細の備考、入金の備考。現金売りの入金は、入金の備考に「現金売り 売上伝票 …」が入っている）。</param>
 public sealed record ReceiptDetailLine(
-    int ReceiptId, DateOnly Date, string ReceiptNumber, int LineNo, string CustomerCode, string CustomerName, LineBehavior Behavior,
+    int ReceiptId, DateOnly Date, string ReceiptNumber, int LineNo, string CustomerCode, string CustomerName, string StaffCode, string StaffName,
+    LineBehavior Behavior,
     string Category, decimal Amount, string BankAccount, string InvoiceNumber, string Note)
 {
     /// <summary>請求先（「コード 名称」）。</summary>
@@ -43,7 +46,7 @@ public sealed record ReceiptDetailTotals(int Count, decimal Amount);
 
 /// <summary>入金明細一覧の1行分（明細の行、または小計の行）。</summary>
 /// <param name="Line">明細。小計の行は null。</param>
-/// <param name="Label">小計の見出し（「C0001 名称　小計」）。明細の行は空。</param>
+/// <param name="Label">小計の見出し（請求先別は「C0001 名称　小計」、区分別は「振込　小計」）。明細の行は空。</param>
 /// <param name="Totals">小計。明細の行は null。</param>
 public sealed record ReceiptDetailEntry(ReceiptDetailLine? Line, string Label, ReceiptDetailTotals? Totals)
 {

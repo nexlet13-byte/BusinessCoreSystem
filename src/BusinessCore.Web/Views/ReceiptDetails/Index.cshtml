@@ -112,7 +112,7 @@
                     {
                         <tr class="fw-semibold table-light">
                             <td colspan="5">@entry.Label　@entry.Totals!.Count.ToString("N0")件</td>
-                            <td class="text-end">@entry.Totals.Amount.ToString("N0")</td>
+                            <td class="text-end @(entry.Totals.Amount < 0 ? "text-danger" : null)">@entry.Totals.Amount.ToString("N0")</td>
                             <td colspan="3"></td>
                         </tr>
                     }
@@ -127,7 +127,7 @@
                 <tfoot class="table-light">
                     <tr class="fw-bold">
                         <td colspan="5">合計　@Model.Total.Count.ToString("N0")件</td>
-                        <td class="text-end">@Model.Total.Amount.ToString("N0")</td>
+                        <td class="text-end @(Model.Total.Amount < 0 ? "text-danger" : null)">@Model.Total.Amount.ToString("N0")</td>
                         <td colspan="3"></td>
                     </tr>
                 </tfoot>

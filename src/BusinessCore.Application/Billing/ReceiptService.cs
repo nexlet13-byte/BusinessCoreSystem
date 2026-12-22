@@ -436,7 +436,7 @@ public sealed class ReceiptService(
     /// <param name="depositType">預金の種別。</param>
     /// <param name="accountNumber">口座番号。</param>
     /// <returns>表示名。</returns>
-    private static string BankAccountLabel(string code, string bankName, string branchName, DepositType depositType, string accountNumber)
+    internal static string BankAccountLabel(string code, string bankName, string branchName, DepositType depositType, string accountNumber)
         => $"{code} {bankName} {branchName} {(depositType == DepositType.Current ? "当座" : "普通")} {accountNumber}";
 
     /// <summary>口座の表示名を、口座の Id ごとに返す（無効な口座も含む）。</summary>

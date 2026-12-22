@@ -39,6 +39,23 @@ public class ReceiptDetailListTests(BusinessCoreWebFactory factory) : Integratio
         }));
     }
 
+    /// <summary>1枚に振込と手数料の2明細がある入金を登録する。</summary>
+    private async Task<int> TwoLineReceiptAsync(int customerId, DateOnly date, decimal transfer, decimal fee)
+    {
+        var categories = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt).ToDictionaryAsync(c => c.Code, c => c.Id));
+        var bankAccountId = await BankAccountIdAsync();
+        return await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
+        {
+            CustomerId = customerId,
+            ReceiptDate = date,
+            Lines =
+            [
+                new() { LineCategoryId = categories["01"], Amount = transfer, BankAccountId = bankAccountId },
+                new() { LineCategoryId = categories["07"], Amount = fee },
+            ],
+        }));
+    }
+
     private async Task ReverseReceiptAsync(int receiptId, DateOnly date)
     {
         var rowVersion = await DbAsync(db => db.Receipts.Where(r => r.Id == receiptId).Select(r => r.RowVersion).SingleAsync());
@@ -109,8 +126,8 @@ public class ReceiptDetailListTests(BusinessCoreWebFactory factory) : Integratio
 
         var grouped = await BuildAsync(new(2082, 3, 1), new(2082, 3, 31), "T-RD21", "T-RD21", ReceiptDetailSort.Category);
         var subtotals = grouped.Entries.Where(e => e.IsSubtotal).ToList();
-        Assert.Equal(["現金　小計", "振込　小計"], subtotals.Select(s => s.Label));
-        Assert.Equal([300m, 1_200m], subtotals.Select(s => s.Totals!.Amount));
+        Assert.Equal(["振込　小計", "現金　小計"], subtotals.Select(s => s.Label));
+        Assert.Equal([1_200m, 300m], subtotals.Select(s => s.Totals!.Amount));
         Assert.Equal(1_500m, grouped.Total.Amount);
 
         await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(2082, 3, 1), new(2082, 3, 31), "T-RD21", "T-RD21", behavior: LineBehavior.Normal));
@@ -177,6 +194,90 @@ public class ReceiptDetailListTests(BusinessCoreWebFactory factory) : Integratio
     }
 
     [Fact]
+    public async Task 複数の明細がある入金は行番号の順に出て口座は振込の行だけに出る()
+    {
+        var customer = await CustomerAsync("T-RD81");
+        await TwoLineReceiptAsync(customer, new(2089, 3, 5), 1_000, 50);
+
+        var lines = Lines(await BuildAsync(new(2089, 3, 1), new(2089, 3, 31), "T-RD81", "T-RD81")).ToList();
+        Assert.Equal([1, 2], lines.Select(l => l.LineNo));
+        Assert.Equal(["振込", "手数料"], lines.Select(l => l.Category));
+        Assert.NotEqual(string.Empty, lines[0].BankAccount);
+        Assert.Equal(string.Empty, lines[1].BankAccount);
+
+        // 区分で絞ると、その区分の明細だけが出る。
+        var fee = await BuildAsync(new(2089, 3, 1), new(2089, 3, 31), "T-RD81", "T-RD81", behavior: LineBehavior.BankFee);
+        Assert.Equal(50m, Assert.Single(Lines(fee)).Amount);
+
+        // 区分別の並びは、区分マスタのコードの順（01 振込、07 手数料）。
+        var grouped = await BuildAsync(new(2089, 3, 1), new(2089, 3, 31), "T-RD81", "T-RD81", ReceiptDetailSort.Category);
+        Assert.Equal(["振込　小計", "手数料　小計"], grouped.Entries.Where(e => e.IsSubtotal).Select(e => e.Label));
+    }
+
+    [Fact]
+    public async Task 現金売りの入金は備考に現金売りが重ならずに出る()
+    {
+        var customer = new Customer { Code = "T-RD91", Name = "入金明細の現金の会社", ClosingDayValues = [20], SettlementType = SettlementType.Cash };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        var categoryId = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customer.Id,
+            SalesDate = new(2090, 3, 5),
+            Lines = [new() { LineCategoryId = categoryId, ProductId = productId, Quantity = 1, UnitPrice = 1_000 }],
+        }));
+
+        var line = Assert.Single(Lines(await BuildAsync(new(2090, 3, 1), new(2090, 3, 31), "T-RD91", "T-RD91")));
+
+        Assert.Equal(1_100m, line.Amount);
+        Assert.StartsWith("現金売り 売上伝票 SL", line.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("現金売り 現金売り", line.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 取消が期間の外なら取り消された元の入金だけが取消済で出る()
+    {
+        var customer = await CustomerAsync("T-RD92");
+        var original = await ReceiptAsync(customer, new(2091, 3, 5), 700);
+        await ReverseReceiptAsync(original, new(2091, 4, 3));
+
+        var lines = Lines(await BuildAsync(new(2091, 3, 1), new(2091, 3, 31), "T-RD92", "T-RD92")).ToList();
+
+        var line = Assert.Single(lines);
+        Assert.Equal(700m, line.Amount);
+        Assert.Contains("取消済", line.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 赤伝だけを出すと小計と合計がマイナスになりCSVは備考の式を無効にする()
+    {
+        var customer = await CustomerAsync("T-RD93");
+        var original = await ReceiptAsync(customer, new(2092, 3, 5), 700);
+        await ReceiptAsync(customer, new(2092, 3, 6), 100, note: "=1+1");
+        await ReverseReceiptAsync(original, new(2092, 4, 3));
+
+        var model = await BuildAsync(new(2092, 4, 1), new(2092, 4, 30), "T-RD93", "T-RD93", ReceiptDetailSort.Customer);
+        Assert.Equal(-700m, model.Total.Amount);
+        Assert.Equal(-700m, Assert.Single(model.Entries, e => e.IsSubtotal).Totals!.Amount);
+
+        var csv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<ReceiptDetailListService>()
+            .CreateCsvAsync(new(new(2092, 3, 1), new(2092, 3, 31), ReceiptDetailSort.Date, null, "T-RD93", "T-RD93"))));
+        Assert.Contains("'=1+1", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 区分に入金でない値や定義のない値を指定すると業務エラーにする()
+    {
+        await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(2093, 3, 1), new(2093, 3, 31), "T-RD01", "T-RD01", behavior: (LineBehavior)999));
+    }
+
+    [Fact]
     public async Task 開始が終了より後なら業務エラーにする()
     {
         var ex = await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(2086, 3, 31), new(2086, 3, 1), "T-RD01", "T-RD01"));
@@ -202,7 +303,7 @@ public class ReceiptDetailListTests(BusinessCoreWebFactory factory) : Integratio
         Assert.Equal(2, rows.Length);
         Assert.StartsWith("入金日,入金番号,", rows[0], StringComparison.Ordinal);
         Assert.StartsWith("2087/03/05,", rows[1], StringComparison.Ordinal);
-        Assert.Contains(",T-RD61,入金明細の会社T-RD61,振込,1234,", rows[1], StringComparison.Ordinal);
+        Assert.Contains(",T-RD61,入金明細の会社T-RD61,,,振込,1234,", rows[1], StringComparison.Ordinal);
         Assert.EndsWith(",メモ", rows[1], StringComparison.Ordinal);
 
         var pdf = await client.GetByteArrayAsync(new Uri($"/ReceiptDetails/Pdf?{Query}", UriKind.Relative));
