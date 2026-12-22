@@ -16,9 +16,6 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
 
         builder.HasIndex(o => o.OrderNumber).IsUnique();
         builder.HasIndex(o => o.OrderDate);
-
-        // 受注残のある受注（受注・一部出荷）だけを、受注日の順に探す問い合わせ用（受注残一覧）。
-        builder.HasIndex(o => new { o.Status, o.OrderDate });
         builder.Property(o => o.OrderNumber).HasMaxLength(10).IsRequired().HasComment("受注番号");
         builder.Property(o => o.Note).HasMaxLength(200);
         builder.Property(o => o.StaffEmployeeId).HasComment("担当者");

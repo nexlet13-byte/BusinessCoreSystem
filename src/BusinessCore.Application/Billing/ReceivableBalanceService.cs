@@ -46,7 +46,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         await AddUnbilledAsync(end, Add, ct);
 
         // 条件に合う請求先を読み、金額のあるものだけを残す（Id の一覧を IN 句で渡さない）。
-        var customers = await targets.Filter(db.Customers.AsNoTracking()).ToListAsync(ct);
+        var customers = await ReportTargets.Slim(targets.Filter(db.Customers)).ToListAsync(ct);
         var rows = customers
             .Where(c => amounts.TryGetValue(c.Id, out var a) && !a.IsEmpty)
             .OrderBy(c => c.Code, StringComparer.Ordinal)

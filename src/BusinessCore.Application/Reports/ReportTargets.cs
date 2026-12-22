@@ -151,8 +151,20 @@ internal sealed class ReportTargets
     }
 
     /// <summary>
+    /// 一覧に出す列（Id・コード・名称・担当者）だけを読む得意先の問い合わせにする。得意先マスタの全列を読まないために使う。
+    /// </summary>
+    /// <param name="customers">得意先の問い合わせ。</param>
+    /// <returns>列を絞った得意先の問い合わせ。追跡しない。</returns>
+    public static IQueryable<Customer> Slim(IQueryable<Customer> customers)
+    {
+        ArgumentNullException.ThrowIfNull(customers);
+        return customers.AsNoTracking().Select(c => new Customer { Id = c.Id, Code = c.Code, Name = c.Name, StaffEmployeeId = c.StaffEmployeeId });
+    }
+
+    /// <summary>
     /// 絞り込みの問い合わせ。条件の指定がなければ null（絞り込まない）。伝票や入金の問い合わせに
     /// <c>scope.Any(c =&gt; c.Id == x.CustomerId)</c> と書いて、Id の一覧（IN 句）でなく EXISTS で絞り込むのに使う。
+    /// 条件を問い合わせの中の EXISTS にするため、<c>IQueryable</c> のまま（<c>AsEnumerable</c> や <c>ToList</c> を挟まずに）、同じ DbContext の得意先を渡す。
     /// </summary>
     /// <param name="customers">得意先の問い合わせ。</param>
     /// <returns>絞り込んだ問い合わせ。指定がなければ null。</returns>

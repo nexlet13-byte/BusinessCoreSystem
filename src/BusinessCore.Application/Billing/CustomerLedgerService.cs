@@ -38,7 +38,7 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
         var targets = await LoadTargetsAsync(query, ct);
         var (rows, carried) = await LoadRowsAsync(query, targets.Scope(db.Customers), ct);
         var ids = rows.Keys.Union(carried.Where(c => c.Value != 0).Select(c => c.Key)).ToHashSet();
-        var customers = await targets.Filter(db.Customers.AsNoTracking()).ToListAsync(ct);
+        var customers = await ReportTargets.Slim(targets.Filter(db.Customers)).ToListAsync(ct);
         var sheets = customers
             .Where(c => ids.Contains(c.Id))
             .OrderBy(c => c.Code, StringComparer.Ordinal)
@@ -61,7 +61,7 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
         // 行のある会社（と、前期繰越のある会社）を、明細を読まずに求める。
         var owners = await OwnersAsync(query, scope, ct);
-        var customers = await targets.Filter(db.Customers.AsNoTracking()).ToListAsync(ct);
+        var customers = await ReportTargets.Slim(targets.Filter(db.Customers)).ToListAsync(ct);
         var choices = customers.Where(c => owners.Contains(c.Id)).OrderBy(c => c.Code, StringComparer.Ordinal).ToList();
         var shown = choices.FirstOrDefault(c => c.Code == showCode) ?? choices.FirstOrDefault();
 

@@ -190,9 +190,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
+                    b.HasIndex("AccountId");
 
-                    b.HasIndex("AccountId", "CustomerId");
+                    b.HasIndex("CustomerId");
 
                     b.HasIndex("JournalEntryId", "LineNo")
                         .IsUnique();
@@ -2038,8 +2038,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("StaffEmployeeId");
-
-                    b.HasIndex("Status", "OrderDate");
 
                     b.ToTable("SalesOrders", null, t =>
                         {

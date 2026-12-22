@@ -149,9 +149,6 @@ internal sealed class JournalLineConfiguration : IEntityTypeConfiguration<Journa
             t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
         });
         builder.HasIndex(l => new { l.JournalEntryId, l.LineNo }).IsUnique();
-
-        // 売掛金（勘定科目）の得意先ごとの残高を求める問い合わせ用（残高一覧・年齢表・元帳の前期繰越）。
-        builder.HasIndex(l => new { l.AccountId, l.CustomerId });
         builder.Property(l => l.Debit).HasPrecision(18, 0).HasComment("借方金額（赤仕訳はマイナス）");
         builder.Property(l => l.Credit).HasPrecision(18, 0).HasComment("貸方金額（赤仕訳はマイナス）");
         builder.Property(l => l.CustomerId).HasComment("補助（得意先）");

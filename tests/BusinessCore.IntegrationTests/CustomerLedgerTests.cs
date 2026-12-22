@@ -68,6 +68,32 @@ public class CustomerLedgerTests(BusinessCoreWebFactory factory) : IntegrationTe
             .BuildAsync(new ReceivableBalanceQuery(month, CustomerCodeFrom: code, CustomerCodeTo: code))).Total.Balance);
 
     [Fact]
+    public async Task 元帳は得意先マスタの担当者で絞り込める()
+    {
+        var staff = new Employee { Code = "T-CLS", Name = "元帳の担当" };
+        await DbAsync(async db =>
+        {
+            db.Add(staff);
+            return await db.SaveChangesAsync();
+        });
+        var mine = new Customer { Code = "T-CLS1", Name = "元帳の担当の会社", ClosingDayValues = [20], StaffEmployeeId = staff.Id };
+        await DbAsync(async db =>
+        {
+            db.Add(mine);
+            return await db.SaveChangesAsync();
+        });
+        var other = await CustomerAsync("T-CLS2");
+        await SaleAsync(mine.Id, new(2027, 1, 10), 1_000);
+        await SaleAsync(other, new(2027, 1, 11), 2_000);
+
+        var model = await BuildAsync(new CustomerLedgerQuery(From, To, StaffCode: "T-CLS"));
+
+        var sheet = Assert.Single(model.Sheets);
+        Assert.Equal("T-CLS1", sheet.CustomerCode);
+        Assert.Equal("T-CLS", sheet.StaffCode);
+    }
+
+    [Fact]
     public async Task 繰越と売上と消費税と入金と締めを並べ残高は残高一覧表と一致する()
     {
         var customerId = await CustomerAsync("T-CL01");

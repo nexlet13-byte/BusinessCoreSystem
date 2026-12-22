@@ -38,7 +38,7 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
 
         var amounts = await AgeAsync(month, end, ct);
         // 条件に合う請求先を読み、金額のあるものだけを残す（Id の一覧を IN 句で渡さない）。
-        var customers = await targets.Filter(db.Customers.AsNoTracking()).ToListAsync(ct);
+        var customers = await ReportTargets.Slim(targets.Filter(db.Customers)).ToListAsync(ct);
         var rows = customers
             .Where(c => amounts.TryGetValue(c.Id, out var a) && !a.IsEmpty)
             .OrderBy(c => c.Code, StringComparer.Ordinal)
@@ -143,26 +143,18 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
     /// <returns>赤伝の行。</returns>
     private async Task<List<ReversalLine>> ReversalLinesAsync(int receivableId, DateOnly end, CancellationToken ct)
     {
-        var originals = await (
+        // 赤伝・元の伝票・仕訳を1つの問い合わせで結合する（赤伝の仕訳 Id の一覧を作って IN 句で渡さない）。
+        var lines = await (
             from red in db.SalesSlips
             where red.ReversalOfId != null && red.JournalEntryId != null
             join original in db.SalesSlips on red.ReversalOfId equals original.Id
             where original.SalesDate != null
-            select new { EntryId = red.JournalEntryId!.Value, OriginalDate = original.SalesDate!.Value }).ToListAsync(ct);
-        if (originals.Count == 0)
-        {
-            return [];
-        }
-
-        var originalDates = originals.ToDictionary(o => o.EntryId, o => o.OriginalDate);
-        var entryIds = originalDates.Keys.ToList();
-        var lines = await (
-            from entry in db.JournalEntries
-            where entryIds.Contains(entry.Id) && entry.EntryDate <= end
+            join entry in db.JournalEntries on red.JournalEntryId equals entry.Id
+            where entry.EntryDate <= end
             from line in entry.Lines
             where line.AccountId == receivableId && line.CustomerId != null
-            select new { entry.Id, entry.EntryDate, CustomerId = line.CustomerId!.Value, line.Debit }).ToListAsync(ct);
-        return lines.Select(l => new ReversalLine(l.CustomerId, l.EntryDate, originalDates[l.Id], l.Debit)).ToList();
+            select new { entry.EntryDate, CustomerId = line.CustomerId!.Value, OriginalDate = original.SalesDate!.Value, line.Debit }).ToListAsync(ct);
+        return lines.Select(l => new ReversalLine(l.CustomerId, l.EntryDate, l.OriginalDate, l.Debit)).ToList();
     }
 
     /// <summary>売上の赤伝の、売掛金の行。</summary>
