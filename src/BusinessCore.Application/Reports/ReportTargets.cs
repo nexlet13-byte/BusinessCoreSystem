@@ -138,6 +138,42 @@ internal sealed class ReportTargets
                 ?? throw new DomainException($"商品コード「{code}」の商品がありません。");
     }
 
+    /// <summary>
+    /// 得意先の問い合わせを、条件（担当者と得意先コードの範囲）で絞り込む。Id の一覧を作って IN 句で渡さずに、
+    /// 問い合わせの中の EXISTS や結合に使えるよう、条件のまま返す。担当者は今の得意先マスタの値で絞る。
+    /// </summary>
+    /// <param name="customers">得意先の問い合わせ。</param>
+    /// <returns>絞り込んだ問い合わせ。</returns>
+    public IQueryable<Customer> Filter(IQueryable<Customer> customers)
+    {
+        ArgumentNullException.ThrowIfNull(customers);
+        var from = _from;
+        var to = _to;
+        var query = customers;
+        if (from is not null)
+        {
+            query = query.Where(c => string.Compare(c.Code, from) >= 0);
+        }
+
+        if (to is not null)
+        {
+            query = query.Where(c => string.Compare(c.Code, to) <= 0);
+        }
+
+        if (_staff is { } staff)
+        {
+            var staffId = staff.Id;
+            query = query.Where(c => c.StaffEmployeeId == staffId);
+        }
+
+        return query;
+    }
+
+    /// <summary>社員の Id から社員を返す。</summary>
+    /// <param name="id">社員の Id。</param>
+    /// <returns>社員。担当者なしは null。</returns>
+    public Employee? StaffById(int? id) => id is { } key ? _employees.GetValueOrDefault(key) : null;
+
     /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
     /// <param name="customer">請求先。</param>
     /// <returns>合えば true。</returns>

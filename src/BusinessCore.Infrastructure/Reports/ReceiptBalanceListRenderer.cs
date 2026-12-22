@@ -79,13 +79,17 @@ public sealed class ReceiptBalanceListRenderer : IReceiptBalanceListRenderer
                 foreach (var row in group.Rows)
                 {
                     table.Cell().Element(ReportParts.BodyCell).Text($"{row.CustomerCode} {row.CustomerName}");
-                    table.Cell().Element(ReportParts.BodyCell).Text(row.InvoiceNumber);
+                    table.Cell().Element(ReportParts.BodyCell).Text(row.IsOpening ? "開始残高" : row.InvoiceNumber);
                     table.Cell().Element(ReportParts.BodyCell).Text($"{row.ClosingDate:yyyy/MM/dd}");
-                    table.Cell().Element(ReportParts.BodyCell).Text($"{row.DueDate:yyyy/MM/dd}");
+                    table.Cell().Element(ReportParts.BodyCell).Text(row.DueDate is { } due ? $"{due:yyyy/MM/dd}" : string.Empty);
                     table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{row.Billed:N0}");
                     table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{row.Received:N0}");
                     table.Cell().Element(ReportParts.BodyCell).AlignRight().Text($"{row.Remaining:N0}");
-                    table.Cell().Element(ReportParts.BodyCell).AlignRight().Text(row.OverdueDays > 0 ? $"{row.OverdueDays}日" : string.Empty);
+                    var overdue = table.Cell().Element(ReportParts.BodyCell).AlignRight().Text(row.OverdueDays > 0 ? $"{row.OverdueDays}日" : string.Empty);
+                    if (row.OverdueDays > 0)
+                    {
+                        overdue.FontColor(Colors.Red.Medium);
+                    }
                 }
 
                 if (group.Label is not null)

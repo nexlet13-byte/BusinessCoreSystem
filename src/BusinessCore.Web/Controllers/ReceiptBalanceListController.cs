@@ -87,6 +87,7 @@ public sealed class ReceiptBalanceListController(
                 : throw new DomainException("基準日を指定してください。");
         return new ReceiptBalanceQuery(
             asOf, input.StaffCode, input.CustomerCodeFrom, input.CustomerCodeTo, input.Sort ?? ReceiptBalanceSort.Customer,
-            input.OutstandingOnly, input.OverdueOnly, input.Subtotals);
+            // 条件を指定せずに開いた（searched がない）ときは、画面と同じく、入金残があるものだけにする。
+            input.Searched ? input.OutstandingOnly : true, input.OverdueOnly, input.Subtotals);
     }
 }

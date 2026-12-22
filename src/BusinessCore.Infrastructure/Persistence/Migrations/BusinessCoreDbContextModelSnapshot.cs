@@ -531,6 +531,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[Status] = 1 AND [IsPerTransaction] = 0");
 
+                    b.HasIndex("CustomerId", "Status", "ClosingDate", "InvoiceNumber");
+
                     b.ToTable("Invoices", null, t =>
                         {
                             t.HasComment("請求書");

@@ -10,23 +10,26 @@ public enum ReceiptBalanceSort
     Overdue = 2,
 }
 
-/// <summary>入金残一覧の1行（請求先の、いちばん新しい請求書）。</summary>
+/// <summary>入金残一覧の1行（請求先の、いちばん新しい請求書。まだ締めていなければ開始残高）。</summary>
 /// <param name="CustomerCode">請求先コード。</param>
 /// <param name="CustomerName">請求先名。</param>
 /// <param name="StaffCode">営業担当者の社員コード。担当者なしは null。</param>
 /// <param name="StaffName">営業担当者の氏名。担当者なしは null。</param>
-/// <param name="InvoiceNumber">請求書番号。</param>
-/// <param name="ClosingDate">締日。</param>
-/// <param name="DueDate">入金予定日。</param>
-/// <param name="Billed">今回請求額。</param>
-/// <param name="Received">請求後の入金額（締日の翌日から基準日までの入金。取消は引く）。</param>
-/// <param name="OverdueDays">期日を過ぎた日数（入金残がプラスで、基準日が入金予定日より後のとき。それ以外は0）。</param>
+/// <param name="InvoiceNumber">請求書番号。開始残高の行は空。</param>
+/// <param name="ClosingDate">締日（開始残高の行は、開始残高の基準日）。</param>
+/// <param name="DueDate">入金予定日。開始残高の行は null（予定日を持たない）。</param>
+/// <param name="Billed">今回請求額（開始残高の行は、請求残高）。</param>
+/// <param name="Received">請求後の入金額（請求書に載せていない入金と、基準日より後に締めた請求書に載った入金。取消は引く）。</param>
+/// <param name="OverdueDays">期日を過ぎた日数（0は期日前、または入金残がない）。繰越分が残っていれば、前回の請求書の入金予定日から数える。</param>
 public sealed record ReceiptBalanceRow(
     string CustomerCode, string CustomerName, string? StaffCode, string? StaffName, string InvoiceNumber,
-    DateOnly ClosingDate, DateOnly DueDate, decimal Billed, decimal Received, int OverdueDays)
+    DateOnly ClosingDate, DateOnly? DueDate, decimal Billed, decimal Received, int OverdueDays)
 {
     /// <summary>入金残（今回請求額 − 請求後の入金額）。マイナスは入金が多い（過入金）。</summary>
     public decimal Remaining => Billed - Received;
+
+    /// <summary>開始残高の行か（請求書がまだない）。</summary>
+    public bool IsOpening => InvoiceNumber.Length == 0;
 }
 
 /// <summary>入金残一覧の金額の合計（小計・合計）。</summary>

@@ -6,6 +6,7 @@
     var targets = (ReportTargetFields)ViewBag.Targets;
     var condition = new Dictionary<string, string?>
     {
+        ["searched"] = "true",
         ["asOf"] = input.AsOf,
         ["staffCode"] = targets.Staff.Value,
         ["customerCodeFrom"] = targets.CustomerFrom.Value,
@@ -18,7 +19,7 @@
 }
 
 <h1 class="h3 mb-1">入金残一覧</h1>
-<p class="text-muted small mb-3">請求先ごとに、基準日までに締めた<strong>いちばん新しい請求書</strong>の入金残を並べます（古い請求書の残りは、次の請求書に繰り越されるため）。入金残は、今回請求額から、締日の翌日から基準日までの入金（取消は引く）を引いた額です。請求していない売上は含みません。売掛金の残高は、売掛金残高一覧表を見てください。担当者は、今の得意先マスタの設定です。</p>
+<p class="text-muted small mb-3">請求先ごとに、基準日までに締めた<strong>いちばん新しい請求書</strong>の入金残を並べます（古い請求書の残りは、次の請求書に繰り越されるため）。入金残は、今回請求額から、請求後の入金（請求書にまだ載せていない入金と、基準日より後に締めた請求書に載った入金。取消は引く）を引いた額です。まだ請求書がない請求先は、開始残高を請求額として出します（入金予定日はありません）。期日を過ぎた日数は、前回までの繰越分が入金されずに残っていれば、前回の請求書の入金予定日から数えます。請求していない売上は含みません。売掛金の残高は、売掛金残高一覧表を見てください。担当者は、今の得意先マスタの設定です。</p>
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -93,9 +94,9 @@
                     {
                         <tr>
                             <td><span class="font-monospace">@row.CustomerCode</span> @row.CustomerName</td>
-                            <td class="font-monospace">@row.InvoiceNumber</td>
+                            <td class="font-monospace">@(row.IsOpening ? "開始残高" : row.InvoiceNumber)</td>
                             <td>@row.ClosingDate.ToString("yyyy/MM/dd")</td>
-                            <td>@row.DueDate.ToString("yyyy/MM/dd")</td>
+                            <td>@(row.DueDate?.ToString("yyyy/MM/dd"))</td>
                             <td class="text-end">@row.Billed.ToString("N0")</td>
                             <td class="text-end">@row.Received.ToString("N0")</td>
                             <td class="text-end fw-semibold @(row.Remaining < 0 ? "text-danger" : "")">@row.Remaining.ToString("N0")</td>
