@@ -124,6 +124,34 @@ public sealed class SalesSummaryInput
     public bool Compare { get; set; }
 }
 
+/// <summary>入金集計の画面の条件。</summary>
+public sealed class ReceiptSummaryInput
+{
+    /// <summary>入金日の開始（yyyy-MM-dd）。</summary>
+    public string? From { get; set; }
+
+    /// <summary>入金日の終了（yyyy-MM-dd）。</summary>
+    public string? To { get; set; }
+
+    /// <summary>1段目の軸。指定がなければ入金日。</summary>
+    public ReceiptSummaryAxis? First { get; set; }
+
+    /// <summary>2段目の軸。指定なしは null。</summary>
+    public ReceiptSummaryAxis? Second { get; set; }
+
+    /// <summary>営業担当者の社員コード（得意先マスタの今の担当者）。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>請求先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>請求先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
+
+    /// <summary>前年同期（入金日の範囲を1年前にずらした期間）の入金と比べるか。</summary>
+    public bool Compare { get; set; }
+}
+
 /// <summary>売上明細一覧の画面の条件。</summary>
 public sealed class SalesDetailListInput
 {
