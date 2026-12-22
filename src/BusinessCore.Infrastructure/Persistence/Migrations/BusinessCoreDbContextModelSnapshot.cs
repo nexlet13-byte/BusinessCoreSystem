@@ -190,9 +190,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccountId");
-
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("AccountId", "CustomerId");
 
                     b.HasIndex("JournalEntryId", "LineNo")
                         .IsUnique();
@@ -2039,6 +2039,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StaffEmployeeId");
 
+                    b.HasIndex("Status", "OrderDate");
+
                     b.ToTable("SalesOrders", null, t =>
                         {
                             t.HasComment("受注");
@@ -2332,8 +2334,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CorrectionOfId");
 
-                    b.HasIndex("CustomerId");
-
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("InvoiceId");
@@ -2358,6 +2358,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("StaffEmployeeId");
 
                     b.HasIndex("BillingCustomerId", "InvoiceId");
+
+                    b.HasIndex("BillingCustomerId", "SalesDate");
+
+                    b.HasIndex("CustomerId", "SalesDate");
 
                     b.ToTable("SalesSlips", null, t =>
                         {

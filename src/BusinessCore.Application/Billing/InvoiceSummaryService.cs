@@ -40,12 +40,11 @@ public sealed class InvoiceSummaryService(IAppDbContext db, IInvoiceSummaryRende
         var targets = await ReportTargets.LoadAsync(db, query.StaffCode, query.CustomerCodeFrom, query.CustomerCodeTo, ct);
         var invoices = await (
             from i in db.Invoices.AsNoTracking()
-            join c in db.Customers.AsNoTracking() on i.CustomerId equals c.Id
+            join c in targets.Filter(db.Customers.AsNoTracking()) on i.CustomerId equals c.Id
             where i.Status == InvoiceStatus.Issued && i.ClosingDate >= query.From && i.ClosingDate <= query.To
             select new { Invoice = i, Customer = c }).ToListAsync(ct);
 
         var rows = invoices
-            .Where(x => targets.Matches(x.Customer))
             .OrderBy(x => x.Customer.Code, StringComparer.Ordinal)
             .ThenBy(x => x.Invoice.ClosingDate)
             .ThenBy(x => x.Invoice.InvoiceNumber, StringComparer.Ordinal)

@@ -36,11 +36,11 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     public async Task<CustomerLedgerModel> BuildAsync(CustomerLedgerQuery query, CancellationToken ct = default)
     {
         var targets = await LoadTargetsAsync(query, ct);
-        var (rows, carried) = await LoadRowsAsync(query, targets.CustomerIds?.ToList(), ct);
-        var ids = rows.Keys.Union(carried.Where(c => c.Value != 0).Select(c => c.Key)).ToList();
-        var customers = await db.Customers.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct);
+        var (rows, carried) = await LoadRowsAsync(query, targets.Scope(db.Customers), ct);
+        var ids = rows.Keys.Union(carried.Where(c => c.Value != 0).Select(c => c.Key)).ToHashSet();
+        var customers = await targets.Filter(db.Customers.AsNoTracking()).ToListAsync(ct);
         var sheets = customers
-            .Where(targets.Matches)
+            .Where(c => ids.Contains(c.Id))
             .OrderBy(c => c.Code, StringComparer.Ordinal)
             .Select(c => Sheet(query, c, targets.StaffOf(c), carried.GetValueOrDefault(c.Id), rows.GetValueOrDefault(c.Id) ?? []))
             .ToList();
@@ -57,18 +57,18 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     public async Task<CustomerLedgerScreen> BuildScreenAsync(CustomerLedgerQuery query, string? showCode, CancellationToken ct = default)
     {
         var targets = await LoadTargetsAsync(query, ct);
-        var filter = targets.CustomerIds?.ToList();
+        var scope = targets.Scope(db.Customers);
 
         // 行のある会社（と、前期繰越のある会社）を、明細を読まずに求める。
-        var owners = await OwnersAsync(query, filter, ct);
-        var customers = await db.Customers.AsNoTracking().Where(c => owners.Contains(c.Id)).ToListAsync(ct);
-        var choices = customers.Where(targets.Matches).OrderBy(c => c.Code, StringComparer.Ordinal).ToList();
+        var owners = await OwnersAsync(query, scope, ct);
+        var customers = await targets.Filter(db.Customers.AsNoTracking()).ToListAsync(ct);
+        var choices = customers.Where(c => owners.Contains(c.Id)).OrderBy(c => c.Code, StringComparer.Ordinal).ToList();
         var shown = choices.FirstOrDefault(c => c.Code == showCode) ?? choices.FirstOrDefault();
 
         CustomerLedgerSheet? sheet = null;
         if (shown is not null)
         {
-            var (rows, carried) = await LoadRowsAsync(query, [shown.Id], ct);
+            var (rows, carried) = await LoadRowsAsync(query, db.Customers.Where(c => c.Id == shown.Id), ct);
             sheet = Sheet(query, shown, targets.StaffOf(shown), carried.GetValueOrDefault(shown.Id), rows.GetValueOrDefault(shown.Id) ?? []);
         }
 
@@ -158,11 +158,11 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
     /// <summary>対象の会社（得意先の Id）ごとの、期間内の行と前期繰越を読む。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">読む会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">読む会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>会社ごとの行と、前期繰越（得意先ごとの場合は空）。</returns>
     private async Task<(Dictionary<int, List<CustomerLedgerRow>> Rows, Dictionary<int, decimal> Carried)> LoadRowsAsync(
-        CustomerLedgerQuery query, List<int>? ids, CancellationToken ct)
+        CustomerLedgerQuery query, IQueryable<Customer>? scope, CancellationToken ct)
     {
         var rows = new Dictionary<int, List<CustomerLedgerRow>>();
         void Add(int customerId, CustomerLedgerRow row)
@@ -175,14 +175,14 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
             list.Add(row);
         }
 
-        await AddSalesAsync(query, ids, Add, ct);
+        await AddSalesAsync(query, scope, Add, ct);
         var carried = new Dictionary<int, decimal>();
         if (query.ByBillingCustomer)
         {
-            carried = await CarriedAsync(query.From, ids, ct);
-            await AddReceiptsAsync(query, ids, Add, ct);
-            await AddOpeningsAsync(query, ids, Add, ct);
-            await AddClosingsAsync(query, ids, Add, ct);
+            carried = await CarriedAsync(query.From, scope, ct);
+            await AddReceiptsAsync(query, scope, Add, ct);
+            await AddOpeningsAsync(query, scope, Add, ct);
+            await AddClosingsAsync(query, scope, Add, ct);
         }
 
         return (rows, carried);
@@ -190,12 +190,12 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
     /// <summary>期間内の行（売上・入金・開始残高・締め）か、前期繰越のある会社の Id を、明細を読まずに求める。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>会社の Id。</returns>
-    private async Task<HashSet<int>> OwnersAsync(CustomerLedgerQuery query, List<int>? ids, CancellationToken ct)
+    private async Task<HashSet<int>> OwnersAsync(CustomerLedgerQuery query, IQueryable<Customer>? scope, CancellationToken ct)
     {
-        var slips = SlipsQuery(query, ids);
+        var slips = SlipsQuery(query, scope);
         var owners = (query.ByBillingCustomer
             ? await slips.Select(s => s.BillingCustomerId).Distinct().ToListAsync(ct)
             : await slips.Select(s => s.CustomerId).Distinct().ToListAsync(ct)).ToHashSet();
@@ -204,74 +204,74 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
             return owners;
         }
 
-        owners.UnionWith((await CarriedAsync(query.From, ids, ct)).Where(c => c.Value != 0).Select(c => c.Key));
-        owners.UnionWith(await ReceiptsQuery(query, ids).Select(r => r.CustomerId).Distinct().ToListAsync(ct));
-        owners.UnionWith(await OpeningsQuery(query, ids).Select(o => o.CustomerId).Distinct().ToListAsync(ct));
-        owners.UnionWith(await InvoicesQuery(query, ids).Select(i => i.CustomerId).Distinct().ToListAsync(ct));
+        owners.UnionWith((await CarriedAsync(query.From, scope, ct)).Where(c => c.Value != 0).Select(c => c.Key));
+        owners.UnionWith(await ReceiptsQuery(query, scope).Select(r => r.CustomerId).Distinct().ToListAsync(ct));
+        owners.UnionWith(await OpeningsQuery(query, scope).Select(o => o.CustomerId).Distinct().ToListAsync(ct));
+        owners.UnionWith(await InvoicesQuery(query, scope).Select(i => i.CustomerId).Distinct().ToListAsync(ct));
         return owners;
     }
 
     /// <summary>期間内に計上した伝票（赤伝と、赤伝で打ち消した伝票を含む）。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <returns>伝票の検索。</returns>
-    private IQueryable<SalesSlip> SlipsQuery(CustomerLedgerQuery query, List<int>? ids)
+    private IQueryable<SalesSlip> SlipsQuery(CustomerLedgerQuery query, IQueryable<Customer>? scope)
     {
         var slips = db.SalesSlips.AsNoTracking()
             .Where(s => s.SalesDate >= query.From && s.SalesDate <= query.To
                 && (s.Status == SalesSlipStatus.Posted || s.Status == SalesSlipStatus.Reversed));
-        if (ids is null)
+        if (scope is null)
         {
             return slips;
         }
 
-        return query.ByBillingCustomer ? slips.Where(s => ids.Contains(s.BillingCustomerId)) : slips.Where(s => ids.Contains(s.CustomerId));
+        return query.ByBillingCustomer ? slips.Where(s => scope.Any(c => c.Id == s.BillingCustomerId)) : slips.Where(s => scope.Any(c => c.Id == s.CustomerId));
     }
 
     /// <summary>期間内の入金。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <returns>入金の検索。</returns>
-    private IQueryable<Receipt> ReceiptsQuery(CustomerLedgerQuery query, List<int>? ids)
+    private IQueryable<Receipt> ReceiptsQuery(CustomerLedgerQuery query, IQueryable<Customer>? scope)
     {
         var receipts = db.Receipts.AsNoTracking().Where(r => r.ReceiptDate >= query.From && r.ReceiptDate <= query.To);
-        return ids is null ? receipts : receipts.Where(r => ids.Contains(r.CustomerId));
+        return scope is null ? receipts : receipts.Where(r => scope.Any(c => c.Id == r.CustomerId));
     }
 
     /// <summary>期間内の開始残高（取り消していないもの）。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <returns>開始残高の検索。</returns>
-    private IQueryable<OpeningBalance> OpeningsQuery(CustomerLedgerQuery query, List<int>? ids)
+    private IQueryable<OpeningBalance> OpeningsQuery(CustomerLedgerQuery query, IQueryable<Customer>? scope)
     {
         var openings = db.OpeningBalances.AsNoTracking()
             .Where(o => o.Status == OpeningBalanceStatus.Active && o.CutoverDate >= query.From && o.CutoverDate <= query.To
                 && o.MonthEndBalance != 0);
-        return ids is null ? openings : openings.Where(o => ids.Contains(o.CustomerId));
+        return scope is null ? openings : openings.Where(o => scope.Any(c => c.Id == o.CustomerId));
     }
 
     /// <summary>期間内の締日の請求書（取り消していないもの）。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <returns>請求書の検索。</returns>
-    private IQueryable<Invoice> InvoicesQuery(CustomerLedgerQuery query, List<int>? ids)
+    private IQueryable<Invoice> InvoicesQuery(CustomerLedgerQuery query, IQueryable<Customer>? scope)
     {
         var invoices = db.Invoices.AsNoTracking()
             .Where(i => i.Status == InvoiceStatus.Issued && i.ClosingDate >= query.From && i.ClosingDate <= query.To);
-        return ids is null ? invoices : invoices.Where(i => ids.Contains(i.CustomerId));
+        return scope is null ? invoices : invoices.Where(i => scope.Any(c => c.Id == i.CustomerId));
     }
 
     /// <summary>請求先ごとの、期間の開始日より前の売掛金を返す。</summary>
     /// <param name="from">期間の開始日。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>得意先の Id と残高。</returns>
-    private async Task<Dictionary<int, decimal>> CarriedAsync(DateOnly from, List<int>? ids, CancellationToken ct)
+    private async Task<Dictionary<int, decimal>> CarriedAsync(DateOnly from, IQueryable<Customer>? scope, CancellationToken ct)
     {
         var lines = ReceivableLedger.Lines(db).Where(l => l.EntryDate < @from);
-        if (ids is not null)
+        if (scope is not null)
         {
-            lines = lines.Where(l => ids.Contains(l.CustomerId));
+            lines = lines.Where(l => scope.Any(c => c.Id == l.CustomerId));
         }
 
         var totals = await lines
@@ -283,13 +283,13 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
     /// <summary>期間内に計上した伝票の、明細と消費税の行を足す。赤伝と、赤伝で打ち消した伝票も出す。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="add">行を足す処理。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    private async Task AddSalesAsync(CustomerLedgerQuery query, List<int>? ids, Action<int, CustomerLedgerRow> add, CancellationToken ct)
+    private async Task AddSalesAsync(CustomerLedgerQuery query, IQueryable<Customer>? scope, Action<int, CustomerLedgerRow> add, CancellationToken ct)
     {
-        var slips = await SlipsQuery(query, ids).Include(s => s.Lines).ToListAsync(ct);
+        var slips = await SlipsQuery(query, scope).Include(s => s.Lines).ToListAsync(ct);
         var customerIds = slips.Select(s => s.CustomerId).Distinct().ToList();
         var names = await db.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
@@ -331,13 +331,13 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
     /// <summary>期間内の入金の明細の行を足す。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="add">行を足す処理。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    private async Task AddReceiptsAsync(CustomerLedgerQuery query, List<int>? ids, Action<int, CustomerLedgerRow> add, CancellationToken ct)
+    private async Task AddReceiptsAsync(CustomerLedgerQuery query, IQueryable<Customer>? scope, Action<int, CustomerLedgerRow> add, CancellationToken ct)
     {
-        var receipts = await ReceiptsQuery(query, ids).Include(r => r.Lines).ToListAsync(ct);
+        var receipts = await ReceiptsQuery(query, scope).Include(r => r.Lines).ToListAsync(ct);
         foreach (var receipt in receipts)
         {
             var cancel = receipt.ReversalOfId is null ? "" : "の取消";
@@ -356,13 +356,13 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
     /// <summary>期間内の開始残高の行を足す。取り消した開始残高は、仕訳が打ち消し合うので出さない。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="add">行を足す処理。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    private async Task AddOpeningsAsync(CustomerLedgerQuery query, List<int>? ids, Action<int, CustomerLedgerRow> add, CancellationToken ct)
+    private async Task AddOpeningsAsync(CustomerLedgerQuery query, IQueryable<Customer>? scope, Action<int, CustomerLedgerRow> add, CancellationToken ct)
     {
-        var openings = await OpeningsQuery(query, ids).ToListAsync(ct);
+        var openings = await OpeningsQuery(query, scope).ToListAsync(ct);
         foreach (var opening in openings)
         {
             // Balance には、残高に足す金額を入れておく（並べた後に累計へ置き換える）。
@@ -375,13 +375,13 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
 
     /// <summary>期間内の締めの行と、締めで生じた消費税の調整の行を足す。取り消した請求書は出さない。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="ids">対象の会社の Id。null なら絞り込まない。</param>
+    /// <param name="scope">対象の会社の問い合わせ（問い合わせの中の EXISTS に使う）。null なら絞り込まない。</param>
     /// <param name="add">行を足す処理。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
-    private async Task AddClosingsAsync(CustomerLedgerQuery query, List<int>? ids, Action<int, CustomerLedgerRow> add, CancellationToken ct)
+    private async Task AddClosingsAsync(CustomerLedgerQuery query, IQueryable<Customer>? scope, Action<int, CustomerLedgerRow> add, CancellationToken ct)
     {
-        var invoices = await InvoicesQuery(query, ids).ToListAsync(ct);
+        var invoices = await InvoicesQuery(query, scope).ToListAsync(ct);
         foreach (var invoice in invoices)
         {
             if (invoice.TaxAdjustment != 0)

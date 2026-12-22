@@ -2,6 +2,7 @@ using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Reports;
+using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -56,7 +57,7 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
         var product = await ReportTargets.FindProductAsync(db, query.ProductCode, ct);
         var today = timeProvider.Today();
 
-        var rows = await LoadRowsAsync(query, targets.CustomerIds, staff?.Id, product?.Id, today, ct);
+        var rows = await LoadRowsAsync(query, targets.Scope(db.Customers), staff?.Id, product?.Id, today, ct);
         var description = string.Join("　", new[]
         {
             query.From is null && query.To is null ? null : $"受注日：{Range(query.From, query.To)}",
@@ -108,14 +109,14 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
 
     /// <summary>条件に合う、受注残のある明細を読む。取り消した受注は含めない。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="customerIds">条件に合う得意先の Id。指定なしは null。</param>
+    /// <param name="scope">条件に合う得意先の問い合わせ（EXISTS に使う）。指定なしは null。</param>
     /// <param name="staffId">絞り込む担当者の Id。指定なしは null。</param>
     /// <param name="productId">絞り込む商品の Id。指定なしは null。</param>
     /// <param name="today">今日（納期超過の基準日）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>明細。</returns>
     private async Task<List<Row>> LoadRowsAsync(
-        OrderBacklogQuery query, IReadOnlySet<int>? customerIds, int? staffId, int? productId, DateOnly today, CancellationToken ct)
+        OrderBacklogQuery query, IQueryable<Customer>? scope, int? staffId, int? productId, DateOnly today, CancellationToken ct)
     {
         // 受注残があるのは「受注」か「一部出荷」の受注だけ（出荷済・失注・取消は残がない。状態の決め方は SalesOrder.RecalculateStatus）。
         var orders = db.SalesOrders.AsNoTracking()
@@ -135,10 +136,9 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
             orders = orders.Where(o => o.StaffEmployeeId == sid);
         }
 
-        if (customerIds is not null)
+        if (scope is not null)
         {
-            var ids = customerIds.ToList();
-            orders = orders.Where(o => ids.Contains(o.CustomerId));
+            orders = orders.Where(o => scope.Any(c => c.Id == o.CustomerId));
         }
 
         if (query.OverdueOnly)

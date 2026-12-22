@@ -79,12 +79,12 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var loaded = new Dictionary<(bool ByProduct, bool Previous), List<Fact>>();
         foreach (var key in queries.Select(q => (ByProduct: UsesProduct(q), Previous: q.Compare)).Distinct())
         {
-            loaded.TryAdd((key.ByProduct, false), await LoadFactsAsync(period, targets.CustomerIds, staff?.Id, key.ByProduct, ct));
+            loaded.TryAdd((key.ByProduct, false), await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct));
             if (key.Previous && previousPeriod is { } before && !loaded.ContainsKey((key.ByProduct, true)))
             {
                 // 前年同期は、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
                 // こうすると、日・月の軸も、文字列で突き合わせずに今までの軸の関数でそのまま同じ行になる。
-                loaded[(key.ByProduct, true)] = (await LoadFactsAsync(before, targets.CustomerIds, staff?.Id, key.ByProduct, ct))
+                loaded[(key.ByProduct, true)] = (await LoadFactsAsync(before, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct))
                     .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true })
                     // 2月29日などで1年ずらすと範囲の外に出る日（前年の2/28が今の2/29始まりの期間より前になる）は、今の期間に重ねない。
                     .Where(f => f.Date >= period.From && f.Date <= period.To).ToList();
@@ -222,13 +222,13 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// 売上日がある伝票を対象にする（未検収・出荷取消は売上日がない）。赤伝は金額がマイナスなので、取り消された売上は合計すると0になる。
     /// </summary>
     /// <param name="period">売上日の期間。</param>
-    /// <param name="customerIds">条件に合う得意先の Id。指定なしは null。</param>
+    /// <param name="scope">条件に合う得意先の問い合わせ（EXISTS に使う）。指定なしは null。</param>
     /// <param name="staffId">絞り込む担当者の Id。指定なしは null。</param>
     /// <param name="byProduct">明細ごとに読むか。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>元になるデータ。</returns>
     private async Task<List<Fact>> LoadFactsAsync(
-        ReportPeriod period, IReadOnlySet<int>? customerIds, int? staffId, bool byProduct, CancellationToken ct)
+        ReportPeriod period, IQueryable<Customer>? scope, int? staffId, bool byProduct, CancellationToken ct)
     {
         var from = period.From;
         var to = period.To;
@@ -239,10 +239,9 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             slips = slips.Where(s => s.StaffEmployeeId == sid);
         }
 
-        if (customerIds is not null)
+        if (scope is not null)
         {
-            var ids = customerIds.ToList();
-            slips = slips.Where(s => ids.Contains(s.CustomerId));
+            slips = slips.Where(s => scope.Any(c => c.Id == s.CustomerId));
         }
 
         if (!byProduct)
