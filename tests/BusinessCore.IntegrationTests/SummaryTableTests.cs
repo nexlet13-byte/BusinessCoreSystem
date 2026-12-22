@@ -167,4 +167,82 @@ public class SummaryTableTests
             From, To, string.Empty, SalesSummaryAxis.Day, null, [new SummaryGroup<SalesSummaryAmounts>("d", new(1, null, -5m, 0m), [])], new(1, null, -5m, 0m), true, false);
         Assert.All(negative.ToTable().Rows[0].Cells, c => Assert.False(c.RedOnScreen || c.RedInPdf));
     }
+
+    [Fact]
+    public void 二段で1段目が複数なら小計は各まとまりの後に入り前年の値は行と小計で取り違えない()
+    {
+        SummaryRow<ReceiptSummaryAmounts> R(string label, decimal amount, decimal previous) => new(label, new(1, amount), previous);
+        var model = Receipt(
+            [
+                Group("G1", 2, 1_000m, 900m, R("a", 600m, 600m), R("b", 400m, 300m)),
+                Group("G2", 1, 50m, 10m, R("c", 50m, 10m)),
+            ],
+            new(3, 1_050m), ReceiptSummaryAxis.Category,
+            previousPeriod: new ReportPeriod(new(2025, 12, 1), new(2025, 12, 31)), previousAmount: 910m);
+
+        var table = model.ToTable();
+
+        Assert.Equal(
+            [SummaryRowKind.Body, SummaryRowKind.Body, SummaryRowKind.Subtotal, SummaryRowKind.Body, SummaryRowKind.Subtotal],
+            table.Rows.Select(r => r.Kind));
+        // 前年同期の列（3列目）は、明細の行はその行の分、小計の行はまとまりの分。
+        Assert.Equal(["600", "300", "900", "10", "10"], table.Rows.Select(r => r.Cells[2].Text));
+        Assert.Equal(["G2　小計"], table.Rows[4].Labels);
+    }
+
+    [Fact]
+    public void 増減が0なら赤字にせず前年同期がないなら増減は空にする()
+    {
+        var previous = new ReportPeriod(new(2025, 12, 1), new(2025, 12, 31));
+        var table = Receipt([Group("same", 1, 100m, 100m), Group("none", 1, 100m, null)], new(2, 200m), previousPeriod: previous, previousAmount: 100m).ToTable();
+
+        Assert.Equal(new SummaryCell("0"), table.Rows[0].Cells[3]);
+        Assert.Equal(new SummaryCell(string.Empty), table.Rows[1].Cells[3]);
+    }
+
+    [Fact]
+    public void 合計と小計の入金額がマイナスのときも赤字になり増減の文字は入金額と同じでも赤字にならない()
+    {
+        // 前年同期が0で、増減の文字が入金額と同じ "-300" になる行。赤字なのは入金額のマスだけで、増減は画面だけ。
+        var previous = new ReportPeriod(new(2025, 12, 1), new(2025, 12, 31));
+        var model = Receipt([Group("x", 1, -300m, 0m)], new(1, -300m), previousPeriod: previous, previousAmount: 0m);
+
+        var cells = model.ToTable().Rows[0].Cells;
+
+        Assert.Equal(new SummaryCell("-300", true, true), cells[1]);
+        Assert.Equal(new SummaryCell("-300", RedOnScreen: true), cells[3]);
+        Assert.Equal(new SummaryCell("-300", true, true), model.ToTable().TotalCells[1]);
+    }
+
+    [Fact]
+    public void 表は日付と前年同期の期間と条件をそのまま持つ()
+    {
+        var previous = new ReportPeriod(new(2025, 12, 1), new(2025, 12, 31));
+
+        var table = Receipt([], new(0, 0m), previousPeriod: previous, previousAmount: 0m).ToTable();
+
+        Assert.Equal((From, To, previous), (table.From, table.To, table.PreviousPeriod));
+    }
+
+    [Fact]
+    public void 売上集計は税を出すときに税と税込を正しい列に入れ数量と税の組み合わせで列が変わる()
+    {
+        SalesSummaryModel Build(bool tax, bool quantity, bool compare) => new(
+            From, To, string.Empty, SalesSummaryAxis.Customer, null,
+            [new SummaryGroup<SalesSummaryAmounts>("C1", new(2, quantity ? 3m : null, 1_000m, 100m), [], compare ? 800m : null)],
+            new(2, quantity ? 3m : null, 1_000m, 100m), tax, quantity,
+            compare ? new ReportPeriod(new(2025, 12, 1), new(2025, 12, 31)) : null, compare ? 800m : null);
+
+        var both = Build(true, true, false).ToTable();
+        Assert.Equal(["伝票数", "数量（基本単位）", "売上（税抜）", "消費税", "売上（税込）"], both.Columns.Select(c => c.Heading));
+        Assert.Equal(["2", "3", "1,000", "100", "1,100"], both.Rows[0].Cells.Select(c => c.Text));
+
+        var neither = Build(false, false, false).ToTable();
+        Assert.Equal(["伝票数", "売上（税抜）"], neither.Columns.Select(c => c.Heading));
+        Assert.Equal(["2", "1,000"], neither.Rows[0].Cells.Select(c => c.Text));
+
+        // 桁数の少ない列（伝票数・前年比）だけが、前年同期のとき PDF で狭くなる列。
+        var compared = Build(false, true, true).ToTable();
+        Assert.Equal([true, false, false, false, false, true], compared.Columns.Select(c => c.Narrow));
+    }
 }

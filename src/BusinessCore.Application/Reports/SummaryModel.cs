@@ -41,13 +41,16 @@ public abstract record SummaryModel<TAxis, TAmounts>(
     /// <summary>行がないか。</summary>
     public bool IsEmpty => Groups.Count == 0;
 
-    /// <summary>集計の種類ごとの違い（名前・金額の列）。</summary>
-    protected abstract SummaryTemplate<TAmounts> Template { get; }
+    /// <summary>
+    /// 集計の種類ごとの違い（名前・金額の列）。列の見出しは前年同期と比べるかで変わるので、フィールドに保存せず、呼ぶたびに作る
+    /// （<c>with</c> で作った別のモデルに古い値が残らないようにする）。
+    /// </summary>
+    private protected abstract SummaryTemplate<TAmounts> Template { get; }
 
     /// <summary>軸の名前（見出し）。</summary>
     /// <param name="axis">軸。</param>
     /// <returns>表示名。</returns>
-    public abstract string AxisLabel(TAxis axis);
+    protected abstract string AxisLabel(TAxis axis);
 
     /// <summary>画面と PDF に出す表を作る。</summary>
     /// <returns>表示用に平らにした表。</returns>

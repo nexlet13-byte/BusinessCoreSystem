@@ -70,10 +70,10 @@ public sealed record SalesSummaryModel(
     };
 
     /// <inheritdoc/>
-    public override string AxisLabel(SalesSummaryAxis axis) => AxisName(axis);
+    protected override string AxisLabel(SalesSummaryAxis axis) => AxisName(axis);
 
     /// <inheritdoc/>
-    protected override SummaryTemplate<SalesSummaryAmounts> Template => new(
+    private protected override SummaryTemplate<SalesSummaryAmounts> Template => new(
         "salesSummary", "売上集計", "売上日", "売上", false,
         [
             new("伝票数", "伝票数", true, a => new($"{a.Count:N0}")),

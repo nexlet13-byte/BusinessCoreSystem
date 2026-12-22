@@ -58,15 +58,15 @@ public sealed record ReceiptSummaryModel(
     };
 
     /// <inheritdoc/>
-    public override string AxisLabel(ReceiptSummaryAxis axis) => AxisName(axis);
+    protected override string AxisLabel(ReceiptSummaryAxis axis) => AxisName(axis);
 
     /// <inheritdoc/>
-    protected override SummaryTemplate<ReceiptSummaryAmounts> Template => new(
+    private protected override SummaryTemplate<ReceiptSummaryAmounts> Template => new(
         "receiptSummary", "入金集計", "入金日", "入金", true,
         [
             new("件数", "件数", true, a => new($"{a.Count:N0}")),
             // マイナスの入金額（赤伝だけの期間など）は赤字にする（入金明細一覧と同じ）。
-            new("入金額", "入金額", false, a => new($"{a.Amount:N0}", a.Amount < 0, a.Amount < 0)),
+            new("入金額", "入金額", false, a => new($"{a.Amount:N0}", RedOnScreen: a.Amount < 0, RedInPdf: a.Amount < 0)),
         ]);
 }
 

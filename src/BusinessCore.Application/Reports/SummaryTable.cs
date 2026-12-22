@@ -12,7 +12,7 @@ public sealed record SummaryCell(string Text, bool RedOnScreen = false, bool Red
 /// <param name="PdfHeading">PDF の見出し（前年同期の列が増えて幅が狭いときだけ短くする見出しがあるため、画面と別にできる）。</param>
 /// <param name="Narrow">桁数が少ないので、前年同期の列があるとき PDF で幅を狭くする列か。</param>
 /// <param name="Cell">金額から、この列のマスを作る処理。</param>
-public sealed record SummaryColumn<TAmounts>(string Heading, string PdfHeading, bool Narrow, Func<TAmounts, SummaryCell> Cell);
+internal sealed record SummaryColumn<TAmounts>(string Heading, string PdfHeading, bool Narrow, Func<TAmounts, SummaryCell> Cell);
 
 /// <summary>集計の種類ごとの違い（名前・金額の列・注記の有無）。</summary>
 /// <typeparam name="TAmounts">金額の型。</typeparam>
@@ -22,7 +22,7 @@ public sealed record SummaryColumn<TAmounts>(string Heading, string PdfHeading, 
 /// <param name="Noun">集計するものの呼び名（「入金」）。</param>
 /// <param name="ExplainsLeapDay">開始日が2月29日の前年同期の注記を出すか。</param>
 /// <param name="Columns">金額の列（前年同期・増減・前年比の列は含まない）。</param>
-public sealed record SummaryTemplate<TAmounts>(
+internal sealed record SummaryTemplate<TAmounts>(
     string Id, string ReportName, string DateName, string Noun, bool ExplainsLeapDay, IReadOnlyList<SummaryColumn<TAmounts>> Columns);
 
 /// <summary>集計の表の行の種類。</summary>
