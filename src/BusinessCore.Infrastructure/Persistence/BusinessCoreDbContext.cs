@@ -13,7 +13,7 @@ namespace BusinessCore.Infrastructure.Persistence;
 
 /// <summary>アプリケーションのデータベース（ASP.NET Core Identity を含む）。</summary>
 /// <param name="options">接続などの設定。</param>
-public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> options)
+public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> options)
     : IdentityDbContext<AppUser>(options), IAppDbContext
 {
     /// <inheritdoc/>
@@ -38,6 +38,9 @@ public class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContext> optio
 
     /// <inheritdoc/>
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+
+    /// <summary>月次残高。仕訳の保存時に <see cref="SaveChangesAsync(bool, CancellationToken)"/> が更新する（アプリのコードは直接は書かない）。</summary>
+    public DbSet<MonthlyBalance> MonthlyBalances => Set<MonthlyBalance>();
 
     /// <inheritdoc/>
     public DbSet<Invoice> Invoices => Set<Invoice>();

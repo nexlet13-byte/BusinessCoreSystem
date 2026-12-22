@@ -74,6 +74,10 @@ SELECT N'JournalLines' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalE
 FROM [JournalLines] AS x
 WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
 UNION ALL
+SELECT N'MonthlyBalances' AS TableName, N'AccountId' AS ColumnName, N'Accounts' AS ReferencedTable, x.[Id], x.[AccountId] AS MissingValue
+FROM [MonthlyBalances] AS x
+WHERE x.[AccountId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Accounts] AS r WHERE r.[Id] = x.[AccountId])
+UNION ALL
 SELECT N'OpeningBalances' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
 FROM [OpeningBalances] AS x
 WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
