@@ -70,6 +70,8 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         // 同じ請求先を同じ締日で二重に締めない（都度締めと取り消した請求書は除く）。
         builder.HasIndex(i => new { i.CustomerId, i.ClosingDate }).IsUnique()
             .HasFilter("[Status] = 1 AND [IsPerTransaction] = 0");
+        // 請求先ごとの「いちばん新しい請求書」を探す問い合わせ（入金残一覧・請求の締め）用。上の一意の索引は、条件付きなので使えない。
+        builder.HasIndex(i => new { i.CustomerId, i.Status, i.ClosingDate, i.InvoiceNumber });
         builder.Property(i => i.InvoiceNumber).HasMaxLength(10).IsRequired().HasComment("請求番号");
         builder.Property(i => i.CustomerId).HasComment("請求先");
         builder.Property(i => i.ClosingDate).HasComment("締日");

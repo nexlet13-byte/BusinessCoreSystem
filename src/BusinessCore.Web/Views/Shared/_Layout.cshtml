@@ -92,7 +92,7 @@
                         <li class="nav-item"><a class="nav-link @Active("SalesDetails")" asp-controller="SalesDetails" asp-action="Index">売上明細一覧</a></li>
                         }
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
+                            <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("ReceiptBalanceList") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
                             <ul class="dropdown-menu">
                                 @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit))
                                 {
@@ -113,6 +113,7 @@
                                     <li><a class="dropdown-item" asp-controller="InvoiceSummary" asp-action="Index">請求一覧表</a></li>
                                     <li><a class="dropdown-item" asp-controller="ReceivableBalances" asp-action="Index">売掛金残高一覧表</a></li>
                                     <li><a class="dropdown-item" asp-controller="ReceivableAging" asp-action="Index">売掛金年齢表</a></li>
+                                    <li><a class="dropdown-item" asp-controller="ReceiptBalanceList" asp-action="Index">入金残一覧</a></li>
                                     <li><a class="dropdown-item" asp-controller="AllowanceProvisions" asp-action="Index">貸倒引当金</a></li>
                                 }
                             </ul>
