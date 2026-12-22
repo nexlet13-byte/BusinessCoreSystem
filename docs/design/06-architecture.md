@@ -109,7 +109,7 @@ flowchart TD
 
 - 売上ダッシュボード用に、**読み取り専用の JSON API** を 1 本持つ（`GET /api/sales-dashboard?from=&to=`、`SalesDashboardApiController`）。書き込みの API はない。
 - 認証は画面と同じ Cookie。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、未ログインなら 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
-- 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。3つの集計（月別・得意先別・商品別）は、`SalesSummaryService.BuildManyAsync` で、売上の元データを1回ずつ読んで作る（1つずつ作ると同じデータを何度も読み、問い合わせが約9回になる。まとめて作ると約7回）。得意先・商品は上位 10 件と構成比。
+- 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。3つの集計（月別・得意先別・商品別）は、`SalesSummaryService.BuildManyAsync` で、売上の元データを1回ずつ読んで作る（1つずつ作ると同じデータを何度も読み、問い合わせが約9回になる。まとめて作ると約6回）。得意先・商品は上位 10 件と構成比。
 - ブラウザ側は `tools/sales-dashboard`（React + TypeScript + Vite）。ビルドの成果物を `wwwroot/dashboard` に出力し、画面（`Views/Dashboard/Index.cshtml`）が読み込む。成果物はコミットせず、CI と Docker でビルドする（静的ファイルの一覧はビルドのときに決まるので、`dotnet build`・`publish` より前に作る）。
 - API の形は、`SalesDashboardModel`（C#）と、TypeScript の `api/types.ts`・`api/parse.ts` の 3 か所を同じにする。食い違いは、JSON の見本（`tools/sales-dashboard/tests/contract/sales-dashboard.json`）を、C# の結合テスト（項目名が同じか）と TypeScript のテスト（`parseDashboard` で読めるか）の両方で使って見つける。
 - 権限の網羅テスト（`PermissionCoverageTests`）は、JSON API（`ActionResult<T>` を返すアクション）も集め、権限のない人には 403 を返すことを確かめる。API を足して権限の指定を忘れると、そのテストで見つかる。

@@ -41,7 +41,7 @@ public sealed class SalesDetailCsvService(IAppDbContext db)
             .OrderBy(s => s.SalesDate).ThenBy(s => s.SlipNumber)
             .ToListAsync(ct);
 
-        // 得意先と商品の名称は、コードと名称の列だけを全件読む（Id の一覧を IN 句で渡さない。
+        // 得意先は、コードと名称の列、商品は、コードの列だけを全件読む（Id の一覧を IN 句で渡さない。
         // 伝票に EXISTS でつないで絞るより、マスタを読むほうが読み取りが少ない。04-database.md の「名称の引き当て」を参照）。
         var customers = (await db.Customers.AsNoTracking().Select(c => new { c.Id, c.Code, c.Name }).ToListAsync(ct))
             .ToDictionary(c => c.Id, c => new { c.Code, c.Name });

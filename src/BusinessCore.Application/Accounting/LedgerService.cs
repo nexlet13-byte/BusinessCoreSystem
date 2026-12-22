@@ -117,9 +117,14 @@ public sealed class LedgerService(IAppDbContext db, FiscalCalendar fiscalCalenda
 
         var accountNames = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
 
-        // 取引先の名称は、名称の列だけを全件読む（Id の一覧を IN 句で渡さない。仕訳明細に EXISTS でつないで絞るより読み取りが少ない）。
-        var customerNames = (await db.Customers.AsNoTracking().Select(c => new { c.Id, c.Name }).ToListAsync(ct))
-            .ToDictionary(c => c.Id, c => c.Name);
+        // 取引先の名称は、表示する明細に取引先があるときだけ、名称の列を読む（Id の一覧を IN 句で渡さない。
+        // 仕訳明細に EXISTS でつないで絞るより読み取りが少ない）。取引先を1社に絞ったときは、その1社だけ。
+        var needsNames = entries.SelectMany(e => e.Lines)
+            .Any(l => l.AccountId == accountId && l.CustomerId != null && (customerId == null || l.CustomerId == customerId));
+        var customerNames = needsNames
+            ? (await db.Customers.AsNoTracking().Where(c => customerId == null || c.Id == customerId).Select(c => new { c.Id, c.Name }).ToListAsync(ct))
+                .ToDictionary(c => c.Id, c => c.Name)
+            : [];
 
         var balance = row.Carried;
         var rows = new List<LedgerRow>();

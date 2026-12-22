@@ -79,7 +79,12 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var loaded = new Dictionary<(bool ByProduct, bool Previous), List<Fact>>();
         foreach (var key in queries.Select(q => (ByProduct: UsesProduct(q), Previous: q.Compare)).Distinct())
         {
-            loaded.TryAdd((key.ByProduct, false), await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct));
+            // TryAdd は引数を先に評価するので、読み済みかを確かめてから読む（同じ元データを読み直さない）。
+            if (!loaded.ContainsKey((key.ByProduct, false)))
+            {
+                loaded[(key.ByProduct, false)] = await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct);
+            }
+
             if (key.Previous && previousPeriod is { } before && !loaded.ContainsKey((key.ByProduct, true)))
             {
                 // 前年同期は、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。

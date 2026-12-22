@@ -220,6 +220,7 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
 
         await new SalesDashboardService(summary).BuildAsync(new(2045, 1, 1), new(2045, 3, 31));
         var dashboard = counter.Count;
+        var dashboardSlipReads = counter.SlipReads;
 
         // 同じ3つの集計を1つずつ作ったときの回数と比べる。
         counter.Reset();
@@ -228,7 +229,12 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
         await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Customer));
         await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Product));
         var separate = counter.Count;
+        var separateSlipReads = counter.SlipReads;
 
+        // 売上の元データは、（明細ごとか、前年同期か）の組ごとに1回だけ読む（月別の今期と前年同期、商品別の明細ごと＝3回。得意先別は月別の今期を使い回す）。
+        // 1つずつ作ると、同じデータを読み直して4回になる。
+        Assert.Equal(3, dashboardSlipReads);
+        Assert.Equal(4, separateSlipReads);
         Assert.True(dashboard < separate, $"問い合わせが減っていません（まとめて{dashboard}回、1つずつ{separate}回）。");
     }
 
@@ -236,18 +242,31 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
     private sealed class QueryCounter : DbCommandInterceptor
     {
         private int _count;
+        private int _slipReads;
 
         /// <summary>これまでに実行された問い合わせの回数。</summary>
         public int Count => _count;
 
+        /// <summary>これまでに実行された問い合わせのうち、売上伝票を読んだ回数（売上の元データを読んだ回数）。</summary>
+        public int SlipReads => _slipReads;
+
         /// <summary>回数を0に戻す。</summary>
-        public void Reset() => _count = 0;
+        public void Reset()
+        {
+            _count = 0;
+            _slipReads = 0;
+        }
 
         /// <inheritdoc/>
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _count);
+            if (command.CommandText.Contains("[SalesSlips]", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _slipReads);
+            }
+
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }

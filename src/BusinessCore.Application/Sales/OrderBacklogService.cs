@@ -157,7 +157,6 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
             lines = lines.Where(x => x.Line.ProductId == pid);
         }
 
-
         // 得意先と商品の名称は、本体の問い合わせの結合で一緒に読む（Id の一覧を IN 句で渡さない）。商品のない明細は左結合で残す。
         var loaded = await (
             from x in lines
