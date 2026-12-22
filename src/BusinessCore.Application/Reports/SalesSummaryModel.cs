@@ -52,16 +52,8 @@ public sealed record SalesSummaryModel(
     DateOnly From, DateOnly To, string Conditions, SalesSummaryAxis First, SalesSummaryAxis? Second,
     IReadOnlyList<SummaryGroup<SalesSummaryAmounts>> Groups, SalesSummaryAmounts Total, bool ShowsTax, bool ShowsQuantity,
     ReportPeriod? PreviousPeriod = null, decimal? PreviousAmount = null)
+    : SummaryModel<SalesSummaryAxis, SalesSummaryAmounts>(From, To, Conditions, First, Second, Groups, Total, PreviousPeriod, PreviousAmount)
 {
-    /// <summary>前年同期と比べるか。</summary>
-    public bool Compare => PreviousPeriod is not null;
-
-    /// <summary>合計の増減。</summary>
-    public decimal? Difference => SummaryComparison.Difference(Total.Amount, PreviousAmount);
-
-    /// <summary>合計の前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SummaryComparison.Ratio(Total.Amount, PreviousAmount);
-
     /// <summary>軸の名前（見出し）。</summary>
     /// <param name="axis">軸。</param>
     /// <returns>表示名。</returns>
@@ -77,11 +69,27 @@ public sealed record SalesSummaryModel(
         _ => axis.ToString(),
     };
 
-    /// <summary>集計の見出し（「得意先別」「得意先別・商品別」など）。</summary>
-    public string Title => Second is { } second ? $"{AxisName(First)}別・{AxisName(second)}別" : $"{AxisName(First)}別";
+    /// <inheritdoc/>
+    protected override string AxisLabel(SalesSummaryAxis axis) => AxisName(axis);
 
-    /// <summary>行がないか。</summary>
-    public bool IsEmpty => Groups.Count == 0;
+    /// <inheritdoc/>
+    private protected override SummaryTemplate<SalesSummaryAmounts> Template => new(
+        "salesSummary", "売上集計", "売上日", "売上", false,
+        [
+            new("伝票数", "伝票数", true, a => new($"{a.Count:N0}")),
+            .. ShowsQuantity
+                ? (SummaryColumn<SalesSummaryAmounts>[])[new("数量（基本単位）", "数量", false, a => new(a.Quantity is { } q ? $"{q:#,##0.########}" : "－"))]
+                : [],
+            // 前年同期の列が増えると金額の列が狭くなるので、PDF はそのときだけ短い見出しにする。
+            new("売上（税抜）", Compare ? "税抜売上" : "売上（税抜）", false, a => new($"{a.Amount:N0}")),
+            .. ShowsTax
+                ? (SummaryColumn<SalesSummaryAmounts>[])
+                [
+                    new("消費税", "消費税", false, a => new($"{a.Tax:N0}")),
+                    new("売上（税込）", Compare ? "税込売上" : "売上（税込）", false, a => new($"{a.AmountWithTax:N0}")),
+                ]
+                : [],
+        ]);
 }
 
 /// <summary>売上集計の PDF を作る。</summary>

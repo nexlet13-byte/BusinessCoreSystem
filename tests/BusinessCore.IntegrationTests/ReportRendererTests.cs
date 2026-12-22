@@ -83,4 +83,52 @@ public class ReportRendererTests
         Assert.Equal("%PDF"u8.ToArray(), single[..4]);
         Assert.Equal("%PDF"u8.ToArray(), merged[..4]);
     }
+
+    private static readonly ReportPeriod PreviousYear = new(new(2027, 2, 28), new(2027, 3, 31));
+
+    public static IEnumerable<object[]> SummaryModels()
+    {
+        var receiptAmounts = new ReceiptSummaryAmounts(2, -300m);
+        yield return [new ReceiptSummaryModel(new(2028, 3, 1), new(2028, 3, 31), string.Empty, ReceiptSummaryAxis.Customer, null, [], new(0, 0m))];
+        yield return
+        [
+            new ReceiptSummaryModel(
+                new(2028, 2, 29), new(2028, 3, 31), "担当者：E001", ReceiptSummaryAxis.Customer, ReceiptSummaryAxis.Category,
+                [], new(0, 0m), PreviousYear, 0m),
+        ];
+        yield return
+        [
+            new ReceiptSummaryModel(
+                new(2028, 2, 29), new(2028, 3, 31), string.Empty, ReceiptSummaryAxis.Customer, ReceiptSummaryAxis.Category,
+                [new SummaryGroup<ReceiptSummaryAmounts>("C1 A社", receiptAmounts, [new SummaryRow<ReceiptSummaryAmounts>("振込", receiptAmounts, 0m)], 0m)],
+                receiptAmounts, PreviousYear, 0m),
+        ];
+        var salesAmounts = new SalesSummaryAmounts(2, 3m, 1_000m, 100m);
+        foreach (var (tax, quantity) in new[] { (true, false), (false, true) })
+        {
+            yield return
+            [
+                new SalesSummaryModel(
+                    new(2028, 3, 1), new(2028, 3, 31), string.Empty, SalesSummaryAxis.Customer, SalesSummaryAxis.Day,
+                    [new SummaryGroup<SalesSummaryAmounts>("C1", salesAmounts, [new SummaryRow<SalesSummaryAmounts>("2028/03/05", salesAmounts, 800m)], 800m)],
+                    salesAmounts, tax, quantity, PreviousYear, 800m),
+            ];
+        }
+
+        yield return [new SalesSummaryModel(new(2028, 3, 1), new(2028, 3, 31), string.Empty, SalesSummaryAxis.Day, null, [], new(0, null, 0m, 0m), true, false)];
+    }
+
+    [Theory]
+    [MemberData(nameof(SummaryModels))]
+    public void 集計のPDFは行がなくても二段でも比較ありでも出力できる(object model)
+    {
+        var pdf = model switch
+        {
+            ReceiptSummaryModel receipt => new ReceiptSummaryRenderer().Render(receipt),
+            SalesSummaryModel sales => new SalesSummaryRenderer().Render(sales),
+            _ => throw new InvalidOperationException(),
+        };
+
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
+    }
 }

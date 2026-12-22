@@ -386,4 +386,74 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
         Assert.Single(rows[1..], r => r.StartsWith("T-RS13 ", StringComparison.Ordinal) && r.EndsWith(",1,1000", StringComparison.Ordinal));
         Assert.Single(rows[1..], r => r.StartsWith("T-RS13 ", StringComparison.Ordinal) && r.EndsWith(",1,300", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task 画面の表は小計と合計と赤字とリンクを出す()
+    {
+        var customer = await CustomerAsync("T-RS16");
+        // 前年：振込1000・現金700・現金500（500は今年に赤伝で取り消す）。今年：振込1000・現金300。
+        await ReceiptAsync(customer, new(2096, 3, 5), 1_000);
+        await ReceiptAsync(customer, new(2096, 3, 5), 700, "02");
+        var cancelled = await ReceiptAsync(customer, new(2096, 3, 10), 500, "02");
+        await ReceiptAsync(customer, new(2097, 3, 5), 1_000);
+        await ReceiptAsync(customer, new(2097, 3, 6), 300, "02");
+        await ReverseReceiptAsync(cancelled, new(2097, 3, 10));
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(
+            "/ReceiptSummary?from=2097-03-01&to=2097-03-31&first=Customer&second=Category&compare=true&customerCodeFrom=T-RS16&customerCodeTo=T-RS16", UriKind.Relative)));
+
+        Assert.Contains("id=\"receiptSummary\"", html, StringComparison.Ordinal);
+        // 1段目の小計の行と、合計の行（軸の列2つ分をまたぐ）。
+        Assert.Contains("<tr class=\"fw-semibold table-secondary\">", html, StringComparison.Ordinal);
+        Assert.Matches("<td colspan=\"2\">T-RS16 [^<]*　小計</td>", html);
+        Assert.Contains("<td colspan=\"2\">合計</td>", html, StringComparison.Ordinal);
+        // 現金は、今年 300 − 500（赤伝）= -200 で、入金額が赤字になる。前年は 700 + 500 = 1,200、増減は -1,400 で赤字。
+        Assert.Matches("text-end text-danger\">-200</td>", html);
+        Assert.Matches("text-end text-danger\">-1,400</td>", html);
+        // 振込は前年と同じ金額で、増減0は赤字にならない。
+        Assert.Matches("<td class=\"text-end ?\">0</td>", html);
+        // PDF と CSV のリンクは、今の条件を引き継ぐ。
+        Assert.Matches("href=\"/ReceiptSummary/Pdf\\?[^\"]*compare=true", html);
+        Assert.Matches("href=\"/ReceiptSummary/Csv\\?[^\"]*compare=true", html);
+    }
+
+    [Fact]
+    public async Task 行がないときは案内を出し表の列数をまたぎ合計の行を出さない()
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        const string None = "customerCodeFrom=ZZZ-NONE&customerCodeTo=ZZZ-NONE";
+
+        // 入金集計：軸の列2つ + 件数・入金額 + 前年同期の3列 = 7列。
+        var receipt = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(
+            $"/ReceiptSummary?from=2097-03-01&to=2097-03-31&first=Customer&second=Category&compare=true&{None}", UriKind.Relative)));
+        Assert.Contains("<td colspan=\"7\" class=\"text-center text-muted py-4\">この条件の入金はありません。</td>", receipt, StringComparison.Ordinal);
+        Assert.DoesNotContain("<tfoot", receipt, StringComparison.Ordinal);
+
+        // 売上集計：軸の列 + 伝票数・税抜・消費税・税込 = 5列。商品の軸なら、軸の列 + 伝票数・数量・税抜 = 4列。
+        var sales = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesSummary?from=2097-03-01&to=2097-03-31&first=Customer&{None}", UriKind.Relative)));
+        Assert.Contains("<td colspan=\"5\" class=\"text-center text-muted py-4\">この条件の売上はありません。</td>", sales, StringComparison.Ordinal);
+        Assert.DoesNotContain("<tfoot", sales, StringComparison.Ordinal);
+        var product = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesSummary?from=2097-03-01&to=2097-03-31&first=Product&{None}", UriKind.Relative)));
+        Assert.Contains("<td colspan=\"4\" class=\"text-center text-muted py-4\">", product, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 開始日が2月29日の注記は入金集計だけに出る()
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+
+        var receipt = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(
+            "/ReceiptSummary?from=2028-02-29&to=2028-03-31&first=Day&compare=true&customerCodeFrom=ZZZ-NONE&customerCodeTo=ZZZ-NONE", UriKind.Relative)));
+        Assert.Contains("id=\"leapNote\"", receipt, StringComparison.Ordinal);
+        Assert.Contains("入金日の開始が2月29日のため、前年の2月28日の入金は前年同期に含みません。", receipt, StringComparison.Ordinal);
+
+        var sales = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(
+            "/SalesSummary?from=2028-02-29&to=2028-03-31&first=Day&compare=true&customerCodeFrom=ZZZ-NONE&customerCodeTo=ZZZ-NONE", UriKind.Relative)));
+        Assert.Contains("id=\"previousPeriod\"", sales, StringComparison.Ordinal);
+        Assert.DoesNotContain("leapNote", sales, StringComparison.Ordinal);
+    }
 }

@@ -59,7 +59,7 @@ flowchart TD
 | 表のマスとページ番号 | `Infrastructure/Reports/ReportParts.cs` | 見出し・明細・小計・合計のマス（罫線・背景・余白）、「現在 / 全体」のページ番号 |
 | CSV の書式 | `Application/Common/Csv.cs` | 金額（`Amount`）、数値（`Number`）、日付（`Date`＝yyyy/MM/dd、`IsoDate`＝yyyy-MM-dd）、書き出し・読み込み |
 | 対象の絞り込み | `Application/Reports/ReportTargets.cs` | 得意先コードの範囲と営業担当者での絞り込み、担当者ごとのまとめ方。担当者は得意先マスタの値で絞る（売上集計だけは伝票の担当者で絞るので、`FindStaffAsync` で探して自分で絞る） |
-| 集計の共通処理 | `Application/Reports/SummaryBuilder.cs`、`SummaryComparison.cs`、`SummaryRows.cs` | 売上集計・入金集計に共通の、条件の確認、前年同期の重ね合わせ（日付を1年進めて今の期間に重ねる）、軸での分け方（1〜2段・小計）、CSV の組み立て、増減と前年比の計算。集計ごとの違い（元データの読み方、軸の種類、金額の列）は各サービスに残す |
+| 集計の共通処理 | `Application/Reports/SummaryBuilder.cs`・`SummaryModel.cs`・`SummaryTable.cs`・`SummaryComparison.cs`・`SummaryRows.cs`、`Infrastructure/Reports/SummaryPdfRenderer.cs`、`Web/Views/Shared/_SummaryResult.cshtml` | 売上集計・入金集計に共通の、条件の確認、前年同期の重ね合わせ（日付を1年進めて今の期間に重ねる）、軸での分け方（1〜2段・小計）、CSV の組み立て、増減と前年比の計算。画面と PDF は、モデルが作る平らな表（`SummaryModel.ToTable()`）から同じ内容を出す（PDF は `SummaryPdfRenderer`、画面は部分ビュー `_SummaryResult`）。集計ごとの違い（元データの読み方、軸の種類、金額の列、帳票名）は各サービスとモデルに残す |
 
 ### 絞り込みの書き方と索引
 
@@ -148,7 +148,7 @@ flowchart TD
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（326件） | ドメインの業務ルール | xUnit |
-| 結合テスト（551件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（574件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
 | ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
 | ブラウザテスト（33件） | 画面の JavaScript の動き（虫眼鏡、Enter 移動、区分の切り替え、合計の再計算） | Playwright |
