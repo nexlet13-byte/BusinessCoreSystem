@@ -40,6 +40,76 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>集計。</returns>
     public async Task<SalesSummaryModel> BuildAsync(SalesSummaryQuery query, CancellationToken ct = default)
+        => (await BuildManyAsync([query], ct))[0];
+
+    /// <summary>
+    /// 軸だけが違う複数の集計を、売上の元データを1回ずつ読んで作る（ダッシュボードのように、同じ期間を月別・得意先別・商品別で並べるとき用）。
+    /// 1つずつ <see cref="BuildAsync"/> で作るのと同じ結果になる。
+    /// </summary>
+    /// <param name="queries">条件の一覧。売上日の範囲・担当者・得意先の範囲は、すべて同じにする（軸と前年同期の指定だけが違ってよい）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>集計の一覧（条件と同じ順）。</returns>
+    /// <exception cref="DomainException">条件が正しくないとき。</exception>
+    public async Task<IReadOnlyList<SalesSummaryModel>> BuildManyAsync(IReadOnlyList<SalesSummaryQuery> queries, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(queries);
+        if (queries.Count == 0)
+        {
+            return [];
+        }
+
+        var head = queries[0];
+        foreach (var query in queries)
+        {
+            Validate(query);
+            if (query.From != head.From || query.To != head.To || query.StaffCode != head.StaffCode
+                || query.CustomerCodeFrom != head.CustomerCodeFrom || query.CustomerCodeTo != head.CustomerCodeTo)
+            {
+                throw new ArgumentException("まとめて作る集計は、売上日の範囲・担当者・得意先の範囲を同じにしてください。", nameof(queries));
+            }
+        }
+
+        // 担当者は、売上伝票に付いている担当者で絞る（得意先マスタの今の担当者ではない）ので、コードの範囲だけを読み込む。
+        var targets = await ReportTargets.LoadAsync(db, null, head.CustomerCodeFrom, head.CustomerCodeTo, ct, "得意先");
+        var staff = await ReportTargets.FindStaffAsync(db, head.StaffCode, ct);
+        var period = new ReportPeriod(head.From, head.To);
+        ReportPeriod? previousPeriod = queries.Any(q => q.Compare) ? period.YearsEarlier(PreviousYears) : null;
+
+        // 元データは、（明細ごとか、前年同期か）の組ごとに1回だけ読み、条件の間で使い回す。
+        var loaded = new Dictionary<(bool ByProduct, bool Previous), List<Fact>>();
+        foreach (var key in queries.Select(q => (ByProduct: UsesProduct(q), Previous: q.Compare)).Distinct())
+        {
+            loaded.TryAdd((key.ByProduct, false), await LoadFactsAsync(period, targets.CustomerIds, staff?.Id, key.ByProduct, ct));
+            if (key.Previous && previousPeriod is { } before && !loaded.ContainsKey((key.ByProduct, true)))
+            {
+                // 前年同期は、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
+                // こうすると、日・月の軸も、文字列で突き合わせずに今までの軸の関数でそのまま同じ行になる。
+                loaded[(key.ByProduct, true)] = (await LoadFactsAsync(before, targets.CustomerIds, staff?.Id, key.ByProduct, ct))
+                    .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true })
+                    // 2月29日などで1年ずらすと範囲の外に出る日（前年の2/28が今の2/29始まりの期間より前になる）は、今の期間に重ねない。
+                    .Where(f => f.Date >= period.From && f.Date <= period.To).ToList();
+            }
+        }
+
+        var names = await Names.LoadAsync(db, [.. loaded.Values.SelectMany(l => l)], ct);
+        var description = string.Join("　", new[]
+        {
+            staff is null ? null : $"担当者：{staff.Code} {staff.Name}",
+            targets.Description.Length == 0 ? null : targets.Description,
+        }.OfType<string>());
+
+        return [.. queries.Select(q =>
+        {
+            var byProduct = UsesProduct(q);
+            var previous = q.Compare ? loaded[(byProduct, true)] : [];
+            return Compose(q, description, loaded[(byProduct, false)], previous, q.Compare ? previousPeriod : null, names);
+        })];
+    }
+
+    /// <summary>条件が正しいか確かめる。</summary>
+    /// <param name="query">条件。</param>
+    /// <exception cref="DomainException">条件が正しくないとき。</exception>
+    private static void Validate(SalesSummaryQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (query.From > query.To)
@@ -57,30 +127,29 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             throw new DomainException("1段目と2段目には、別の軸を選んでください。");
         }
 
-        // 担当者は、売上伝票に付いている担当者で絞る（得意先マスタの今の担当者ではない）ので、コードの範囲だけを読み込む。
-        var targets = await ReportTargets.LoadAsync(db, null, query.CustomerCodeFrom, query.CustomerCodeTo, ct, "得意先");
-        var staff = await ReportTargets.FindStaffAsync(db, query.StaffCode, ct);
-
-        var byProduct = query.First == SalesSummaryAxis.Product || query.Second == SalesSummaryAxis.Product;
         if (query.Compare && query.From.Year <= PreviousYears)
         {
             throw new DomainException("前年同期と比べられる売上日の範囲を指定してください。");
         }
+    }
 
-        var period = new ReportPeriod(query.From, query.To);
-        var facts = await LoadFactsAsync(period, targets.CustomerIds, staff?.Id, byProduct, ct);
+    /// <summary>明細ごとに読む集計か（商品の軸があるとき）。</summary>
+    /// <param name="query">条件。</param>
+    /// <returns>明細ごとに読むなら true。</returns>
+    private static bool UsesProduct(SalesSummaryQuery query) => query.First == SalesSummaryAxis.Product || query.Second == SalesSummaryAxis.Product;
 
-        // 前年同期と比べるときは、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
-        // こうすると、日・月の軸も、文字列で突き合わせずに今までの軸の関数でそのまま同じ行になる。
-        ReportPeriod? previousPeriod = query.Compare ? period.YearsEarlier(PreviousYears) : null;
-        var previous = previousPeriod is { } p
-            ? (await LoadFactsAsync(p, targets.CustomerIds, staff?.Id, byProduct, ct))
-                .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true })
-                // 2月29日などで1年ずらすと範囲の外に出る日（前年の2/28が今の2/29始まりの期間より前になる）は、今の期間に重ねない。
-                .Where(f => f.Date >= period.From && f.Date <= period.To).ToList()
-            : [];
-        var names = await Names.LoadAsync(db, [.. facts, .. previous], ct);
-
+    /// <summary>読んだ元データから、集計の内容を組み立てる。</summary>
+    /// <param name="query">条件。</param>
+    /// <param name="description">絞り込みの説明（担当者・得意先の範囲）。</param>
+    /// <param name="facts">今の期間の元データ。</param>
+    /// <param name="previous">前年同期の元データ（日付は今の期間に重ねてある。比べないときは空）。</param>
+    /// <param name="previousPeriod">前年同期の期間（比べないときは null）。</param>
+    /// <param name="names">マスタの名称。</param>
+    /// <returns>集計。</returns>
+    private static SalesSummaryModel Compose(
+        SalesSummaryQuery query, string description, List<Fact> facts, List<Fact> previous, ReportPeriod? previousPeriod, Names names)
+    {
+        var byProduct = UsesProduct(query);
         var axes = new[] { query.First }.Concat(query.Second is { } s ? [s] : []).ToArray();
 
         // 金額は今の期間の分、前年同期は前年の分だけを合計する（前年だけにある行は、今の金額が0になる）。
@@ -103,11 +172,6 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             })
             .ToList();
 
-        var description = string.Join("　", new[]
-        {
-            staff is null ? null : $"担当者：{staff.Code} {staff.Name}",
-            targets.Description.Length == 0 ? null : targets.Description,
-        }.OfType<string>());
         return new SalesSummaryModel(
             query.From, query.To, description, query.First, query.Second, groups, Sum(facts, byProduct), !byProduct, byProduct,
             previousPeriod, query.Compare ? previous.Sum(f => f.Amount) : null);
