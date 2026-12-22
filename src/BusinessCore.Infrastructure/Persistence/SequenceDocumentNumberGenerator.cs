@@ -1,9 +1,14 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Infrastructure.Persistence;
 
-/// <summary>SQL Server の SEQUENCE を使った伝票番号の採番（例：SO000001）。</summary>
+/// <summary>
+/// SQL Server の SEQUENCE を使った伝票番号の採番（例：SO00000001）。番号は、接頭辞2文字＋数字8桁の固定桁（10文字）。
+/// 桁を固定するのは、文字列として並べたときに番号の順になるようにするため（桁が増えると「SL1000000」が「SL999999」より前に並んでしまう）。
+/// 数字が8桁に収まる上限（99,999,999）を超える番号は発行せず、エラーにする（DB の列は10文字。<see cref="DocumentNumbers.Format"/>）。
+/// </summary>
 public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : IDocumentNumberGenerator
 {
     /// <summary>受注番号の SEQUENCE 名。</summary>
@@ -36,6 +41,6 @@ public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : 
 
         // NEXT VALUE FOR はサブクエリにできないため、結果を一覧で受けてから取り出す。
         var values = await db.Database.SqlQueryRaw<long>(sql).ToListAsync(cancellationToken);
-        return $"{prefix}{values[0]:D6}";
+        return DocumentNumbers.Format(prefix, values[0]);
     }
 }

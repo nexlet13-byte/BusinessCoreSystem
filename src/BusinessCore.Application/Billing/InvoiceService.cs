@@ -86,7 +86,7 @@ public sealed class InvoiceService(
             join c in db.Customers on i.CustomerId equals c.Id
             select new { Invoice = i, Customer = c };
 
-        var number = MasterLookupService.NormalizeCode(invoiceNumber);
+        var number = DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(invoiceNumber));
         if (number.Length > 0)
         {
             query = query.Where(x => x.Invoice.InvoiceNumber.Contains(number));

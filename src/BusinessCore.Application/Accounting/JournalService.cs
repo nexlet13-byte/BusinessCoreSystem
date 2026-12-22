@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Accounting;
 using Microsoft.EntityFrameworkCore;
@@ -41,8 +42,9 @@ public sealed class JournalService(IAppDbContext db)
     /// <returns>仕訳（なければ null）。</returns>
     public async Task<JournalView?> FindByNumberAsync(string number, CancellationToken ct = default)
     {
+        var normalized = DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(number));
         var entry = await db.JournalEntries.AsNoTracking().Include(j => j.Lines)
-            .FirstOrDefaultAsync(j => j.EntryNumber == number, ct);
+            .FirstOrDefaultAsync(j => j.EntryNumber == normalized, ct);
         return entry is null ? null : (await ToViewsAsync([entry], ct))[0];
     }
 

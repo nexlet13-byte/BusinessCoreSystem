@@ -389,7 +389,7 @@ public class SalesOrderTests(BusinessCoreWebFactory factory) : IntegrationTestBa
         var first = await LoadAsync(await CreateOrderAsync(client));
         var second = await LoadAsync(await CreateOrderAsync(client));
 
-        Assert.Matches("^SO\\d{6}$", first.OrderNumber);
+        Assert.Matches("^SO\\d{8}$", first.OrderNumber);
         Assert.NotEqual(first.OrderNumber, second.OrderNumber);
         Assert.Equal(SalesOrderStatus.Ordered, first.Status);
         var lines = first.Lines.OrderBy(l => l.LineNo).ToList();

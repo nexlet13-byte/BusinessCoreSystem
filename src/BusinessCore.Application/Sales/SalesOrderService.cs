@@ -33,7 +33,7 @@ public sealed class SalesOrderService(
             join c in db.Customers on o.CustomerId equals c.Id
             select new { Order = o, Customer = c };
 
-        var orderNumber = MasterLookupService.NormalizeCode(search.OrderNumber);
+        var orderNumber = DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(search.OrderNumber));
         if (orderNumber.Length > 0)
         {
             query = query.Where(x => x.Order.OrderNumber.Contains(orderNumber));
