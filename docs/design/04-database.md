@@ -33,6 +33,8 @@ erDiagram
     SalesSlips |o--o| JournalEntries : "売上の仕訳"
     JournalEntries ||--|{ JournalLines : "仕訳明細"
     Accounts ||--o{ JournalLines : "勘定科目"
+    Accounts ||--o{ MonthlyBalances : "勘定科目（月次残高・設計）"
+    Customers |o--o{ MonthlyBalances : "補助（得意先）"
     Customers ||--o{ Invoices : "請求先"
     Invoices ||--o{ InvoiceTaxes : "税率ごとの消費税"
     Invoices |o--o{ SalesSlips : "請求した伝票"
@@ -117,7 +119,7 @@ erDiagram
 | 売上集計（コードの範囲・約200社） | 12,368 | 5,365 |
 
 - 付けたのは、売上伝票の (CustomerId, SalesDate) と (BillingCustomerId, SalesDate)。
-- **付けなかった索引：** 仕訳明細の (AccountId, CustomerId)（INCLUDE で被覆にしても約11万→約10万にしか減らなかった）と、受注の (Status, OrderDate)（使われなかった）。売掛金の前期繰越や残高は、過去全期間の仕訳を足し上げる問い合わせなので、索引では解決しない。件数が大きく増えたら、月ごとの残高を持つなど、設計で解決する（[06-architecture.md](06-architecture.md) の既知の制限）。
+- **付けなかった索引：** 仕訳明細の (AccountId, CustomerId)（INCLUDE で被覆にしても約11万→約10万にしか減らなかった）と、受注の (Status, OrderDate)（使われなかった）。売掛金の前期繰越や残高は、過去全期間の仕訳を足し上げる問い合わせなので、索引では解決しない。月ごとの残高（`MonthlyBalances`）を持つ設計にした（下の「MonthlyBalances（月次残高）」と [05-business-rules.md](05-business-rules.md) の「月次残高」。実装はこれから）。
 - 入金明細一覧で、約5年分の入金のうち3か月分を、請求先を指定せずに引いた検索は 4,672 ページ。Receipts に (ReceiptDate) の索引を付けても、使われず、読むページ数も 4,672 のまま変わらなかったので、索引は付けていない。請求先を1社指定した検索は、既存の (CustomerId, ReceiptDate) で 78 ページ（コードの範囲・約200社は 4,584 ページ）。
 - 値を見ない（変数に入れただけの）問い合わせでは、1社の検索でも索引が使われなかった。実際のアプリはパラメーターで渡すので使われる。
 
@@ -692,6 +694,24 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | CustomerId | int | ○ | FK → Customers | 補助（得意先） |
 
 一意制約：(JournalEntryId, LineNo)
+
+#### MonthlyBalances（月次残高）【設計済み・未実装】
+
+前期繰越・月末残高を、過去全期間の仕訳を足し上げずに求めるための集計。**仕訳が正**で、この表は仕訳から作れる（作り直せる）読み取り用のもの。残高そのものは持たず、月ごとの借方計・貸方計を持つ。繰越は「その月より前の行の合計」で求める。
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| MonthStart | date |  |  | 月の初日（仕訳の日付が属する月） |
+| AccountId | int |  | FK → Accounts | 勘定科目 |
+| CustomerId | int |  | FK → Customers | 補助（得意先）。補助のない行は 0（NULL にしないのは、一意制約と「なければ追加、あれば加算」を単純にするため） |
+| Debit | decimal(18,0) |  |  | その月の借方の合計（赤仕訳のマイナスを含めた純額） |
+| Credit | decimal(18,0) |  |  | その月の貸方の合計（同上） |
+
+- 一意制約：(AccountId, CustomerId, MonthStart)。得意先ごとの残高（科目と得意先を指定して、ある月より前を合計）は、この索引の先頭2列で絞れる。科目全体の合計（試算表）で読み取りが多いときだけ、(MonthStart, AccountId) の索引を足す（実測してから決める）。
+- 作成者・更新者・行バージョンの列は持たない。更新は「列の値を足す」1文で行い（楽観ロックは使わない）、利用者の操作の記録は仕訳に残る。
+- 行は、その月に仕訳がある（科目、補助）の組だけ（仕訳のない月の行は作らない）。得意先1社あたりの行数は、月数程度（数十行）。
+- 更新と求め方は [05-business-rules.md](05-business-rules.md) の「月次残高」、仕組みは [06-architecture.md](06-architecture.md) の「月次残高の更新」。
 
 ### 送信の記録
 
