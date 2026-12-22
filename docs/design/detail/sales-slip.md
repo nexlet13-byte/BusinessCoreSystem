@@ -242,7 +242,7 @@ stateDiagram-v2
 
 | 列 | 出荷 | 直接売上 |
 |---|---|---|
-| SlipNumber | 採番（`SL`＋6桁） | 同左 |
+| SlipNumber | 採番（`SL`＋8桁） | 同左 |
 | SalesOrderId | 出荷元の受注 | null |
 | CustomerId | 受注の得意先 | 入力 |
 | BillingCustomerId | 出荷した時点の請求先（なければ得意先） | [処理詳細の「直接売上の請求先」](sales-slip-process.md#直接売上の請求先) |

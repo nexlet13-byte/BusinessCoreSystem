@@ -39,13 +39,13 @@ public sealed class SalesSlipQueryService(
             join c in db.Customers on s.CustomerId equals c.Id
             select new { Slip = s, Order = o, Customer = c };
 
-        var slipNumber = MasterLookupService.NormalizeCode(search.SlipNumber);
+        var slipNumber = DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(search.SlipNumber));
         if (slipNumber.Length > 0)
         {
             query = query.Where(x => x.Slip.SlipNumber.Contains(slipNumber));
         }
 
-        var orderNumber = MasterLookupService.NormalizeCode(search.OrderNumber);
+        var orderNumber = DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(search.OrderNumber));
         if (orderNumber.Length > 0)
         {
             query = query.Where(x => x.Order != null && x.Order.OrderNumber.Contains(orderNumber));
@@ -95,7 +95,7 @@ public sealed class SalesSlipQueryService(
     /// <returns>受注の Id。</returns>
     public async Task<int> FindOrderIdAsync(string orderNumber, CancellationToken ct = default)
     {
-        var number = MasterLookupService.NormalizeCode(orderNumber);
+        var number = DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(orderNumber));
         return await db.SalesOrders.Where(o => o.OrderNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct)
             ?? throw new DomainException($"受注番号「{number}」はありません。");
     }

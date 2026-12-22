@@ -151,7 +151,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             table.ColumnsDefinition(columns =>
             {
                 columns.ConstantColumn(54);
-                columns.ConstantColumn(56);
+                columns.ConstantColumn(62);
                 columns.RelativeColumn();
                 columns.ConstantColumn(52);
                 columns.ConstantColumn(44);

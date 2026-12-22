@@ -32,7 +32,16 @@ public static partial class DatabaseInitializer
 
         if (configuration.GetValue<bool>("Database:MigrateOnStartup"))
         {
-            await db.Database.MigrateAsync(ct);
+            // 移行には、大量のデータを書き換えるものがある（伝票番号の桁をそろえる移行など）ので、移行の間だけ、問い合わせの待ち時間を長くする。
+            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(30));
+            try
+            {
+                await db.Database.MigrateAsync(ct);
+            }
+            finally
+            {
+                db.Database.SetCommandTimeout((int?)null);
+            }
         }
 
         var seeder = scope.ServiceProvider.GetRequiredService<DataSeeder>();

@@ -339,7 +339,8 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
 
         if (!string.IsNullOrEmpty(keyword))
         {
-            query = query.Where(x => x.OrderNumber.Contains(code) || x.CustomerName.Contains(keyword));
+            var orderNumber = DocumentNumbers.Upgrade(code);
+            query = query.Where(x => x.OrderNumber.Contains(orderNumber) || x.CustomerName.Contains(keyword));
         }
 
         var result = await query.OrderByDescending(x => x.OrderNumber).ToPagedResultAsync(page, PageSize, ct);

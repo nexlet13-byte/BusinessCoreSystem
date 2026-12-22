@@ -194,7 +194,7 @@ stateDiagram-v2
 
 | 列 | 設定する値 |
 |---|---|
-| OrderNumber | 採番（`SO`＋6桁）。変更では変えない |
+| OrderNumber | 採番（`SO`＋8桁）。変更では変えない |
 | CustomerId、OrderDate、RequestedDeliveryDate | 入力値 |
 | Note | 入力値（前後の空白を除く。空なら null） |
 | StaffEmployeeId | 入力値。なければログインユーザーの社員 |

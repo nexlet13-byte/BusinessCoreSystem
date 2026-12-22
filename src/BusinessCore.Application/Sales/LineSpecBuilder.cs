@@ -1,4 +1,5 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
@@ -88,7 +89,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 return new SalesOrderLineSpec(
                     null, name ?? categoryName, string.IsNullOrWhiteSpace(line.Unit) ? "式" : line.Unit.Trim(),
                     line.Quantity ?? 0, line.UnitPrice ?? -1, line.TaxCategory, behavior, categoryName, line.Amount,
-                    behavior.IsAdjustment() && MasterLookupService.NormalizeCode(line.RelatedSlipNumber) is { Length: > 0 } related
+                    behavior.IsAdjustment() && DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(line.RelatedSlipNumber)) is { Length: > 0 } related
                         ? related
                         : null);
             }

@@ -321,7 +321,7 @@ sequenceDiagram
 
 | 列 | 設定する値 |
 |---|---|
-| InvoiceNumber | 採番（`IV`＋6桁） |
+| InvoiceNumber | 採番（`IV`＋8桁） |
 | CustomerId | 請求先 |
 | ClosingDate／PeriodFrom | [5章](#請求書の作り方) |
 | DueDate | [7章](#7-入金予定日)（ClosingDate から計算） |
