@@ -63,7 +63,7 @@ flowchart TD
 ### 絞り込みの書き方と索引
 
 - 得意先の範囲・担当者での絞り込みは、Id の一覧を作って IN 句で渡さない。`ReportTargets.Scope(db.Customers)` で得意先の問い合わせを受け取り、伝票・入金などの問い合わせに `scope.Any(c => c.Id == x.CustomerId)` と書いて、データベースの中で EXISTS として絞り込む。担当者と範囲の指定がなければ `Scope` は null で、絞り込まない。
-- 画面に出す行の商品名や得意先名を引く、少数のキーでの引き当ては IN 句のままにしている（画面1ページ分や伝票1枚分で数が決まるもの）。PDF・CSV で期間内の全得意先・全商品の名称を引くものは、数が対象の全体で決まるので、結合に置き換える候補（今後の対応）。
+- 画面に出す行の商品名や得意先名を引く、少数のキーでの引き当ては IN 句のままにしている（画面1ページ分や伝票1枚分で数が決まるもの）。帳票の明細に出す得意先名・商品名は、明細を1問い合わせで読むもの（売上明細一覧・受注残一覧）は本体の問い合わせに結合し、名称だけを別に引くもの（売上集計・売上明細CSV・総勘定元帳・請求先ごとの得意先元帳）はマスタをコードと名称の列だけ全件読む（実行計画で比べた結果は 04-database.md の「名称の引き当て」）。
 - 日付と得意先をまとめて使う検索には、複合の索引を付けている：請求書（請求先・状態・締日・請求書番号）、売上伝票（得意先・売上日、請求先・売上日）。索引は、実行計画で効果を確かめたものだけを付けた（詳細は [04-database.md](04-database.md) の「索引の設計」）。
 
 新しい帳票は、これらを使って作る。表のマスの見た目を変えるときは、`ReportParts` の1ファイルを直せば、一覧表に反映される（請求書・納品書は書式が別なので対象外）。
@@ -109,7 +109,7 @@ flowchart TD
 
 - 売上ダッシュボード用に、**読み取り専用の JSON API** を 1 本持つ（`GET /api/sales-dashboard?from=&to=`、`SalesDashboardApiController`）。書き込みの API はない。
 - 認証は画面と同じ Cookie。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、未ログインなら 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
-- 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。3つの集計（月別・得意先別・商品別）は、`SalesSummaryService.BuildManyAsync` で、売上の元データを1回ずつ読んで作る（1つずつ作ると同じデータを何度も読み、問い合わせが約19回になる。まとめて作ると約9回）。得意先・商品は上位 10 件と構成比。
+- 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。3つの集計（月別・得意先別・商品別）は、`SalesSummaryService.BuildManyAsync` で、売上の元データを1回ずつ読んで作る（1つずつ作ると同じデータを何度も読み、問い合わせが約9回になる。まとめて作ると約6回）。得意先・商品は上位 10 件と構成比。
 - ブラウザ側は `tools/sales-dashboard`（React + TypeScript + Vite）。ビルドの成果物を `wwwroot/dashboard` に出力し、画面（`Views/Dashboard/Index.cshtml`）が読み込む。成果物はコミットせず、CI と Docker でビルドする（静的ファイルの一覧はビルドのときに決まるので、`dotnet build`・`publish` より前に作る）。
 - API の形は、`SalesDashboardModel`（C#）と、TypeScript の `api/types.ts`・`api/parse.ts` の 3 か所を同じにする。食い違いは、JSON の見本（`tools/sales-dashboard/tests/contract/sales-dashboard.json`）を、C# の結合テスト（項目名が同じか）と TypeScript のテスト（`parseDashboard` で読めるか）の両方で使って見つける。
 - 権限の網羅テスト（`PermissionCoverageTests`）は、JSON API（`ActionResult<T>` を返すアクション）も集め、権限のない人には 403 を返すことを確かめる。API を足して権限の指定を忘れると、そのテストで見つかる。

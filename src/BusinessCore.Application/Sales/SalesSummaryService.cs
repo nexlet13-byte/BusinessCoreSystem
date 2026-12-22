@@ -79,7 +79,12 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var loaded = new Dictionary<(bool ByProduct, bool Previous), List<Fact>>();
         foreach (var key in queries.Select(q => (ByProduct: UsesProduct(q), Previous: q.Compare)).Distinct())
         {
-            loaded.TryAdd((key.ByProduct, false), await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct));
+            // TryAdd は引数を先に評価するので、読み済みかを確かめてから読む（同じ元データを読み直さない）。
+            if (!loaded.ContainsKey((key.ByProduct, false)))
+            {
+                loaded[(key.ByProduct, false)] = await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct);
+            }
+
             if (key.Previous && previousPeriod is { } before && !loaded.ContainsKey((key.ByProduct, true)))
             {
                 // 前年同期は、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
@@ -91,7 +96,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             }
         }
 
-        var names = await Names.LoadAsync(db, [.. loaded.Values.SelectMany(l => l)], ct);
+        var axes = queries.SelectMany(q => new[] { q.First }.Concat(q.Second is { } second ? [second] : [])).ToHashSet();
+        var names = await Names.LoadAsync(db, axes, ct);
         var description = string.Join("　", new[]
         {
             staff is null ? null : $"担当者：{staff.Code} {staff.Name}",
@@ -351,27 +357,31 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         /// <summary>商品。</summary>
         private Dictionary<int, (string Code, string Name)> _products = [];
 
-        /// <summary>データに出てくるマスタの名称を読む。</summary>
+        /// <summary>
+        /// 集計の軸に使うマスタの名称を、コードと名称の列だけ読む。軸に使わないマスタは読まない。
+        /// 取引の問い合わせに EXISTS でつないで「出てくる分だけ」に絞るより、小さなマスタを全件読むほうが読み取りが少ない
+        /// （実行計画で確かめた。04-database.md の「名称の引き当て」を参照）。
+        /// </summary>
         /// <param name="db">データベース。</param>
-        /// <param name="facts">元のデータ。</param>
+        /// <param name="axes">集計に使う軸。</param>
         /// <param name="ct">キャンセル通知。</param>
         /// <returns>名称。</returns>
-        public static async Task<Names> LoadAsync(IAppDbContext db, IReadOnlyCollection<Fact> facts, CancellationToken ct)
+        public static async Task<Names> LoadAsync(IAppDbContext db, HashSet<SalesSummaryAxis> axes, CancellationToken ct)
         {
-            var customerIds = facts.Select(f => f.CustomerId).Concat(facts.Select(f => f.BillingCustomerId)).Distinct().ToList();
-            var staffIds = facts.Select(f => f.StaffId).OfType<int>().Distinct().ToList();
-            var departmentIds = facts.Select(f => f.DepartmentId).OfType<int>().Distinct().ToList();
-            var productIds = facts.Select(f => f.ProductId).OfType<int>().Distinct().ToList();
             return new Names
             {
-                _customers = await db.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id))
-                    .ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct),
-                _employees = await db.Employees.AsNoTracking().Where(e => staffIds.Contains(e.Id))
-                    .ToDictionaryAsync(e => e.Id, e => (e.Code, e.Name), ct),
-                _departments = await db.Departments.AsNoTracking().Where(d => departmentIds.Contains(d.Id))
-                    .ToDictionaryAsync(d => d.Id, d => (d.Code, d.Name), ct),
-                _products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, p => (p.Code, p.Name), ct),
+                _customers = axes.Contains(SalesSummaryAxis.Customer) || axes.Contains(SalesSummaryAxis.BillingCustomer)
+                    ? (await db.Customers.AsNoTracking().Select(c => new { c.Id, c.Code, c.Name }).ToListAsync(ct)).ToDictionary(c => c.Id, c => (c.Code, c.Name))
+                    : [],
+                _employees = axes.Contains(SalesSummaryAxis.Staff)
+                    ? (await db.Employees.AsNoTracking().Select(e => new { e.Id, e.Code, e.Name }).ToListAsync(ct)).ToDictionary(e => e.Id, e => (e.Code, e.Name))
+                    : [],
+                _departments = axes.Contains(SalesSummaryAxis.Department)
+                    ? (await db.Departments.AsNoTracking().Select(d => new { d.Id, d.Code, d.Name }).ToListAsync(ct)).ToDictionary(d => d.Id, d => (d.Code, d.Name))
+                    : [],
+                _products = axes.Contains(SalesSummaryAxis.Product)
+                    ? (await db.Products.AsNoTracking().Select(p => new { p.Id, p.Code, p.Name }).ToListAsync(ct)).ToDictionary(p => p.Id, p => (p.Code, p.Name))
+                    : [],
             };
         }
 

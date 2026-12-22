@@ -290,9 +290,11 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     private async Task AddSalesAsync(CustomerLedgerQuery query, IQueryable<Customer>? scope, Action<int, CustomerLedgerRow> add, CancellationToken ct)
     {
         var slips = await SlipsQuery(query, scope).Include(s => s.Lines).ToListAsync(ct);
-        var customerIds = slips.Select(s => s.CustomerId).Distinct().ToList();
-        var names = await db.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+
+        // 得意先名が要るのは、請求先ごとの元帳で、請求先と違う得意先の伝票があるときだけ。名称の列だけを全件読む（Id の一覧を IN 句で渡さない）。
+        var names = query.ByBillingCustomer && slips.Any(s => s.CustomerId != s.BillingCustomerId)
+            ? (await db.Customers.AsNoTracking().Select(c => new { c.Id, c.Name }).ToListAsync(ct)).ToDictionary(c => c.Id, c => c.Name)
+            : [];
 
         foreach (var slip in slips)
         {

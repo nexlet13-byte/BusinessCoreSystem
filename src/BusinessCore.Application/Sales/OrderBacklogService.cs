@@ -157,19 +157,20 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
             lines = lines.Where(x => x.Line.ProductId == pid);
         }
 
-        var loaded = await lines.ToListAsync(ct);
-        var customerKeys = loaded.Select(x => x.Order.CustomerId).Distinct().ToList();
-        var customers = await db.Customers.AsNoTracking().Where(c => customerKeys.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct);
-        var productKeys = loaded.Select(x => x.Line.ProductId).OfType<int>().Distinct().ToList();
-        var products = await db.Products.AsNoTracking().Where(p => productKeys.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Code, p.Name), ct);
+        // 得意先と商品の名称は、本体の問い合わせの結合で一緒に読む（Id の一覧を IN 句で渡さない）。商品のない明細は左結合で残す。
+        var loaded = await (
+            from x in lines
+            join c in db.Customers.AsNoTracking() on x.Order.CustomerId equals c.Id
+            join p in db.Products.AsNoTracking() on x.Line.ProductId equals (int?)p.Id into products
+            from product in products.DefaultIfEmpty()
+            select new { x.Order, x.Line, CustomerCode = c.Code, CustomerName = c.Name, ProductCode = product == null ? null : product.Code, ProductMasterName = product == null ? null : product.Name })
+            .ToListAsync(ct);
 
         return loaded.Select(x =>
         {
             var l = x.Line;
-            var master = l.ProductId is { } id && products.TryGetValue(id, out var found) ? found : (Code: string.Empty, Name: string.Empty);
-            var customer = customers[x.Order.CustomerId];
+            var master = (Code: x.ProductCode ?? string.Empty, Name: x.ProductMasterName ?? string.Empty);
+            var customer = (Code: x.CustomerCode, Name: x.CustomerName);
             var remaining = l.RemainingQuantity;
             var overdue = x.Order.RequestedDeliveryDate is { } requested && requested < today;
             // 一度も出荷・失注していない明細は、受注の金額（直した金額を含む）。全部出荷したときの売上と同じ（SalesSlip.ShipmentAmount）。

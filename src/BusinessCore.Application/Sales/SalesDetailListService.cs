@@ -128,22 +128,24 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
             lines = lines.Where(l => l.ProductId == pid);
         }
 
-        var loaded = await lines.ToListAsync(ct);
-        var customerKeys = loaded.Select(l => l.CustomerId).Distinct().ToList();
-        var customers = await db.Customers.AsNoTracking().Where(c => customerKeys.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => (c.Code, c.Name), ct);
-        var productKeys = loaded.Select(l => l.ProductId).OfType<int>().Distinct().ToList();
-        var products = await db.Products.AsNoTracking().Where(p => productKeys.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Code, p.Name), ct);
+        // 得意先と商品の名称は、本体の問い合わせの結合で一緒に読む（Id の一覧を IN 句で渡さない）。商品のない明細は左結合で残す。
+        var loaded = await (
+            from l in lines
+            join c in db.Customers.AsNoTracking() on l.CustomerId equals c.Id
+            join p in db.Products.AsNoTracking() on l.ProductId equals (int?)p.Id into products
+            from product in products.DefaultIfEmpty()
+            select new { Line = l, CustomerCode = c.Code, CustomerName = c.Name, ProductCode = product == null ? null : product.Code, ProductMasterName = product == null ? null : product.Name })
+            .ToListAsync(ct);
 
-        return loaded.Select(l =>
+        return loaded.Select(x =>
         {
+            var l = x.Line;
             // 調整の行は、伝票の詳細や納品書と同じく、数量・単位・単価を空にする（数量1×単価0に見えるため）。
             var adjustment = l.Behavior.IsAdjustment();
-            var master = l.ProductId is { } id && products.TryGetValue(id, out var found) ? found : (Code: string.Empty, Name: string.Empty);
+            var master = (Code: x.ProductCode ?? string.Empty, Name: x.ProductMasterName ?? string.Empty);
             return new Row(
                 new SalesDetailLine(
-                    l.Id, l.SalesDate, l.SlipNumber, l.LineNo, customers[l.CustomerId].Code, customers[l.CustomerId].Name,
+                    l.Id, l.SalesDate, l.SlipNumber, l.LineNo, x.CustomerCode, x.CustomerName,
                     master.Code, l.ProductName, l.CategoryName, adjustment ? null : l.Quantity, adjustment ? string.Empty : l.Unit,
                     adjustment ? null : l.UnitPrice, l.Amount, TaxName(l.TaxCategory), Note(l.IsReversal, l.RelatedSlipNumber, l.TaxDelta)),
                 l.CustomerId, l.ProductId, SalesSummaryService.SignedQuantity(l.Behavior, l.Quantity * l.ConversionQuantity), l.BaseUnit,
