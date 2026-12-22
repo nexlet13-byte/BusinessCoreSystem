@@ -73,6 +73,12 @@ public sealed record ReceiptSummaryModel(
     /// <summary>前年同期と比べるか。</summary>
     public bool Compare => PreviousPeriod is not null;
 
+    /// <summary>
+    /// 入金日の開始が2月29日で前年同期と比べるか。このとき前年同期の見出しは前年の2月28日から始まるが、
+    /// 1年進めると今の期間の外になるので、前年の2月28日の入金は前年同期に入らない。
+    /// </summary>
+    public bool PreviousStartsAfterHeading => Compare && From is { Month: 2, Day: 29 };
+
     /// <summary>合計の増減。</summary>
     public decimal? Difference => SalesSummaryComparison.Difference(Total.Amount, PreviousAmount);
 

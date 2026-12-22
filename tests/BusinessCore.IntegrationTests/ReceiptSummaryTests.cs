@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Reports;
+using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -212,6 +213,78 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
     }
 
     [Fact]
+    public async Task 現金売りと現金払戻しを含めても売掛金残高一覧表の入金の列と一致する()
+    {
+        var customer = new Customer { Code = "T-RS08", Name = "入金集計の現金の会社", ClosingDayValues = [20], SettlementType = SettlementType.Cash };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+        var productId = await DbAsync(db => db.Products.Where(p => p.Code == "P-2003").Select(p => p.Id).SingleAsync());
+        async Task SaleAsync(DateOnly date, decimal price, LineBehavior behavior)
+        {
+            var categoryId = await DbAsync(db => db.LineCategories
+                .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
+            await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+            {
+                CustomerId = customer.Id,
+                SalesDate = date,
+                Lines = [new() { LineCategoryId = categoryId, ProductId = productId, Quantity = 1, UnitPrice = price }],
+            }));
+        }
+
+        await SaleAsync(new(2089, 3, 5), 1_000, LineBehavior.Normal);
+        // 返品の現金売り（現金払戻し）は、赤伝ではないマイナスの入金になる。
+        await SaleAsync(new(2089, 3, 6), 500, LineBehavior.Return);
+
+        var summary = await BuildAsync(new(2089, 3, 1), new(2089, 3, 31), "T-RS08", ReceiptSummaryAxis.Month);
+        var balance = await WithAsync(sp => sp.GetRequiredService<ReceivableBalanceService>().BuildAsync(
+            new ReceivableBalanceQuery(new(2089, 3, 1), CustomerCodeFrom: "T-RS08", CustomerCodeTo: "T-RS08")));
+
+        // 現金売り +1,100、現金払戻し −550。件数は2枚（払戻しは赤伝ではないので+1）。
+        Assert.Equal(new ReceiptSummaryAmounts(2, 550m), summary.Total);
+        Assert.Equal(balance.Total.ReceiptTotal, summary.Total.Amount);
+    }
+
+    [Fact]
+    public async Task うるう日は前年の2月28日の行に重なり2月29日始まりでは前年の2月28日を重ねない()
+    {
+        var customer = await CustomerAsync("T-RS09");
+        await ReceiptAsync(customer, new(2096, 2, 29), 100);
+        await ReceiptAsync(customer, new(2095, 2, 28), 50);
+
+        var february = await BuildAsync(new(2096, 2, 1), new(2096, 2, 29), "T-RS09", ReceiptSummaryAxis.Day, compare: true);
+        Assert.False(february.PreviousStartsAfterHeading);
+        Assert.Equal(["2096/02/28", "2096/02/29"], february.Groups.Select(g => g.Label));
+        Assert.Equal([50m, 0m], february.Groups.Select(g => g.PreviousAmount));
+
+        var fromLeapDay = await BuildAsync(new(2096, 2, 29), new(2096, 3, 31), "T-RS09", ReceiptSummaryAxis.Day, compare: true);
+        Assert.True(fromLeapDay.PreviousStartsAfterHeading);
+        Assert.Equal(0m, fromLeapDay.PreviousAmount);
+        Assert.Equal(100m, fromLeapDay.Total.Amount);
+    }
+
+    [Fact]
+    public async Task 二段の軸と前年同期を組み合わせると前年にだけある組み合わせも出て小計に前年同期が付く()
+    {
+        var customer = await CustomerAsync("T-RS10");
+        await ReceiptAsync(customer, new(2089, 4, 5), 100);
+        await ReceiptAsync(customer, new(2088, 4, 5), 40, "02");
+        await ReceiptAsync(customer, new(2088, 4, 6), 10);
+
+        var model = await BuildAsync(new(2089, 4, 1), new(2089, 4, 30), "T-RS10", ReceiptSummaryAxis.Month, ReceiptSummaryAxis.Category, compare: true);
+
+        var group = Assert.Single(model.Groups);
+        Assert.Equal(100m, group.Amounts.Amount);
+        Assert.Equal(50m, group.PreviousAmount);
+        Assert.Equal(["振込", "現金"], group.Rows.Select(r => r.Label));
+        Assert.Equal([100m, 0m], group.Rows.Select(r => r.Amounts.Amount));
+        Assert.Equal([10m, 40m], group.Rows.Select(r => r.PreviousAmount));
+        Assert.Equal(50m, model.PreviousAmount);
+    }
+
+    [Fact]
     public async Task 条件が正しくないと業務エラーにする()
     {
         await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(2092, 3, 31), new(2092, 3, 1), "T-RS01", ReceiptSummaryAxis.Day));
@@ -233,7 +306,8 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/ReceiptSummary?{Query}", UriKind.Relative)));
         Assert.Contains("区分別", html, StringComparison.Ordinal);
         Assert.Contains("1,234", html, StringComparison.Ordinal);
-        Assert.Contains("前年同期", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"previousPeriod\"", html, StringComparison.Ordinal);
+        Assert.Contains("+234", html, StringComparison.Ordinal);
 
         var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/ReceiptSummary/Csv?{Query}", UriKind.Relative)));
         var rows = csv.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);

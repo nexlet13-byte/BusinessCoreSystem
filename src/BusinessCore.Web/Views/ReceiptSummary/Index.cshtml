@@ -21,7 +21,7 @@
 }
 
 <h1 class="h3 mb-1">入金集計</h1>
-<p class="text-muted small mb-3">入金日が指定の範囲の入金を、選んだ軸で集計します。1段目と2段目を選ぶと、1段目ごとに小計を出します（日別は「入金日」、月別は「入金月」を選びます）。金額は入金の明細の金額で、取消の赤伝を引いた純額です。現金売りの入金も含めるので、同じ期間・同じ請求先の売掛金残高一覧表の入金の列と合計が一致します。担当者は、得意先マスタの今の担当者です。「前年同期と比べる」にチェックすると、入金日の範囲を1年前にずらした期間の入金額と、増減・前年比を並べます（前年にだけある行も出します）。</p>
+<p class="text-muted small mb-3">入金日が指定の範囲の入金を、選んだ軸で集計します。1段目と2段目を選ぶと、1段目ごとに小計を出します（日別は「入金日」、月別は「入金月」を選びます）。金額は入金の明細の金額で、取消の赤伝を引いた純額です。現金売りの入金も含めるので、同じ期間・同じ請求先の売掛金残高一覧表の入金の列と合計が一致します。担当者は、得意先マスタの今の担当者です。「前年同期と比べる」にチェックすると、入金日の範囲を1年前にずらした期間の入金額と、増減・前年比を並べます（前年にだけある行も出します）。件数は入金の枚数なので、区分や銀行口座の軸では、1枚の入金に複数の明細があると、その枚数が行ごとに数えられ、行の件数の和と合計・小計の件数が合わないことがあります。現金払戻し（売上の返品で生じる、マイナスの現金売りの入金）は、赤伝ではないので1枚と数えます。</p>
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -74,6 +74,10 @@
             @if (Model.PreviousPeriod is { } previous)
             {
                 <small class="text-muted fs-6" id="previousPeriod">（前年同期：@previous.From.ToString("yyyy/MM/dd")〜@previous.To.ToString("yyyy/MM/dd")）</small>
+                @if (Model.PreviousStartsAfterHeading)
+                {
+                    <small class="text-muted fs-6" id="leapNote">入金日の開始が2月29日のため、前年の2月28日の入金は前年同期に含みません。</small>
+                }
             }
         </h2>
         <div class="d-flex gap-2">
@@ -156,7 +160,7 @@
     void Cells(ReceiptSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio)
     {
         <td class="text-end">@a.Count.ToString("N0")</td>
-        <td class="text-end">@a.Amount.ToString("N0")</td>
+        <td class="text-end @(a.Amount < 0 ? "text-danger" : null)">@a.Amount.ToString("N0")</td>
         if (Model!.Compare)
         {
             <td class="text-end">@((previous ?? 0m).ToString("N0"))</td>

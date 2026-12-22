@@ -36,6 +36,10 @@ public sealed class ReceiptSummaryRenderer : IReceiptSummaryRenderer
             if (model.PreviousPeriod is { } previous)
             {
                 column.Item().AlignRight().Text($"前年同期 {previous.From:yyyy年M月d日}〜{previous.To:yyyy年M月d日}").FontSize(9);
+                if (model.PreviousStartsAfterHeading)
+                {
+                    column.Item().AlignRight().Text("入金日の開始が2月29日のため、前年の2月28日の入金は前年同期に含みません。").FontSize(8);
+                }
             }
 
             if (model.Conditions.Length > 0)
@@ -126,10 +130,11 @@ public sealed class ReceiptSummaryRenderer : IReceiptSummaryRenderer
     private static void Amounts(
         TableDescriptor table, ReceiptSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio, ReceiptSummaryModel model, Func<IContainer, IContainer> style, bool bold)
     {
+        var amount = $"{a.Amount:N0}";
         string[] values =
         [
             $"{a.Count:N0}",
-            $"{a.Amount:N0}",
+            amount,
             .. model.Compare
                 ? (string[])[
                     $"{previous ?? 0m:N0}",
@@ -143,6 +148,12 @@ public sealed class ReceiptSummaryRenderer : IReceiptSummaryRenderer
             if (bold)
             {
                 text.Bold();
+            }
+
+            // マイナスの入金額（赤伝だけの期間など）は赤字にする（入金明細一覧と同じ）。
+            if (value == amount && a.Amount < 0)
+            {
+                text.FontColor(Colors.Red.Medium);
             }
         }
     }

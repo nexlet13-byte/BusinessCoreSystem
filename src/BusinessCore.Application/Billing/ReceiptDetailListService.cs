@@ -114,7 +114,6 @@ public sealed class ReceiptDetailListService(IAppDbContext db, IReceiptDetailLis
             lines = lines.Where(x => x.Line.Behavior == behavior);
         }
 
-
         // 口座は、銀行（支店）の名称と一緒に1つの問い合わせにして、左結合する。
         var bankAccounts = from a in db.BankAccounts.AsNoTracking()
                            join b in db.BankBranches.AsNoTracking() on a.BankBranchId equals b.Id
