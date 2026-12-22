@@ -59,6 +59,7 @@ flowchart TD
 | 表のマスとページ番号 | `Infrastructure/Reports/ReportParts.cs` | 見出し・明細・小計・合計のマス（罫線・背景・余白）、「現在 / 全体」のページ番号 |
 | CSV の書式 | `Application/Common/Csv.cs` | 金額（`Amount`）、数値（`Number`）、日付（`Date`＝yyyy/MM/dd、`IsoDate`＝yyyy-MM-dd）、書き出し・読み込み |
 | 対象の絞り込み | `Application/Reports/ReportTargets.cs` | 得意先コードの範囲と営業担当者での絞り込み、担当者ごとのまとめ方。担当者は得意先マスタの値で絞る（売上集計だけは伝票の担当者で絞るので、`FindStaffAsync` で探して自分で絞る） |
+| 集計の共通処理 | `Application/Common/SummaryBuilder.cs`、`Application/Reports/SummaryComparison.cs` | 売上集計・入金集計に共通の、条件の確認、前年同期の重ね合わせ（日付を1年進めて今の期間に重ねる）、軸での分け方（1〜2段・小計）、CSV の組み立て、増減と前年比の計算。集計ごとの違い（元データの読み方、軸の種類、金額の列）は各サービスに残す |
 
 ### 絞り込みの書き方と索引
 
