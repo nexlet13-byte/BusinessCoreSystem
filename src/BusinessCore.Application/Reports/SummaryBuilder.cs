@@ -119,7 +119,9 @@ internal static class SummaryBuilder
         where TAmounts : ISummaryAmounts
     {
         // 今の分と前年同期の分を、印を付けて1つにまとめて軸で分け、金額は印ごとに合計する。
-        var tagged = current.Select(f => (Fact: f, IsPrevious: false)).Concat(previous.Select(f => (Fact: f, IsPrevious: true)));
+        // 比べないときは、前年同期の元データが渡されても使わない（前年だけにある軸の値の行を作らない）。
+        var tagged = current.Select(f => (Fact: f, IsPrevious: false))
+            .Concat(compare ? previous.Select(f => (Fact: f, IsPrevious: true)) : []);
 
         SummaryRow<TAmounts> Row(string label, IEnumerable<(TFact Fact, bool IsPrevious)> items)
         {

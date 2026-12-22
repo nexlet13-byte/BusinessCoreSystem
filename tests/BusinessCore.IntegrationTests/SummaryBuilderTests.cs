@@ -44,6 +44,18 @@ public class SummaryBuilderTests
     }
 
     [Fact]
+    public void 前年同期の条件は西暦1年の通常の検索を止めず開始日の年で判断する()
+    {
+        // 比べないなら、西暦1年でも通る（compare の判断を消すと落ちる）。
+        SummaryBuilder.Validate("売上日", new(1, 1, 1), new(1, 12, 31), SalesSummaryAxis.Day, null, false);
+
+        // 開始日が西暦1年なら、終了日が2年でも前年がないので比べられない（終了日の年で判断すると通ってしまう）。
+        var ex = Assert.Throws<DomainException>(
+            () => SummaryBuilder.Validate("売上日", new(1, 12, 1), new(2, 1, 31), SalesSummaryAxis.Day, null, true));
+        Assert.Equal("前年同期と比べられる売上日の範囲を指定してください。", ex.Message);
+    }
+
+    [Fact]
     public async Task 前年同期の読み込みには1年前の期間を渡し日付を1年進める()
     {
         var period = new ReportPeriod(new(2028, 3, 1), new(2028, 3, 31));
@@ -99,6 +111,45 @@ public class SummaryBuilderTests
         var byName = SummaryBuilder.Group(
             now, [], f => f.Flag ? (SummaryBuilder.LastKey, "なし") : (f.Name, f.Name), null, false, Sum);
         Assert.Equal(["a", "c", "なし"], byName.Select(g => g.Label));
+    }
+
+    [Fact]
+    public void 並べ替えは表示でなく並び順の文字列で行い大文字は小文字より前に来る()
+    {
+        // 並び順の文字列と表示の順が逆になる組。LastKey は最後、"B" は "a" より前（Ordinal）。
+        List<TestFact> now =
+        [
+            new(D1, "last", 1m, true, "A"), new(D1, "second", 1m, false, "b"), new(D1, "first", 1m, false, "a"), new(D1, "upper", 1m, false, "B"),
+        ];
+        (string Sort, string Label) Key(string sort, string label) => (sort, label);
+        var labels = new Dictionary<string, (string Sort, string Label)>
+        {
+            ["last"] = Key(SummaryBuilder.LastKey, "A"),
+            ["second"] = Key("b", "Y"),
+            ["first"] = Key("a", "Z"),
+            ["upper"] = Key("B", "W"),
+        };
+
+        // 1段目で分ける。
+        var firstLevel = SummaryBuilder.Group(now, [], f => labels[f.Name], null, false, Sum);
+        Assert.Equal(["W", "Z", "Y", "A"], firstLevel.Select(g => g.Label));
+
+        // 2段目で分ける（1段目は全部同じ値）。
+        var secondLevel = SummaryBuilder.Group(now, [], _ => ("g", "g"), f => labels[f.Name], false, Sum);
+        Assert.Equal(["W", "Z", "Y", "A"], Assert.Single(secondLevel).Rows.Select(r => r.Label));
+    }
+
+    [Fact]
+    public void 比べないときは前年同期の元データが渡されても行を増やさない()
+    {
+        List<TestFact> now = [new(D1, "a", 100m)];
+        List<TestFact> before = [new(D1, "a", 60m), new(D1, "onlyBefore", 9m)];
+
+        var groups = SummaryBuilder.Group(now, before, f => (f.Name, f.Name), null, false, Sum);
+
+        var only = Assert.Single(groups);
+        Assert.Equal("a", only.Label);
+        Assert.Null(only.PreviousAmount);
     }
 
     [Fact]
@@ -183,6 +234,22 @@ public class SummaryBuilderTests
         // 前年同期が0、またはマイナスのときは、前年比を比べられないので空。
         Assert.Equal("zero,30,0,30,", lines[2]);
         Assert.Equal("negative,30,-10,40,", lines[3]);
+    }
+
+    [Fact]
+    public void CSVの表示は式として実行されない形にする()
+    {
+        var oneLevel = new List<SummaryGroup<TestAmounts>> { new("=A", new(150m), [], null) };
+        Assert.Equal(["軸1,金額", "'=A,150"], Lines(SummaryBuilder.ToCsv("軸1", null, ["金額"], false, oneLevel, a => [Csv.Number(a.Amount)])));
+
+        var twoLevel = new List<SummaryGroup<TestAmounts>>
+        {
+            new("+G", new(150m), [new SummaryRow<TestAmounts>("-x", new(150m), 100m)], 100m),
+            new("@H", new(1m), [new SummaryRow<TestAmounts>("@y", new(1m))], null),
+        };
+        var lines = Lines(SummaryBuilder.ToCsv("軸1", "軸2", ["金額"], true, twoLevel, a => [Csv.Number(a.Amount)]));
+        Assert.Equal("'+G,'-x,150,100,50,150", lines[1]);
+        Assert.Equal("'@H,'@y,1,,,", lines[2]);
     }
 
     /// <summary>CSV のバイト列を、BOM を除いた行の一覧にする。</summary>

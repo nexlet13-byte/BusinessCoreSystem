@@ -148,7 +148,7 @@ flowchart TD
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（326件） | ドメインの業務ルール | xUnit |
-| 結合テスト（541件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（551件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
 | ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
 | ブラウザテスト（33件） | 画面の JavaScript の動き（虫眼鏡、Enter 移動、区分の切り替え、合計の再計算） | Playwright |
