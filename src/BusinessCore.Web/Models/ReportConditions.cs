@@ -181,3 +181,34 @@ public sealed class OrderBacklogInput
     /// <summary>ページ番号（画面だけ）。</summary>
     public int Page { get; set; } = 1;
 }
+
+/// <summary>入金残一覧の画面の条件。</summary>
+public sealed class ReceiptBalanceListInput
+{
+    /// <summary>基準日（yyyy-MM-dd）。指定がなければ今日。</summary>
+    public string? AsOf { get; set; }
+
+    /// <summary>営業担当者の社員コード。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>請求先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>請求先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
+
+    /// <summary>並び。指定がなければ請求先コード順。</summary>
+    public ReceiptBalanceSort? Sort { get; set; }
+
+    /// <summary>入金残があるものだけにするか。画面を最初に開いたときは true。</summary>
+    public bool OutstandingOnly { get; set; }
+
+    /// <summary>入金予定日を過ぎたものだけにするか。</summary>
+    public bool OverdueOnly { get; set; }
+
+    /// <summary>担当者ごとに小計を出すか。</summary>
+    public bool Subtotals { get; set; }
+
+    /// <summary>画面を検索ボタンから開いたか（false なら、初期の条件で開く）。</summary>
+    public bool Searched { get; set; }
+}

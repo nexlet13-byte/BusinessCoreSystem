@@ -47,6 +47,7 @@
 | 請求一覧表（画面／CSV／PDF） | `/InvoiceSummary`、`/InvoiceSummary/Csv`、`/InvoiceSummary/Pdf` | 請求の照会 |
 | 売掛金残高一覧表（画面／CSV／PDF） | `/ReceivableBalances`、`/ReceivableBalances/Csv`、`/ReceivableBalances/Pdf` | 請求の照会 |
 | 売掛金年齢表（画面／CSV／PDF） | `/ReceivableAging`、`/ReceivableAging/Csv`、`/ReceivableAging/Pdf` | 請求の照会 |
+| 入金残一覧（画面／CSV／PDF） | `/ReceiptBalanceList`、`/ReceiptBalanceList/Csv`、`/ReceiptBalanceList/Pdf` | 請求の照会 |
 | 貸倒引当金 一覧／設定／開始残高 | `/AllowanceProvisions`、`/AllowanceProvisions/Create`、`/AllowanceProvisions/Opening` | 請求の照会（設定と開始残高の登録は登録・変更、取消は請求の取消） |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |
@@ -335,6 +336,15 @@ flowchart LR
 | 列 | 請求先、当月、1か月前、2か月前、3か月以上前、合計 |
 | 画面・PDF | 合計行。小計を選ぶと担当者ごとの見出しと小計。内訳の0は空欄。見出しは各ページに繰り返す |
 | CSV | 表計算ソフトで加工するため、小計・合計の行は入れず、年月と担当者の列を付ける。BOM 付き UTF-8 |
+
+### 入金残一覧（A4横）
+
+| 区分 | 内容 |
+|---|---|
+| 条件 | 基準日（必須、初期値は今日）、担当者、請求先コードの範囲、並び（請求先コード順／期日を過ぎた日数の多い順）、入金残があるものだけ（初期値オン）、入金予定日を過ぎたものだけ、担当者ごとの小計の有無 |
+| 列 | 請求先、請求書番号、締日、入金予定日、今回請求額、請求後の入金、入金残、期日超過日数 |
+| 画面・PDF | 合計行。小計を選ぶと担当者ごとの見出しと小計。期日超過は赤字。見出しは各ページに繰り返す |
+| CSV | 表計算ソフトで加工するため、小計・合計の行は入れず、基準日と担当者の列を付ける。BOM 付き UTF-8 |
 
 ### 貸倒引当金
 

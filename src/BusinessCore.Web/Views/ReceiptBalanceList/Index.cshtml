@@ -1,0 +1,142 @@
+@using BusinessCore.Application.Reports
+@model ReceiptBalanceListModel?
+@{
+    ViewData["Title"] = "入金残一覧";
+    var input = (ReceiptBalanceListInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var condition = new Dictionary<string, string?>
+    {
+        ["asOf"] = input.AsOf,
+        ["staffCode"] = targets.Staff.Value,
+        ["customerCodeFrom"] = targets.CustomerFrom.Value,
+        ["customerCodeTo"] = targets.CustomerTo.Value,
+        ["sort"] = input.Sort?.ToString(),
+        ["outstandingOnly"] = input.OutstandingOnly ? "true" : "false",
+        ["overdueOnly"] = input.OverdueOnly ? "true" : "false",
+        ["subtotals"] = input.Subtotals ? "true" : "false",
+    };
+}
+
+<h1 class="h3 mb-1">入金残一覧</h1>
+<p class="text-muted small mb-3">請求先ごとに、基準日までに締めた<strong>いちばん新しい請求書</strong>の入金残を並べます（古い請求書の残りは、次の請求書に繰り越されるため）。入金残は、今回請求額から、締日の翌日から基準日までの入金（取消は引く）を引いた額です。請求していない売上は含みません。売掛金の残高は、売掛金残高一覧表を見てください。担当者は、今の得意先マスタの設定です。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="searched" value="true" />
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="asOf">基準日</label>
+        <input type="date" id="asOf" name="asOf" value="@input.AsOf" class="form-control" required />
+    </div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="sort">並び</label>
+        <select id="sort" name="sort" class="form-select">
+            <option value="Customer" selected="@(input.Sort == ReceiptBalanceSort.Customer)">請求先コード順</option>
+            <option value="Overdue" selected="@(input.Sort == ReceiptBalanceSort.Overdue)">期日を過ぎた日数の多い順</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <div class="form-check">
+            <input type="checkbox" id="outstandingOnly" name="outstandingOnly" value="true" class="form-check-input" checked="@input.OutstandingOnly" />
+            <label class="form-check-label" for="outstandingOnly">入金残があるものだけ</label>
+        </div>
+        <div class="form-check">
+            <input type="checkbox" id="overdueOnly" name="overdueOnly" value="true" class="form-check-input" checked="@input.OverdueOnly" />
+            <label class="form-check-label" for="overdueOnly">入金予定日を過ぎたものだけ</label>
+        </div>
+    </div>
+    <div class="col-auto">
+        <div class="form-check mb-2">
+            <input type="checkbox" id="subtotals" name="subtotals" value="true" class="form-check-input" checked="@input.Subtotals" />
+            <label class="form-check-label" for="subtotals">担当者ごとに小計</label>
+        </div>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">@Model.AsOf.ToString("yyyy年M月d日")現在</h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="receiptBalanceList">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>請求先</th>
+                    <th>請求書番号</th>
+                    <th>締日</th>
+                    <th>入金予定日</th>
+                    <th class="text-end">今回請求額</th>
+                    <th class="text-end">請求後の入金</th>
+                    <th class="text-end">入金残</th>
+                    <th class="text-end">期日超過</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var group in Model.Groups)
+                {
+                    if (group.Label is not null)
+                    {
+                        <tr class="table-secondary"><th colspan="8">担当者：@group.Label</th></tr>
+                    }
+
+                    foreach (var row in group.Rows)
+                    {
+                        <tr>
+                            <td><span class="font-monospace">@row.CustomerCode</span> @row.CustomerName</td>
+                            <td class="font-monospace">@row.InvoiceNumber</td>
+                            <td>@row.ClosingDate.ToString("yyyy/MM/dd")</td>
+                            <td>@row.DueDate.ToString("yyyy/MM/dd")</td>
+                            <td class="text-end">@row.Billed.ToString("N0")</td>
+                            <td class="text-end">@row.Received.ToString("N0")</td>
+                            <td class="text-end fw-semibold @(row.Remaining < 0 ? "text-danger" : "")">@row.Remaining.ToString("N0")</td>
+                            <td class="text-end @(row.OverdueDays > 0 ? "text-danger" : "")">@(row.OverdueDays > 0 ? $"{row.OverdueDays}日" : "")</td>
+                        </tr>
+                    }
+
+                    if (group.Label is not null)
+                    {
+                        <tr class="fw-semibold">
+                            <td colspan="4">小計</td>
+                            <td class="text-end">@group.Subtotal.Billed.ToString("N0")</td>
+                            <td class="text-end">@group.Subtotal.Received.ToString("N0")</td>
+                            <td class="text-end">@group.Subtotal.Remaining.ToString("N0")</td>
+                            <td></td>
+                        </tr>
+                    }
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">この条件の請求書はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td colspan="4">合計</td>
+                        <td class="text-end">@Model.Total.Billed.ToString("N0")</td>
+                        <td class="text-end">@Model.Total.Received.ToString("N0")</td>
+                        <td class="text-end">@Model.Total.Remaining.ToString("N0")</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}
