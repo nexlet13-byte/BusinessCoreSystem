@@ -8,73 +8,199 @@ namespace BusinessCore.IntegrationTests;
 /// <summary>売上集計と入金集計に共通する部品（条件の確認・前年同期の重ね合わせ・軸での分け方・CSV）の確認。</summary>
 public class SummaryBuilderTests
 {
-    [Fact]
-    public void 条件の誤りは日付の呼び名つきのメッセージになる()
-    {
-        var ex = Assert.Throws<DomainException>(() => SummaryBuilder.Validate("入金日", new(2026, 12, 2), new(2026, 12, 1), ReceiptSummaryAxis.Day, null, false));
-        Assert.Contains("入金日の開始", ex.Message, StringComparison.Ordinal);
+    private static readonly DateOnly D1 = new(2026, 12, 1);
 
-        Assert.Throws<DomainException>(() => SummaryBuilder.Validate("売上日", new(2026, 1, 1), new(2026, 12, 1), SalesSummaryAxis.Day, SalesSummaryAxis.Day, false));
-        Assert.Throws<DomainException>(() => SummaryBuilder.Validate("売上日", new(2026, 1, 1), new(2026, 12, 1), (SalesSummaryAxis)99, null, false));
-        Assert.Throws<DomainException>(() => SummaryBuilder.Validate("売上日", new(1, 1, 1), new(1, 12, 1), SalesSummaryAxis.Day, null, true));
-        SummaryBuilder.Validate("売上日", new(2026, 1, 1), new(2026, 12, 1), SalesSummaryAxis.Day, SalesSummaryAxis.Month, true);
+    [Theory]
+    [InlineData("売上日")]
+    [InlineData("入金日")]
+    public void 条件の誤りは日付の呼び名つきのメッセージになる(string dateName)
+    {
+        static DomainException Fail(Action action) => Assert.Throws<DomainException>(action);
+
+        Assert.Equal(
+            $"{dateName}の開始は、終了以前の日付にしてください。",
+            Fail(() => SummaryBuilder.Validate(dateName, new(2026, 12, 2), new(2026, 12, 1), SalesSummaryAxis.Day, null, false)).Message);
+        Assert.Equal(
+            "軸の指定が正しくありません。",
+            Fail(() => SummaryBuilder.Validate(dateName, D1, D1, (SalesSummaryAxis)99, null, false)).Message);
+        Assert.Equal(
+            "軸の指定が正しくありません。",
+            Fail(() => SummaryBuilder.Validate(dateName, D1, D1, SalesSummaryAxis.Day, (SalesSummaryAxis)99, false)).Message);
+        Assert.Equal(
+            "1段目と2段目には、別の軸を選んでください。",
+            Fail(() => SummaryBuilder.Validate(dateName, D1, D1, SalesSummaryAxis.Day, SalesSummaryAxis.Day, false)).Message);
+        Assert.Equal(
+            $"前年同期と比べられる{dateName}の範囲を指定してください。",
+            Fail(() => SummaryBuilder.Validate(dateName, new(1, 1, 1), new(1, 12, 1), SalesSummaryAxis.Day, null, true)).Message);
     }
 
     [Fact]
-    public async Task 前年同期は1年進めて今の期間に重ね範囲の外は捨てる()
+    public void 正しい条件は通り前年同期は2年目から比べられる()
     {
-        var period = new ReportPeriod(new(2028, 2, 29), new(2028, 3, 31));
-        var before = period.YearsEarlier(SummaryBuilder.PreviousYears);
+        SummaryBuilder.Validate("売上日", D1, D1, SalesSummaryAxis.Day, SalesSummaryAxis.Month, true);
+        SummaryBuilder.Validate("入金日", D1, D1, ReceiptSummaryAxis.Customer, null, false);
+        // 1年目（西暦2年以降）なら前年（西暦1年）があるので比べられる。1年始まりだけが比べられない。
+        SummaryBuilder.Validate("売上日", new(2, 1, 1), new(2, 12, 1), SalesSummaryAxis.Day, null, true);
+    }
+
+    [Fact]
+    public async Task 前年同期の読み込みには1年前の期間を渡し日付を1年進める()
+    {
+        var period = new ReportPeriod(new(2028, 3, 1), new(2028, 3, 31));
+        ReportPeriod? asked = null;
+
         var loaded = await SummaryBuilder.LoadPreviousAsync(
             period,
-            before,
-            _ => Task.FromResult(new List<TestFact> { new(new(2027, 2, 28), 100m), new(new(2027, 3, 1), 200m) }),
-            (f, date) => f with { FactDate = date, IsPrevious = true });
+            p =>
+            {
+                asked = p;
+                return Task.FromResult(new List<TestFact> { new(new(2027, 3, 1), "始まり"), new(new(2027, 3, 31), "終わり"), new(new(2027, 4, 1), "範囲の外") });
+            },
+            (f, date) => f with { Date = date });
 
-        // 2027/02/28 は 2028/02/28 になり、期間（2028/02/29〜）の外なので捨てる。
-        var kept = Assert.Single(loaded);
-        Assert.Equal(new DateOnly(2028, 3, 1), kept.FactDate);
-        Assert.True(kept.IsPrevious);
+        Assert.Equal(new ReportPeriod(new(2027, 3, 1), new(2027, 3, 31)), asked);
+        // 範囲の外（進めると4/1になる日）は捨てる。始まりと終わりの日は残る。
+        Assert.Equal([new DateOnly(2028, 3, 1), new DateOnly(2028, 3, 31)], loaded.Select(f => f.Date));
+        Assert.Equal(["始まり", "終わり"], loaded.Select(f => f.Name));
     }
 
     [Fact]
-    public void 軸で分けて2段目と前年同期を合計する()
+    public async Task 前年の閏日は2月28日に重なり開始日が閏日の期間では前年の2月28日は捨てる()
     {
-        List<TestFact> now = [new(new(2026, 12, 1), 100m), new(new(2026, 12, 1), 50m), new(new(2026, 12, 2), 10m)];
-        List<TestFact> before = [new(new(2026, 12, 1), 70m, true), new(new(2026, 12, 3), 5m, true)];
+        // 2024/02/29（閏日）は、1年進めると 2025/02/28 になる。
+        var leap = await SummaryBuilder.LoadPreviousAsync(
+            new ReportPeriod(new(2025, 2, 1), new(2025, 3, 1)),
+            _ => Task.FromResult(new List<TestFact> { new(new(2024, 2, 29), "閏日") }),
+            (f, date) => f with { Date = date });
+        Assert.Equal(new DateOnly(2025, 2, 28), Assert.Single(leap).Date);
+
+        // 開始日が 2028/02/29 の期間は、前年の 2027/02/28 が 2028/02/28 になって期間の外に出る。
+        var start = await SummaryBuilder.LoadPreviousAsync(
+            new ReportPeriod(new(2028, 2, 29), new(2028, 3, 31)),
+            _ => Task.FromResult(new List<TestFact> { new(new(2027, 2, 28), "落ちる"), new(new(2027, 3, 1), "残る") }),
+            (f, date) => f with { Date = date });
+        Assert.Equal("残る", Assert.Single(start).Name);
+    }
+
+    [Fact]
+    public void 軸で分けた行は並び順どおりで値のない行が最後に来る()
+    {
+        // 入力を並び順と違う順にして、並べ替えが効いていることを確かめる。
+        List<TestFact> now =
+        [
+            new(new(2026, 12, 3), "c", 3m), new(new(2026, 12, 1), "none", 1m, true), new(new(2026, 12, 2), "a", 2m), new(new(2026, 12, 3), "a", 4m),
+        ];
+
+        var groups = SummaryBuilder.Group(now, [], f => SummaryBuilder.Day(f.Date), null, false, Sum);
+
+        Assert.Equal(["2026/12/01", "2026/12/02", "2026/12/03"], groups.Select(g => g.Label));
+        Assert.Equal([1m, 2m, 7m], groups.Select(g => g.Amounts.Amount));
+
+        var byName = SummaryBuilder.Group(
+            now, [], f => f.Flag ? (SummaryBuilder.LastKey, "なし") : (f.Name, f.Name), null, false, Sum);
+        Assert.Equal(["a", "c", "なし"], byName.Select(g => g.Label));
+    }
+
+    [Fact]
+    public void 一段なら行は空で前年の金額はまとまりに入り比べないときは前年の値がない()
+    {
+        List<TestFact> now = [new(D1, "a", 100m)];
+        List<TestFact> before = [new(D1, "a", 60m)];
+
+        var compared = Assert.Single(SummaryBuilder.Group(now, before, f => (f.Name, f.Name), null, true, Sum));
+        Assert.Empty(compared.Rows);
+        Assert.Equal(100m, compared.Amounts.Amount);
+        Assert.Equal(60m, compared.PreviousAmount);
+        Assert.Equal(40m, compared.Difference);
+        Assert.Equal(100m / 60m, compared.Ratio);
+
+        var plain = Assert.Single(SummaryBuilder.Group(now, [], f => (f.Name, f.Name), null, false, Sum));
+        Assert.Null(plain.PreviousAmount);
+        Assert.Null(plain.Difference);
+        Assert.Null(plain.Ratio);
+    }
+
+    [Fact]
+    public void 前年だけの行は今の金額が0で出て前年の分は今の金額に混ざらない()
+    {
+        List<TestFact> now = [new(D1, "a", 100m, false, "x")];
+        List<TestFact> before = [new(D1, "a", 70m, false, "x"), new(D1, "a", 5m, false, "y"), new(D1, "b", 9m, false, "x")];
 
         var groups = SummaryBuilder.Group(
-            now, before, true, true,
-            (level, f) => level == 0 ? SummaryBuilder.Month(f.FactDate) : SummaryBuilder.Day(f.FactDate),
-            list => list.Sum(f => f.Amount), a => a);
+            now, before, f => (f.Name, f.Name), f => (f.Sub, f.Sub), true, Sum);
 
-        var december = Assert.Single(groups);
-        Assert.Equal("2026/12", december.Label);
-        Assert.Equal(160m, december.Amount);
-        Assert.Equal(75m, december.PreviousAmount);
-        Assert.Equal(["2026/12/01", "2026/12/02", "2026/12/03"], december.Rows.Select(r => r.Label));
-        Assert.Equal([150m, 10m, 0m], december.Rows.Select(r => r.Amount));
-        Assert.Equal([70m, 0m, 5m], december.Rows.Select(r => r.PreviousAmount ?? -1m));
+        Assert.Equal(["a", "b"], groups.Select(g => g.Label));
+        var a = groups[0];
+        Assert.Equal((100m, 75m), (a.Amounts.Amount, a.PreviousAmount));
+        Assert.Equal(["x", "y"], a.Rows.Select(r => r.Label));
+        // 前年だけの行（a の y）は今の金額0、前年だけのまとまり（b）も今の金額0。
+        Assert.Equal([100m, 0m], a.Rows.Select(r => r.Amounts.Amount));
+        Assert.Equal([70m, 5m], a.Rows.Select(r => r.PreviousAmount ?? -1m));
+        var b = groups[1];
+        Assert.Equal((0m, 9m), (b.Amounts.Amount, b.PreviousAmount));
+        // 前年同期が0より大きく今が0なので、前年比は0。
+        Assert.Equal(0m, b.Ratio);
     }
 
     [Fact]
     public void CSVは1段目と2段目を別の列にして前年同期の列を足す()
     {
-        var groups = new List<SummaryGroup<decimal>>
+        var groups = new List<SummaryGroup<TestAmounts>>
         {
-            new("A", 150m, 150m, [new SummaryRow<decimal>("x", 150m, 150m, 100m)], 100m),
+            new("A,1", new(150m), [new SummaryRow<TestAmounts>("x", new(150m), 100m)], 100m),
         };
 
-        var bytes = SummaryBuilder.ToCsv("軸1", "軸2", ["金額"], true, groups, a => [Csv.Number(a)]);
-        var lines = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        var lines = Lines(SummaryBuilder.ToCsv("軸1", "軸2", ["金額"], true, groups, a => [Csv.Number(a.Amount)]));
 
         Assert.Equal("軸1,軸2,金額,前年同期,増減,前年比（%）", lines[0]);
-        Assert.Equal("A,x,150,100,50,150", lines[1]);
+        // カンマを含む表示は、引用符で囲まれる。
+        Assert.Equal("\"A,1\",x,150,100,50,150", lines[1]);
     }
 
-    /// <summary>テスト用の元データ。</summary>
-    /// <param name="FactDate">日付。</param>
+    [Fact]
+    public void CSVの一段は行にまとまりの値を出し比較なしでは前年同期の列を出さない()
+    {
+        var groups = new List<SummaryGroup<TestAmounts>> { new("A", new(150m), [], null) };
+
+        var lines = Lines(SummaryBuilder.ToCsv("軸1", null, ["金額"], false, groups, a => [Csv.Number(a.Amount)]));
+
+        Assert.Equal(["軸1,金額", "A,150"], lines);
+    }
+
+    [Fact]
+    public void CSVは増減がマイナスでも出て前年比が比べられないときは空になる()
+    {
+        var groups = new List<SummaryGroup<TestAmounts>>
+        {
+            new("down", new(50m), [], 200m),
+            new("zero", new(30m), [], 0m),
+            new("negative", new(30m), [], -10m),
+        };
+
+        var lines = Lines(SummaryBuilder.ToCsv("軸", null, ["金額"], true, groups, a => [Csv.Number(a.Amount)]));
+
+        Assert.Equal("down,50,200,-150,25", lines[1]);
+        // 前年同期が0、またはマイナスのときは、前年比を比べられないので空。
+        Assert.Equal("zero,30,0,30,", lines[2]);
+        Assert.Equal("negative,30,-10,40,", lines[3]);
+    }
+
+    /// <summary>CSV のバイト列を、BOM を除いた行の一覧にする。</summary>
+    private static string[] Lines(byte[] csv)
+        => Encoding.UTF8.GetString(csv).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>テスト用の合計。</summary>
+    private static TestAmounts Sum(IEnumerable<TestFact> facts) => new(facts.Sum(f => f.Amount));
+
+    /// <summary>テスト用の金額。</summary>
     /// <param name="Amount">金額。</param>
-    /// <param name="IsPrevious">前年同期か。</param>
-    private sealed record TestFact(DateOnly FactDate, decimal Amount, bool IsPrevious = false) : ISummaryFact;
+    private sealed record TestAmounts(decimal Amount) : ISummaryAmounts;
+
+    /// <summary>テスト用の元データ。</summary>
+    /// <param name="Date">日付。</param>
+    /// <param name="Name">1段目の値。</param>
+    /// <param name="Amount">金額。</param>
+    /// <param name="Flag">値がない行（並びの最後に置く行）か。</param>
+    /// <param name="Sub">2段目の値。</param>
+    private sealed record TestFact(DateOnly Date, string Name, decimal Amount = 0m, bool Flag = false, string Sub = "") : ISummaryFact;
 }

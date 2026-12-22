@@ -30,7 +30,7 @@ public enum SalesSummaryAxis
 /// <param name="Quantity">数量（基本単位）。複数の商品をまとめた行では、単位が違うので null。</param>
 /// <param name="Amount">売上（税抜）。</param>
 /// <param name="Tax">消費税。商品の軸を含む集計では、明細ごとの税額が決まらないので 0。</param>
-public sealed record SalesSummaryAmounts(int Count, decimal? Quantity, decimal Amount, decimal Tax)
+public sealed record SalesSummaryAmounts(int Count, decimal? Quantity, decimal Amount, decimal Tax) : ISummaryAmounts
 {
     /// <summary>売上（税込）。</summary>
     public decimal AmountWithTax => Amount + Tax;

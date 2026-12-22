@@ -13,7 +13,7 @@ public static class SummaryComparison
 
     /// <summary>
     /// 前年比（今の金額 ÷ 前年同期の金額。1.0 が100%）。前年同期が0のときは比べられないので null。
-    /// 前年同期がマイナス（返品や赤伝が売上を上回った）のときも、割合の向きが逆になって意味が通らないので null。
+    /// 前年同期がマイナス（返品や赤伝が元の金額を上回った）のときも、割合の向きが逆になって意味が通らないので null。
     /// </summary>
     /// <param name="amount">今の金額。</param>
     /// <param name="previous">前年同期の金額。比較しないときは null。</param>
@@ -36,36 +36,4 @@ public static class SummaryComparison
     /// <returns>表示する文字列。</returns>
     public static string DifferenceText(decimal? difference)
         => difference is { } d ? d.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture) : string.Empty;
-}
-
-/// <summary>集計の1行（軸の値ごと）。</summary>
-/// <typeparam name="TAmounts">金額の型（売上集計は <see cref="SalesSummaryAmounts"/>、入金集計は <see cref="ReceiptSummaryAmounts"/>）。</typeparam>
-/// <param name="Label">軸の値の表示（「得意先コード 名称」「2026/12/18」など）。</param>
-/// <param name="Amounts">金額。</param>
-/// <param name="Amount">金額の主な値（増減・前年比の元。売上は税抜、入金は入金額）。</param>
-/// <param name="PreviousAmount">前年同期の金額。前年同期と比べないときは null。</param>
-public sealed record SummaryRow<TAmounts>(string Label, TAmounts Amounts, decimal Amount, decimal? PreviousAmount = null)
-{
-    /// <summary>増減。</summary>
-    public decimal? Difference => SummaryComparison.Difference(Amount, PreviousAmount);
-
-    /// <summary>前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SummaryComparison.Ratio(Amount, PreviousAmount);
-}
-
-/// <summary>1段目の軸の値ごとのまとまり。2段目の軸がなければ、行は空で、金額はこのまとまりの1行分。</summary>
-/// <typeparam name="TAmounts">金額の型。</typeparam>
-/// <param name="Label">1段目の軸の値の表示。</param>
-/// <param name="Amounts">小計（2段目がなければ、その行の金額）。</param>
-/// <param name="Amount">小計の主な値（増減・前年比の元）。</param>
-/// <param name="Rows">2段目の軸の行。</param>
-/// <param name="PreviousAmount">前年同期の金額（小計、2段目がなければその行の分）。前年同期と比べないときは null。</param>
-public sealed record SummaryGroup<TAmounts>(
-    string Label, TAmounts Amounts, decimal Amount, IReadOnlyList<SummaryRow<TAmounts>> Rows, decimal? PreviousAmount = null)
-{
-    /// <summary>増減。</summary>
-    public decimal? Difference => SummaryComparison.Difference(Amount, PreviousAmount);
-
-    /// <summary>前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SummaryComparison.Ratio(Amount, PreviousAmount);
 }

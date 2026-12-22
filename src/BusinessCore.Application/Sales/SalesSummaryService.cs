@@ -69,7 +69,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var targets = await ReportTargets.LoadAsync(db, null, head.CustomerCodeFrom, head.CustomerCodeTo, ct, "得意先");
         var staff = await ReportTargets.FindStaffAsync(db, head.StaffCode, ct);
         var period = new ReportPeriod(head.From, head.To);
-        ReportPeriod? previousPeriod = queries.Any(q => q.Compare) ? period.YearsEarlier(SummaryBuilder.PreviousYears) : null;
+        ReportPeriod? previousPeriod = queries.Any(q => q.Compare) ? SummaryBuilder.PreviousPeriod(period) : null;
 
         // 元データは、（明細ごとか、前年同期か）の組ごとに1回だけ読み、条件の間で使い回す。
         var loaded = new Dictionary<(bool ByProduct, bool Previous), List<Fact>>();
@@ -81,12 +81,12 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
                 loaded[(key.ByProduct, false)] = await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct);
             }
 
-            if (key.Previous && previousPeriod is { } before && !loaded.ContainsKey((key.ByProduct, true)))
+            if (key.Previous && previousPeriod is not null && !loaded.ContainsKey((key.ByProduct, true)))
             {
                 // 前年同期は、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
                 loaded[(key.ByProduct, true)] = await SummaryBuilder.LoadPreviousAsync(
-                    period, before, p => LoadFactsAsync(p, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct),
-                    (f, date) => f with { FactDate = date, IsPrevious = true });
+                    period, p => LoadFactsAsync(p, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct),
+                    (f, date) => f with { Date = date });
             }
         }
 
@@ -132,11 +132,10 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         SalesSummaryQuery query, string description, List<Fact> facts, List<Fact> previous, ReportPeriod? previousPeriod, Names names)
     {
         var byProduct = UsesProduct(query);
-        var axes = new[] { query.First }.Concat(query.Second is { } s ? [s] : []).ToArray();
 
         var groups = SummaryBuilder.Group(
-            facts, previous, axes.Length > 1, query.Compare, (level, f) => Key(axes[level], f, names),
-            list => Sum(list, byProduct), a => a.Amount);
+            facts, previous, f => Key(query.First, f, names), query.Second is { } second ? f => Key(second, f, names) : null,
+            query.Compare, list => Sum(list, byProduct));
 
         return new SalesSummaryModel(
             query.From, query.To, description, query.First, query.Second, groups, Sum(facts, byProduct), !byProduct, byProduct,
@@ -253,8 +252,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <returns>並び順の文字列と表示。</returns>
     private static (string Sort, string Label) Key(SalesSummaryAxis axis, Fact fact, Names names) => axis switch
     {
-        SalesSummaryAxis.Day => SummaryBuilder.Day(fact.FactDate),
-        SalesSummaryAxis.Month => SummaryBuilder.Month(fact.FactDate),
+        SalesSummaryAxis.Day => SummaryBuilder.Day(fact.Date),
+        SalesSummaryAxis.Month => SummaryBuilder.Month(fact.Date),
         SalesSummaryAxis.Customer => names.Customer(fact.CustomerId),
         SalesSummaryAxis.BillingCustomer => names.Customer(fact.BillingCustomerId),
         SalesSummaryAxis.Staff => names.Staff(fact.StaffId),
@@ -281,7 +280,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
 
     /// <summary>集計の元になる1件（伝票、または伝票の明細）。</summary>
     /// <param name="SlipId">伝票の Id。</param>
-    /// <param name="FactDate">売上日。</param>
+    /// <param name="Date">売上日（前年同期のデータは、今の期間に重ねるために1年進めてある）。</param>
     /// <param name="CustomerId">得意先の Id。</param>
     /// <param name="BillingCustomerId">請求先の Id。</param>
     /// <param name="StaffId">担当者の Id。</param>
@@ -291,10 +290,9 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <param name="Quantity">数量（基本単位。赤伝の明細はもともとマイナス）。</param>
     /// <param name="Amount">売上（税抜。赤伝の明細はもともとマイナス）。</param>
     /// <param name="Tax">消費税（赤伝はもともとマイナス）。</param>
-    /// <param name="IsPrevious">前年同期のデータか（日付は、今の期間に重ねるために1年進めてある）。</param>
     private sealed record Fact(
-        int SlipId, DateOnly FactDate, int CustomerId, int BillingCustomerId, int? StaffId, int? DepartmentId, int? ProductId,
-        int Sign, decimal Quantity, decimal Amount, decimal Tax, bool IsPrevious = false)
+        int SlipId, DateOnly Date, int CustomerId, int BillingCustomerId, int? StaffId, int? DepartmentId, int? ProductId,
+        int Sign, decimal Quantity, decimal Amount, decimal Tax)
         : ISummaryFact;
 
     /// <summary>軸の値の名称（得意先・担当者・部署・商品）。</summary>

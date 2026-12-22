@@ -25,7 +25,7 @@ public enum ReceiptSummaryAxis
 /// <summary>入金集計の金額。</summary>
 /// <param name="Count">入金の枚数（赤伝は引く。取り消された入金の枚数は0になる）。</param>
 /// <param name="Amount">入金額（明細の金額の合計。赤伝はマイナス）。</param>
-public sealed record ReceiptSummaryAmounts(int Count, decimal Amount);
+public sealed record ReceiptSummaryAmounts(int Count, decimal Amount) : ISummaryAmounts;
 
 /// <summary>入金集計。</summary>
 /// <param name="From">入金日の開始。</param>

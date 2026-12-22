@@ -303,4 +303,25 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         await Assert.ThrowsAsync<BusinessCore.Domain.Common.DomainException>(() => BuildAsync(new SalesSummaryQuery(
             new(1, 1, 1), new(1, 12, 31), SalesSummaryAxis.Day, Compare: true)));
     }
+
+    [Fact]
+    public async Task 商品の軸と前年同期のCSVは数量の列があり税の列がない()
+    {
+        var customerId = await CustomerAsync("T-YY12");
+        await SaleAsync(customerId, new(2032, 3, 5), 1_000, "P-2003");
+        await SaleAsync(customerId, new(2031, 3, 5), 800, "P-2003");
+        await SaleAsync(customerId, new(2031, 3, 6), 300, "P-2001");
+
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        const string Query = "from=2032-03-01&to=2032-03-31&customerCodeFrom=T-YY12&customerCodeTo=T-YY12&first=Customer&second=Product&compare=true";
+        var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/SalesSummary/Csv?{Query}", UriKind.Relative)));
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("得意先,商品,伝票数,数量（基本単位）,売上（税抜）,前年同期,増減,前年比（%）", rows[0]);
+        // 今の商品の行は、数量1・売上1000・前年同期800。前年だけの商品の行は、今の金額0（前年同期が正なので、前年比は0%）。
+        Assert.Single(rows[1..], r => r.EndsWith(",1,1,1000,800,200,125", StringComparison.Ordinal));
+        Assert.Single(rows[1..], r => r.EndsWith(",0,0,0,300,-300,0", StringComparison.Ordinal));
+        Assert.Equal(3, rows.Length);
+    }
 }

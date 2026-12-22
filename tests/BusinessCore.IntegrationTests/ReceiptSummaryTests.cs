@@ -320,4 +320,23 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
         Assert.Contains("入金日の範囲を指定してください。", invalid, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/ReceiptSummary/Csv?from=abc&to=x", UriKind.Relative))).StatusCode);
     }
+
+    [Fact]
+    public async Task 二段の軸のCSVは1段目と2段目を別の列にして比較の列はつけない()
+    {
+        var customer = await CustomerAsync("T-RS13");
+        await ReceiptAsync(customer, new(2094, 3, 5), 1_000);
+        await ReceiptAsync(customer, new(2094, 3, 6), 300, "02");
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+
+        var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri(
+            "/ReceiptSummary/Csv?from=2094-03-01&to=2094-03-31&first=Customer&second=Category&customerCodeFrom=T-RS13&customerCodeTo=T-RS13", UriKind.Relative)));
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("請求先,区分,件数,入金額", rows[0]);
+        Assert.Equal(3, rows.Length);
+        Assert.Single(rows[1..], r => r.StartsWith("T-RS13 ", StringComparison.Ordinal) && r.EndsWith(",1,1000", StringComparison.Ordinal));
+        Assert.Single(rows[1..], r => r.StartsWith("T-RS13 ", StringComparison.Ordinal) && r.EndsWith(",1,300", StringComparison.Ordinal));
+    }
 }

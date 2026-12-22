@@ -1,30 +1,24 @@
 using System.Globalization;
-using BusinessCore.Application.Reports;
+using BusinessCore.Application.Common;
 using BusinessCore.Domain.Common;
 
-namespace BusinessCore.Application.Common;
+namespace BusinessCore.Application.Reports;
 
 /// <summary>集計の元になる1件（売上集計の伝票・明細、入金集計の入金明細）に共通する値。</summary>
-public interface ISummaryFact
+internal interface ISummaryFact
 {
     /// <summary>日付（前年同期のデータは、今の期間に重ねるために1年進めてある）。</summary>
-    DateOnly FactDate { get; }
-
-    /// <summary>金額（赤伝はもともとマイナス）。</summary>
-    decimal Amount { get; }
-
-    /// <summary>前年同期のデータか。</summary>
-    bool IsPrevious { get; }
+    DateOnly Date { get; }
 }
 
 /// <summary>売上集計と入金集計に共通する、条件の確認・前年同期の重ね合わせ・軸での分け方・CSV の組み立て。</summary>
-public static class SummaryBuilder
+internal static class SummaryBuilder
 {
     /// <summary>軸の値がない行（担当者なし、部署なし、口座なしなど）の並び順で最後にする文字。</summary>
     public const string LastKey = "\uFFFF";
 
     /// <summary>前年同期は、何年前の期間か。</summary>
-    public const int PreviousYears = 1;
+    private const int PreviousYears = 1;
 
     /// <summary>集計の条件が正しいか確かめる。</summary>
     /// <typeparam name="TAxis">軸の列挙型。</typeparam>
@@ -59,23 +53,39 @@ public static class SummaryBuilder
         }
     }
 
+    /// <summary>前年同期の期間（今の期間を1年前にずらしたもの）。</summary>
+    /// <param name="period">今の期間。</param>
+    /// <returns>前年同期の期間。</returns>
+    public static ReportPeriod PreviousPeriod(ReportPeriod period) => period.YearsEarlier(PreviousYears);
+
     /// <summary>
     /// 前年同期の元データを読み、日付を1年進めて今の期間に重ねる。
     /// こうすると、日・月の軸も、文字列で突き合わせずに今までの軸の関数でそのまま同じ行になる。
     /// </summary>
     /// <typeparam name="TFact">元データの型。</typeparam>
-    /// <param name="period">今の期間。</param>
-    /// <param name="before">前年同期の期間（<see cref="ReportPeriod.YearsEarlier"/> で求めたもの）。</param>
+    /// <param name="period">今の期間。前年同期の期間は、ここから求める（<see cref="PreviousPeriod"/>）。</param>
     /// <param name="load">期間を渡して元データを読む処理。</param>
-    /// <param name="markPrevious">元データを、日付を進めた前年同期のデータにする処理。</param>
+    /// <param name="withDate">元データの日付を、進めた日付に付け替える処理。</param>
     /// <returns>今の期間に重ねた前年同期の元データ。</returns>
     public static async Task<List<TFact>> LoadPreviousAsync<TFact>(
-        ReportPeriod period, ReportPeriod before, Func<ReportPeriod, Task<List<TFact>>> load, Func<TFact, DateOnly, TFact> markPrevious)
+        ReportPeriod period, Func<ReportPeriod, Task<List<TFact>>> load, Func<TFact, DateOnly, TFact> withDate)
         where TFact : ISummaryFact
-        => (await load(before))
-            .Select(f => markPrevious(f, ReportPeriod.Align(f.FactDate, PreviousYears)))
+    {
+        var loaded = await load(PreviousPeriod(period));
+        var aligned = new List<TFact>();
+        foreach (var fact in loaded)
+        {
+            var date = ReportPeriod.Align(fact.Date, PreviousYears);
+
             // 2月29日などで1年ずらすと範囲の外に出る日（前年の2/28が今の2/29始まりの期間より前になる）は、今の期間に重ねない。
-            .Where(f => f.FactDate >= period.From && f.FactDate <= period.To).ToList();
+            if (date >= period.From && date <= period.To)
+            {
+                aligned.Add(withDate(fact, date));
+            }
+        }
+
+        return aligned;
+    }
 
     /// <summary>軸の値で分けるための、日の並び順と表示。</summary>
     /// <param name="date">日付。</param>
@@ -95,38 +105,43 @@ public static class SummaryBuilder
     /// </summary>
     /// <typeparam name="TFact">元データの型。</typeparam>
     /// <typeparam name="TAmounts">金額の型。</typeparam>
-    /// <param name="facts">今の期間の元データ。</param>
+    /// <param name="current">今の期間の元データ。</param>
     /// <param name="previous">前年同期の元データ（日付は今の期間に重ねてある。比べないときは空）。</param>
-    /// <param name="hasSecond">2段目の軸があるか。</param>
+    /// <param name="first">1段目の軸の、並び順と表示を求める処理。</param>
+    /// <param name="second">2段目の軸の、並び順と表示を求める処理。2段目がなければ null。</param>
     /// <param name="compare">前年同期と比べるか。</param>
-    /// <param name="key">軸の段（0 か 1）と元データから、並び順と表示を求める処理。</param>
     /// <param name="sum">元データを合計する処理。</param>
-    /// <param name="mainAmount">合計から、増減・前年比の元になる金額を取り出す処理。</param>
     /// <returns>1段目の軸の値ごとのまとまり（並び順）。</returns>
     public static List<SummaryGroup<TAmounts>> Group<TFact, TAmounts>(
-        IEnumerable<TFact> facts, IEnumerable<TFact> previous, bool hasSecond, bool compare,
-        Func<int, TFact, (string Sort, string Label)> key, Func<IEnumerable<TFact>, TAmounts> sum, Func<TAmounts, decimal> mainAmount)
-        where TFact : ISummaryFact
+        IEnumerable<TFact> current, IEnumerable<TFact> previous,
+        Func<TFact, (string Sort, string Label)> first, Func<TFact, (string Sort, string Label)>? second, bool compare,
+        Func<IEnumerable<TFact>, TAmounts> sum)
+        where TAmounts : ISummaryAmounts
     {
-        SummaryRow<TAmounts> Row(string label, IEnumerable<TFact> current, IEnumerable<TFact> before)
+        // 今の分と前年同期の分を、印を付けて1つにまとめて軸で分け、金額は印ごとに合計する。
+        var tagged = current.Select(f => (Fact: f, IsPrevious: false)).Concat(previous.Select(f => (Fact: f, IsPrevious: true)));
+
+        SummaryRow<TAmounts> Row(string label, IEnumerable<(TFact Fact, bool IsPrevious)> items)
         {
-            var amounts = sum(current);
-            return new(label, amounts, mainAmount(amounts), compare ? before.Sum(f => f.Amount) : null);
+            var list = items.ToList();
+            return new(
+                label,
+                sum(list.Where(i => !i.IsPrevious).Select(i => i.Fact)),
+                compare ? sum(list.Where(i => i.IsPrevious).Select(i => i.Fact)).Amount : null);
         }
 
-        return facts.Concat(previous).GroupBy(f => key(0, f)).OrderBy(g => g.Key.Sort, StringComparer.Ordinal)
+        return tagged.GroupBy(t => first(t.Fact)).OrderBy(g => g.Key.Sort, StringComparer.Ordinal)
             .Select(g =>
             {
-                var group = Row(g.Key.Label, g.Where(f => !f.IsPrevious), g.Where(f => f.IsPrevious));
+                var group = Row(g.Key.Label, g);
                 return new SummaryGroup<TAmounts>(
                     group.Label,
                     group.Amounts,
-                    group.Amount,
-                    hasSecond
-                        ? g.GroupBy(f => key(1, f)).OrderBy(r => r.Key.Sort, StringComparer.Ordinal)
-                            .Select(r => Row(r.Key.Label, r.Where(f => !f.IsPrevious), r.Where(f => f.IsPrevious)))
-                            .ToList()
-                        : [],
+                    second is null
+                        ? []
+                        : g.GroupBy(t => second(t.Fact)).OrderBy(r => r.Key.Sort, StringComparer.Ordinal)
+                            .Select(r => Row(r.Key.Label, r))
+                            .ToList(),
                     group.PreviousAmount);
             })
             .ToList();
@@ -146,6 +161,7 @@ public static class SummaryBuilder
     public static byte[] ToCsv<TAmounts>(
         string firstName, string? secondName, IReadOnlyList<string> amountHeaders, bool compare,
         IEnumerable<SummaryGroup<TAmounts>> groups, Func<TAmounts, string[]> amountCells)
+        where TAmounts : ISummaryAmounts
     {
         string[] header =
         [

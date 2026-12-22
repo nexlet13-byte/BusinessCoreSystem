@@ -90,7 +90,7 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
         for (var i = 0; i < MonthsBetween(from, to); i++)
         {
             var month = first.AddMonths(i);
-            var label = month.ToString("yyyy/MM", CultureInfo.InvariantCulture);
+            var label = SummaryBuilder.Month(month).Label;
             months.Add(byLabel.TryGetValue(label, out var group)
                 ? new SalesDashboardMonth(
                     month.ToString("yyyy-MM", CultureInfo.InvariantCulture), group.Amounts.Amount, group.PreviousAmount,

@@ -49,10 +49,9 @@ public sealed class ReceiptSummaryService(IAppDbContext db, IReceiptSummaryRende
         if (query.Compare)
         {
             // 前年同期は、前年の期間の入金も読み、日付を1年進めて今の期間に重ねる（売上集計と同じ）。
-            var before = period.YearsEarlier(SummaryBuilder.PreviousYears);
-            previousPeriod = before;
+            previousPeriod = SummaryBuilder.PreviousPeriod(period);
             previous = await SummaryBuilder.LoadPreviousAsync(
-                period, before, p => LoadFactsAsync(p, targets, categories, ct), (f, date) => f with { FactDate = date, IsPrevious = true });
+                period, p => LoadFactsAsync(p, targets, categories, ct), (f, date) => f with { Date = date });
         }
 
         return Compose(query, targets.Description, facts, previous, previousPeriod);
@@ -100,9 +99,8 @@ public sealed class ReceiptSummaryService(IAppDbContext db, IReceiptSummaryRende
     private static ReceiptSummaryModel Compose(
         ReceiptSummaryQuery query, string description, List<Fact> facts, List<Fact> previous, ReportPeriod? previousPeriod)
     {
-        var axes = new[] { query.First }.Concat(query.Second is { } s ? [s] : []).ToArray();
         var groups = SummaryBuilder.Group(
-            facts, previous, axes.Length > 1, query.Compare, (level, f) => Key(axes[level], f), Sum, a => a.Amount);
+            facts, previous, f => Key(query.First, f), query.Second is { } second ? f => Key(second, f) : null, query.Compare, Sum);
 
         return new ReceiptSummaryModel(
             query.From, query.To, description, query.First, query.Second, groups, Sum(facts),
@@ -168,8 +166,8 @@ public sealed class ReceiptSummaryService(IAppDbContext db, IReceiptSummaryRende
     /// <returns>並び順の文字列と表示。</returns>
     private static (string Sort, string Label) Key(ReceiptSummaryAxis axis, Fact fact) => axis switch
     {
-        ReceiptSummaryAxis.Day => SummaryBuilder.Day(fact.FactDate),
-        ReceiptSummaryAxis.Month => SummaryBuilder.Month(fact.FactDate),
+        ReceiptSummaryAxis.Day => SummaryBuilder.Day(fact.Date),
+        ReceiptSummaryAxis.Month => SummaryBuilder.Month(fact.Date),
         ReceiptSummaryAxis.Customer => fact.Customer,
         ReceiptSummaryAxis.Category => fact.Category,
         ReceiptSummaryAxis.BankAccount => fact.BankAccount,
@@ -189,16 +187,15 @@ public sealed class ReceiptSummaryService(IAppDbContext db, IReceiptSummaryRende
 
     /// <summary>集計の元になる1件（入金の明細）。</summary>
     /// <param name="ReceiptId">入金の Id。</param>
-    /// <param name="FactDate">入金日。</param>
+    /// <param name="Date">入金日（前年同期のデータは、今の期間に重ねるために1年進めてある）。</param>
     /// <param name="Customer">請求先の並び順と表示。</param>
     /// <param name="Staff">担当者の並び順と表示。</param>
     /// <param name="Category">区分の並び順と表示。</param>
     /// <param name="BankAccount">銀行口座の並び順と表示。</param>
     /// <param name="Sign">入金の枚数に数える値（通常の入金は1、赤伝は-1）。</param>
     /// <param name="Amount">入金額（赤伝の明細はもともとマイナス）。</param>
-    /// <param name="IsPrevious">前年同期のデータか（日付は、今の期間に重ねるために1年進めてある）。</param>
     private sealed record Fact(
-        int ReceiptId, DateOnly FactDate, (string Sort, string Label) Customer, (string Sort, string Label) Staff,
-        (string Sort, string Label) Category, (string Sort, string Label) BankAccount, int Sign, decimal Amount, bool IsPrevious = false)
+        int ReceiptId, DateOnly Date, (string Sort, string Label) Customer, (string Sort, string Label) Staff,
+        (string Sort, string Label) Category, (string Sort, string Label) BankAccount, int Sign, decimal Amount)
         : ISummaryFact;
 }
