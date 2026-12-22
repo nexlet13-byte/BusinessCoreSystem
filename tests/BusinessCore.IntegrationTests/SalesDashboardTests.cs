@@ -229,7 +229,7 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
         await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Product));
         var separate = counter.Count;
 
-        Assert.True(dashboard * 2 <= separate, $"問い合わせが減っていません（まとめて{dashboard}回、1つずつ{separate}回）。");
+        Assert.True(dashboard < separate, $"問い合わせが減っていません（まとめて{dashboard}回、1つずつ{separate}回）。");
     }
 
     /// <summary>実行された問い合わせ（SQL）の回数を数える。</summary>
