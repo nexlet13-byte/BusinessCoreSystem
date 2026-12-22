@@ -100,7 +100,7 @@ erDiagram
 | SalesSlips | (SalesDate)、(ShipmentDate)、(BillingDate) | 期間だけで絞る一覧と、請求締めの対象 | 日付だけの検索（得意先を指定しない集計） |
 | SalesOrders | (OrderDate) | 期間だけで絞る受注の一覧 | 日付だけの検索 |
 | JournalEntries | (EntryDate) | 仕訳の日付の範囲（試算表・元帳） | 日付だけの検索 |
-| Receipts | (CustomerId, ReceiptDate) | 得意先ごとの期間内の入金（入金画面・元帳・入金残一覧・請求先を指定した入金明細一覧） | 得意先で絞ってから、期間の範囲 |
+| Receipts | (CustomerId, ReceiptDate) | 得意先ごとの期間内の入金（入金画面・元帳・入金残一覧・請求先を指定した入金明細一覧・入金集計） | 得意先で絞ってから、期間の範囲 |
 | Receipts | (InvoiceId)、(SalesSlipId) | 請求書に載せた入金、現金売りの入金（伝票ごと）を探す | ＝で1つの親から子を探す |
 
 ### 実行計画で確かめた結果（効いた索引と、付けなかった索引）

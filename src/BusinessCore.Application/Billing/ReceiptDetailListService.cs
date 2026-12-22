@@ -1,6 +1,4 @@
-using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Reflection;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Reports;
@@ -56,15 +54,11 @@ public sealed class ReceiptDetailListService(IAppDbContext db, IReceiptDetailLis
         var targets = await ReportTargets.LoadAsync(db, query.StaffCode, query.CustomerCodeFrom, query.CustomerCodeTo, ct);
         var rows = await LoadRowsAsync(query, targets, ct);
 
-        // 区分の扱いごとの、区分マスタのコードがいちばん小さい区分（条件の表示と、区分別の並びに使う）。
-        var categories = (await db.LineCategories.AsNoTracking().Where(c => c.SlipKind == SlipKind.Receipt)
-            .Select(c => new { c.Behavior, c.Code, c.Name }).ToListAsync(ct))
-            .GroupBy(c => c.Behavior)
-            .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Code, StringComparer.Ordinal).Select(c => (c.Code, c.Name)).First());
+        var categories = await ReceiptCategories.LoadAsync(db, ct);
         var description = string.Join("　", new[]
         {
             targets.Description.Length == 0 ? null : targets.Description,
-            query.Behavior is { } selected ? $"区分：{(CategoryLabel(selected, categories))}" : null,
+            query.Behavior is { } selected ? $"区分：{(categories.Label(selected))}" : null,
         }.OfType<string>());
         return new ReceiptDetailListModel(query.From, query.To, description, query.Sort, Arrange(rows, query.Sort, categories), Totals(rows));
     }
@@ -158,9 +152,9 @@ public sealed class ReceiptDetailListService(IAppDbContext db, IReceiptDetailLis
     /// <summary>明細と小計を、並びの順に並べる。</summary>
     /// <param name="rows">明細。</param>
     /// <param name="sort">並び。</param>
-    /// <param name="categories">区分の扱いごとの、区分マスタのコードと名称（区分別の並びと見出しに使う。マスタにない扱いは最後）。</param>
+    /// <param name="categories">区分の扱いごとの名称と並び順（区分別の並びと見出しに使う）。</param>
     /// <returns>明細の行と小計の行。</returns>
-    private static List<ReceiptDetailEntry> Arrange(List<ReceiptDetailLine> rows, ReceiptDetailSort sort, Dictionary<LineBehavior, (string Code, string Name)> categories)
+    private static List<ReceiptDetailEntry> Arrange(List<ReceiptDetailLine> rows, ReceiptDetailSort sort, ReceiptCategories categories)
     {
         var entries = new List<ReceiptDetailEntry>();
 
@@ -185,10 +179,10 @@ public sealed class ReceiptDetailListService(IAppDbContext db, IReceiptDetailLis
             default:
                 // 区分の扱いでまとめる。見出しは、区分マスタの今の名称（なければ扱いの名前）にして、明細の区分の列（登録した時点の名称）とは別にする。
                 foreach (var category in rows.GroupBy(r => r.Behavior)
-                    .OrderBy(g => categories.TryGetValue(g.Key, out var found) ? found.Code : "\uFFFF", StringComparer.Ordinal).ThenBy(g => (int)g.Key))
+                    .OrderBy(g => categories.SortKey(g.Key), StringComparer.Ordinal))
                 {
                     AddDetails(category);
-                    entries.Add(new ReceiptDetailEntry(null, $"{CategoryLabel(category.Key, categories)}　小計", Totals([.. category])));
+                    entries.Add(new ReceiptDetailEntry(null, $"{categories.Label(category.Key)}　小計", Totals([.. category])));
                 }
 
                 break;
@@ -196,15 +190,6 @@ public sealed class ReceiptDetailListService(IAppDbContext db, IReceiptDetailLis
 
         return entries;
     }
-
-    /// <summary>区分の扱いの表示名。区分マスタの今の名称（同じ扱いの区分が複数あればコードがいちばん小さいもの）。マスタになければ扱いの名前。</summary>
-    /// <param name="behavior">区分の扱い。</param>
-    /// <param name="categories">区分の扱いごとの、区分マスタのコードと名称。</param>
-    /// <returns>表示名。</returns>
-    private static string CategoryLabel(LineBehavior behavior, Dictionary<LineBehavior, (string Code, string Name)> categories)
-        => categories.TryGetValue(behavior, out var found)
-            ? found.Name
-            : typeof(LineBehavior).GetField(behavior.ToString())?.GetCustomAttribute<DisplayAttribute>()?.Name ?? behavior.ToString();
 
     /// <summary>明細を合計する。</summary>
     /// <param name="rows">明細。</param>
