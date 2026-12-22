@@ -62,6 +62,10 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.PrintSnapshot).HasComment("出荷した時点の、納品書に印字するマスタの内容（JSON）");
         builder.HasOne(s => s.Invoice).WithMany().HasForeignKey(s => s.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(s => new { s.BillingCustomerId, s.InvoiceId });
+
+        // 得意先（請求先）ごとの、期間内の伝票を探す問い合わせ用（得意先元帳・売上明細一覧・売上集計の担当や範囲の絞り込み）。
+        builder.HasIndex(s => new { s.CustomerId, s.SalesDate });
+        builder.HasIndex(s => new { s.BillingCustomerId, s.SalesDate });
         builder.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SalesSlipId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(s => s.Taxes).WithOne().HasForeignKey(t => t.SalesSlipId).OnDelete(DeleteBehavior.Cascade);
     }

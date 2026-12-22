@@ -45,10 +45,10 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         await AddReceiptsAsync(start, end, Add, ct);
         await AddUnbilledAsync(end, Add, ct);
 
-        var ids = amounts.Where(a => !a.Value.IsEmpty).Select(a => a.Key).ToList();
-        var customers = await db.Customers.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct);
+        // 条件に合う請求先を読み、金額のあるものだけを残す（Id の一覧を IN 句で渡さない）。
+        var customers = await ReportTargets.Slim(targets.Filter(db.Customers)).ToListAsync(ct);
         var rows = customers
-            .Where(targets.Matches)
+            .Where(c => amounts.TryGetValue(c.Id, out var a) && !a.IsEmpty)
             .OrderBy(c => c.Code, StringComparer.Ordinal)
             .Select(c =>
             {

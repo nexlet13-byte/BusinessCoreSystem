@@ -54,7 +54,7 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
         var staff = await ReportTargets.FindStaffAsync(db, query.StaffCode, ct);
         var product = await ReportTargets.FindProductAsync(db, query.ProductCode, ct);
 
-        var rows = await LoadRowsAsync(query, targets.CustomerIds, staff?.Id, product?.Id, ct);
+        var rows = await LoadRowsAsync(query, targets.Scope(db.Customers), staff?.Id, product?.Id, ct);
         var description = string.Join("　", new[]
         {
             staff is null ? null : $"担当者：{staff.Code} {staff.Name}",
@@ -94,13 +94,13 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
 
     /// <summary>条件に合う明細を読む。売上日がある伝票を対象にする（未検収・出荷取消は売上日がない）。</summary>
     /// <param name="query">条件。</param>
-    /// <param name="customerIds">条件に合う得意先の Id。指定なしは null。</param>
+    /// <param name="scope">条件に合う得意先の問い合わせ（EXISTS に使う）。指定なしは null。</param>
     /// <param name="staffId">絞り込む担当者の Id。指定なしは null。</param>
     /// <param name="productId">絞り込む商品の Id。指定なしは null。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>明細。</returns>
     private async Task<List<Row>> LoadRowsAsync(
-        SalesDetailListQuery query, IReadOnlySet<int>? customerIds, int? staffId, int? productId, CancellationToken ct)
+        SalesDetailListQuery query, IQueryable<Customer>? scope, int? staffId, int? productId, CancellationToken ct)
     {
         var from = query.From;
         var to = query.To;
@@ -110,10 +110,9 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
             slips = slips.Where(s => s.StaffEmployeeId == sid);
         }
 
-        if (customerIds is not null)
+        if (scope is not null)
         {
-            var ids = customerIds.ToList();
-            slips = slips.Where(s => ids.Contains(s.CustomerId));
+            slips = slips.Where(s => scope.Any(c => c.Id == s.CustomerId));
         }
 
         var lines = from s in slips

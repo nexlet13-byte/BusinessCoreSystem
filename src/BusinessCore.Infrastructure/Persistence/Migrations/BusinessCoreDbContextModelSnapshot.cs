@@ -2332,8 +2332,6 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CorrectionOfId");
 
-                    b.HasIndex("CustomerId");
-
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("InvoiceId");
@@ -2358,6 +2356,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("StaffEmployeeId");
 
                     b.HasIndex("BillingCustomerId", "InvoiceId");
+
+                    b.HasIndex("BillingCustomerId", "SalesDate");
+
+                    b.HasIndex("CustomerId", "SalesDate");
 
                     b.ToTable("SalesSlips", null, t =>
                         {

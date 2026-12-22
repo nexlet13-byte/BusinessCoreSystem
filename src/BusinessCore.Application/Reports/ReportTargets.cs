@@ -34,8 +34,8 @@ internal sealed class ReportTargets
     /// <summary>社員の一覧（担当者の表示用）。</summary>
     private readonly Dictionary<int, Employee> _employees;
 
-    /// <summary>条件に合う得意先の Id。条件の指定がなければ null（全件）。</summary>
-    private readonly HashSet<int>? _customerIds;
+    /// <summary>担当者かコードの範囲の指定があるか。指定がなければ絞り込まない。</summary>
+    private readonly bool _isFiltered;
 
     /// <summary>条件を作る。</summary>
     /// <param name="staff">絞り込む担当者。</param>
@@ -43,13 +43,10 @@ internal sealed class ReportTargets
     /// <param name="to">得意先（請求先）コードの終了。</param>
     /// <param name="employees">社員の一覧。</param>
     /// <param name="codeName">コードの呼び方。</param>
-    /// <param name="customerIds">条件に合う得意先の Id。</param>
+    /// <param name="isFiltered">担当者かコードの範囲の指定があるか。</param>
     private ReportTargets(
-        Employee? staff, string? from, string? to, Dictionary<int, Employee> employees, string codeName, HashSet<int>? customerIds)
-        => (_staff, _from, _to, _employees, _codeName, _customerIds) = (staff, from, to, employees, codeName, customerIds);
-
-    /// <summary>条件に合う得意先の Id。条件の指定がなければ null（絞り込まない）。データベースの検索の絞り込みに使う。</summary>
-    public IReadOnlySet<int>? CustomerIds => _customerIds;
+        Employee? staff, string? from, string? to, Dictionary<int, Employee> employees, string codeName, bool isFiltered)
+        => (_staff, _from, _to, _employees, _codeName, _isFiltered) = (staff, from, to, employees, codeName, isFiltered);
 
     /// <summary>指定した条件（帳票の見出しに出す）。指定がなければ空。</summary>
     public string Description => string.Join("　", new[]
@@ -79,32 +76,16 @@ internal sealed class ReportTargets
             : employees.Values.FirstOrDefault(e => e.Code == staffKey) ?? throw StaffNotFound(staffKey);
 
         // コードの範囲は、一覧や請求締めと同じく、データベースの並び順で判定する（ハイフンを含むコードは、文字コード順と違う）。
-        HashSet<int>? ids = null;
-        if (staff is not null || from is not null || to is not null)
+        var isFiltered = staff is not null || from is not null || to is not null;
+        if (from is not null && to is not null
+            && !await db.Customers.AnyAsync(c => string.Compare(c.Code, from) >= 0 && string.Compare(c.Code, to) <= 0, ct)
+            && await db.Customers.AnyAsync(c => string.Compare(c.Code, to) >= 0 && string.Compare(c.Code, from) <= 0, ct))
         {
-            var query = db.Customers.AsNoTracking().AsQueryable();
-            if (from is not null)
-            {
-                query = query.Where(c => string.Compare(c.Code, from) >= 0);
-            }
-
-            if (to is not null)
-            {
-                query = query.Where(c => string.Compare(c.Code, to) <= 0);
-            }
-
-            var inRange = (await query.Select(c => new { c.Id, c.StaffEmployeeId }).ToListAsync(ct));
-            if (inRange.Count == 0 && from is not null && to is not null
-                && await db.Customers.AnyAsync(c => string.Compare(c.Code, to) >= 0 && string.Compare(c.Code, from) <= 0, ct))
-            {
-                // 開始と終了を入れ替えると得意先があるなら、指定の順が逆。
-                throw new DomainException($"{codeName}コードは、開始が終了より後にならないように指定してください。");
-            }
-
-            ids = inRange.Where(c => staff is null || c.StaffEmployeeId == staff.Id).Select(c => c.Id).ToHashSet();
+            // 開始と終了を入れ替えると得意先があるなら、指定の順が逆。
+            throw new DomainException($"{codeName}コードは、開始が終了より後にならないように指定してください。");
         }
 
-        return new ReportTargets(staff, from, to, employees, codeName, ids);
+        return new ReportTargets(staff, from, to, employees, codeName, isFiltered);
     }
 
     /// <summary>社員コードから社員を探す。コードは全角や小文字でも一致する。指定がなければ null。</summary>
@@ -169,16 +150,31 @@ internal sealed class ReportTargets
         return query;
     }
 
+    /// <summary>
+    /// 一覧に出す列（Id・コード・名称・担当者）だけを読む得意先の問い合わせにする。得意先マスタの全列を読まないために使う。
+    /// </summary>
+    /// <param name="customers">得意先の問い合わせ。</param>
+    /// <returns>列を絞った得意先の問い合わせ。追跡しない。</returns>
+    public static IQueryable<Customer> Slim(IQueryable<Customer> customers)
+    {
+        ArgumentNullException.ThrowIfNull(customers);
+        return customers.AsNoTracking().Select(c => new Customer { Id = c.Id, Code = c.Code, Name = c.Name, StaffEmployeeId = c.StaffEmployeeId });
+    }
+
+    /// <summary>
+    /// 絞り込みの問い合わせ。条件の指定がなければ null（絞り込まない）。伝票や入金の問い合わせに
+    /// <c>scope.Any(c =&gt; c.Id == x.CustomerId)</c> と書いて、Id の一覧（IN 句）でなく EXISTS で絞り込むのに使う。
+    /// 条件を問い合わせの中の EXISTS にするため、<c>IQueryable</c> のまま（<c>AsEnumerable</c> や <c>ToList</c> を挟まずに）、同じ DbContext の得意先を渡す。
+    /// </summary>
+    /// <param name="customers">得意先の問い合わせ。</param>
+    /// <returns>絞り込んだ問い合わせ。指定がなければ null。</returns>
+    public IQueryable<Customer>? Scope(IQueryable<Customer> customers)
+        => _isFiltered ? Filter(customers) : null;
+
     /// <summary>社員の Id から社員を返す。</summary>
     /// <param name="id">社員の Id。</param>
     /// <returns>社員。担当者なしは null。</returns>
     public Employee? StaffById(int? id) => id is { } key ? _employees.GetValueOrDefault(key) : null;
-
-    /// <summary>請求先が条件に合うか。担当者は今の得意先マスタの値で判定する。</summary>
-    /// <param name="customer">請求先。</param>
-    /// <returns>合えば true。</returns>
-    public bool Matches(Customer customer)
-        => _customerIds is null || _customerIds.Contains(customer.Id);
 
     /// <summary>請求先の営業担当者を返す。</summary>
     /// <param name="customer">請求先。</param>
