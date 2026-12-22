@@ -22,4 +22,33 @@
     <InternalsVisibleTo Include="BusinessCore.IntegrationTests" />
   </ItemGroup>
 
+  <!--
+    売上ダッシュボード（TypeScript、tools/sales-dashboard）を、Debug のビルドのときに自動で作る（F5 だけで画面が見えるように）。
+    静的ファイルの一覧はビルドの途中で決まるので、その前（BeforeBuild）に作る。
+    ソースが変わっていなければ作り直さない。Release（CI・Docker）は、それぞれの手順で作るので対象外。
+    Node.js がないときは、作らずに案内を出すだけでビルドは続ける（ダッシュボード以外の画面には影響しない）。
+    止めたいときは、ビルドに -p:SkipDashboardBuild=true を付ける。
+  -->
+  <PropertyGroup>
+    <DashboardDir>$(MSBuildThisFileDirectory)..\..\tools\sales-dashboard\</DashboardDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <DashboardInput Include="$(DashboardDir)src\**;$(DashboardDir)index.html;$(DashboardDir)package-lock.json;$(DashboardDir)vite.config.ts;$(DashboardDir)tsconfig.json" />
+  </ItemGroup>
+  <Target Name="BuildDashboard" BeforeTargets="BeforeBuild" Inputs="@(DashboardInput)" Outputs="$(MSBuildProjectDirectory)\wwwroot\dashboard\dashboard.js" Condition="'$(SkipDashboardBuild)' != 'true' and '$(Configuration)' == 'Debug' and Exists('$(DashboardDir)package.json')">
+    <Exec Command="npm ci" WorkingDirectory="$(DashboardDir)" Condition="!Exists('$(DashboardDir)node_modules')" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" />
+    <Exec Command="npm run build" WorkingDirectory="$(DashboardDir)" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="DashboardExitCode" />
+    </Exec>
+    <Message Importance="high" Condition="'$(DashboardExitCode)' != '0'" Text="売上ダッシュボードの画面を作れませんでした（Node.js 22.12 以上が必要です）。ダッシュボード以外には影響しません。tools/sales-dashboard/README.md を見てください。" />
+  </Target>
+
+  <!-- 作ったばかりのファイルは、ビルドの最初に拾った一覧には入っていない。静的ファイルの一覧に入れ直す。 -->
+  <Target Name="AddDashboardAssets" AfterTargets="BuildDashboard" BeforeTargets="BeforeBuild" Condition="'$(SkipDashboardBuild)' != 'true' and '$(Configuration)' == 'Debug'">
+    <ItemGroup>
+      <Content Remove="wwwroot\dashboard\**" />
+      <Content Include="wwwroot\dashboard\**" />
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -16,6 +16,7 @@
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
     <nav class="navbar navbar-expand-lg bg-primary app-navbar" data-bs-theme="dark">
@@ -87,6 +88,7 @@
                         {
                         <li class="nav-item"><a class="nav-link @Active("SalesSlips")" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
                         <li class="nav-item"><a class="nav-link @Active("SalesSummary")" asp-controller="SalesSummary" asp-action="Index">売上集計</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Dashboard")" asp-controller="Dashboard" asp-action="Index">ダッシュボード</a></li>
                         <li class="nav-item"><a class="nav-link @Active("SalesDetails")" asp-controller="SalesDetails" asp-action="Index">売上明細一覧</a></li>
                         }
                         <li class="nav-item dropdown">

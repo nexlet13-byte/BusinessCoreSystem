@@ -1,6 +1,16 @@
 # 基幹業務システム（ASP.NET Core）のコンテナイメージ。
 # 使い方は docker-compose.yml を参照（docker compose up -d --build）。
 
+# ---- 売上ダッシュボード（TypeScript）のビルド ----
+# 成果物は、基幹の Web アプリが静的ファイルとして配る場所（src/BusinessCore.Web/wwwroot/dashboard）に出力される。
+# dotnet publish より前に作る（静的ファイルの一覧は、ビルド時に決まるため）。
+FROM node:24-slim AS frontend
+WORKDIR /repo/tools/sales-dashboard
+COPY tools/sales-dashboard/package.json tools/sales-dashboard/package-lock.json ./
+RUN npm ci
+COPY tools/sales-dashboard ./
+RUN npm run build
+
 # ---- ビルド ----
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -15,6 +25,7 @@ COPY src/BusinessCore.Web/BusinessCore.Web.csproj src/BusinessCore.Web/
 RUN dotnet restore src/BusinessCore.Web/BusinessCore.Web.csproj
 
 COPY src src
+COPY --from=frontend /repo/src/BusinessCore.Web/wwwroot/dashboard src/BusinessCore.Web/wwwroot/dashboard
 RUN dotnet publish src/BusinessCore.Web/BusinessCore.Web.csproj -c Release --no-restore -o /app
 
 # ---- 実行 ----

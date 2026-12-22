@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# 売上ダッシュボード（TypeScript）のビルド成果物（CI と Docker で作る。tools/sales-dashboard を参照）
+src/BusinessCore.Web/wwwroot/dashboard/
