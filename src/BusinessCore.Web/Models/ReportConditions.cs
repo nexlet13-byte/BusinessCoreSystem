@@ -1,5 +1,6 @@
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
+using BusinessCore.Domain.Masters;
 
 namespace BusinessCore.Web.Models;
 
@@ -177,6 +178,34 @@ public sealed class OrderBacklogInput
 
     /// <summary>納期超過だけにするか。</summary>
     public bool OverdueOnly { get; set; }
+
+    /// <summary>ページ番号（画面だけ）。</summary>
+    public int Page { get; set; } = 1;
+}
+
+/// <summary>入金明細一覧の画面の条件。</summary>
+public sealed class ReceiptDetailListInput
+{
+    /// <summary>入金日の開始（yyyy-MM-dd）。</summary>
+    public string? From { get; set; }
+
+    /// <summary>入金日の終了（yyyy-MM-dd）。</summary>
+    public string? To { get; set; }
+
+    /// <summary>並び。指定がなければ入金日順。</summary>
+    public ReceiptDetailSort? Sort { get; set; }
+
+    /// <summary>営業担当者の社員コード。</summary>
+    public string? StaffCode { get; set; }
+
+    /// <summary>請求先コードの開始。</summary>
+    public string? CustomerCodeFrom { get; set; }
+
+    /// <summary>請求先コードの終了。</summary>
+    public string? CustomerCodeTo { get; set; }
+
+    /// <summary>区分の扱い（指定なしは全区分）。</summary>
+    public LineBehavior? Behavior { get; set; }
 
     /// <summary>ページ番号（画面だけ）。</summary>
     public int Page { get; set; } = 1;

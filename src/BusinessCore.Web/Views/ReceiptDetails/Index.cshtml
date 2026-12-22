@@ -1,0 +1,139 @@
+@using BusinessCore.Application.Reports
+@using BusinessCore.Domain.Masters
+@model ReceiptDetailListModel?
+@{
+    ViewData["Title"] = "入金明細一覧";
+    var input = (ReceiptDetailListInput)ViewBag.Input;
+    var targets = (ReportTargetFields)ViewBag.Targets;
+    var condition = new Dictionary<string, string?>
+    {
+        ["from"] = input.From,
+        ["to"] = input.To,
+        ["sort"] = input.Sort?.ToString(),
+        ["staffCode"] = targets.Staff.Value,
+        ["customerCodeFrom"] = targets.CustomerFrom.Value,
+        ["customerCodeTo"] = targets.CustomerTo.Value,
+        ["behavior"] = input.Behavior?.ToString(),
+    };
+    var sorts = Enum.GetValues<ReceiptDetailSort>();
+    var behaviors = Enum.GetValues<LineBehavior>().Where(b => b.IsReceipt());
+}
+
+<h1 class="h3 mb-1">入金明細一覧</h1>
+<p class="text-muted small mb-3">入金日が指定の範囲の入金の明細を、1明細1行で並べます。取消の赤伝（マイナスの金額）と、取り消された元の入金（取消済）も出します。現金売りの入金も含みます。並びを「請求先別」「区分別」にすると、小計を付けます。担当者は、今の得意先マスタの設定です。</p>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">入金日（開始）</label>
+        <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">入金日（終了）</label>
+        <input type="date" id="to" name="to" value="@input.To" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="sort">並び</label>
+        <select id="sort" name="sort" class="form-select">
+            @foreach (var sort in sorts)
+            {
+                <option value="@sort" selected="@(input.Sort == sort)">@ReceiptDetailListModel.SortName(sort)</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 col-lg-3">
+        <label class="form-label small mb-1" for="behavior">区分（任意）</label>
+        <select id="behavior" name="behavior" class="form-select">
+            <option value="">すべて</option>
+            @foreach (var behavior in behaviors)
+            {
+                <option value="@behavior" selected="@(input.Behavior == behavior)">@behavior.DisplayName()</option>
+            }
+        </select>
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="targets" />
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is not null)
+{
+    var entries = (PagedResult<ReceiptDetailEntry>)ViewBag.Entries;
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 m-0">
+            @ReceiptDetailListModel.SortName(Model.Sort)　@Model.From.ToString("yyyy/MM/dd")〜@Model.To.ToString("yyyy/MM/dd")
+            @if (Model.Conditions.Length > 0)
+            {
+                <small class="text-muted fs-6">（@Model.Conditions）</small>
+            }
+        </h2>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-action="Pdf" asp-all-route-data="condition" target="_blank" rel="noopener">PDF</a>
+            <a class="btn btn-sm btn-outline-primary" asp-action="Csv" asp-all-route-data="condition">CSV</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small" id="receiptDetailList">
+            <thead class="table-light text-nowrap">
+                <tr>
+                    <th>入金日</th>
+                    <th>入金番号</th>
+                    <th class="text-end">行</th>
+                    <th>請求先</th>
+                    <th>区分</th>
+                    <th class="text-end">金額</th>
+                    <th>銀行口座</th>
+                    <th>請求書番号</th>
+                    <th>備考</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in entries.Items)
+                {
+                    if (entry.Line is { } line)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@line.Date.ToString("yyyy/MM/dd")</td>
+                            <td><a asp-controller="Receipts" asp-action="Details" asp-route-id="@line.ReceiptId">@line.ReceiptNumber</a></td>
+                            <td class="text-end">@line.LineNo</td>
+                            <td>@line.Customer</td>
+                            <td>@line.Category</td>
+                            <td class="text-end @(line.Amount < 0 ? "text-danger" : null)">@line.Amount.ToString("N0")</td>
+                            <td>@line.BankAccount</td>
+                            <td>@line.InvoiceNumber</td>
+                            <td>@line.Note</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr class="fw-semibold table-light">
+                            <td colspan="5">@entry.Label　@entry.Totals!.Count.ToString("N0")件</td>
+                            <td class="text-end @(entry.Totals.Amount < 0 ? "text-danger" : null)">@entry.Totals.Amount.ToString("N0")</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    }
+                }
+                @if (Model.IsEmpty)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-4">この条件の入金明細はありません。</td></tr>
+                }
+            </tbody>
+            @if (!Model.IsEmpty)
+            {
+                <tfoot class="table-light">
+                    <tr class="fw-bold">
+                        <td colspan="5">合計　@Model.Total.Count.ToString("N0")件</td>
+                        <td class="text-end @(Model.Total.Amount < 0 ? "text-danger" : null)">@Model.Total.Amount.ToString("N0")</td>
+                        <td colspan="3"></td>
+                    </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+
+    <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+}

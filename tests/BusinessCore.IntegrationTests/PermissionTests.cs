@@ -494,6 +494,27 @@ public class PermissionTests(BusinessCoreWebFactory factory) : IntegrationTestBa
         }
     }
 
+    /// <summary>入金の照会を禁止すると、入金明細一覧（画面・CSV・PDF）が使えなくなる。</summary>
+    [Theory]
+    [InlineData("/ReceiptDetails")]
+    [InlineData("/ReceiptDetails/Csv?from=2027-01-01&to=2027-01-31")]
+    [InlineData("/ReceiptDetails/Pdf?from=2027-01-01&to=2027-01-31")]
+    public async Task 入金の照会を禁止すると入金明細一覧が使えなくなる(string url)
+    {
+        var accounting = await ClientAsync("accounting@demo.local");
+        Assert.False(await IsDeniedAsync(accounting, url));
+        try
+        {
+            var saved = await SetEmployeeOverridesAsync("accounting@demo.local", (PermissionFeature.Receipts, false, null, null));
+            Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+            Assert.True(await IsDeniedAsync(accounting, url));
+        }
+        finally
+        {
+            await ResetOverridesAsync("accounting@demo.local");
+        }
+    }
+
     /// <summary>営業は請求の照会だけができるので、貸倒引当金は見られても設定はできない。</summary>
     [Fact]
     public async Task 営業は貸倒引当金を設定できない()
