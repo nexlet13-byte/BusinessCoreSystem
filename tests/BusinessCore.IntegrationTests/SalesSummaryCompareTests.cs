@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -97,13 +98,13 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         Assert.Equal(300m, c.Amounts.Amount);
         Assert.Equal(0m, c.PreviousAmount);
         Assert.Null(c.Ratio);
-        Assert.Equal("－", SalesSummaryComparison.RatioText(c.Ratio));
+        Assert.Equal("－", SummaryComparison.RatioText(c.Ratio));
 
         Assert.Equal(1_300m, model.Total.Amount);
         Assert.Equal(1_300m, model.PreviousAmount);
         Assert.Equal(0m, model.Difference);
         Assert.Equal(1m, model.Ratio);
-        Assert.Equal("125.0%", SalesSummaryComparison.RatioText(a.Ratio));
+        Assert.Equal("125.0%", SummaryComparison.RatioText(a.Ratio));
     }
 
     [Fact]
@@ -302,5 +303,80 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
 
         await Assert.ThrowsAsync<BusinessCore.Domain.Common.DomainException>(() => BuildAsync(new SalesSummaryQuery(
             new(1, 1, 1), new(1, 12, 31), SalesSummaryAxis.Day, Compare: true)));
+    }
+
+    [Fact]
+    public async Task 商品の軸と前年同期のCSVは数量の列があり税の列がない()
+    {
+        var customerId = await CustomerAsync("T-YY12");
+        await SaleAsync(customerId, new(2032, 3, 5), 1_000, "P-2003");
+        await SaleAsync(customerId, new(2031, 3, 5), 800, "P-2003");
+        await SaleAsync(customerId, new(2031, 3, 6), 300, "P-2001");
+
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        const string Query = "from=2032-03-01&to=2032-03-31&customerCodeFrom=T-YY12&customerCodeTo=T-YY12&first=Customer&second=Product&compare=true";
+        var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/SalesSummary/Csv?{Query}", UriKind.Relative)));
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("得意先,商品,伝票数,数量（基本単位）,売上（税抜）,前年同期,増減,前年比（%）", rows[0]);
+        // 今の商品の行は、数量1・売上1000・前年同期800。前年だけの商品の行は、今の金額0（前年同期が正なので、前年比は0%）。
+        Assert.Single(rows[1..], r => r.EndsWith(",1,1,1000,800,200,125", StringComparison.Ordinal));
+        Assert.Single(rows[1..], r => r.EndsWith(",0,0,0,300,-300,0", StringComparison.Ordinal));
+        Assert.Equal(3, rows.Length);
+    }
+
+    [Fact]
+    public async Task 比べないときは前年にだけ売上のある得意先を出さない()
+    {
+        var now = await CustomerAsync("T-YY13");
+        var onlyBefore = await CustomerAsync("T-YY14");
+        await SaleAsync(now, new(2029, 3, 5), 1_000);
+        await SaleAsync(onlyBefore, new(2028, 3, 5), 500);
+        var plain = new SalesSummaryQuery(MarchFrom, MarchTo, SalesSummaryAxis.Customer, CustomerCodeFrom: "T-YY13", CustomerCodeTo: "T-YY14");
+
+        var many = await WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildManyAsync(
+            [plain, plain with { Compare = true }]));
+
+        // 比べない集計には前年だけの得意先がなく、前年の値もない。比べる集計には、今の金額0の行で出る。
+        var withoutCompare = Assert.Single(many[0].Groups);
+        Assert.Null(withoutCompare.PreviousAmount);
+        Assert.Null(many[0].PreviousAmount);
+        Assert.Equal(2, many[1].Groups.Count);
+        Assert.Equal(500m, Assert.Single(many[1].Groups, g => g.Amounts.Amount == 0).PreviousAmount);
+    }
+
+    [Fact]
+    public async Task まとめて作る集計は全部の条件を確かめ範囲が違うと断る()
+    {
+        var good = new SalesSummaryQuery(MarchFrom, MarchTo, SalesSummaryAxis.Customer, CustomerCodeFrom: "T-YY13", CustomerCodeTo: "T-YY13");
+        var bad = good with { From = MarchTo, To = MarchFrom };
+
+        // 先頭だけでなく、2件目以降の条件も確かめる。
+        var ex = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildManyAsync([good, good with { Second = SalesSummaryAxis.Customer }])));
+        Assert.Equal("1段目と2段目には、別の軸を選んでください。", ex.Message);
+        var dates = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildManyAsync([bad])));
+        Assert.Equal("売上日の開始は、終了以前の日付にしてください。", dates.Message);
+
+        // 売上日・担当者・得意先の範囲が違う集計は、まとめて作れない。
+        foreach (var other in new[]
+        {
+            good with { To = MarchTo.AddDays(-1) }, good with { From = MarchFrom.AddDays(1) }, good with { StaffCode = "E001" },
+            good with { CustomerCodeFrom = "T-YY14" }, good with { CustomerCodeTo = "T-YY14" },
+        })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildManyAsync([good, other])));
+        }
+
+        Assert.Empty(await WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildManyAsync([])));
+    }
+
+    [Fact]
+    public async Task 条件の誤りのメッセージは売上日で出す()
+    {
+        var ex = await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new SalesSummaryQuery(MarchTo, MarchFrom, SalesSummaryAxis.Day)));
+        Assert.Equal("売上日の開始は、終了以前の日付にしてください。", ex.Message);
+        var compare = await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new SalesSummaryQuery(new(1, 3, 1), new(1, 3, 31), SalesSummaryAxis.Day, Compare: true)));
+        Assert.Equal("前年同期と比べられる売上日の範囲を指定してください。", compare.Message);
     }
 }

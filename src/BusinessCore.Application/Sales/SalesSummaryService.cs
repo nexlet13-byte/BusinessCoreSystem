@@ -1,4 +1,3 @@
-using System.Globalization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Reports;
@@ -30,10 +29,7 @@ public sealed record SalesSummaryQuery(
 public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer renderer)
 {
     /// <summary>軸の値がない行（担当者なし、部署なし、商品なし）の並び順で最後にする文字。</summary>
-    private const string LastKey = "\uFFFF";
-
-    /// <summary>前年同期は、何年前の期間か。</summary>
-    private const int PreviousYears = 1;
+    private const string LastKey = SummaryBuilder.LastKey;
 
     /// <summary>集計の内容を作る。</summary>
     /// <param name="query">条件。</param>
@@ -73,7 +69,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         var targets = await ReportTargets.LoadAsync(db, null, head.CustomerCodeFrom, head.CustomerCodeTo, ct, "得意先");
         var staff = await ReportTargets.FindStaffAsync(db, head.StaffCode, ct);
         var period = new ReportPeriod(head.From, head.To);
-        ReportPeriod? previousPeriod = queries.Any(q => q.Compare) ? period.YearsEarlier(PreviousYears) : null;
+        ReportPeriod? previousPeriod = queries.Any(q => q.Compare) ? SummaryBuilder.PreviousPeriod(period) : null;
 
         // 元データは、（明細ごとか、前年同期か）の組ごとに1回だけ読み、条件の間で使い回す。
         var loaded = new Dictionary<(bool ByProduct, bool Previous), List<Fact>>();
@@ -85,14 +81,12 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
                 loaded[(key.ByProduct, false)] = await LoadFactsAsync(period, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct);
             }
 
-            if (key.Previous && previousPeriod is { } before && !loaded.ContainsKey((key.ByProduct, true)))
+            if (key.Previous && previousPeriod is not null && !loaded.ContainsKey((key.ByProduct, true)))
             {
                 // 前年同期は、前年の期間の売上も読み、日付を1年進めて今の期間に重ねる。
-                // こうすると、日・月の軸も、文字列で突き合わせずに今までの軸の関数でそのまま同じ行になる。
-                loaded[(key.ByProduct, true)] = (await LoadFactsAsync(before, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct))
-                    .Select(f => f with { Date = ReportPeriod.Align(f.Date, PreviousYears), IsPrevious = true })
-                    // 2月29日などで1年ずらすと範囲の外に出る日（前年の2/28が今の2/29始まりの期間より前になる）は、今の期間に重ねない。
-                    .Where(f => f.Date >= period.From && f.Date <= period.To).ToList();
+                loaded[(key.ByProduct, true)] = await SummaryBuilder.LoadPreviousAsync(
+                    period, p => LoadFactsAsync(p, targets.Scope(db.Customers), staff?.Id, key.ByProduct, ct),
+                    (f, date) => f with { Date = date });
             }
         }
 
@@ -118,25 +112,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     private static void Validate(SalesSummaryQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
-        if (query.From > query.To)
-        {
-            throw new DomainException("売上日の開始は、終了以前の日付にしてください。");
-        }
-
-        if (!Enum.IsDefined(query.First) || (query.Second is { } defined && !Enum.IsDefined(defined)))
-        {
-            throw new DomainException("軸の指定が正しくありません。");
-        }
-
-        if (query.Second is { } second && second == query.First)
-        {
-            throw new DomainException("1段目と2段目には、別の軸を選んでください。");
-        }
-
-        if (query.Compare && query.From.Year <= PreviousYears)
-        {
-            throw new DomainException("前年同期と比べられる売上日の範囲を指定してください。");
-        }
+        SummaryBuilder.Validate("売上日", query.From, query.To, query.First, query.Second, query.Compare);
     }
 
     /// <summary>明細ごとに読む集計か（商品の軸があるとき）。</summary>
@@ -156,27 +132,10 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
         SalesSummaryQuery query, string description, List<Fact> facts, List<Fact> previous, ReportPeriod? previousPeriod, Names names)
     {
         var byProduct = UsesProduct(query);
-        var axes = new[] { query.First }.Concat(query.Second is { } s ? [s] : []).ToArray();
 
-        // 金額は今の期間の分、前年同期は前年の分だけを合計する（前年だけにある行は、今の金額が0になる）。
-        SalesSummaryRow Row(string label, IEnumerable<Fact> current, IEnumerable<Fact> before)
-            => new(label, Sum(current, byProduct), query.Compare ? before.Sum(f => f.Amount) : null);
-
-        var groups = facts.Concat(previous).GroupBy(f => Key(axes[0], f, names)).OrderBy(g => g.Key.Sort, StringComparer.Ordinal)
-            .Select(g =>
-            {
-                var group = Row(g.Key.Label, g.Where(f => !f.IsPrevious), g.Where(f => f.IsPrevious));
-                return new SalesSummaryGroup(
-                    group.Label,
-                    group.Amounts,
-                    axes.Length == 1
-                        ? []
-                        : g.GroupBy(f => Key(axes[1], f, names)).OrderBy(r => r.Key.Sort, StringComparer.Ordinal)
-                            .Select(r => Row(r.Key.Label, r.Where(f => !f.IsPrevious), r.Where(f => f.IsPrevious)))
-                            .ToList(),
-                    group.PreviousAmount);
-            })
-            .ToList();
+        var groups = SummaryBuilder.Group(
+            facts, previous, f => Key(query.First, f, names), query.Second is { } second ? f => Key(second, f, names) : null,
+            query.Compare, list => Sum(list, byProduct));
 
         return new SalesSummaryModel(
             query.From, query.To, description, query.First, query.Second, groups, Sum(facts, byProduct), !byProduct, byProduct,
@@ -190,30 +149,24 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     public async Task<byte[]> CreateCsvAsync(SalesSummaryQuery query, CancellationToken ct = default)
     {
         var model = await BuildAsync(query, ct);
-        string[] header =
-        [
+        return SummaryBuilder.ToCsv(
             SalesSummaryModel.AxisName(model.First),
-            .. model.Second is { } second ? (string[])[SalesSummaryModel.AxisName(second)] : [],
-            "伝票数",
-            .. model.ShowsQuantity ? (string[])["数量（基本単位）"] : [],
-            "売上（税抜）",
-            .. model.ShowsTax ? (string[])["消費税", "売上（税込）"] : [],
-            .. model.Compare ? (string[])["前年同期", "増減", "前年比（%）"] : [],
-        ];
-
-        string[] Cells(SalesSummaryAmounts a, decimal? previous, decimal? difference, decimal? ratio) =>
-        [
-            Csv.Number(a.Count),
-            .. model.ShowsQuantity ? (string[])[Csv.Number(a.Quantity)] : [],
-            Csv.Number(a.Amount),
-            .. model.ShowsTax ? (string[])[Csv.Number(a.Tax), Csv.Number(a.AmountWithTax)] : [],
-            .. model.Compare ? (string[])[Csv.Number(previous), Csv.Number(difference), Csv.Number(SalesSummaryComparison.Percent(ratio))] : [],
-        ];
-
-        var lines = model.Groups.SelectMany(g => model.Second is null
-            ? [(string[])[Csv.Text(g.Label), .. Cells(g.Amounts, g.PreviousAmount, g.Difference, g.Ratio)]]
-            : g.Rows.Select(r => (string[])[Csv.Text(g.Label), Csv.Text(r.Label), .. Cells(r.Amounts, r.PreviousAmount, r.Difference, r.Ratio)]));
-        return Csv.Write(new[] { header }.Concat(lines));
+            model.Second is { } second ? SalesSummaryModel.AxisName(second) : null,
+            [
+                "伝票数",
+                .. model.ShowsQuantity ? (string[])["数量（基本単位）"] : [],
+                "売上（税抜）",
+                .. model.ShowsTax ? (string[])["消費税", "売上（税込）"] : [],
+            ],
+            model.Compare,
+            model.Groups,
+            a =>
+            [
+                Csv.Number(a.Count),
+                .. model.ShowsQuantity ? (string[])[Csv.Number(a.Quantity)] : [],
+                Csv.Number(a.Amount),
+                .. model.ShowsTax ? (string[])[Csv.Number(a.Tax), Csv.Number(a.AmountWithTax)] : [],
+            ]);
     }
 
     /// <summary>集計を PDF にする。</summary>
@@ -299,8 +252,8 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <returns>並び順の文字列と表示。</returns>
     private static (string Sort, string Label) Key(SalesSummaryAxis axis, Fact fact, Names names) => axis switch
     {
-        SalesSummaryAxis.Day => (fact.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), fact.Date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)),
-        SalesSummaryAxis.Month => (fact.Date.ToString("yyyy-MM", CultureInfo.InvariantCulture), fact.Date.ToString("yyyy/MM", CultureInfo.InvariantCulture)),
+        SalesSummaryAxis.Day => SummaryBuilder.Day(fact.Date),
+        SalesSummaryAxis.Month => SummaryBuilder.Month(fact.Date),
         SalesSummaryAxis.Customer => names.Customer(fact.CustomerId),
         SalesSummaryAxis.BillingCustomer => names.Customer(fact.BillingCustomerId),
         SalesSummaryAxis.Staff => names.Staff(fact.StaffId),
@@ -327,7 +280,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
 
     /// <summary>集計の元になる1件（伝票、または伝票の明細）。</summary>
     /// <param name="SlipId">伝票の Id。</param>
-    /// <param name="Date">売上日。</param>
+    /// <param name="Date">売上日（前年同期のデータは、今の期間に重ねるために1年進めてある）。</param>
     /// <param name="CustomerId">得意先の Id。</param>
     /// <param name="BillingCustomerId">請求先の Id。</param>
     /// <param name="StaffId">担当者の Id。</param>
@@ -337,10 +290,10 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <param name="Quantity">数量（基本単位。赤伝の明細はもともとマイナス）。</param>
     /// <param name="Amount">売上（税抜。赤伝の明細はもともとマイナス）。</param>
     /// <param name="Tax">消費税（赤伝はもともとマイナス）。</param>
-    /// <param name="IsPrevious">前年同期のデータか（日付は、今の期間に重ねるために1年進めてある）。</param>
     private sealed record Fact(
         int SlipId, DateOnly Date, int CustomerId, int BillingCustomerId, int? StaffId, int? DepartmentId, int? ProductId,
-        int Sign, decimal Quantity, decimal Amount, decimal Tax, bool IsPrevious = false);
+        int Sign, decimal Quantity, decimal Amount, decimal Tax)
+        : ISummaryFact;
 
     /// <summary>軸の値の名称（得意先・担当者・部署・商品）。</summary>
     private sealed class Names

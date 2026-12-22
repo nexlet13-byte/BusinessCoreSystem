@@ -38,30 +38,30 @@ public class ReportPeriodTests
     [Fact]
     public void 前年比は前年同期がプラスのときだけ出す()
     {
-        Assert.Equal(1.25m, SalesSummaryComparison.Ratio(1_000, 800));
-        Assert.Equal(0m, SalesSummaryComparison.Ratio(0, 500));
-        Assert.Equal(-0.2m, SalesSummaryComparison.Ratio(-20, 100));
+        Assert.Equal(1.25m, SummaryComparison.Ratio(1_000, 800));
+        Assert.Equal(0m, SummaryComparison.Ratio(0, 500));
+        Assert.Equal(-0.2m, SummaryComparison.Ratio(-20, 100));
         // 前年同期が0・マイナス・なしのときは比べられない（マイナス同士の割合は向きが逆になる）。
-        Assert.Null(SalesSummaryComparison.Ratio(300, 0));
-        Assert.Null(SalesSummaryComparison.Ratio(-100, -500));
-        Assert.Null(SalesSummaryComparison.Ratio(100, -50));
-        Assert.Null(SalesSummaryComparison.Ratio(100, null));
+        Assert.Null(SummaryComparison.Ratio(300, 0));
+        Assert.Null(SummaryComparison.Ratio(-100, -500));
+        Assert.Null(SummaryComparison.Ratio(100, -50));
+        Assert.Null(SummaryComparison.Ratio(100, null));
     }
 
     [Fact]
     public void 増減と前年比の表示は符号付きで小数1桁にそろえる()
     {
-        Assert.Equal("+200", SalesSummaryComparison.DifferenceText(200));
-        Assert.Equal("-500", SalesSummaryComparison.DifferenceText(-500));
-        Assert.Equal("0", SalesSummaryComparison.DifferenceText(0));
-        Assert.Equal("+1,234,567", SalesSummaryComparison.DifferenceText(1_234_567));
-        Assert.Equal(string.Empty, SalesSummaryComparison.DifferenceText(null));
-        Assert.Equal("66.7%", SalesSummaryComparison.RatioText(2m / 3m));
-        Assert.Equal("125.0%", SalesSummaryComparison.RatioText(1.25m));
-        Assert.Equal("0.0%", SalesSummaryComparison.RatioText(0m));
-        Assert.Equal("－", SalesSummaryComparison.RatioText(null));
-        Assert.Equal(66.7m, SalesSummaryComparison.Percent(2m / 3m));
-        Assert.Equal(12.4m, SalesSummaryComparison.Percent(0.1235m));
+        Assert.Equal("+200", SummaryComparison.DifferenceText(200));
+        Assert.Equal("-500", SummaryComparison.DifferenceText(-500));
+        Assert.Equal("0", SummaryComparison.DifferenceText(0));
+        Assert.Equal("+1,234,567", SummaryComparison.DifferenceText(1_234_567));
+        Assert.Equal(string.Empty, SummaryComparison.DifferenceText(null));
+        Assert.Equal("66.7%", SummaryComparison.RatioText(2m / 3m));
+        Assert.Equal("125.0%", SummaryComparison.RatioText(1.25m));
+        Assert.Equal("0.0%", SummaryComparison.RatioText(0m));
+        Assert.Equal("－", SummaryComparison.RatioText(null));
+        Assert.Equal(66.7m, SummaryComparison.Percent(2m / 3m));
+        Assert.Equal(12.4m, SummaryComparison.Percent(0.1235m));
     }
 
     [Theory]

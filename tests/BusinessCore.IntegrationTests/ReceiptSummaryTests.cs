@@ -285,6 +285,53 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
     }
 
     [Fact]
+    public async Task 条件の誤りのメッセージは入金日で出す()
+    {
+        var ex = await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(2092, 3, 31), new(2092, 3, 1), "T-RS01", ReceiptSummaryAxis.Day));
+        Assert.Equal("入金日の開始は、終了以前の日付にしてください。", ex.Message);
+        var compare = await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(1, 3, 1), new(1, 3, 31), "T-RS01", ReceiptSummaryAxis.Day, compare: true));
+        Assert.Equal("前年同期と比べられる入金日の範囲を指定してください。", compare.Message);
+    }
+
+    [Fact]
+    public async Task 比べないときは前年にだけある区分を出さず前年の値も持たない()
+    {
+        var customer = await CustomerAsync("T-RS14");
+        await ReceiptAsync(customer, new(2095, 3, 5), 1_000);
+        await ReceiptAsync(customer, new(2094, 3, 5), 700, "02");
+
+        var plain = await BuildAsync(new(2095, 3, 1), new(2095, 3, 31), "T-RS14", ReceiptSummaryAxis.Category);
+
+        var group = Assert.Single(plain.Groups);
+        Assert.Equal("振込", group.Label);
+        Assert.Null(group.PreviousAmount);
+        Assert.Null(plain.PreviousAmount);
+        Assert.Null(plain.Difference);
+        Assert.False(plain.Compare);
+
+        // 比べると、前年にだけある区分（現金）が、今の金額0の行で出る。
+        var compared = await BuildAsync(new(2095, 3, 1), new(2095, 3, 31), "T-RS14", ReceiptSummaryAxis.Category, compare: true);
+        Assert.Equal(2, compared.Groups.Count);
+        Assert.Equal(700m, Assert.Single(compared.Groups, g => g.Amounts.Amount == 0).PreviousAmount);
+        Assert.Equal(700m, compared.PreviousAmount);
+    }
+
+    [Fact]
+    public async Task 二段の軸と前年同期のPDFが出る()
+    {
+        var customer = await CustomerAsync("T-RS15");
+        await ReceiptAsync(customer, new(2096, 3, 5), 1_000);
+        await ReceiptAsync(customer, new(2095, 3, 5), 400, "02");
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+
+        var pdf = await client.GetByteArrayAsync(new Uri(
+            "/ReceiptSummary/Pdf?from=2096-03-01&to=2096-03-31&first=Customer&second=Category&compare=true&customerCodeFrom=T-RS15&customerCodeTo=T-RS15", UriKind.Relative));
+
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
     public async Task 条件が正しくないと業務エラーにする()
     {
         await Assert.ThrowsAsync<DomainException>(() => BuildAsync(new(2092, 3, 31), new(2092, 3, 1), "T-RS01", ReceiptSummaryAxis.Day));
@@ -319,5 +366,24 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
         var invalid = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/ReceiptSummary?from=abc&to=2091-03-31", UriKind.Relative)));
         Assert.Contains("入金日の範囲を指定してください。", invalid, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/ReceiptSummary/Csv?from=abc&to=x", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
+    public async Task 二段の軸のCSVは1段目と2段目を別の列にして比較の列はつけない()
+    {
+        var customer = await CustomerAsync("T-RS13");
+        await ReceiptAsync(customer, new(2094, 3, 5), 1_000);
+        await ReceiptAsync(customer, new(2094, 3, 6), 300, "02");
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+
+        var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri(
+            "/ReceiptSummary/Csv?from=2094-03-01&to=2094-03-31&first=Customer&second=Category&customerCodeFrom=T-RS13&customerCodeTo=T-RS13", UriKind.Relative)));
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("請求先,区分,件数,入金額", rows[0]);
+        Assert.Equal(3, rows.Length);
+        Assert.Single(rows[1..], r => r.StartsWith("T-RS13 ", StringComparison.Ordinal) && r.EndsWith(",1,1000", StringComparison.Ordinal));
+        Assert.Single(rows[1..], r => r.StartsWith("T-RS13 ", StringComparison.Ordinal) && r.EndsWith(",1,300", StringComparison.Ordinal));
     }
 }
