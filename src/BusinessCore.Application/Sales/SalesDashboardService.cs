@@ -46,9 +46,15 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
             throw new DomainException($"期間は{MaxMonths}か月（開始の月と終了の月を含む）以内にしてください。");
         }
 
-        var monthly = await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Month, Compare: true), ct);
-        var customers = await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Customer), ct);
-        var products = await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Product), ct);
+        // 3つの集計は、売上の元データを1回ずつ読んで作る（別々に作ると、同じデータを何度も読む）。
+        var models = await summary.BuildManyAsync(
+            [
+                new SalesSummaryQuery(from, to, SalesSummaryAxis.Month, Compare: true),
+                new SalesSummaryQuery(from, to, SalesSummaryAxis.Customer),
+                new SalesSummaryQuery(from, to, SalesSummaryAxis.Product),
+            ],
+            ct);
+        var (monthly, customers, products) = (models[0], models[1], models[2]);
 
         return new SalesDashboardModel(
             from, to,

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,10 +6,13 @@ using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
@@ -174,6 +178,78 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
         Assert.Equal(summary.Total.Amount, model.Total.Amount);
         Assert.Equal(summary.Total.Count, model.Total.Count);
         Assert.Equal(summary.Groups.Select(g => g.Amounts.Amount), model.Months.Where(m => m.Amount != 0).Select(m => m.Amount));
+    }
+
+    [Fact]
+    public async Task まとめて作った集計は1つずつ作った集計と同じ結果になる()
+    {
+        var customer = await CustomerAsync("T-DB43");
+        await SaleAsync(customer, new(2038, 1, 5), 1_000);
+        await SaleAsync(customer, new(2038, 2, 5), 300, productCode: "P-2002");
+        await SaleAsync(customer, new(2038, 2, 6), 50, LineBehavior.Return);
+        await SaleAsync(customer, new(2037, 2, 5), 700);
+        var from = new DateOnly(2038, 1, 1);
+        var to = new DateOnly(2038, 3, 31);
+        SalesSummaryQuery[] queries =
+        [
+            new(from, to, SalesSummaryAxis.Month, Compare: true),
+            new(from, to, SalesSummaryAxis.Customer),
+            new(from, to, SalesSummaryAxis.Product),
+            new(from, to, SalesSummaryAxis.Customer, SalesSummaryAxis.Product, Compare: true),
+        ];
+
+        var many = await WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildManyAsync(queries));
+        var single = new List<SalesSummaryModel>();
+        foreach (var query in queries)
+        {
+            single.Add(await WithAsync(sp => sp.GetRequiredService<SalesSummaryService>().BuildAsync(query)));
+        }
+
+        Assert.Equal(JsonSerializer.Serialize(single), JsonSerializer.Serialize(many));
+    }
+
+    [Fact]
+    public async Task ダッシュボードの問い合わせは売上集計を3回作るより少ない()
+    {
+        await SaleAsync(await CustomerAsync("T-DB44"), new(2045, 1, 5), 1_000);
+        var counter = new QueryCounter();
+        var connection = Factory.Services.GetRequiredService<IConfiguration>().GetConnectionString(BusinessCore.Infrastructure.DependencyInjection.ConnectionStringName);
+        var options = new DbContextOptionsBuilder<BusinessCoreDbContext>().UseSqlServer(connection).AddInterceptors(counter).Options;
+        await using var db = new BusinessCoreDbContext(options);
+        var summary = new SalesSummaryService(db, Factory.Services.GetRequiredService<ISalesSummaryRenderer>());
+
+        await new SalesDashboardService(summary).BuildAsync(new(2045, 1, 1), new(2045, 3, 31));
+        var dashboard = counter.Count;
+
+        // 同じ3つの集計を1つずつ作ったときの回数と比べる。
+        counter.Reset();
+        var (from, to) = (new DateOnly(2045, 1, 1), new DateOnly(2045, 3, 31));
+        await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Month, Compare: true));
+        await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Customer));
+        await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Product));
+        var separate = counter.Count;
+
+        Assert.True(dashboard * 2 <= separate, $"問い合わせが減っていません（まとめて{dashboard}回、1つずつ{separate}回）。");
+    }
+
+    /// <summary>実行された問い合わせ（SQL）の回数を数える。</summary>
+    private sealed class QueryCounter : DbCommandInterceptor
+    {
+        private int _count;
+
+        /// <summary>これまでに実行された問い合わせの回数。</summary>
+        public int Count => _count;
+
+        /// <summary>回数を0に戻す。</summary>
+        public void Reset() => _count = 0;
+
+        /// <inheritdoc/>
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _count);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     [Theory]
