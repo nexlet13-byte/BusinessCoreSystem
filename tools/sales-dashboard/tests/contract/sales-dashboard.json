@@ -1,0 +1,15 @@
+{
+  "from": "2026-01-01",
+  "to": "2026-03-31",
+  "total": { "amount": 1500000, "previousAmount": 1200000, "percent": 125.0, "count": 12 },
+  "months": [
+    { "month": "2026-01", "amount": 500000, "previousAmount": 400000, "percent": 125.0, "count": 4 },
+    { "month": "2026-02", "amount": 0, "previousAmount": 0, "percent": null, "count": 0 },
+    { "month": "2026-03", "amount": 1000000, "previousAmount": 800000, "percent": 125.0, "count": 8 }
+  ],
+  "topCustomers": [
+    { "label": "C0002 さくら物産", "amount": 900000, "share": 0.6 },
+    { "label": "C0001 みなと食品", "amount": 600000, "share": 0.4 }
+  ],
+  "topProducts": [{ "label": "P-2002 コーヒーメーカー", "amount": 1500000, "share": 1.0 }]
+}

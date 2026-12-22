@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
@@ -89,7 +90,8 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
         Assert.Equal([1, 0, 1], model.Months.Select(m => m.Count));
         Assert.Equal(1_500m, model.Total.Amount);
         Assert.Equal(800m, model.Total.PreviousAmount);
-        Assert.Equal(1_500m / 800m, model.Total.Ratio);
+        Assert.Equal(187.5m, model.Total.Percent);
+        Assert.Equal([125.0m, null, null], model.Months.Select(m => m.Percent));
         Assert.Equal(2, model.Total.Count);
     }
 
@@ -138,12 +140,47 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
         Assert.All(model.Months, m => Assert.Equal(0m, m.Amount));
         Assert.Empty(model.TopCustomers);
         Assert.Equal(0m, model.Total.Amount);
-        Assert.Null(model.Total.Ratio);
+        Assert.Null(model.Total.Percent);
+    }
+
+    [Fact]
+    public async Task 前年比は売上集計と同じ丸めで小数第1位までの割合にする()
+    {
+        // 2036-01 は 1,001 / 2,000 = 50.05% → 売上集計と同じく 50.1%（切り上げ）。
+        var customer = await CustomerAsync("T-DB41");
+        await SaleAsync(customer, new(2036, 1, 5), 1_001);
+        await SaleAsync(customer, new(2035, 1, 5), 2_000);
+
+        var model = await BuildAsync(new(2036, 1, 1), new(2036, 1, 31));
+
+        Assert.Equal(50.1m, model.Total.Percent);
+        Assert.Equal(50.1m, model.Months.Single().Percent);
+    }
+
+    [Fact]
+    public async Task 月ごとの合計は全体と一致し売上集計の月別とも同じ数字になる()
+    {
+        var customer = await CustomerAsync("T-DB42");
+        await SaleAsync(customer, new(2037, 1, 5), 1_000);
+        await SaleAsync(customer, new(2037, 2, 5), 300);
+        await SaleAsync(customer, new(2037, 2, 6), 50, LineBehavior.Return);
+
+        var model = await BuildAsync(new(2037, 1, 1), new(2037, 3, 31));
+        var summary = await WithAsync(sp => sp.GetRequiredService<SalesSummaryService>()
+            .BuildAsync(new SalesSummaryQuery(new(2037, 1, 1), new(2037, 3, 31), SalesSummaryAxis.Month)));
+
+        Assert.Equal(model.Total.Amount, model.Months.Sum(m => m.Amount));
+        Assert.Equal(model.Total.Count, model.Months.Sum(m => m.Count));
+        Assert.Equal(summary.Total.Amount, model.Total.Amount);
+        Assert.Equal(summary.Total.Count, model.Total.Count);
+        Assert.Equal(summary.Groups.Select(g => g.Amounts.Amount), model.Months.Where(m => m.Amount != 0).Select(m => m.Amount));
     }
 
     [Theory]
     [InlineData("2031-03-31", "2031-01-01", "以前")]
-    [InlineData("2020-01-01", "2025-12-31", "年以内")]
+    [InlineData("2020-01-01", "2025-12-31", "60か月")]
+    [InlineData("9999-01-01", "9999-12-31", "年の間")]
+    [InlineData("0001-01-01", "0001-12-31", "年の間")]
     public async Task 期間が正しくないと業務エラーにする(string from, string to, string message)
     {
         var ex = await Assert.ThrowsAsync<DomainException>(() => BuildAsync(DateOnly.Parse(from), DateOnly.Parse(to)));
@@ -174,21 +211,65 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
     public async Task 権限のある人はJSONを受け取れて項目名は小文字始まり()
     {
         var customer = await CustomerAsync("T-DB40");
-        await SaleAsync(customer, new(2031, 1, 10), 1_000);
+        await SaleAsync(customer, new(2034, 1, 10), 1_000);
         var client = NewClient();
         await client.DemoLoginAsync("sales@demo.local");
 
-        var response = await client.GetAsync(new Uri("/api/sales-dashboard?from=2031-01-01&to=2031-03-31", UriKind.Relative));
+        var response = await client.GetAsync(new Uri("/api/sales-dashboard?from=2034-01-01&to=2034-03-31", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoStore);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("2031-01-01", json.GetProperty("from").GetString());
+        Assert.Equal("2034-01-01", json.GetProperty("from").GetString());
         Assert.Equal(3, json.GetProperty("months").GetArrayLength());
-        Assert.Equal("2031-01", json.GetProperty("months")[0].GetProperty("month").GetString());
+        Assert.Equal("2034-01", json.GetProperty("months")[0].GetProperty("month").GetString());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("months")[0].GetProperty("percent").ValueKind);
         Assert.True(json.GetProperty("total").GetProperty("amount").GetDecimal() >= 1_000m);
         Assert.True(json.TryGetProperty("topCustomers", out _));
         Assert.True(json.TryGetProperty("topProducts", out _));
+
+        // TypeScript 側が読む見本（tools/sales-dashboard/tests/contract）と、項目名がそろっていること。
+        Assert.Equal(PropertyPaths(ReadContract(), string.Empty), PropertyPaths(json, string.Empty));
+    }
+
+    /// <summary>TypeScript 側のテストが読む、JSON の見本。項目名の食い違いを、両側のテストで見つける。</summary>
+    private static JsonElement ReadContract()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "tools", "sales-dashboard")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var path = Path.Combine(directory.FullName, "tools", "sales-dashboard", "tests", "contract", "sales-dashboard.json");
+        return JsonDocument.Parse(File.ReadAllText(path)).RootElement.Clone();
+    }
+
+    /// <summary>JSON の項目の道筋（<c>months[].percent</c> のような形）を、値の中身に関係なく並べる。配列は先頭の要素で代表させる。</summary>
+    /// <param name="element">調べる JSON。</param>
+    /// <param name="prefix">ここまでの道筋。</param>
+    /// <returns>項目の道筋の並び（辞書順）。</returns>
+    private static List<string> PropertyPaths(JsonElement element, string prefix)
+    {
+        var paths = new List<string>();
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                var path = prefix.Length == 0 ? property.Name : $"{prefix}.{property.Name}";
+                paths.Add(path);
+                paths.AddRange(PropertyPaths(property.Value, path));
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array && element.GetArrayLength() > 0)
+        {
+            paths.AddRange(PropertyPaths(element[0], prefix + "[]"));
+        }
+
+        paths.Sort(StringComparer.Ordinal);
+        return paths;
     }
 
     [Fact]
@@ -205,6 +286,8 @@ public class SalesDashboardTests(BusinessCoreWebFactory factory) : IntegrationTe
     [Theory]
     [InlineData("from=2031-03-31&to=2031-01-01")]
     [InlineData("from=2020-01-01&to=2031-01-01")]
+    [InlineData("from=9999-01-01&to=9999-12-31")]
+    [InlineData("to=0001-05-01")]
     public async Task 期間が正しくないと400と理由を返す(string query)
     {
         var client = NewClient();

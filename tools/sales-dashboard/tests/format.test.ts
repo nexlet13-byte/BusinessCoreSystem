@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRange, formatMonth, formatRatio, formatShare, formatYen, isMonthEnd, isValidRange, toIsoDate } from '../src/format'
+import { defaultRange, formatMonth, formatPercent, formatShare, formatTenThousand, formatYen, isMonthEnd, isMonthStart, isValidRange, toIsoDate, toTenThousand } from '../src/format'
 
 describe('formatYen', () => {
   it('3 桁ごとに区切って円を付ける', () => {
@@ -10,16 +10,32 @@ describe('formatYen', () => {
   })
 })
 
-describe('formatRatio', () => {
+describe('formatPercent', () => {
   it.each([
-    [1.2342, '123.4%'],
-    [0.62653, '62.7%'],
-    [1, '100.0%'],
-  ])('%s は %s', (ratio, expected) => {
-    expect(formatRatio(ratio)).toBe(expected)
+    [123.4, '123.4%'],
+    [50.1, '50.1%'],
+    [100, '100.0%'],
+    [-12.5, '-12.5%'],
+    [1234.5, '1,234.5%'],
+  ])('%s は %s', (percent, expected) => {
+    expect(formatPercent(percent)).toBe(expected)
   })
   it('比べられないとき（null）は「－」', () => {
-    expect(formatRatio(null)).toBe('－')
+    expect(formatPercent(null)).toBe('－')
+  })
+})
+
+describe('万円の表示', () => {
+  it.each([
+    [1_234_567, 123.5],
+    [1_500, 0.2],
+    [-1_500, -0.2],
+    [0, 0],
+  ])('toTenThousand(%s) は %s（マイナスもプラスと同じ向きで丸める）', (amount, expected) => {
+    expect(toTenThousand(amount)).toBe(expected)
+  })
+  it('formatTenThousand は 3 桁ごとに区切る', () => {
+    expect(formatTenThousand(12_345.6)).toBe('12,345.6')
   })
 })
 
@@ -46,6 +62,13 @@ describe('日付', () => {
   it('defaultRange は 11 か月前の月初から今日まで', () => {
     expect(defaultRange(new Date(2026, 11, 21))).toEqual({ from: '2026-01-01', to: '2026-12-21' })
     expect(defaultRange(new Date(2026, 0, 15))).toEqual({ from: '2025-02-01', to: '2026-01-15' })
+  })
+  it.each([
+    ['2026-03-01', true],
+    ['2026-03-02', false],
+    ['abc', false],
+  ])('isMonthStart(%s) は %s', (date, expected) => {
+    expect(isMonthStart(date)).toBe(expected)
   })
   it.each([
     ['2026-03-31', true],

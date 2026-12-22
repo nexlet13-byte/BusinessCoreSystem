@@ -4,11 +4,11 @@ import type { Dashboard } from '../src/api/types'
 export const sampleDashboard: Dashboard = {
   from: '2026-01-01',
   to: '2026-03-31',
-  total: { amount: 1_500_000, previousAmount: 1_200_000, ratio: 1.25, count: 12 },
+  total: { amount: 1_500_000, previousAmount: 1_200_000, percent: 125, count: 12 },
   months: [
-    { month: '2026-01', amount: 500_000, previousAmount: 400_000, count: 4 },
-    { month: '2026-02', amount: 0, previousAmount: 0, count: 0 },
-    { month: '2026-03', amount: 1_000_000, previousAmount: 800_000, count: 8 },
+    { month: '2026-01', amount: 500_000, previousAmount: 400_000, percent: 125, count: 4 },
+    { month: '2026-02', amount: 0, previousAmount: 0, percent: null, count: 0 },
+    { month: '2026-03', amount: 1_000_000, previousAmount: 800_000, percent: 125, count: 8 },
   ],
   topCustomers: [
     { label: 'C0002 さくら物産', amount: 900_000, share: 0.6 },

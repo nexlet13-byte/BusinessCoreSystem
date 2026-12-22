@@ -18,3 +18,7 @@
 .dashboard-error { color: #a12a2a; background: #fdecec; border: 1px solid #e3a8a8; padding: 0.5rem 0.75rem; border-radius: 4px; }
 .dashboard-note { font-size: 0.8rem; color: #7a8696; margin: 0.25rem 0; }
 .dashboard-loading, .dashboard-empty { color: #5b6b7f; }
+/* 画面には出さず、読み上げソフトにだけ伝える文字。 */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.dashboard-loading { min-height: 1.5rem; }
+.dashboard-chart { margin: 0; }

@@ -53,19 +53,27 @@ export function App() {
   const [range, setRange] = useState<DateRange>(() => defaultRange(new Date()))
   const { state, reload } = useDashboard(range)
 
+  // 同じ期間でもう一度「表示」を押したときは、期間が変わらず再取得されないので、読み込み直す（最新の売上を見たいとき）。
+  const submit = (next: DateRange) => {
+    if (next.from === range.from && next.to === range.to) {
+      reload()
+    } else {
+      setRange(next)
+    }
+  }
+
   return (
     <div className="dashboard">
-      <PeriodForm value={range} onSubmit={setRange} />
-      {state.status === 'loading' && (
-        <p role="status" className="dashboard-loading">
-          読み込み中…
-        </p>
-      )}
+      <PeriodForm value={range} onSubmit={submit} />
+      {/* 読み上げソフトが変化に気づけるよう、枠は最初から置いておき、中身だけ入れ替える。 */}
+      <div role="status" className="dashboard-loading">
+        {state.status === 'loading' ? '読み込み中…' : ''}
+      </div>
       {state.status === 'error' && <ErrorMessage error={state.error} onRetry={reload} />}
       {state.status === 'success' && (
         <>
           <KpiCards total={state.data.total} />
-          <MonthlyChart months={state.data.months} to={state.data.to} />
+          <MonthlyChart months={state.data.months} from={state.data.from} to={state.data.to} />
           <div className="dashboard-columns">
             <RankingTable title="得意先別の上位" rows={state.data.topCustomers} />
             <RankingTable title="商品別の上位" rows={state.data.topProducts} />

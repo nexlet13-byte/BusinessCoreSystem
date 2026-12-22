@@ -3,6 +3,8 @@ using System.Reflection;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,7 +31,8 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
     /// <param name="Url">呼び出す URL。</param>
     /// <param name="IsPost">POST か（false なら GET）。</param>
     /// <param name="Required">必要な操作。指定がなければ null。</param>
-    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required);
+    /// <param name="IsApi">JSON API か（API は、拒否をリダイレクトでなく 403 で返す）。</param>
+    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false);
 
     /// <summary>コードマスタ（部署・単位）は、アクション内で権限を判定している。アクション名から必要な操作を決める。</summary>
     private static PermissionLevel? InlineLevel(string action) => action switch
@@ -51,6 +54,19 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         return levels.Count == 0 ? null : levels.Max();
     }
 
+    /// <summary>アクションの戻り値か（<c>IActionResult</c>、<c>ActionResult&lt;T&gt;</c>、それらを <c>Task</c> で包んだもの）。</summary>
+    /// <param name="type">メソッドの戻り値の型。</param>
+    /// <returns>アクションの戻り値なら true。</returns>
+    private static bool ReturnsActionResult(Type type)
+    {
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Task<>))
+        {
+            type = type.GetGenericArguments()[0];
+        }
+
+        return typeof(IActionResult).IsAssignableFrom(type) || typeof(IConvertToActionResult).IsAssignableFrom(type);
+    }
+
     /// <summary>Web アプリのすべてのアクションを集める。</summary>
     private static List<Endpoint> Endpoints()
     {
@@ -65,7 +81,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
             {
                 var isAction = method.DeclaringType!.Assembly == controller.Assembly
                     && method.GetCustomAttribute<NonActionAttribute>() is null
-                    && typeof(IActionResult).IsAssignableFrom(method.ReturnType.IsGenericType ? method.ReturnType.GetGenericArguments()[0] : method.ReturnType);
+                    && (ReturnsActionResult(method.ReturnType) || method.GetCustomAttributes().OfType<HttpMethodAttribute>().Any());
                 if (!isAction)
                 {
                     continue;
@@ -78,7 +94,11 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
                     required = InlineLevel(action) ?? required;
                 }
 
-                result.Add(new Endpoint($"{name}.{action}", $"/{name}/{action}/1", method.GetCustomAttribute<HttpPostAttribute>() is not null, required));
+                var isApi = controller.GetCustomAttribute<ApiControllerAttribute>() is not null;
+                var url = isApi
+                    ? "/" + (controller.GetCustomAttribute<RouteAttribute>()?.Template ?? throw new InvalidOperationException($"{name} に [Route] がありません。"))
+                    : $"/{name}/{action}/1";
+                result.Add(new Endpoint($"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi));
             }
         }
 
@@ -106,9 +126,11 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         Assert.Equal(HttpStatusCode.Redirect, (await admin.PostFormAsync($"/Permissions/Employee/{id}", token, fields)).StatusCode);
     }
 
-    /// <summary>アクセス拒否の画面へ飛ばされたか。</summary>
-    private static bool IsDenied(HttpResponseMessage response)
-        => response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.ToString().Contains("AccessDenied", StringComparison.Ordinal);
+    /// <summary>拒否されたか（画面はアクセス拒否の画面へのリダイレクト、JSON API は 403）。</summary>
+    private static bool IsDenied(HttpResponseMessage response, bool isApi)
+        => isApi
+            ? response.StatusCode == HttpStatusCode.Forbidden
+            : response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.ToString().Contains("AccessDenied", StringComparison.Ordinal);
 
     [Fact]
     public void すべてのアクションに権限の指定があり例外は決めたものだけ()
@@ -116,6 +138,8 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         var endpoints = Endpoints();
 
         Assert.True(endpoints.Count > 150, $"アクションの収集に失敗しています（{endpoints.Count}件）。");
+        // JSON API（ActionResult<T> を返す）も集められていること。拾えていないと、API の権限の付け忘れに気づけない。
+        Assert.Contains(endpoints, e => e.IsApi && e.Name == "SalesDashboardApi.Get" && e.Required == PermissionLevel.View);
         var missing = endpoints
             .Where(e => e.Required is null && !ExemptControllers.Contains(e.Name.Split('.')[0]) && !ExemptActions.Contains(e.Name))
             .Select(e => e.Name).Distinct().ToList();
@@ -156,11 +180,11 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
             var response = endpoint.IsPost
                 ? await client.PostFormAsync(endpoint.Url, token, new Dictionary<string, string>())
                 : await client.GetAsync(new Uri(endpoint.Url, UriKind.Relative));
-            if (!allowed && !IsDenied(response))
+            if (!allowed && !IsDenied(response, endpoint.IsApi))
             {
                 notDenied.Add($"{(endpoint.IsPost ? "POST" : "GET")} {endpoint.Url}（{response.StatusCode}）");
             }
-            else if (allowed && IsDenied(response))
+            else if (allowed && IsDenied(response, endpoint.IsApi))
             {
                 wronglyDenied.Add($"GET {endpoint.Url}");
             }

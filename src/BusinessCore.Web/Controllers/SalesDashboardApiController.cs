@@ -24,11 +24,12 @@ public sealed class SalesDashboardApiController(SalesDashboardService service, T
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>ダッシュボード。期間が正しくなければ 400。</returns>
     [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<SalesDashboardModel>> Get(DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var today = timeProvider.Today();
         var end = to ?? today;
-        var start = from ?? new DateOnly(end.Year, end.Month, 1).AddMonths(-11);
+        var start = from ?? SalesDashboardService.DefaultFrom(end);
         try
         {
             return await service.BuildAsync(start, end, ct);

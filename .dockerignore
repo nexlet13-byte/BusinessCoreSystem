@@ -8,6 +8,9 @@ tests/
 tools/
 # 売上ダッシュボード（TypeScript）は、イメージのビルドの中で作る
 !tools/sales-dashboard/
+# 上の「!」で戻ったので、手元の node_modules と作りかけの成果物は、あらためて外す（イメージの中で作り直す）
+tools/sales-dashboard/node_modules/
+src/BusinessCore.Web/wwwroot/dashboard/
 docs/
 .git/
 .github/

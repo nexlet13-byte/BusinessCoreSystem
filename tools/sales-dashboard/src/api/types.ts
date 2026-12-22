@@ -11,8 +11,8 @@ export interface DashboardTotal {
   readonly amount: number
   /** 前年同期の売上（税抜、円）。 */
   readonly previousAmount: number | null
-  /** 前年比（1.0 が 100%）。前年同期が 0 以下なら null。 */
-  readonly ratio: number | null
+  /** 前年比（%。基幹が小数第 1 位に丸めた値で、画面は丸め直さない。例 `187.5`）。前年同期が 0 以下なら null。 */
+  readonly percent: number | null
   /** 伝票数（赤伝は引く）。 */
   readonly count: number
 }
@@ -25,6 +25,8 @@ export interface DashboardMonth {
   readonly amount: number
   /** 前年同月の売上（税抜、円）。 */
   readonly previousAmount: number | null
+  /** 前年同月比（%。基幹が小数第 1 位に丸めた値）。前年同月が 0 以下なら null。 */
+  readonly percent: number | null
   /** 伝票数（赤伝は引く）。 */
   readonly count: number
 }

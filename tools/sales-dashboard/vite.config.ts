@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
   const backend = loadEnv(mode, '.', '')['BACKEND_URL'] ?? DEFAULT_BACKEND
   return {
     plugins: [react()],
+    // 基幹が `/dashboard/` で配るので、読み込む先の URL の頭をそれにそろえる（開発サーバーも http://localhost:5173/dashboard/ で開く）。
+    base: '/dashboard/',
     build: {
       // グラフの部品（recharts）を含むので 500 kB を超える。基幹の画面の中の 1 ページで、社内で使うため、分割はしない。
       chunkSizeWarningLimit: 800,

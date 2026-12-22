@@ -90,7 +90,7 @@ app.MapControllerRoute(
 
 await app.RunAsync();
 
-// JSON API（/api）への要求なら、指定のステータス（context の statusCode）だけを返す。
+// JSON API（/api）への要求なら、引数の statusCode のステータスだけを返す（リダイレクトしない）。
 // そのほかは、Cookie 認証の既定の処理（defaultHandler）に任せる。
 static Task RespondOrDefault(RedirectContext<CookieAuthenticationOptions> context, int statusCode, Func<RedirectContext<CookieAuthenticationOptions>, Task> defaultHandler)
 {

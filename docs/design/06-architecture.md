@@ -105,7 +105,8 @@ flowchart TD
 - 認証は画面と同じ Cookie。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、未ログインなら 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
 - 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。得意先・商品は上位 10 件と構成比。
 - ブラウザ側は `tools/sales-dashboard`（React + TypeScript + Vite）。ビルドの成果物を `wwwroot/dashboard` に出力し、画面（`Views/Dashboard/Index.cshtml`）が読み込む。成果物はコミットせず、CI と Docker でビルドする（静的ファイルの一覧はビルドのときに決まるので、`dotnet build`・`publish` より前に作る）。
-- API の形は、`SalesDashboardModel`（C#）と、TypeScript の `api/types.ts`・`api/parse.ts` の 3 か所を同じにする。
+- API の形は、`SalesDashboardModel`（C#）と、TypeScript の `api/types.ts`・`api/parse.ts` の 3 か所を同じにする。食い違いは、JSON の見本（`tools/sales-dashboard/tests/contract/sales-dashboard.json`）を、C# の結合テスト（項目名が同じか）と TypeScript のテスト（`parseDashboard` で読めるか）の両方で使って見つける。
+- 権限の網羅テスト（`PermissionCoverageTests`）は、JSON API（`ActionResult<T>` を返すアクション）も集め、権限のない人には 403 を返すことを確かめる。API を足して権限の指定を忘れると、そのテストで見つかる。
 
 ## 入力チェックとエラー
 
@@ -140,9 +141,9 @@ flowchart TD
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（326件） | ドメインの業務ルール | xUnit |
-| 結合テスト（455件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（461件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
-| ダッシュボードのテスト（TypeScript、54件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
+| ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
 | ブラウザテスト（33件） | 画面の JavaScript の動き（虫眼鏡、Enter 移動、区分の切り替え、合計の再計算） | Playwright |
 
 画面の見た目（レイアウト）は自動テストの対象外で、ブラウザで確認している。

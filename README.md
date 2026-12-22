@@ -6,7 +6,7 @@
 画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
 
 - 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Playwright / Testcontainers / GitHub Actions
-- 規模：単体テスト 326 件、結合テスト 455 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 33 件（画面の JavaScript の動き）、Python ツールのテスト 119 件、ダッシュボード（TypeScript）のテスト 54 件
+- 規模：単体テスト 326 件、結合テスト 461 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 33 件（画面の JavaScript の動き）、Python ツールのテスト 119 件、ダッシュボード（TypeScript）のテスト 77 件
 - デモ：公開サイトはありません。[手元で起動](#ローカルで動かす)すると、ログイン画面の「デモユーザーでログイン」ボタンで、パスワードなしで試せます。
 
 ## 特徴
@@ -149,13 +149,20 @@ docker compose up -d --build
 
 ## ローカルで動かす
 
-Docker を使わずに動かす場合。必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）
+Docker を使わずに動かす場合。必要なもの：.NET 10 SDK と、SQL Server（Windows なら LocalDB、Mac/Linux なら Docker）。売上ダッシュボード（TypeScript）の画面を使うときは、Node.js 22.12 以上も必要です。
 
 ```bash
+# 売上ダッシュボードの画面を作る（初回だけ。dotnet のビルドより前に行う）
+cd tools/sales-dashboard
+npm ci
+npm run build
+cd ../..
+
 dotnet tool restore
 dotnet run --project src/BusinessCore.Web
 ```
 
+- ダッシュボードの画面は、`dotnet` のビルドより前に作ります（基幹の静的ファイルの一覧がビルドのときに決まるため）。作っていないと、メニューの「ダッシュボード」は「読み込んでいます」の案内のまま変わりません。ほかの画面には影響しません。詳しくは [tools/sales-dashboard/README.md](tools/sales-dashboard/README.md) を見てください。
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境の設定（`Demo:Enabled=true`）で使えます（既定は無効）。
 - 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。開発環境と Docker では、その前の2年分の履歴（月ごとの売上・入金・請求締め）も作るので、売上集計の「前年同期と比べる」を確かめられます（`Database:SeedDemoHistory`。起動が少し長くなります。月ごとの比べ方は、売上日の範囲を年初から今日までにして、1段目の軸を「売上月」にすると見やすいです）。**履歴は、取引がまだない DB にだけ作ります。** すでに起動したことのある DB には入らないので、履歴が欲しいときは DB を作り直してください（LocalDB なら `dotnet ef database drop --force --project src/BusinessCore.Infrastructure --startup-project src/BusinessCore.Web`、Docker なら `docker compose down -v`）。作成中（初回の起動で30秒ほど）にアプリを止めると、履歴が途中までしか入らないので、そのときも DB を作り直してください。
 - LocalDB がない場合は `docker compose up -d sqlserver` で SQL Server だけを起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
@@ -181,7 +188,7 @@ dotnet test
 ## コードの静的解析
 
 - **C#**：.NET の標準の分析と StyleCop（XML コメントの抜け）を `dotnet build` で検査し、警告はエラーにします。ただし XML コメントの指摘は、手元では警告、CI ではエラーです。
-- **JavaScript**：ESLint で、JSDoc の抜けと、未定義の変数などの間違いを警告します。ビルドと CI は失敗にしません（Node.js はこの検査だけで使い、アプリの実行には不要です）。
+- **JavaScript**：ESLint で、JSDoc の抜けと、未定義の変数などの間違いを警告します。ビルドと CI は失敗にしません（Node.js は、この検査と、売上ダッシュボードの画面を作るときに使います。ダッシュボード以外の画面の実行には不要です）。
 
 ```bash
 npm ci

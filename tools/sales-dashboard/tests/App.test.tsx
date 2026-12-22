@@ -35,7 +35,7 @@ describe('App', () => {
     expect(await findTotalAmount()).toBeInTheDocument()
     expect(screen.getByText('C0002 さくら物産')).toBeInTheDocument()
     expect(screen.getByText('P-2002 コーヒーメーカー')).toBeInTheDocument()
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('最初は直近 12 か月の期間で呼ぶ', async () => {
@@ -71,6 +71,19 @@ describe('App', () => {
 
     expect(await findTotalAmount()).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('同じ期間のまま「表示」を押しても、読み込み直す', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(sampleDashboard))
+    render(<App />)
+    await findTotalAmount()
+
+    await userEvent.click(screen.getByRole('button', { name: '表示' }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    expect(calledUrls(fetchMock)[1]).toBe(calledUrls(fetchMock)[0])
   })
 
   it('期間を変えて「表示」を押すと、その期間で読み込み直す', async () => {

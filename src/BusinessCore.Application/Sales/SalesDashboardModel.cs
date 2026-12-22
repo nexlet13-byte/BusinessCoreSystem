@@ -3,16 +3,17 @@ namespace BusinessCore.Application.Sales;
 /// <summary>ダッシュボードの合計。</summary>
 /// <param name="Amount">売上（税抜）。</param>
 /// <param name="PreviousAmount">前年同期の売上（税抜）。</param>
-/// <param name="Ratio">前年比（1.0 が100%）。前年同期が0以下なら null。</param>
+/// <param name="Percent">前年比（%。小数第1位に丸め済み。売上集計の画面と同じ丸め）。前年同期が0以下なら null。</param>
 /// <param name="Count">伝票数（赤伝は引く）。</param>
-public sealed record SalesDashboardTotal(decimal Amount, decimal? PreviousAmount, decimal? Ratio, int Count);
+public sealed record SalesDashboardTotal(decimal Amount, decimal? PreviousAmount, decimal? Percent, int Count);
 
 /// <summary>ダッシュボードの月ごとの売上。</summary>
 /// <param name="Month">月（yyyy-MM）。</param>
 /// <param name="Amount">売上（税抜）。</param>
 /// <param name="PreviousAmount">前年同月の売上（税抜）。</param>
+/// <param name="Percent">前年同月比（%。小数第1位に丸め済み）。前年同月が0以下なら null。</param>
 /// <param name="Count">伝票数（赤伝は引く）。</param>
-public sealed record SalesDashboardMonth(string Month, decimal Amount, decimal? PreviousAmount, int Count);
+public sealed record SalesDashboardMonth(string Month, decimal Amount, decimal? PreviousAmount, decimal? Percent, int Count);
 
 /// <summary>ダッシュボードの順位表の1行（得意先別・商品別）。</summary>
 /// <param name="Label">「コード 名称」の表示。</param>

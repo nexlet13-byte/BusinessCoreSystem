@@ -2,6 +2,9 @@ import { useState, type FormEvent } from 'react'
 import type { DateRange } from '../api/types'
 import { isValidRange } from '../format'
 
+/** エラーメッセージの要素の id（入力欄の `aria-describedby` から指す）。 */
+const MESSAGE_ID = 'dashboard-period-message'
+
 /** `PeriodForm` の引数。 */
 interface PeriodFormProps {
   /** いま表示している期間。 */
@@ -17,6 +20,10 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (draft.from === '' || draft.to === '') {
+      setMessage('売上日の開始と終了を入力してください。')
+      return
+    }
     if (!isValidRange(draft)) {
       setMessage('売上日の開始は、終了以前の日付にしてください。')
       return
@@ -26,11 +33,14 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
   }
 
   return (
-    <form className="dashboard-period" onSubmit={submit}>
+    <form className="dashboard-period" onSubmit={submit} noValidate>
       <label>
         売上日（開始）
         <input
           type="date"
+          required
+          aria-invalid={message !== ''}
+          aria-describedby={message !== '' ? MESSAGE_ID : undefined}
           value={draft.from}
           onChange={(event) => {
             setDraft({ ...draft, from: event.target.value })
@@ -41,6 +51,9 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
         売上日（終了）
         <input
           type="date"
+          required
+          aria-invalid={message !== ''}
+          aria-describedby={message !== '' ? MESSAGE_ID : undefined}
           value={draft.to}
           onChange={(event) => {
             setDraft({ ...draft, to: event.target.value })
@@ -49,7 +62,7 @@ export function PeriodForm({ value, onSubmit }: PeriodFormProps) {
       </label>
       <button type="submit">表示</button>
       {message !== '' && (
-        <p role="alert" className="dashboard-error">
+        <p id={MESSAGE_ID} role="alert" className="dashboard-error">
           {message}
         </p>
       )}

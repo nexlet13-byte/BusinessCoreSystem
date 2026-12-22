@@ -14,15 +14,21 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
     /// <summary>順位表に出す件数。</summary>
     public const int TopCount = 10;
 
-    /// <summary>指定できる期間の長さ（月）。</summary>
+    /// <summary>指定できる期間の長さ（開始の月と終了の月を含む月数）。</summary>
     public const int MaxMonths = 60;
+
+    /// <summary>指定できる最も古い年（前年同期や月の計算が日付の範囲を超えないようにする）。</summary>
+    public const int MinYear = 1900;
+
+    /// <summary>指定できる最も新しい年。</summary>
+    public const int MaxYear = 2999;
 
     /// <summary>ダッシュボードの内容を作る。</summary>
     /// <param name="from">売上日の開始。</param>
     /// <param name="to">売上日の終了。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>ダッシュボード。</returns>
-    /// <exception cref="DomainException">期間が正しくないとき（開始が終了より後、5年を超える、前年同期を比べられない）。</exception>
+    /// <exception cref="DomainException">期間が正しくないとき（開始が終了より後、60か月を超える、年が範囲外）。</exception>
     public async Task<SalesDashboardModel> BuildAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         if (from > to)
@@ -30,9 +36,14 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
             throw new DomainException("売上日の開始は、終了以前の日付にしてください。");
         }
 
+        if (from.Year < MinYear || to.Year > MaxYear)
+        {
+            throw new DomainException($"売上日は{MinYear}年から{MaxYear}年の間で指定してください。");
+        }
+
         if (MonthsBetween(from, to) > MaxMonths)
         {
-            throw new DomainException($"期間は{MaxMonths / 12}年以内にしてください。");
+            throw new DomainException($"期間は{MaxMonths}か月（開始の月と終了の月を含む）以内にしてください。");
         }
 
         var monthly = await summary.BuildAsync(new SalesSummaryQuery(from, to, SalesSummaryAxis.Month, Compare: true), ct);
@@ -41,11 +52,18 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
 
         return new SalesDashboardModel(
             from, to,
-            new SalesDashboardTotal(monthly.Total.Amount, monthly.PreviousAmount, monthly.Ratio, monthly.Total.Count),
+            new SalesDashboardTotal(
+                monthly.Total.Amount, monthly.PreviousAmount, SalesSummaryComparison.Percent(monthly.Ratio), monthly.Total.Count),
             Months(monthly, from, to),
             Top(customers),
             Top(products));
     }
+
+    /// <summary>期間を指定しないときの開始日（終了日の月の月初から11か月前＝終了の月を含めて12か月）。</summary>
+    /// <param name="end">終了日。</param>
+    /// <returns>開始日。終了日の年が範囲外なら、そのまま終了日を返す（BuildAsync が範囲外として断る）。</returns>
+    public static DateOnly DefaultFrom(DateOnly end)
+        => end.Year <= MinYear ? end : new DateOnly(end.Year, end.Month, 1).AddMonths(-11);
 
     /// <summary>期間に入る月の数（開始の月と終了の月を含む）。</summary>
     /// <param name="from">開始日。</param>
@@ -62,13 +80,16 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
     {
         var byLabel = monthly.Groups.ToDictionary(g => g.Label);
         var months = new List<SalesDashboardMonth>();
-        for (var month = new DateOnly(from.Year, from.Month, 1); month <= to; month = month.AddMonths(1))
+        var first = new DateOnly(from.Year, from.Month, 1);
+        for (var i = 0; i < MonthsBetween(from, to); i++)
         {
+            var month = first.AddMonths(i);
             var label = month.ToString("yyyy/MM", CultureInfo.InvariantCulture);
             months.Add(byLabel.TryGetValue(label, out var group)
                 ? new SalesDashboardMonth(
-                    month.ToString("yyyy-MM", CultureInfo.InvariantCulture), group.Amounts.Amount, group.PreviousAmount, group.Amounts.Count)
-                : new SalesDashboardMonth(month.ToString("yyyy-MM", CultureInfo.InvariantCulture), 0, 0, 0));
+                    month.ToString("yyyy-MM", CultureInfo.InvariantCulture), group.Amounts.Amount, group.PreviousAmount,
+                    SalesSummaryComparison.Percent(group.Ratio), group.Amounts.Count)
+                : new SalesDashboardMonth(month.ToString("yyyy-MM", CultureInfo.InvariantCulture), 0, 0, null, 0));
         }
 
         return months;

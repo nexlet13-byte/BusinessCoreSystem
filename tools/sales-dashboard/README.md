@@ -41,7 +41,7 @@ npm.cmd run build        # ../../src/BusinessCore.Web/wwwroot/dashboard に dash
 ### 手早く試す（開発サーバー）
 
 ```powershell
-npm.cmd run dev          # http://localhost:5173
+npm.cmd run dev          # http://localhost:5173/dashboard/
 ```
 
 基幹を `https://localhost:7022`（`dotnet run --launch-profile https`）で起動し、同じブラウザで一度ログインしておきます（Cookie は、ポートが違っても同じホストなら共有されます）。`/api` と `/Account` は、基幹に中継されます。基幹の URL が違うときは、環境変数 `BACKEND_URL` で指定します。
@@ -90,11 +90,13 @@ tests/                  Vitest + Testing Library（jsdom）。fetch は差し替
 ## 基幹側との約束
 
 API の形は、基幹の `SalesDashboardModel`（C#、`src/BusinessCore.Application/Sales/SalesDashboardModel.cs`）と、このツールの `src/api/types.ts`、`src/api/parse.ts` の **3 か所**で同じにします。変えるときは 3 か所とも直します（形が違えば、`parse.ts` が「応答の○○が数値ではありません」と知らせます）。
-JSON の項目名は小文字始まり（`topCustomers` など）、日付は `yyyy-MM-dd`、金額は税抜の円（数値）です。
+JSON の項目名は小文字始まり（`topCustomers` など）、日付は `yyyy-MM-dd`、金額は税抜の円（数値）です。前年比は `percent`（%、基幹が小数第 1 位に丸めた値。画面は丸め直さず、桁を揃えて表示するだけ）で、合計と月ごとに入っています。
+形の食い違いは、見本の JSON（`tests/contract/sales-dashboard.json`）で見つけます。この見本を、このツールのテスト（`parseDashboard` で読める）と基幹の結合テスト（本物の応答と項目名が同じ）の両方が使います。
+期間は、開始の月と終了の月を含めて 60 か月まで、年は 1900〜2999 年です。商品別の上位に出る「商品なし」は、品名を直接入力した行のまとまりで、売上集計と同じ扱いです。
 
 | 状態 | 意味 |
 |---|---|
 | 200 | ダッシュボード |
-| 400 | 期間の誤り（開始が終了より後、5 年を超える、日付の形の誤り）。理由は ProblemDetails の `detail` |
+| 400 | 期間の誤り（開始が終了より後、60 か月を超える、年が範囲外）。理由は ProblemDetails の `detail`。日付の形の誤り（`from=abc`）は、ASP.NET Core が自動で 400 にするので `detail` はなく、項目ごとの `errors` が付く（画面は日付入力欄から選ぶので、通常は起きない） |
 | 401 | ログインしていない（ログイン画面へはリダイレクトしない） |
 | 403 | 売上の照会権限がない |
