@@ -59,7 +59,7 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
         return new SalesDashboardModel(
             from, to,
             new SalesDashboardTotal(
-                monthly.Total.Amount, monthly.PreviousAmount, SalesSummaryComparison.Percent(monthly.Ratio), monthly.Total.Count),
+                monthly.Total.Amount, monthly.PreviousAmount, SummaryComparison.Percent(monthly.Ratio), monthly.Total.Count),
             Months(monthly, from, to),
             Top(customers),
             Top(products));
@@ -94,7 +94,7 @@ public sealed class SalesDashboardService(SalesSummaryService summary)
             months.Add(byLabel.TryGetValue(label, out var group)
                 ? new SalesDashboardMonth(
                     month.ToString("yyyy-MM", CultureInfo.InvariantCulture), group.Amounts.Amount, group.PreviousAmount,
-                    SalesSummaryComparison.Percent(group.Ratio), group.Amounts.Count)
+                    SummaryComparison.Percent(group.Ratio), group.Amounts.Count)
                 : new SalesDashboardMonth(month.ToString("yyyy-MM", CultureInfo.InvariantCulture), 0, 0, null, 0));
         }
 

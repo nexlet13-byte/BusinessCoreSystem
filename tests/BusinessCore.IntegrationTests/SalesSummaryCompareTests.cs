@@ -97,13 +97,13 @@ public class SalesSummaryCompareTests(BusinessCoreWebFactory factory) : Integrat
         Assert.Equal(300m, c.Amounts.Amount);
         Assert.Equal(0m, c.PreviousAmount);
         Assert.Null(c.Ratio);
-        Assert.Equal("－", SalesSummaryComparison.RatioText(c.Ratio));
+        Assert.Equal("－", SummaryComparison.RatioText(c.Ratio));
 
         Assert.Equal(1_300m, model.Total.Amount);
         Assert.Equal(1_300m, model.PreviousAmount);
         Assert.Equal(0m, model.Difference);
         Assert.Equal(1m, model.Ratio);
-        Assert.Equal("125.0%", SalesSummaryComparison.RatioText(a.Ratio));
+        Assert.Equal("125.0%", SummaryComparison.RatioText(a.Ratio));
     }
 
     [Fact]

@@ -138,8 +138,8 @@ public sealed class ReceiptSummaryRenderer : IReceiptSummaryRenderer
             .. model.Compare
                 ? (string[])[
                     $"{previous ?? 0m:N0}",
-                    SalesSummaryComparison.DifferenceText(difference),
-                    SalesSummaryComparison.RatioText(ratio)]
+                    SummaryComparison.DifferenceText(difference),
+                    SummaryComparison.RatioText(ratio)]
                 : [],
         ];
         foreach (var value in values)

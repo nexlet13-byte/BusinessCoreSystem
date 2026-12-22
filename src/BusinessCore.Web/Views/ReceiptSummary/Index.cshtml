@@ -164,8 +164,8 @@
         if (Model!.Compare)
         {
             <td class="text-end">@((previous ?? 0m).ToString("N0"))</td>
-            <td class="text-end @(difference < 0 ? "text-danger" : null)">@SalesSummaryComparison.DifferenceText(difference)</td>
-            <td class="text-end">@SalesSummaryComparison.RatioText(ratio)</td>
+            <td class="text-end @(difference < 0 ? "text-danger" : null)">@SummaryComparison.DifferenceText(difference)</td>
+            <td class="text-end">@SummaryComparison.RatioText(ratio)</td>
         }
     }
 }

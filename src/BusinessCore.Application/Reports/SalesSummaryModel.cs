@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace BusinessCore.Application.Reports;
 
 /// <summary>売上集計で行にできる軸。</summary>
@@ -38,70 +36,6 @@ public sealed record SalesSummaryAmounts(int Count, decimal? Quantity, decimal A
     public decimal AmountWithTax => Amount + Tax;
 }
 
-/// <summary>前年同期との比較（増減と前年比）の計算。</summary>
-public static class SalesSummaryComparison
-{
-    /// <summary>増減（今の売上 − 前年同期の売上）。</summary>
-    /// <param name="amount">今の売上（税抜）。</param>
-    /// <param name="previous">前年同期の売上。比較しないときは null。</param>
-    /// <returns>増減。比較しないときは null。</returns>
-    public static decimal? Difference(decimal amount, decimal? previous) => previous is { } p ? amount - p : null;
-
-    /// <summary>
-    /// 前年比（今の売上 ÷ 前年同期の売上。1.0 が100%）。前年同期が0のときは比べられないので null。
-    /// 前年同期がマイナス（返品や赤伝が売上を上回った）のときも、割合の向きが逆になって意味が通らないので null。
-    /// </summary>
-    /// <param name="amount">今の売上（税抜）。</param>
-    /// <param name="previous">前年同期の売上。比較しないときは null。</param>
-    /// <returns>前年比。比べられないときは null。</returns>
-    public static decimal? Ratio(decimal amount, decimal? previous) => previous is { } p && p > 0 ? amount / p : null;
-
-    /// <summary>前年比を、小数1桁のパーセントにする（1.234 → 123.4）。画面・PDF・CSV で同じ値にそろえる。</summary>
-    /// <param name="ratio">前年比（1.0 が100%）。</param>
-    /// <returns>パーセント。比べられないときは null。</returns>
-    public static decimal? Percent(decimal? ratio) => ratio is { } r ? Math.Round(r * 100, 1, MidpointRounding.AwayFromZero) : null;
-
-    /// <summary>画面・PDF に出す前年比の文字列（小数1桁のパーセント。比べられないときは「－」）。</summary>
-    /// <param name="ratio">前年比（1.0 が100%）。</param>
-    /// <returns>表示する文字列。</returns>
-    public static string RatioText(decimal? ratio)
-        => Percent(ratio) is { } percent ? percent.ToString("N1", CultureInfo.InvariantCulture) + "%" : "－";
-
-    /// <summary>画面・PDF に出す増減の文字列（符号付き。比較しないときは空）。</summary>
-    /// <param name="difference">増減。</param>
-    /// <returns>表示する文字列。</returns>
-    public static string DifferenceText(decimal? difference)
-        => difference is { } d ? d.ToString("+#,##0;-#,##0;0", CultureInfo.InvariantCulture) : string.Empty;
-}
-
-/// <summary>売上集計の1行（軸の値ごと）。</summary>
-/// <param name="Label">軸の値の表示（「得意先コード 名称」「2026/12/18」など）。</param>
-/// <param name="Amounts">金額。</param>
-/// <param name="PreviousAmount">前年同期の売上（税抜）。前年同期と比べないときは null。</param>
-public sealed record SalesSummaryRow(string Label, SalesSummaryAmounts Amounts, decimal? PreviousAmount = null)
-{
-    /// <summary>増減。</summary>
-    public decimal? Difference => SalesSummaryComparison.Difference(Amounts.Amount, PreviousAmount);
-
-    /// <summary>前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SalesSummaryComparison.Ratio(Amounts.Amount, PreviousAmount);
-}
-
-/// <summary>1段目の軸の値ごとのまとまり。2段目の軸がなければ、行は空で、金額はこのまとまりの1行分。</summary>
-/// <param name="Label">1段目の軸の値の表示。</param>
-/// <param name="Amounts">小計（2段目がなければ、その行の金額）。</param>
-/// <param name="Rows">2段目の軸の行。</param>
-/// <param name="PreviousAmount">前年同期の売上（税抜。小計、2段目がなければその行の分）。前年同期と比べないときは null。</param>
-public sealed record SalesSummaryGroup(
-    string Label, SalesSummaryAmounts Amounts, IReadOnlyList<SalesSummaryRow> Rows, decimal? PreviousAmount = null)
-{
-    /// <summary>増減。</summary>
-    public decimal? Difference => SalesSummaryComparison.Difference(Amounts.Amount, PreviousAmount);
-
-    /// <summary>前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SalesSummaryComparison.Ratio(Amounts.Amount, PreviousAmount);
-}
-
 /// <summary>売上集計。</summary>
 /// <param name="From">売上日の開始。</param>
 /// <param name="To">売上日の終了。</param>
@@ -116,17 +50,17 @@ public sealed record SalesSummaryGroup(
 /// <param name="PreviousAmount">前年同期の売上（税抜）の合計。前年同期と比べないときは null。</param>
 public sealed record SalesSummaryModel(
     DateOnly From, DateOnly To, string Conditions, SalesSummaryAxis First, SalesSummaryAxis? Second,
-    IReadOnlyList<SalesSummaryGroup> Groups, SalesSummaryAmounts Total, bool ShowsTax, bool ShowsQuantity,
+    IReadOnlyList<SummaryGroup<SalesSummaryAmounts>> Groups, SalesSummaryAmounts Total, bool ShowsTax, bool ShowsQuantity,
     ReportPeriod? PreviousPeriod = null, decimal? PreviousAmount = null)
 {
     /// <summary>前年同期と比べるか。</summary>
     public bool Compare => PreviousPeriod is not null;
 
     /// <summary>合計の増減。</summary>
-    public decimal? Difference => SalesSummaryComparison.Difference(Total.Amount, PreviousAmount);
+    public decimal? Difference => SummaryComparison.Difference(Total.Amount, PreviousAmount);
 
     /// <summary>合計の前年比（1.0 が100%）。</summary>
-    public decimal? Ratio => SalesSummaryComparison.Ratio(Total.Amount, PreviousAmount);
+    public decimal? Ratio => SummaryComparison.Ratio(Total.Amount, PreviousAmount);
 
     /// <summary>軸の名前（見出し）。</summary>
     /// <param name="axis">軸。</param>
