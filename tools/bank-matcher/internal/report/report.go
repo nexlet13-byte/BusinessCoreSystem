@@ -1,0 +1,277 @@
+// Package report は、読み取りと照合の結果を、レポート（文字と JSON）にまとめる。
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/nexlet13-byte/BusinessCoreSystem/tools/bank-matcher/internal/matcher"
+	"github.com/nexlet13-byte/BusinessCoreSystem/tools/bank-matcher/internal/zengin"
+)
+
+// Outcome は、入金明細1件の扱い。
+type Outcome string
+
+const (
+	// OutcomeRegister は、自動で登録する（このコマンドは今は予定を出すだけ）。
+	OutcomeRegister Outcome = "register"
+	// OutcomeHold は、未消込として本体に預け、人が確定する。
+	OutcomeHold Outcome = "hold"
+	// OutcomeIgnored は、振込ではない入金など、対象外。
+	OutcomeIgnored Outcome = "ignored"
+	// OutcomeReview は、銀行の訂正など、人の確認が要る。登録も預けもしない。
+	OutcomeReview Outcome = "review"
+)
+
+// label は、文字のレポートに出す表示名。
+var label = map[Outcome]string{
+	OutcomeRegister: "登録（予定）",
+	OutcomeHold:     "未消込に預ける",
+	OutcomeIgnored:  "対象外",
+	OutcomeReview:   "要確認",
+}
+
+// transactionKinds は、取引区分の表示名（三菱UFJ銀行の仕様）。
+var transactionKinds = map[string]string{
+	"10": "現金", "11": "振込", "12": "他店券入金", "13": "交換", "14": "振替", "18": "その他", "19": "訂正",
+}
+
+// Entry は、入金明細1件の結果。
+type Entry struct {
+	// Line は、ファイルのレコード番号。
+	Line int `json:"line"`
+	// InquiryNumber は、銀行の照会番号。
+	InquiryNumber string `json:"inquiryNumber"`
+	// Date は、入金日（預入・払出日）。
+	Date string `json:"date"`
+	// Amount は、金額（円）。
+	Amount int64 `json:"amount"`
+	// Payer は、振込依頼人名。
+	Payer string `json:"payer"`
+	// Outcome は、扱い。
+	Outcome Outcome `json:"outcome"`
+	// CustomerCode、CustomerName は、特定した請求先。
+	CustomerCode string `json:"customerCode,omitempty"`
+	CustomerName string `json:"customerName,omitempty"`
+	// Tier は、名前の一致の強さ。
+	Tier string `json:"tier,omitempty"`
+	// Fee は、差し引かれた振込手数料。
+	Fee int64 `json:"fee,omitempty"`
+	// Detail は、理由や補足。
+	Detail string `json:"detail,omitempty"`
+	// FinancialEDI は、金融 EDI 情報が付いているか。
+	FinancialEDI bool `json:"financialEdi,omitempty"`
+}
+
+// AccountReport は、口座ごとの結果。
+type AccountReport struct {
+	// Label は、口座の表示名。
+	Label string `json:"label"`
+	// Skipped は、対象外の理由。
+	Skipped string `json:"skipped,omitempty"`
+	// Fatal は、この口座を処理しなかった理由。
+	Fatal []zengin.Issue `json:"fatal,omitempty"`
+	// Issues は、読み飛ばした行。
+	Issues []zengin.Issue `json:"issues,omitempty"`
+	// Entries は、入金明細ごとの結果。
+	Entries []Entry `json:"entries"`
+	// OutgoingSkipped は、読み飛ばした出金の件数。
+	OutgoingSkipped int `json:"outgoingSkipped"`
+}
+
+// Report は、ファイル全体のレポート。
+type Report struct {
+	// Layout は、読み取りに使った定義。
+	Layout string `json:"layout"`
+	// Fatal は、ファイル全体の問題。
+	Fatal []zengin.Issue `json:"fatal,omitempty"`
+	// Accounts は、口座ごとの結果。
+	Accounts []AccountReport `json:"accounts"`
+}
+
+// Build は、読み取ったファイルを照合して、レポートを作る。
+func Build(file *zengin.File, m *matcher.Matcher) Report {
+	rep := Report{Layout: file.Layout, Fatal: file.Fatal, Accounts: []AccountReport{}}
+	for _, acc := range file.Accounts {
+		ar := AccountReport{
+			Label: accountLabel(acc.Header), Skipped: acc.Skipped, Fatal: acc.Fatal, Issues: acc.Issues, Entries: []Entry{},
+		}
+		if acc.Processable() {
+			for _, d := range acc.Deposits {
+				if entry, ok := judge(d, m); ok {
+					ar.Entries = append(ar.Entries, entry)
+				} else {
+					ar.OutgoingSkipped++
+				}
+			}
+		}
+		rep.Accounts = append(rep.Accounts, ar)
+	}
+	return rep
+}
+
+// accountLabel は、口座の表示名を作る。
+func accountLabel(h zengin.Header) string {
+	kind := "預金種目" + string(h.DepositType)
+	switch h.DepositType {
+	case zengin.DepositOrdinary:
+		kind = "普通"
+	case zengin.DepositCurrent:
+		kind = "当座"
+	}
+	number := strings.TrimLeft(h.AccountNumber, "0")
+	if number == "" {
+		number = "0"
+	}
+	return fmt.Sprintf("支店%s %s %s", h.BranchCode, kind, number)
+}
+
+// judge は、データレコード1件を判定する。出金で読み飛ばすときは ok が false。
+func judge(d zengin.Deposit, m *matcher.Matcher) (entry Entry, ok bool) {
+	entry = Entry{
+		Line: d.Line, InquiryNumber: d.InquiryNumber, Date: d.TransactionDate.Format(time.DateOnly),
+		Amount: d.Amount, Payer: d.PayerName, FinancialEDI: d.HasFinancialEDI(),
+	}
+	switch {
+	case d.Kind == zengin.KindCorrection:
+		direction := "入金の訂正（出金として届く）"
+		if d.Incoming {
+			direction = "出金の訂正（入金として届く）"
+		}
+		entry.Outcome = OutcomeReview
+		entry.Detail = "銀行からの訂正です。" + direction + "。登録済みの入金を確認してください"
+		return entry, true
+	case !d.Incoming:
+		return entry, false
+	case d.Kind != zengin.KindTransfer:
+		name := transactionKinds[d.Kind]
+		if name == "" {
+			name = "不明"
+		}
+		entry.Outcome = OutcomeIgnored
+		entry.Detail = fmt.Sprintf("振込ではない入金です（取引区分 %s %s）", d.Kind, name)
+		return entry, true
+	}
+
+	r := m.Match(d.PayerName, d.Amount)
+	if r.Customer != nil {
+		entry.CustomerCode, entry.CustomerName = r.Customer.Code, r.Customer.Name
+	}
+	if r.Tier != matcher.TierNone {
+		entry.Tier = r.Tier.String()
+	}
+	if r.Decision == matcher.Register {
+		entry.Outcome, entry.Fee = OutcomeRegister, r.Fee
+		return entry, true
+	}
+	entry.Outcome = OutcomeHold
+	entry.Detail = string(r.Reason)
+	switch r.Reason {
+	case matcher.ReasonAmbiguous:
+		codes := make([]string, 0, len(r.Candidates))
+		for _, c := range r.Candidates {
+			codes = append(codes, c.Code)
+		}
+		entry.Detail += "（候補 " + strings.Join(codes, "、") + "）"
+	case matcher.ReasonShort, matcher.ReasonOver:
+		entry.Detail += fmt.Sprintf("（入金残との差 %d円）", r.Difference)
+	}
+	return entry, true
+}
+
+// Counts は、扱いごとの件数。
+func (r Report) Counts() map[Outcome]int {
+	counts := map[Outcome]int{}
+	for _, a := range r.Accounts {
+		for _, e := range a.Entries {
+			counts[e.Outcome]++
+		}
+	}
+	return counts
+}
+
+// ExitCode は、終了コードを返す。0=すべて処理できた、1=読めない行や処理しなかった口座がある、2=ファイル全体が処理できない。
+func (r Report) ExitCode() int {
+	if len(r.Fatal) > 0 {
+		return 2
+	}
+	for _, a := range r.Accounts {
+		if len(a.Fatal) > 0 || len(a.Issues) > 0 {
+			return 1
+		}
+	}
+	return 0
+}
+
+// WriteJSON は、レポートを JSON で書く。
+func WriteJSON(w io.Writer, r Report) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}
+
+// WriteText は、レポートを読みやすい文字で書く。
+func WriteText(w io.Writer, r Report) error {
+	var err error
+	printf := func(format string, args ...any) {
+		if err == nil {
+			_, err = fmt.Fprintf(w, format, args...)
+		}
+	}
+	printf("形式: %s\n", r.Layout)
+	for _, f := range r.Fatal {
+		printf("エラー（ファイル全体）: %s\n", issueText(f))
+	}
+	for _, a := range r.Accounts {
+		printf("\n口座: %s\n", a.Label)
+		if a.Skipped != "" {
+			printf("  対象外: %s\n", a.Skipped)
+		}
+		for _, f := range a.Fatal {
+			printf("  エラー（この口座は処理しません）: %s\n", issueText(f))
+		}
+		for _, i := range a.Issues {
+			printf("  読めない行: %s\n", issueText(i))
+		}
+		if len(a.Entries) > 0 {
+			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+			fmt.Fprintln(tw, "  行\t入金日\t金額\t振込人名\t扱い\t請求先\t補足")
+			for _, e := range a.Entries {
+				customer := ""
+				if e.CustomerCode != "" {
+					customer = e.CustomerCode + " " + e.CustomerName
+				}
+				detail := e.Detail
+				if e.Fee > 0 {
+					detail = fmt.Sprintf("手数料 %d円を差し引き", e.Fee)
+				}
+				if e.Tier != "" && e.Outcome == OutcomeRegister {
+					detail = strings.TrimSpace(detail + " [" + e.Tier + "]")
+				}
+				fmt.Fprintf(tw, "  %d\t%s\t%d\t%s\t%s\t%s\t%s\n", e.Line, e.Date, e.Amount, e.Payer, label[e.Outcome], customer, detail)
+			}
+			if ferr := tw.Flush(); err == nil {
+				err = ferr
+			}
+		}
+		if a.OutgoingSkipped > 0 {
+			printf("  出金 %d件は読み飛ばしました\n", a.OutgoingSkipped)
+		}
+	}
+	counts := r.Counts()
+	printf("\n集計: 登録（予定） %d件、未消込に預ける %d件、対象外 %d件、要確認 %d件\n",
+		counts[OutcomeRegister], counts[OutcomeHold], counts[OutcomeIgnored], counts[OutcomeReview])
+	return err
+}
+
+// issueText は、問題を1行の文字にする。
+func issueText(i zengin.Issue) string {
+	if i.Line == 0 {
+		return i.Message
+	}
+	return fmt.Sprintf("%d行目: %s", i.Line, i.Message)
+}

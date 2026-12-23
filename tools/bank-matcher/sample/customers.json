@@ -1,0 +1,52 @@
+[
+  {
+    "id": 1,
+    "code": "C0001",
+    "name": "株式会社みなと食品（架空）",
+    "nameKana": "ミナトショクヒン",
+    "aliases": null,
+    "balance": 1100000
+  },
+  {
+    "id": 2,
+    "code": "C0002",
+    "name": "さくら物産株式会社（架空）",
+    "nameKana": "サクラブッサン",
+    "aliases": null,
+    "balance": 550000
+  },
+  {
+    "id": 3,
+    "code": "C0003",
+    "name": "あおぞら商事株式会社（架空）",
+    "nameKana": "アオゾラショウジ",
+    "aliases": null,
+    "balance": 330000
+  },
+  {
+    "id": 4,
+    "code": "C0004",
+    "name": "たいよう電機株式会社（架空）",
+    "nameKana": "タイヨウデンキ",
+    "aliases": null,
+    "balance": 220000
+  },
+  {
+    "id": 5,
+    "code": "C0005",
+    "name": "たいよう電機販売株式会社（架空）",
+    "nameKana": "タイヨウデンキハンバイ",
+    "aliases": null,
+    "balance": 220000
+  },
+  {
+    "id": 6,
+    "code": "C0006",
+    "name": "やまと運輸株式会社（架空）",
+    "nameKana": "ヤマトウンユ",
+    "aliases": [
+      "ﾔﾏﾄﾎｰﾙﾃﾞｲﾝｸﾞｽ"
+    ],
+    "balance": 440000
+  }
+]

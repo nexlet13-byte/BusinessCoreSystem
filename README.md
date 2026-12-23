@@ -118,6 +118,7 @@ tools/
   sales-sender/                     売上明細 CSV を WebAPI へ送る連携ツール（Python）
   sales-analysis/                   売上明細 CSV から月別推移・前年比・ABC 分析のレポートを作る分析ツール（Python、pandas）
   sales-dashboard/                  売上ダッシュボード（TypeScript、React）。基幹の JSON API を呼んで、グラフと表を描く
+  bank-matcher/                     銀行の入金明細（全銀形式）を読んで請求先を特定する照合ツール（Go、標準ライブラリのみ。API 連携は実装中）
 ```
 
 ### 設計で決めたこと

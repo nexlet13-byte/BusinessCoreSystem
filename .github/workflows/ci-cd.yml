@@ -142,6 +142,29 @@ jobs:
       - name: ビルド
         run: npm run build
 
+  # 入金明細の照合ツール（Go）の書式・検査・テスト。.NET のジョブとは独立に動く
+  go-tools:
+    name: 入金明細の照合ツール（Go）の検査とテスト
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/bank-matcher
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/bank-matcher/go.mod
+
+      - name: 書式の確認（gofmt）
+        run: test -z "$(gofmt -l .)"
+
+      - name: 検査（go vet）
+        run: go vet ./...
+
+      - name: テスト（go test）
+        run: go test ./...
+
   # Dockerfile が壊れていないかを確認する（イメージはどこにも公開しない）
   docker-build:
     name: コンテナのビルド
