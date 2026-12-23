@@ -1,4 +1,5 @@
 using BusinessCore.Application.Abstractions;
+using System.Security.Claims;
 using BusinessCore.Application.Common;
 
 namespace BusinessCore.Web.Infrastructure;
@@ -12,4 +13,7 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
 
     /// <inheritdoc/>
     public bool IsAdministrator => accessor.HttpContext?.User.IsInRole(Roles.Admin) == true;
+
+    /// <inheritdoc/>
+    public int? ApiClientId => int.TryParse(accessor.HttpContext?.User.FindFirstValue(ApiTokenAuthentication.ApiClientIdClaim), out var id) ? id : null;
 }

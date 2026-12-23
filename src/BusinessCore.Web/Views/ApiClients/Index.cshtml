@@ -1,0 +1,80 @@
+@using BusinessCore.Application.Integration
+@model IReadOnlyList<ApiClientListItem>
+@{
+    ViewData["Title"] = "API 連携";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h1 class="h3 mb-0">API 連携</h1>
+    <a class="btn btn-primary" asp-action="Create">連携用アカウントを作る</a>
+</div>
+<p class="text-muted small">
+    夜間バッチなど、ログイン画面を通れない外部のプログラムが、本体の API を呼ぶための<strong>連携用アカウント</strong>です。
+    API トークン（<code>Authorization: Bearer ...</code>）で認証し、トークンごとに機能の権限を持ちます。トークンは発行したときの1回しか見られません（本体にはハッシュだけを保存します）。
+    トークンを使った操作は、作成者・更新者に「api:連携名」と記録されます。
+</p>
+
+@if (Model.Count == 0)
+{
+    <div class="alert alert-info">連携用アカウントはまだありません。</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+                <tr><th>連携名</th><th>トークン</th><th>権限</th><th>有効期限</th><th>最後の使用</th><th>状態</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td>@c.Name</td>
+                        <td class="font-monospace">@c.TokenPrefix…</td>
+                        <td>
+                            @if (c.Permissions.Count == 0)
+                            {
+                                <span class="text-muted">なし</span>
+                            }
+                            else
+                            {
+                                @foreach (var p in c.Permissions)
+                                {
+                                    <div>@p</div>
+                                }
+                            }
+                        </td>
+                        <td>@(c.ExpiresOn?.ToString("yyyy/MM/dd") ?? "なし")</td>
+                        <td>@(c.LastUsedAt is { } used ? used.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "—")</td>
+                        <td>
+                            @if (c.RevokedAt is not null)
+                            {
+                                <span class="badge text-bg-secondary">失効</span>
+                            }
+                            else if (!c.IsUsable)
+                            {
+                                <span class="badge text-bg-warning">期限切れ</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-success">有効</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            @if (c.RevokedAt is null)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@c.Id">権限・期限</a>
+                                <form asp-action="Reissue" asp-route-id="@c.Id" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning" data-confirm="トークンを再発行します。以前のトークンは、すぐに使えなくなります。よろしいですか？">再発行</button>
+                                </form>
+                                <form asp-action="Revoke" asp-route-id="@c.Id" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="「@c.Name」を失効します。トークンはすぐに使えなくなり、元に戻せません。よろしいですか？">失効</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

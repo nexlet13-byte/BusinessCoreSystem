@@ -1,6 +1,7 @@
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Integration;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.BankAccounts;
 using BusinessCore.Application.Masters.BankBranches;
@@ -39,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<Permissions.PermissionService>();
         services.AddScoped<Masters.ActivationService>();
+        services.AddScoped<ApiClientService>();
+        services.AddScoped<ApiTokenValidator>();
         services.AddScoped<Permissions.PermissionAdminService>();
         services.AddScoped<AccountService>();
         services.AddScoped<LineSpecBuilder>();

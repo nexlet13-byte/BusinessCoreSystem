@@ -63,6 +63,14 @@ public sealed class PermissionService(IAppDbContext db, ICurrentUser currentUser
     /// <returns>権限。</returns>
     private async Task<UserPermissions> LoadAsync(CancellationToken ct)
     {
+        // API トークンの連携用アカウントは、社員とは別に、トークン自身が持つ権限だけを使う（管理者にはならない）。
+        if (currentUser.ApiClientId is { } apiClientId)
+        {
+            var granted = await db.ApiClientAccessRules.AsNoTracking().Where(r => r.ApiClientId == apiClientId).ToListAsync(ct);
+            var byFeature = granted.ToDictionary(r => r.Feature, r => r.ToSet().Normalize(r.Feature));
+            return new UserPermissions(PermissionFeatures.All.ToDictionary(f => f, f => byFeature.GetValueOrDefault(f)), null);
+        }
+
         var employee = await db.Employees.AsNoTracking()
             .Where(e => e.UserName == currentUser.UserName && e.IsActive)
             .Select(e => new { e.Id, e.DepartmentId })

@@ -8,4 +8,7 @@ public interface ICurrentUser
 
     /// <summary>管理者か。管理者は、権限の設定に関係なくすべての機能を使える。</summary>
     bool IsAdministrator { get; }
+
+    /// <summary>API トークンで認証された連携用アカウントの Id。画面のログインユーザーや未ログインは null。</summary>
+    int? ApiClientId { get; }
 }

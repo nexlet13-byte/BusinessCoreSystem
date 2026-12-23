@@ -1,6 +1,7 @@
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Integration;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
@@ -84,6 +85,12 @@ public interface IAppDbContext
 
     /// <summary>社員の権限の上書き。</summary>
     DbSet<EmployeeAccessRule> EmployeeAccessRules { get; }
+
+    /// <summary>連携用アカウント。</summary>
+    DbSet<ApiClient> ApiClients { get; }
+
+    /// <summary>連携用アカウントの権限。</summary>
+    DbSet<ApiClientAccessRule> ApiClientAccessRules { get; }
 
     /// <summary>登録の送信の記録。</summary>
     DbSet<SubmissionRecord> SubmissionRecords { get; }

@@ -1,0 +1,70 @@
+@using BusinessCore.Application.Integration
+@model ApiClientInput
+@{
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "連携用アカウントの作成" : $"連携用アカウントの変更 {Model.Name}";
+}
+
+<h1 class="h3 mb-1">@ViewData["Title"]</h1>
+<p class="text-muted small">
+    このアカウントのトークンが使える機能を選びます。登録・変更か取消を許可すると、照会も使えます。
+    入金消込のバッチなら、「入金・銀行・口座」の照会と登録・変更です。
+</p>
+
+<form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@(isNew ? null : Model.Id)" method="post">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-5">
+            <label asp-for="Name" class="form-label">連携名</label>
+            @if (isNew)
+            {
+                <input asp-for="Name" class="form-control" maxlength="50" placeholder="例：入金消込バッチ" />
+            }
+            else
+            {
+                <input asp-for="Name" class="form-control" readonly />
+            }
+        </div>
+        <div class="col-md-3">
+            <label asp-for="ExpiresOn" class="form-label">有効期限（この日まで。空は期限なし）</label>
+            <input asp-for="ExpiresOn" type="date" class="form-control" />
+        </div>
+    </div>
+    <table class="table table-sm align-middle">
+        <thead class="table-light"><tr><th>機能</th><th>照会</th><th>登録・変更</th><th>取消</th></tr></thead>
+        <tbody>
+            @for (var i = 0; i < Model.Rows.Count; i++)
+            {
+                var f = Model.Rows[i].Feature;
+                <tr>
+                    <td>@PermissionFeatures.Label(f)<input type="hidden" asp-for="Rows[i].Feature" /></td>
+                    <td><input type="checkbox" class="form-check-input" name="Rows[@i].View" value="true" checked="@Model.Rows[i].View" aria-label="@PermissionFeatures.Label(f) 照会" /><input type="hidden" name="Rows[@i].View" value="false" /></td>
+                    <td>
+                        @if (PermissionFeatures.Supports(f, PermissionLevel.Edit))
+                        {
+                            <input type="checkbox" class="form-check-input" name="Rows[@i].Edit" value="true" checked="@Model.Rows[i].Edit" aria-label="@PermissionFeatures.Label(f) 登録・変更" /><input type="hidden" name="Rows[@i].Edit" value="false" />
+                        }
+                        else
+                        {
+                            <span class="text-muted">―</span>
+                        }
+                    </td>
+                    <td>
+                        @if (PermissionFeatures.Supports(f, PermissionLevel.Cancel))
+                        {
+                            <input type="checkbox" class="form-check-input" name="Rows[@i].Cancel" value="true" checked="@Model.Rows[i].Cancel" aria-label="@PermissionFeatures.Label(f) 取消" /><input type="hidden" name="Rows[@i].Cancel" value="false" />
+                        }
+                        else
+                        {
+                            <span class="text-muted">―</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">@(isNew ? "作成してトークンを発行" : "保存")</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>

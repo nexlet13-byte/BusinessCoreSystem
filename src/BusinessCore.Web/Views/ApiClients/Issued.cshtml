@@ -1,0 +1,20 @@
+@using BusinessCore.Application.Integration
+@model IssuedApiToken
+@{
+    ViewData["Title"] = "API トークンを発行しました";
+}
+
+<h1 class="h3 mb-3">API トークンを発行しました</h1>
+<div class="alert alert-warning" role="alert">
+    <strong>このトークンは、いま表示している1回しか見られません。</strong>
+    本体にはハッシュだけを保存しているため、閉じると取り出せません。必ず控えて、安全な場所（バッチの設定やシークレット管理）に保存してください。
+    控え忘れたときは、一覧から「再発行」します（以前のトークンは使えなくなります）。
+</div>
+<dl class="row">
+    <dt class="col-sm-2">連携名</dt>
+    <dd class="col-sm-10">@Model.Name</dd>
+    <dt class="col-sm-2">トークン</dt>
+    <dd class="col-sm-10"><input id="api-token" class="form-control font-monospace" readonly value="@Model.Token" aria-label="API トークン" /></dd>
+</dl>
+<p class="text-muted small">使い方：API の要求に <code>Authorization: Bearer （トークン）</code> を付けます。接続の確認は <code>GET /api/me</code> です。</p>
+<a class="btn btn-primary" asp-action="Index">一覧へ</a>
