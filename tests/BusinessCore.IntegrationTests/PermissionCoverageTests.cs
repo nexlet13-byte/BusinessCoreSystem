@@ -1,7 +1,9 @@
 using System.Net;
 using System.Reflection;
+using BusinessCore.Application.Common;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -20,7 +22,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
     /// <summary>権限を確かめるデモユーザー。</summary>
     private const string UserName = "sales@demo.local";
 
-    /// <summary>権限の指定がなくてよいコントローラー（ログイン前後の共通の画面、検索 API、自分の担当者印）。</summary>
+    /// <summary>権限の指定がなくてよいコントローラー（ログイン前後の共通の画面、検索 API、自分の担当者印）。管理者だけのアクション（<c>[Authorize(Roles = Roles.Admin)]</c>）は機能ごとの権限を持たないので別に確かめる。</summary>
     private static readonly HashSet<string> ExemptControllers = ["Account", "Home", "Lookup", "MySeal"];
 
     /// <summary>権限の指定がなくてよいアクション（印の画像の表示と、自分の担当者印の登録・削除）。</summary>
@@ -32,7 +34,18 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
     /// <param name="IsPost">POST か（false なら GET）。</param>
     /// <param name="Required">必要な操作。指定がなければ null。</param>
     /// <param name="IsApi">JSON API か（API は、拒否をリダイレクトでなく 403 で返す）。</param>
-    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false);
+    /// <param name="AdminOnly">管理者だけが使える入口か（<c>[Authorize(Roles = Roles.Admin)]</c>。機能ごとの権限は持たない）。</param>
+    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false, bool AdminOnly = false);
+
+    /// <summary>アクション（またはコントローラー）が、管理者のロールだけに限られているか（匿名の許可がないこと）。</summary>
+    /// <param name="method">アクション。</param>
+    /// <returns>管理者だけなら true。</returns>
+    private static bool IsAdminOnly(MethodInfo method)
+    {
+        var attributes = method.GetCustomAttributes(true).Concat(method.DeclaringType!.GetCustomAttributes(true)).ToList();
+        return attributes.OfType<AuthorizeAttribute>().Any(a => a.Roles is not null && a.Roles.Split(',').Contains(Roles.Admin))
+            && !attributes.OfType<AllowAnonymousAttribute>().Any();
+    }
 
     /// <summary>コードマスタ（部署・単位）は、アクション内で権限を判定している。アクション名から必要な操作を決める。</summary>
     private static PermissionLevel? InlineLevel(string action) => action switch
@@ -98,7 +111,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
                 var url = isApi
                     ? "/" + (controller.GetCustomAttribute<RouteAttribute>()?.Template ?? throw new InvalidOperationException($"{name} に [Route] がありません。"))
                     : $"/{name}/{action}/1";
-                result.Add(new Endpoint($"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi));
+                result.Add(new Endpoint($"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi, IsAdminOnly(method)));
             }
         }
 
@@ -140,8 +153,10 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         Assert.True(endpoints.Count > 150, $"アクションの収集に失敗しています（{endpoints.Count}件）。");
         // JSON API（ActionResult<T> を返す）も集められていること。拾えていないと、API の権限の付け忘れに気づけない。
         Assert.Contains(endpoints, e => e.IsApi && e.Name == "SalesDashboardApi.Get" && e.Required == PermissionLevel.View);
+        // 管理者だけの入口が拾えていること（拾えないと、次の確認が空振りする）。
+        Assert.Contains(endpoints, e => e is { AdminOnly: true, Name: "MonthlyBalanceRebuild.Rebuild", IsPost: true });
         var missing = endpoints
-            .Where(e => e.Required is null && !ExemptControllers.Contains(e.Name.Split('.')[0]) && !ExemptActions.Contains(e.Name))
+            .Where(e => e.Required is null && !e.AdminOnly && !ExemptControllers.Contains(e.Name.Split('.')[0]) && !ExemptActions.Contains(e.Name))
             .Select(e => e.Name).Distinct().ToList();
         Assert.True(missing.Count == 0, $"権限の指定がないアクション: {string.Join(", ", missing)}");
 
@@ -192,5 +207,28 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
 
         Assert.True(notDenied.Count == 0, $"権限がないのに拒否されなかった入口: {string.Join(", ", notDenied)}");
         Assert.True(wronglyDenied.Count == 0, $"権限があるのに拒否された入口: {string.Join(", ", wronglyDenied)}");
+    }
+
+    [Fact]
+    public async Task 管理者だけの入口は機能の権限をすべて持つ営業ユーザーでも拒否される()
+    {
+        await SetLevelAsync(3);
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync(UserName);
+        var (_, token) = await client.GetFormAsync("/");
+        var notDenied = new List<string>();
+
+        foreach (var endpoint in Endpoints().Where(e => e.AdminOnly))
+        {
+            var response = endpoint.IsPost
+                ? await client.PostFormAsync(endpoint.Url, token, new Dictionary<string, string>())
+                : await client.GetAsync(new Uri(endpoint.Url, UriKind.Relative));
+            if (!IsDenied(response, endpoint.IsApi))
+            {
+                notDenied.Add($"{(endpoint.IsPost ? "POST" : "GET")} {endpoint.Url}（{response.StatusCode}）");
+            }
+        }
+
+        Assert.True(notDenied.Count == 0, $"管理者でないのに拒否されなかった入口: {string.Join(", ", notDenied)}");
     }
 }

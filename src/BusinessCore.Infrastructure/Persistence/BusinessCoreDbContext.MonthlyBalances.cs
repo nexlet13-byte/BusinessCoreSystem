@@ -24,6 +24,7 @@ public partial class BusinessCoreDbContext
     /// 呼び出し側がすでにトランザクションを開いているときは、それに参加する（コミットと再試行は呼び出し側の責任。
     /// このとき <paramref name="acceptAllChangesOnSuccess"/> が true だと、呼び出し側のコミットより前に状態を確定する。EF の通常の保存と同じ扱い。
     /// 保存や月次残高の更新が失敗したら、呼び出し側は必ずトランザクションを巻き戻すこと。仕訳だけが書かれた状態が残るため）。
+    /// トランザクションの最初に、月次残高の作り直しと待ち合わせる共有ロックを取る（<see cref="MonthlyBalanceLock"/>）。
     /// </summary>
     /// <param name="acceptAllChangesOnSuccess">成功したあとに、変更の追跡を「保存済み」にするか。</param>
     /// <param name="cancellationToken">キャンセルの通知。</param>
@@ -43,6 +44,7 @@ public partial class BusinessCoreDbContext
             var joinedTemporary = TemporaryProperties();
             try
             {
+                await MonthlyBalanceLock.AcquireSharedAsync(this, cancellationToken);
                 var joined = await base.SaveChangesAsync(false, cancellationToken);
                 await ApplyDeltasAsync(CollectDeltas(), cancellationToken);
                 if (acceptAllChangesOnSuccess)
@@ -70,6 +72,7 @@ public partial class BusinessCoreDbContext
                 async ct =>
                 {
                     RestoreTemporary(temporary);
+                    await MonthlyBalanceLock.AcquireSharedAsync(this, ct);
                     var count = await base.SaveChangesAsync(false, ct);
                     await ApplyDeltasAsync(CollectDeltas(), ct);
                     return count;
@@ -111,6 +114,7 @@ public partial class BusinessCoreDbContext
             var joinedTemporary = TemporaryProperties();
             try
             {
+                MonthlyBalanceLock.AcquireShared(this);
                 var joined = base.SaveChanges(false);
                 ApplyDeltas(CollectDeltas());
                 if (acceptAllChangesOnSuccess)
@@ -135,6 +139,7 @@ public partial class BusinessCoreDbContext
                 () =>
                 {
                     RestoreTemporary(temporary);
+                    MonthlyBalanceLock.AcquireShared(this);
                     var count = base.SaveChanges(false);
                     ApplyDeltas(CollectDeltas());
                     return count;

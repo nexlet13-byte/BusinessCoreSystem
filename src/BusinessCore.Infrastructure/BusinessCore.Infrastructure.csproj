@@ -19,6 +19,14 @@
     <ProjectReference Include="..\BusinessCore.Domain\BusinessCore.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="BusinessCore.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup Label="月次残高の照合の SQL（docs/sql が正本）">
+    <EmbeddedResource Include="..\..\docs\sql\check-monthly-balances.sql" LogicalName="check-monthly-balances.sql" />
+  </ItemGroup>
+
   <ItemGroup Label="郵便番号データ（日本郵便。tools/build-postal-data.js で作る）">
     <EmbeddedResource Include="Addresses\postal-codes.tsv.gz" />
   </ItemGroup>
