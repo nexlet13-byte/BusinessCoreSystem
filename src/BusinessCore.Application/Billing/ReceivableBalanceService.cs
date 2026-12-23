@@ -98,7 +98,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         => renderer.Render(await BuildAsync(query, ct));
 
     /// <summary>
-    /// 仕訳の売掛金から、前月末残高と当月の売上・消費税を集計する。
+    /// 売掛金の前月末残高（月次残高と仕訳）と、当月の仕訳から売上・消費税を集計する。
     /// 開始残高の仕訳は売上ではないので前月末残高に入れる。入金の仕訳は、入金の明細から別に集計する。
     /// 仕訳の種別で分類する。新しい種別の仕訳は、ここに分類を足さないと例外になる（残高から黙って消えて、試算表とずれるのを防ぐ）。
     /// </summary>

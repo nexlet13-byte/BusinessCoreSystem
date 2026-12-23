@@ -29,7 +29,8 @@ internal static class ReceivableLedger
 
     /// <summary>
     /// 指定日より前（その日を含まない）の売掛金。その日の月の初日より前は月次残高、月の初日から前日までは仕訳から求める。
-    /// 「D 以前」は、呼び出し側で翌日を渡して「翌日より前」にする。
+    /// 「D 以前」は、呼び出し側で翌日を渡して「翌日より前」にする（<see cref="Through"/>）。
+    /// 月次残高と仕訳の UNION ALL なので、得意先ごとの相関サブクエリには使わない（そのときは <see cref="Total"/>）。
     /// </summary>
     /// <param name="db">データベース。</param>
     /// <param name="date">この日より前を求める。</param>

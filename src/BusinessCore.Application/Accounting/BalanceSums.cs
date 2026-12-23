@@ -16,10 +16,11 @@ internal static class BalanceSums
     /// <param name="from">開始日（含む）。null なら、いちばん古い仕訳から。</param>
     /// <param name="toExclusive">終了日の翌日（含まない）。</param>
     /// <param name="customerId">補助の得意先に絞る場合の Id。null なら補助を問わず合計する。</param>
+    /// <param name="accountId">勘定科目に絞る場合の Id。null なら全科目（月次残高の索引は科目が先頭の列なので、絞ると読む行が減る）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>科目ごとの合計。</returns>
     public static async Task<IReadOnlyList<AccountSum>> SumAsync(
-        IAppDbContext db, DateOnly? from, DateOnly toExclusive, int? customerId, CancellationToken ct)
+        IAppDbContext db, DateOnly? from, DateOnly toExclusive, int? customerId, int? accountId, CancellationToken ct)
     {
         if (from is { } empty && empty >= toExclusive)
         {
@@ -52,19 +53,19 @@ internal static class BalanceSums
         if (from is { } start && fullStart >= toMonth)
         {
             // 期間がまるごとの月を含まない（同じ月の中など）。仕訳だけで求める。
-            Add(await JournalSumsAsync(db, start, toExclusive, customerId, ct));
+            Add(await JournalSumsAsync(db, start, toExclusive, customerId, accountId, ct));
             return [.. sums.Values];
         }
 
         if (from is { } head && head < fullStart)
         {
-            Add(await JournalSumsAsync(db, head, fullStart, customerId, ct));
+            Add(await JournalSumsAsync(db, head, fullStart, customerId, accountId, ct));
         }
 
-        Add(await MonthSumsAsync(db, fullStart, toMonth, customerId, ct));
+        Add(await MonthSumsAsync(db, fullStart, toMonth, customerId, accountId, ct));
         if (toMonth < toExclusive)
         {
-            Add(await JournalSumsAsync(db, toMonth, toExclusive, customerId, ct));
+            Add(await JournalSumsAsync(db, toMonth, toExclusive, customerId, accountId, ct));
         }
 
         return [.. sums.Values];
@@ -80,13 +81,25 @@ internal static class BalanceSums
     /// <param name="firstMonth">最初の月の初日（含む）。</param>
     /// <param name="endMonth">最後の月の翌月の初日（含まない）。</param>
     /// <param name="customerId">補助の得意先に絞る場合の Id。</param>
+    /// <param name="accountId">勘定科目に絞る場合の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>科目ごとの合計。</returns>
     private static async Task<List<AccountSum>> MonthSumsAsync(
-        IAppDbContext db, DateOnly firstMonth, DateOnly endMonth, int? customerId, CancellationToken ct)
+        IAppDbContext db, DateOnly firstMonth, DateOnly endMonth, int? customerId, int? accountId, CancellationToken ct)
     {
-        var rows = await db.MonthlyBalances.AsNoTracking()
-            .Where(b => b.MonthStart >= firstMonth && b.MonthStart < endMonth && (customerId == null || b.CustomerId == customerId))
+        // 絞り込みは、条件があるときだけ Where を足す（「null なら条件なし」を SQL に残すと、索引で絞れない計画になりやすい）。
+        var months = db.MonthlyBalances.AsNoTracking().Where(b => b.MonthStart >= firstMonth && b.MonthStart < endMonth);
+        if (accountId is { } account)
+        {
+            months = months.Where(b => b.AccountId == account);
+        }
+
+        if (customerId is { } customer)
+        {
+            months = months.Where(b => b.CustomerId == customer);
+        }
+
+        var rows = await months
             .GroupBy(b => b.AccountId)
             .Select(g => new { AccountId = g.Key, Debit = g.Sum(b => b.Debit), Credit = g.Sum(b => b.Credit) })
             .ToListAsync(ct);
@@ -98,15 +111,26 @@ internal static class BalanceSums
     /// <param name="from">開始日（含む）。</param>
     /// <param name="toExclusive">終了日の翌日（含まない）。</param>
     /// <param name="customerId">補助の得意先に絞る場合の Id。</param>
+    /// <param name="accountId">勘定科目に絞る場合の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>科目ごとの合計。</returns>
     private static async Task<List<AccountSum>> JournalSumsAsync(
-        IAppDbContext db, DateOnly from, DateOnly toExclusive, int? customerId, CancellationToken ct)
+        IAppDbContext db, DateOnly from, DateOnly toExclusive, int? customerId, int? accountId, CancellationToken ct)
     {
-        var rows = await db.JournalEntries.AsNoTracking()
+        var lines = db.JournalEntries.AsNoTracking()
             .Where(j => j.EntryDate >= from && j.EntryDate < toExclusive)
-            .SelectMany(j => j.Lines)
-            .Where(l => customerId == null || l.CustomerId == customerId)
+            .SelectMany(j => j.Lines);
+        if (accountId is { } account)
+        {
+            lines = lines.Where(l => l.AccountId == account);
+        }
+
+        if (customerId is { } customer)
+        {
+            lines = lines.Where(l => l.CustomerId == customer);
+        }
+
+        var rows = await lines
             .GroupBy(l => l.AccountId)
             .Select(g => new { AccountId = g.Key, Debit = g.Sum(l => l.Debit), Credit = g.Sum(l => l.Credit) })
             .ToListAsync(ct);

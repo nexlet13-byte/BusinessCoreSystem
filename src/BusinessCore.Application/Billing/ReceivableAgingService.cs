@@ -18,7 +18,7 @@ public sealed record ReceivableAgingQuery(
     DateOnly Month, string? StaffCode = null, string? CustomerCodeFrom = null, string? CustomerCodeTo = null, bool Subtotals = false);
 
 /// <summary>
-/// 月末の売掛金を、発生した月ごとに分ける（年齢表）。残高は仕訳の売掛金から求めるので、
+/// 月末の売掛金を、発生した月ごとに分ける（年齢表）。残高は月次残高と仕訳の売掛金から求めるので、
 /// 合計は売掛金残高一覧表の月末残高や試算表の売掛金と一致する。入金は古い分から充当する（先入先出）。
 /// </summary>
 /// <param name="db">データベース。</param>
@@ -84,7 +84,7 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
         => renderer.Render(await BuildAsync(query, ct));
 
     /// <summary>
-    /// 請求先ごとに、月末までの仕訳の売掛金から月ごとの借方と、貸方の合計を求め、発生月で分ける。
+    /// 請求先ごとに、月末までの売掛金（月次残高と、月の途中で終わる分の仕訳）から月ごとの借方と、貸方の合計を求め、発生月で分ける。
     /// 売上の取消・訂正の赤伝は、元の伝票の月の借方から引く（取り消した売上が、取消した月の売上と混ざらないように）。
     /// 返品などで月の借方がマイナスになる分は、古い売掛金から充当する。
     /// 開始残高は切替日の月に発生したものとして扱う（本当の発生月は分からないため）。
