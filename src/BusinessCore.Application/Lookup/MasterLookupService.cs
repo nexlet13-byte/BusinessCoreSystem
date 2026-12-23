@@ -265,7 +265,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         var closing = outstanding == OutstandingFor.Closing;
         return customers.Where(c => c.IsActive
             // 売掛金の残高が0でない。
-            || ReceivableLedger.Lines(db).Where(l => l.CustomerId == c.Id).Sum(l => l.Amount) != 0
+            || ReceivableLedger.Total(db).Where(l => l.CustomerId == c.Id).Sum(l => l.Amount) != 0
             // 入金の画面では、検収で売上になる前の伝票。締めの画面では、締めの対象になる未請求の伝票と入金。
             || (closing && db.SalesSlips.Billable().Any(s => s.BillingCustomerId == c.Id))
             || (!closing && db.SalesSlips.Any(s => s.BillingCustomerId == c.Id && s.InvoiceId == null && s.Status == SalesSlipStatus.AwaitingAcceptance))

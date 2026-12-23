@@ -22,7 +22,7 @@ internal static class BillingCustomers
             // まだ締めに使っていない開始残高（月末残高が0でも、請求残高は最初の締めに必要）。
             || (db.OpeningBalances.Any(o => o.CustomerId == c.Id && o.Status == OpeningBalanceStatus.Active)
                 && !db.Invoices.Any(i => i.CustomerId == c.Id && i.Status == InvoiceStatus.Issued))
-            || ReceivableLedger.Lines(db).Where(l => l.CustomerId == c.Id).Sum(l => l.Amount) != 0);
+            || ReceivableLedger.Total(db).Where(l => l.CustomerId == c.Id).Sum(l => l.Amount) != 0);
 
     /// <summary>指定した得意先が請求先として扱われるかを返す。</summary>
     /// <param name="db">データベース。</param>

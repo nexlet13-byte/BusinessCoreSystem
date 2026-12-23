@@ -100,7 +100,7 @@ public sealed class CustomerService(IAppDbContext db)
             return null;
         }
 
-        var receivable = await ReceivableLedger.Lines(db).Where(l => l.CustomerId == id).SumAsync(l => l.Amount, ct);
+        var receivable = await ReceivableLedger.Total(db).Where(l => l.CustomerId == id).SumAsync(l => l.Amount, ct);
         var unbilled = db.SalesSlips.Where(s => s.CustomerId == id && s.InvoiceId == null && !s.IsCashSale && s.Status != SalesSlipStatus.Cancelled);
 
         return new BillingChangeImpact(

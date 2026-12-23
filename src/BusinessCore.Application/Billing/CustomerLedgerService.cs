@@ -268,7 +268,7 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
     /// <returns>得意先の Id と残高。</returns>
     private async Task<Dictionary<int, decimal>> CarriedAsync(DateOnly from, IQueryable<Customer>? scope, CancellationToken ct)
     {
-        var lines = ReceivableLedger.Lines(db).Where(l => l.EntryDate < @from);
+        var lines = ReceivableLedger.Before(db, @from);
         if (scope is not null)
         {
             lines = lines.Where(l => scope.Any(c => c.Id == l.CustomerId));

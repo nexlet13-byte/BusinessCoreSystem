@@ -65,7 +65,7 @@ public sealed class CustomerBalanceService(IAppDbContext db, TimeProvider timePr
         }
 
         var id = customer.Id;
-        var receivable = await ReceivableLedger.Lines(db).Where(l => l.CustomerId == id).SumAsync(l => l.Amount, ct);
+        var receivable = await ReceivableLedger.Total(db).Where(l => l.CustomerId == id).SumAsync(l => l.Amount, ct);
 
         var last = await db.Invoices.AsNoTracking()
             .Where(i => i.CustomerId == id && i.Status == InvoiceStatus.Issued)

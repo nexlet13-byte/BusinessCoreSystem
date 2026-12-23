@@ -97,9 +97,17 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
     {
         var receivableId = await db.Accounts
             .Where(a => a.Code == SystemAccountCodes.AccountsReceivable).Select(a => a.Id).SingleAsync(ct);
-        var totals = await (
+
+        // まるごとの月は月次残高から、月の途中で終わる分（end が月末でないとき）だけ仕訳から読む。
+        var endExclusive = end.AddDays(1);
+        var tailStart = new DateOnly(endExclusive.Year, endExclusive.Month, 1);
+        var months = await db.MonthlyBalances.AsNoTracking()
+            .Where(b => b.AccountId == receivableId && b.CustomerId != MonthlyBalance.NoCustomer && b.MonthStart < tailStart)
+            .Select(b => new { b.CustomerId, b.MonthStart.Year, b.MonthStart.Month, b.Debit, b.Credit })
+            .ToListAsync(ct);
+        var tail = await (
             from entry in db.JournalEntries
-            where entry.EntryDate <= end
+            where entry.EntryDate >= tailStart && entry.EntryDate <= end
             from line in entry.Lines
             where line.AccountId == receivableId && line.CustomerId != null
             group line by new { line.CustomerId, entry.EntryDate.Year, entry.EntryDate.Month } into g
@@ -108,6 +116,7 @@ public sealed class ReceivableAgingService(IAppDbContext db, IReceivableAgingRen
                 CustomerId = g.Key.CustomerId!.Value, g.Key.Year, g.Key.Month,
                 Debit = g.Sum(l => l.Debit), Credit = g.Sum(l => l.Credit),
             }).ToListAsync(ct);
+        var totals = months.Concat(tail).ToList();
 
         var debits = new Dictionary<(int CustomerId, int Year, int Month), decimal>();
         var credits = new Dictionary<int, decimal>();

@@ -37,7 +37,7 @@ public sealed record LedgerRow(
 public sealed record LedgerView(
     Account Account, LedgerPeriod Period, decimal Carried, IReadOnlyList<LedgerRow> Rows);
 
-/// <summary>総勘定元帳と試算表の照会。仕訳から毎回集計する。</summary>
+/// <summary>総勘定元帳と試算表の照会。繰越と期間の合計は月次残高と仕訳から求め、元帳の明細は仕訳を読む。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="fiscalCalendar">会計期間の照会。</param>
 /// <param name="timeProvider">現在時刻の提供元。</param>
@@ -161,28 +161,12 @@ public sealed class LedgerService(IAppDbContext db, FiscalCalendar fiscalCalenda
     {
         var yearStart = (await fiscalCalendar.ContainingAsync(period.From, ct)).Start;
         var accounts = await db.Accounts.AsNoTracking().ToListAsync(ct);
-        var entries = db.JournalEntries.AsNoTracking();
 
+        // 月次残高と仕訳の組み合わせで求める（過去全期間の仕訳を足し上げない）。
         return TrialBalance.Calculate(
             accounts,
-            await SumAsync(entries.Where(j => j.EntryDate < yearStart), customerId, ct),
-            await SumAsync(entries.Where(j => j.EntryDate >= yearStart && j.EntryDate < period.From), customerId, ct),
-            await SumAsync(entries.Where(j => j.EntryDate >= period.From && j.EntryDate <= period.To), customerId, ct));
-    }
-
-    /// <summary>仕訳の行を科目ごとに合計する。</summary>
-    /// <param name="entries">対象の仕訳。</param>
-    /// <param name="customerId">得意先に絞る場合の Id。</param>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>科目ごとの合計。</returns>
-    private static async Task<IReadOnlyList<AccountSum>> SumAsync(
-        IQueryable<JournalEntry> entries, int? customerId, CancellationToken ct)
-    {
-        var sums = await entries.SelectMany(j => j.Lines)
-            .Where(l => customerId == null || l.CustomerId == customerId)
-            .GroupBy(l => l.AccountId)
-            .Select(g => new { AccountId = g.Key, Debit = g.Sum(l => l.Debit), Credit = g.Sum(l => l.Credit) })
-            .ToListAsync(ct);
-        return sums.Select(s => new AccountSum(s.AccountId, s.Debit, s.Credit)).ToList();
+            await BalanceSums.SumAsync(db, null, yearStart, customerId, ct),
+            await BalanceSums.SumAsync(db, yearStart, period.From, customerId, ct),
+            await BalanceSums.SumAsync(db, period.From, period.To.AddDays(1), customerId, ct));
     }
 }
