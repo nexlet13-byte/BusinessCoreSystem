@@ -24,6 +24,10 @@ func TestKana(t *testing.T) {
 		{"法人格だけなら空になる", "ｶ)", ""},
 		{"空なら空", "", ""},
 		{"前に付ける文字のない濁点は捨てる", "ﾞﾐﾅﾄ", "ミナト"},
+		{"合成用の濁点を前の文字に合成する", "カ\u3099ス\u3099", "ガズ"},
+		{"合成用の半濁点を前の文字に合成する", "ハ\u309Aン", "パン"},
+		{"単独の全角の濁点も前の文字に付ける", "ト\u309Bウ", "ドウ"},
+		{"濁点を付けられない文字の濁点は捨てる", "ア\u3099", "ア"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -47,4 +51,19 @@ func TestKanaBankMatchesMaster(t *testing.T) {
 			t.Errorf("%q → %q と %q → %q が一致しない", p[0], a, p[1], b)
 		}
 	}
+}
+
+// どんな入力でも panic せず、結果はカナ・数字・英大文字だけになること。
+func FuzzKana(f *testing.F) {
+	for _, seed := range []string{"ｶ)ﾐﾅﾄ", "ﾞﾟ", "カ\u3099", "", "ＡＢＣ　ｱ"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, in string) {
+		for _, r := range Kana(in) {
+			ok := r >= 0x30A1 && r <= 0x30FA || r == 'ヴ' || r >= '0' && r <= '9' || r >= 'A' && r <= 'Z'
+			if !ok {
+				t.Fatalf("Kana(%q) に対象外の文字 %q がある", in, r)
+			}
+		}
+	})
 }

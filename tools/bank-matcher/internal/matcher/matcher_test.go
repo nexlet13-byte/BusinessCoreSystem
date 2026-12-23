@@ -40,7 +40,9 @@ func TestMatch(t *testing.T) {
 		{"名前が空", "", 100000, Hold, ReasonNoMatch, "", TierNone, 0, 0},
 		{"完全一致が1件あれば前方一致の別の請求先には広がらない", "ﾀｲﾖｳﾃﾞﾝｷ", 220000, Register, ReasonNone, "C3", TierExact, 0, 0},
 		{"前方一致で複数の請求先に当たると預ける", "ﾀｲﾖｳﾃﾞﾝｷﾊﾝ", 220000, Hold, ReasonAmbiguous, "", TierPrefix, 0, 0},
-		{"銀行側で切れた名前を前方一致で特定する", "ﾐﾅﾄｼﾖｸ", 1100000, Register, ReasonNone, "C1", TierPrefix, 0, 0},
+		{"前方一致だけで特定したものは、金額が合っても預ける（別の会社に当たることがある）", "ﾐﾅﾄｼﾖｸ", 1100000, Hold, ReasonPrefix, "C1", TierPrefix, 0, 0},
+		{"請求先より長い名前（別の会社）が前方一致しても登録しない", "ﾐﾅﾄｼﾖｸﾋﾝｹﾝｾﾂ(ｶ", 1100000, Hold, ReasonPrefix, "C1", TierPrefix, 0, 0},
+		{"入金額が0円なら、手数料の候補と入金残が同額でも登録しない", "ｻｸﾗﾌﾞﾂｻﾝ", 0, Hold, ReasonNoAmount, "C2", TierExact, 0, 550000},
 		{"短すぎる名前は前方一致にしない", "ﾐﾅﾄ", 5000, Hold, ReasonNoMatch, "", TierNone, 0, 0},
 	}
 	for _, tt := range tests {

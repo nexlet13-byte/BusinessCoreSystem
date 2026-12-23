@@ -1,7 +1,8 @@
 // bank-matcher は、銀行の入金明細（三菱UFJ銀行の全銀形式・標準フォーマット）を読み、
 // 振込人名と金額から請求先を特定して、自動で登録できる入金と、人が確定する入金に分けて報告する。
 //
-// 今の版は、本体の API に書き込まない（常に --dry-run の動き）。請求先の一覧は JSON のファイルで渡す。
+// 今の版は、本体の API に書き込まず、結果の報告だけをする。請求先の一覧は JSON のファイルで渡す。
+// 本体への登録は --commit で明示する（API 連携を作る Pull Request で実装する。今の版は指定するとエラーにする）。
 package main
 
 import (
@@ -38,12 +39,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	customersPath := fs.String("customers", "", "請求先の一覧の JSON ファイル")
 	feesArg := fs.String("fees", joinFees(matcher.DefaultFees), "振込手数料の候補（円、カンマ区切り）")
 	asJSON := fs.Bool("json", false, "レポートを JSON で出す")
-	dryRun := fs.Bool("dry-run", true, "本体に書き込まず、結果だけ出す（今の版は書き込みに対応していないので、常に true）")
+	commit := fs.Bool("commit", false, "本体に入金を登録する（今の版は未実装。指定しなければ、結果の報告だけをする）")
 	if err := fs.Parse(args); err != nil {
 		return exitFatal
 	}
-	if !*dryRun {
-		fmt.Fprintln(stderr, "エラー: 本体への登録は、まだ実装していません（--dry-run のみ）")
+	if *commit {
+		fmt.Fprintln(stderr, "エラー: 本体への登録は、まだ実装していません（--commit を付けずに、結果の報告だけを使えます）")
 		return exitFatal
 	}
 	if *file == "" || *customersPath == "" {

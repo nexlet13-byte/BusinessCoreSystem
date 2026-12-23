@@ -65,6 +65,9 @@ type Entry struct {
 	Detail string `json:"detail,omitempty"`
 	// FinancialEDI は、金融 EDI 情報が付いているか。
 	FinancialEDI bool `json:"financialEdi,omitempty"`
+
+	// customerID は、特定した請求先の Id（同じ請求先への入金が複数ないかの確認に使う。JSON には出さない）。
+	customerID int
 }
 
 // AccountReport は、口座ごとの結果。
@@ -94,13 +97,19 @@ type Report struct {
 }
 
 // Build は、読み取ったファイルを照合して、レポートを作る。
+//
+// 入金1件ごとの判定（matcher）のあとに、ファイルの全体を見て、安全側に直す。
+//   - ファイル全体が処理できない（file.Fatal がある）ときは、どの口座も判定しない。
+//   - 銀行の訂正（取引区分19）がある口座では、登録（予定）を、すべて「預ける」にする（どの入金の訂正か分からないため）。
+//   - 同じ請求先への登録（予定）が、ファイル全体（口座をまたぐ）で2件以上あるときは、すべて「預ける」にする
+//     （同じ入金残に対して、1件ずつ判定しているので、そのままだと二重に登録される）。
 func Build(file *zengin.File, m *matcher.Matcher) Report {
 	rep := Report{Layout: file.Layout, Fatal: file.Fatal, Accounts: []AccountReport{}}
 	for _, acc := range file.Accounts {
 		ar := AccountReport{
 			Label: accountLabel(acc.Header), Skipped: acc.Skipped, Fatal: acc.Fatal, Issues: acc.Issues, Entries: []Entry{},
 		}
-		if acc.Processable() {
+		if acc.Processable() && len(file.Fatal) == 0 {
 			for _, d := range acc.Deposits {
 				if entry, ok := judge(d, m); ok {
 					ar.Entries = append(ar.Entries, entry)
@@ -108,10 +117,53 @@ func Build(file *zengin.File, m *matcher.Matcher) Report {
 					ar.OutgoingSkipped++
 				}
 			}
+			holdRegistersIfCorrection(&ar)
 		}
 		rep.Accounts = append(rep.Accounts, ar)
 	}
+	holdDuplicateCustomers(&rep)
 	return rep
+}
+
+// hold は、登録（予定）を「預ける」に直す。
+func (e *Entry) hold(detail string) {
+	e.Outcome, e.Fee, e.Detail = OutcomeHold, 0, detail
+}
+
+// holdRegistersIfCorrection は、口座に銀行の訂正があれば、登録（予定）をすべて預ける。
+func holdRegistersIfCorrection(ar *AccountReport) {
+	hasCorrection := false
+	for _, e := range ar.Entries {
+		hasCorrection = hasCorrection || e.Outcome == OutcomeReview
+	}
+	if !hasCorrection {
+		return
+	}
+	for i := range ar.Entries {
+		if ar.Entries[i].Outcome == OutcomeRegister {
+			ar.Entries[i].hold("同じ口座に銀行の訂正があるため、確認が必要です")
+		}
+	}
+}
+
+// holdDuplicateCustomers は、同じ請求先への登録（予定）が複数あれば、すべて預ける。
+func holdDuplicateCustomers(rep *Report) {
+	counts := map[int]int{}
+	for _, a := range rep.Accounts {
+		for _, e := range a.Entries {
+			if e.Outcome == OutcomeRegister {
+				counts[e.customerID]++
+			}
+		}
+	}
+	for ai := range rep.Accounts {
+		for ei := range rep.Accounts[ai].Entries {
+			e := &rep.Accounts[ai].Entries[ei]
+			if e.Outcome == OutcomeRegister && counts[e.customerID] > 1 {
+				e.hold(fmt.Sprintf("同じ請求先への入金がファイルの中に%d件あるため、確認が必要です", counts[e.customerID]))
+			}
+		}
+	}
 }
 
 // accountLabel は、口座の表示名を作る。
@@ -159,7 +211,7 @@ func judge(d zengin.Deposit, m *matcher.Matcher) (entry Entry, ok bool) {
 
 	r := m.Match(d.PayerName, d.Amount)
 	if r.Customer != nil {
-		entry.CustomerCode, entry.CustomerName = r.Customer.Code, r.Customer.Name
+		entry.CustomerCode, entry.CustomerName, entry.customerID = r.Customer.Code, r.Customer.Name, r.Customer.ID
 	}
 	if r.Tier != matcher.TierNone {
 		entry.Tier = r.Tier.String()
@@ -194,7 +246,9 @@ func (r Report) Counts() map[Outcome]int {
 	return counts
 }
 
-// ExitCode は、終了コードを返す。0=すべて処理できた、1=読めない行や処理しなかった口座がある、2=ファイル全体が処理できない。
+// ExitCode は、終了コードを返す。
+// 0=すべて処理できた、1=読めない行・処理しなかった口座・要確認（銀行の訂正）がある、2=ファイル全体が処理できない。
+// 「預ける」は通常の結果なので、0 のまま。
 func (r Report) ExitCode() int {
 	if len(r.Fatal) > 0 {
 		return 2
@@ -202,6 +256,11 @@ func (r Report) ExitCode() int {
 	for _, a := range r.Accounts {
 		if len(a.Fatal) > 0 || len(a.Issues) > 0 {
 			return 1
+		}
+		for _, e := range a.Entries {
+			if e.Outcome == OutcomeReview {
+				return 1
+			}
 		}
 	}
 	return 0

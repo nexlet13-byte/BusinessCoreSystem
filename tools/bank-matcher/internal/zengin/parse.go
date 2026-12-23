@@ -50,10 +50,13 @@ func Parse(r io.Reader, layout Layout) (*File, error) {
 
 // split は、ファイルをレコードに分ける。
 func split(raw []byte, length int) ([][]byte, error) {
+	// 古いシステムが付ける、ファイルの終わりの印（0x1A）は捨てる。
+	raw = bytes.TrimRight(raw, "\x1a")
 	if bytes.IndexByte(raw, '\n') >= 0 || bytes.IndexByte(raw, '\r') >= 0 {
+		// 改行は、CRLF・LF・CR のどれでもよい。
+		normalized := bytes.ReplaceAll(bytes.ReplaceAll(raw, []byte("\r\n"), []byte{'\n'}), []byte{'\r'}, []byte{'\n'})
 		var records [][]byte
-		for _, line := range bytes.Split(raw, []byte{'\n'}) {
-			line = bytes.TrimSuffix(line, []byte{'\r'})
+		for _, line := range bytes.Split(normalized, []byte{'\n'}) {
 			if len(line) == 0 {
 				continue
 			}
@@ -85,6 +88,8 @@ type parser struct {
 	ended bool
 	// tally は、cur のデータレコードの集計（トレーラとの照合用）。
 	tally tally
+	// seen は、cur の口座で読んだ照会番号（重複の検査用）。
+	seen map[string]bool
 }
 
 // tally は、トレーラと照合するための、データレコードの件数と合計。
@@ -95,11 +100,12 @@ type tally struct {
 	unreadable        bool
 }
 
-// bad は、問題を記録する。fatal が true なら、読んでいる口座（なければファイル全体）が処理できない問題。
+// bad は、問題を記録する。fatal が true なら、読んでいる口座が処理できない問題。
+// 口座の外（ヘッダの前、トレーラのあと、エンドのあと）の問題は、どの口座のせいでもないので、ファイル全体の問題にする。
 func (p *parser) bad(line int, fatal bool, format string, args ...any) {
 	issue := Issue{Line: line, Message: fmt.Sprintf(format, args...)}
 	switch {
-	case p.cur == nil:
+	case p.cur == nil || p.curClosed || p.ended:
 		p.file.Fatal = append(p.file.Fatal, issue)
 	case fatal:
 		p.cur.Fatal = append(p.cur.Fatal, issue)
@@ -111,14 +117,14 @@ func (p *parser) bad(line int, fatal bool, format string, args ...any) {
 // record は、レコード1件を読む。
 func (p *parser) record(line int, rec []byte) {
 	l := p.layout
-	if len(rec) != l.RecordLength {
-		// 長さが違うレコードは、区分も信用できない。読めない行として扱い、データの途中なら口座の問題にする。
-		p.tallyUnreadable()
-		p.bad(line, false, "レコードの長さが%dバイトではありません（%dバイト）", l.RecordLength, len(rec))
-		return
-	}
 	if p.ended {
 		p.file.Fatal = append(p.file.Fatal, Issue{Line: line, Message: "エンドレコードのあとにレコードがあります"})
+		return
+	}
+	if len(rec) != l.RecordLength {
+		// 長さが違うレコードは、区分も信用できない。読めない行として扱う（口座の途中なら、トレーラの照合ができなくなる）。
+		p.tallyUnreadable()
+		p.bad(line, false, "レコードの長さが%dバイトではありません（%dバイト）", l.RecordLength, len(rec))
 		return
 	}
 	switch rec[0] {
@@ -132,6 +138,11 @@ func (p *parser) record(line int, rec []byte) {
 		p.end(line, rec)
 	default:
 		p.tallyUnreadable()
+		if rec[0] >= 0xF0 && rec[0] <= 0xF9 {
+			// EBCDIC の数字（0xF0〜0xF9）で始まるレコード。ヘッダのコード区分まで読む前に、文字コードで分かる。
+			p.bad(line, true, "文字コードが EBCDIC のファイルと思われます（先頭バイト 0x%02X）。EBCDIC のファイルには対応していません", rec[0])
+			return
+		}
 		p.bad(line, true, "データ区分が正しくありません（%q）", string(rec[:1]))
 	}
 }
@@ -144,7 +155,7 @@ func (p *parser) header(line int, rec []byte) {
 	}
 	acc := &Account{}
 	p.file.Accounts = append(p.file.Accounts, acc)
-	p.cur, p.curClosed, p.tally = acc, false, tally{}
+	p.cur, p.curClosed, p.tally, p.seen = acc, false, tally{}, map[string]bool{}
 
 	if got := string(l.HeaderType.Of(rec)); got != l.HeaderTypeValue {
 		p.bad(line, true, "種別コードが%qではありません（%q）", l.HeaderTypeValue, got)
@@ -244,6 +255,14 @@ func (p *parser) deposit(line int, rec []byte, dir byte, amount int64, amountErr
 	if d.TransactionDate, err = parseDate(l.TransactionDate.Of(rec)); err != nil {
 		return d, fmt.Errorf("預入・払出日が正しくありません: %w", err)
 	}
+	// 照会番号は、勘定日の日（2桁）＋異動明細番号（6桁）。二重取り込みの防止の元になるので、形と重複を確かめる。
+	if want := fmt.Sprintf("%02d", d.AccountingDate.Day()); d.InquiryNumber[:2] != want {
+		return d, fmt.Errorf("照会番号（%s）の先頭2桁が勘定日の日（%s）と一致しません", d.InquiryNumber, want)
+	}
+	if p.seen[d.InquiryNumber] {
+		return d, fmt.Errorf("照会番号（%s）が、この口座の中で重複しています", d.InquiryNumber)
+	}
+	p.seen[d.InquiryNumber] = true
 	if created := p.cur.Header.CreatedOn; !created.IsZero() {
 		if d.TransactionDate.After(created) {
 			return d, fmt.Errorf("預入・払出日（%s）が作成日（%s）より後です。元号の読み違いかもしれません", ymd(d.TransactionDate), ymd(created))
@@ -269,9 +288,14 @@ func (p *parser) trailer(line int, rec []byte) {
 		p.bad(line, true, "ヘッダのないトレーラレコードです")
 		return
 	}
-	p.curClosed = true
+	// トレーラの検査の問題は、この口座の問題として記録したいので、検査のあとで「閉じた」ことにする。
+	defer func() { p.curClosed = true }()
 	if p.cur.Skipped != "" {
 		return
+	}
+	if p.tally.unreadable {
+		// 金額や入払区分が読めない行があると、件数と合計の照合ができない。照合は金額の化けを見つける唯一の手段なので、この口座は処理しない。
+		p.bad(line, true, "金額・入払区分・レコードの長さが読めない行があり、トレーラの件数と合計の照合ができません")
 	}
 	fields := []struct {
 		name string
@@ -332,7 +356,7 @@ func (p *parser) finish() {
 	}
 }
 
-// tallyUnreadable は、集計に入れられないレコードがあったことを覚える（トレーラの件数・合計の照合を省く）。
+// tallyUnreadable は、集計に入れられないレコードがあったことを覚える（トレーラの件数・合計の照合ができなくなる）。
 func (p *parser) tallyUnreadable() {
 	p.tally.unreadable = true
 }

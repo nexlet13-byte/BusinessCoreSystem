@@ -165,10 +165,52 @@ func TestParseProblems(t *testing.T) {
 				t.Errorf("%+v", f.Accounts[0].Fatal)
 			}
 		}},
-		{"金額が数字でない行は読み飛ばし、ほかの行は読む", func(r [][]byte) { set(r[1], MUFG.Amount, "00000011ABCD") }, func(t *testing.T, f *File) {
+		{"金額が数字でない行があると、トレーラの照合ができないので口座を処理しない", func(r [][]byte) { set(r[1], MUFG.Amount, "00000011ABCD") }, func(t *testing.T, f *File) {
 			a := f.Accounts[0]
-			if !a.Processable() || len(a.Issues) != 1 || a.Issues[0].Line != 2 || len(a.Deposits) != 1 {
+			if a.Processable() || len(a.Issues) != 1 || a.Issues[0].Line != 2 || len(a.Deposits) != 1 || !hasIssue(a.Fatal, "照合ができません") {
 				t.Errorf("issues=%v deposits=%d fatal=%v", a.Issues, len(a.Deposits), a.Fatal)
+			}
+			if !f.Accounts[1].Processable() {
+				t.Error("ほかの口座は処理できる")
+			}
+		}},
+		{"日付など金額以外が読めない行は読み飛ばし、ほかの行は読む（照合はできる）", func(r [][]byte) { set(r[1], MUFG.TransactionDate, "081332") }, func(t *testing.T, f *File) {
+			a := f.Accounts[0]
+			if !a.Processable() || len(a.Issues) != 1 || len(a.Deposits) != 1 {
+				t.Errorf("issues=%v deposits=%d fatal=%v", a.Issues, len(a.Deposits), a.Fatal)
+			}
+		}},
+		{"照会番号の先頭2桁が勘定日の日と違う行は読み飛ばす", func(r [][]byte) { set(r[1], MUFG.InquiryNumber, "21000001") }, func(t *testing.T, f *File) {
+			if !hasIssue(f.Accounts[0].Issues, "先頭2桁") || len(f.Accounts[0].Deposits) != 1 {
+				t.Errorf("%+v", f.Accounts[0].Issues)
+			}
+		}},
+		{"同じ口座の中で照会番号が重複する行は読み飛ばす", func(r [][]byte) { set(r[2], MUFG.InquiryNumber, "22000001") }, func(t *testing.T, f *File) {
+			if !hasIssue(f.Accounts[0].Issues, "重複") || len(f.Accounts[0].Deposits) != 1 {
+				t.Errorf("%+v", f.Accounts[0].Issues)
+			}
+		}},
+		{"EBCDIC の数字で始まるレコードは、文字コードの問題として報告する", func(r [][]byte) { r[0][0] = 0xF1 }, func(t *testing.T, f *File) {
+			if !hasIssue(f.Fatal, "EBCDIC") {
+				t.Errorf("%+v", f.Fatal)
+			}
+		}},
+		{"出金件数がトレーラと違うと口座を処理しない", func(r [][]byte) { set(r[3], MUFG.TrailerOutCount, "000009") }, func(t *testing.T, f *File) {
+			if !hasIssue(f.Accounts[0].Fatal, "出金件数") {
+				t.Errorf("%+v", f.Accounts[0].Fatal)
+			}
+		}},
+		{"出金額合計がトレーラと違うと口座を処理しない", func(r [][]byte) { set(r[3], MUFG.TrailerOutSum, "0000000000009") }, func(t *testing.T, f *File) {
+			if !hasIssue(f.Accounts[0].Fatal, "出金額合計") {
+				t.Errorf("%+v", f.Accounts[0].Fatal)
+			}
+		}},
+		{"対象外の口座のトレーラは照合しない", func(r [][]byte) {
+			r[4][MUFG.DepositType.Start-1] = '6'
+			set(r[6], MUFG.TrailerInSum, "0000000000009")
+		}, func(t *testing.T, f *File) {
+			if f.Accounts[1].Skipped == "" || len(f.Accounts[1].Fatal) != 0 {
+				t.Errorf("%+v", f.Accounts[1])
 			}
 		}},
 		{"日付が実在しない行は読み飛ばす", func(r [][]byte) { set(r[1], MUFG.TransactionDate, "081332") }, func(t *testing.T, f *File) {
@@ -292,6 +334,36 @@ func TestParseStructureProblems(t *testing.T) {
 			t.Error("長さの違うレコードが報告されていない")
 		}
 	})
+	t.Run("トレーラのあとのデータは、前の口座ではなくファイル全体の問題", func(t *testing.T) {
+		r := goodBuilder().Records()
+		f := parseRecords(t, [][]byte{r[0], r[1], r[2], r[3], r[1], r[7]})
+		if !hasIssue(f.Fatal, "ヘッダのないデータ") || !f.Accounts[0].Processable() {
+			t.Errorf("fatal=%+v account=%+v", f.Fatal, f.Accounts[0].Fatal)
+		}
+	})
+	t.Run("エンドのあとの長さ違いの行は、ファイル全体の問題", func(t *testing.T) {
+		data := append(goodBuilder().Bytes(true), []byte("XYZ\r\n")...)
+		f, err := Parse(bytes.NewReader(data), MUFG)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasIssue(f.Fatal, "エンドレコードのあと") || !f.Accounts[1].Processable() {
+			t.Errorf("fatal=%+v", f.Fatal)
+		}
+	})
+	t.Run("ファイルの終わりの印（0x1A）は捨てる", func(t *testing.T) {
+		f, err := Parse(bytes.NewReader(append(goodBuilder().Bytes(true), 0x1A)), MUFG)
+		if err != nil || len(f.Fatal) != 0 {
+			t.Errorf("err=%v fatal=%+v", err, f.Fatal)
+		}
+	})
+	t.Run("CR だけの改行でも分けられる", func(t *testing.T) {
+		data := bytes.ReplaceAll(goodBuilder().Bytes(true), []byte("\r\n"), []byte("\r"))
+		f, err := Parse(bytes.NewReader(data), MUFG)
+		if err != nil || len(f.Fatal) != 0 || len(f.Accounts) != 2 {
+			t.Errorf("err=%v fatal=%+v accounts=%d", err, f.Fatal, len(f.Accounts))
+		}
+	})
 	t.Run("空のファイル", func(t *testing.T) {
 		f, err := Parse(bytes.NewReader(nil), MUFG)
 		if err != nil || len(f.Fatal) == 0 {
@@ -328,4 +400,21 @@ func TestParseDate(t *testing.T) {
 			t.Errorf("%q を受け入れた", bad)
 		}
 	}
+}
+
+// どんな入力でも、panic せずに結果（またはエラー）を返すこと。通常のテストでは、種になる入力だけを流す。
+// 本格的に回すには `go test -fuzz FuzzParse ./internal/zengin` を使う。
+func FuzzParse(f *testing.F) {
+	good := goodBuilder()
+	f.Add(good.Bytes(true))
+	f.Add(good.Bytes(false))
+	f.Add([]byte{})
+	f.Add(bytes.Repeat([]byte{0xF1}, 200))
+	f.Add(bytes.Repeat([]byte{'1'}, 199))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		file, err := Parse(bytes.NewReader(data), MUFG)
+		if err == nil && file == nil {
+			t.Fatal("エラーも結果もない")
+		}
+	})
 }

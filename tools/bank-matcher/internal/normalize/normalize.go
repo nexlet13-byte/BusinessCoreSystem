@@ -50,7 +50,7 @@ var (
 
 // Kana は、名前を比較用の形にそろえて返す。
 //
-// 次を行う。半角カナ（濁点・半濁点を含む）を全角にする、ひらがなをカタカナにする、全角の英数字を半角にする、
+// 次を行う。半角カナ（濁点・半濁点を含む）を全角にし、合成用の濁点・半濁点（U+3099・U+309A）も前の文字に合成する、ひらがなをカタカナにする、全角の英数字を半角にする、
 // 英字を大文字にする、小さいカナを大きいカナにする、空白と長音・ハイフンを取り除く、
 // 法人格の略語（「ｶ)」「(ｶ」「(ｶ)」）と「カブシキガイシヤ」などを取り除く、
 // 残った括弧・記号など、カナ・数字・英大文字以外を取り除く。
@@ -79,8 +79,17 @@ func Kana(s string) string {
 				}
 			}
 			out = append(out, full)
-		case r == halfVoiced || r == halfSemiVoiced:
-			// 前に付ける文字がない濁点・半濁点は捨てる。
+		case r == halfVoiced || r == halfSemiVoiced || r == 0x3099 || r == 0x309A || r == 0x309B || r == 0x309C:
+			// 前の文字に付く濁点・半濁点（半角、合成用、単独の全角）。付けられる文字がなければ捨てる。
+			if len(out) > 0 {
+				if r == halfVoiced || r == 0x3099 || r == 0x309B {
+					if v, ok := voiced(out[len(out)-1]); ok {
+						out[len(out)-1] = v
+					}
+				} else if strings.ContainsRune(semiVoicedBases, out[len(out)-1]) {
+					out[len(out)-1] += 2
+				}
+			}
 		case r >= 0x3041 && r <= 0x3096:
 			out = append(out, r+0x60) // ひらがな → カタカナ
 		case r >= 0xFF01 && r <= 0xFF5E:

@@ -155,6 +155,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: tools/bank-matcher/go.mod
+          cache-dependency-path: tools/bank-matcher/go.mod
 
       - name: 書式の確認（gofmt）
         run: test -z "$(gofmt -l .)"

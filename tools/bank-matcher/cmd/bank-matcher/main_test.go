@@ -103,8 +103,8 @@ func TestRunExitCodes(t *testing.T) {
 		{"手数料の指定が正しくないと2", func() []string {
 			return []string{"--file", write(t, "e.txt", broken), "--customers", customers, "--fees", "abc"}
 		}, 2},
-		{"登録は未実装なので --dry-run=false は2", func() []string {
-			return []string{"--file", write(t, "f.txt", broken), "--customers", customers, "--dry-run=false"}
+		{"登録は未実装なので --commit は2", func() []string {
+			return []string{"--file", write(t, "f.txt", broken), "--customers", customers, "--commit"}
 		}, 2},
 		{"200バイトの倍数でないファイルは2", func() []string {
 			return []string{"--file", write(t, "g.txt", bytes.Repeat([]byte{'1'}, 250)), "--customers", customers}

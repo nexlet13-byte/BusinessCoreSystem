@@ -78,6 +78,10 @@ const (
 	ReasonNoMatch Reason = "請求先を特定できません"
 	// ReasonAmbiguous は、複数の請求先に当たった。
 	ReasonAmbiguous Reason = "複数の請求先に当たりました"
+	// ReasonPrefix は、名称カナの前方一致だけで特定できた。別の会社に当たることがあるので、自動では登録しない。
+	ReasonPrefix Reason = "名前が前方一致のため確認が必要です"
+	// ReasonNoAmount は、入金額が0円以下。
+	ReasonNoAmount Reason = "入金額が0円以下です"
 	// ReasonNoBalance は、請求先は特定できたが、入金残がない。
 	ReasonNoBalance Reason = "入金残がありません"
 	// ReasonShort は、入金額が入金残より少ない。
@@ -140,6 +144,7 @@ func New(customers []Customer, fees []int64) *Matcher {
 // 名前は、振込名義の完全一致 → 名称カナの完全一致 → 名称カナの前方一致の順に調べ、
 // 当たる段があれば、その段の中で決める（その段で複数に当たれば「複数の請求先」）。弱い段には落ちない。
 // 特定できたら、入金額を入金残と比べる。入金残と一致、または入金残から手数料の候補を引いた額と一致するときだけ登録する。
+// ただし、前方一致だけで特定したものは、別の会社に当たることがあるので登録せず、候補として預ける。
 func (m *Matcher) Match(payerName string, amount int64) Result {
 	name := normalize.Kana(payerName)
 	tier, hits := m.find(name)
@@ -153,6 +158,10 @@ func (m *Matcher) Match(payerName string, amount int64) Result {
 	c := hits[0]
 	result := Result{Customer: c, Tier: tier, Difference: c.Balance - amount}
 	switch {
+	case tier == TierPrefix:
+		result.Decision, result.Reason = Hold, ReasonPrefix
+	case amount <= 0:
+		result.Decision, result.Reason = Hold, ReasonNoAmount
 	case c.Balance <= 0:
 		result.Decision, result.Reason = Hold, ReasonNoBalance
 	case amount == c.Balance:
