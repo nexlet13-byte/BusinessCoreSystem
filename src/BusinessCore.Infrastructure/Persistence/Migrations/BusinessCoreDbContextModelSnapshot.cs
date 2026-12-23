@@ -205,6 +205,53 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.MonthlyBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AccountId")
+                        .HasColumnType("int")
+                        .HasComment("勘定科目");
+
+                    b.Property<decimal>("Credit")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("その月の貸方の合計（赤仕訳のマイナスを含む）");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int")
+                        .HasComment("補助の得意先（0=補助なし）");
+
+                    b.Property<decimal>("Debit")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("その月の借方の合計（赤仕訳のマイナスを含む）");
+
+                    b.Property<DateOnly>("MonthStart")
+                        .HasColumnType("date")
+                        .HasComment("月初の日付（毎月1日）");
+
+                    b.HasKey("Id");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
+                    b.HasIndex("AccountId", "CustomerId", "MonthStart")
+                        .IsUnique();
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("AccountId", "CustomerId", "MonthStart"));
+
+                    b.ToTable("MonthlyBalances", null, t =>
+                        {
+                            t.HasComment("月次残高（月×勘定科目×補助の得意先の借方計・貸方計。仕訳から求められる集計）");
+
+                            t.HasCheckConstraint("CK_MonthlyBalances_MonthStart", "DAY([MonthStart]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Billing.AllowanceOpeningBalance", b =>
                 {
                     b.Property<int>("Id")
@@ -2735,6 +2782,15 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .WithMany("Lines")
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.MonthlyBalance", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

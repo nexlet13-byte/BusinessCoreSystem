@@ -51,13 +51,79 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
         builder.UseSetting("Demo:AllowImageUpload", "true");
     }
 
+    /// <summary>このファクトリが使うテスト用データベースの接続文字列（InitializeAsync のあとで使える）。</summary>
+    public string ConnectionString => _connectionString;
+
+    /// <summary>
+    /// 月次残高が、仕訳から求めた値と一致しているかを調べる（docs/sql/check-monthly-balances.sql）。
+    /// </summary>
+    /// <param name="connectionString">調べるデータベースの接続文字列。省略すると、このファクトリのデータベース。</param>
+    /// <returns>食い違った行の説明。一致していれば空。</returns>
+    public async Task<List<string>> MonthlyBalanceMismatchesAsync(string? connectionString = null)
+    {
+        using var stream = typeof(BusinessCoreWebFactory).Assembly.GetManifestResourceStream("check-monthly-balances.sql")!;
+        using var reader = new StreamReader(stream);
+        var sql = await reader.ReadToEndAsync();
+
+        await using var connection = new SqlConnection(connectionString ?? _connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        var result = new List<string>();
+        await using var rows = await command.ExecuteReaderAsync();
+        while (await rows.ReadAsync())
+        {
+            result.Add($"{rows["MonthStart"]:yyyy-MM} 科目{rows["AccountId"]} 得意先{rows["CustomerId"]}: 月次残高 借{rows["MonthlyDebit"]}/貸{rows["MonthlyCredit"]}、仕訳 借{rows["JournalDebit"]}/貸{rows["JournalCredit"]}");
+        }
+
+        return result;
+    }
+
+    /// <summary>参照切れを調べる（docs/sql/check-references.sql）。</summary>
+    /// <returns>参照切れの行の説明。なければ空。</returns>
+    public async Task<List<string>> BrokenReferencesAsync()
+    {
+        using var stream = typeof(BusinessCoreWebFactory).Assembly.GetManifestResourceStream("check-references.sql")!;
+        using var reader = new StreamReader(stream);
+        var sql = await reader.ReadToEndAsync();
+
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        var result = new List<string>();
+        await using var rows = await command.ExecuteReaderAsync();
+        while (await rows.ReadAsync())
+        {
+            result.Add($"{rows["TableName"]}.{rows["ColumnName"]} Id={rows["Id"]} → {rows["MissingValue"]}");
+        }
+
+        return result;
+    }
+
     async Task IAsyncLifetime.DisposeAsync()
     {
+        // 全テストが終わった時点で、どの経路で作った仕訳でも月次残高が仕訳と一致していることを確かめる。
+        // 後片付けは必ず行い、そのあとで不一致を失敗にする。
+        List<string> mismatches = [];
+        if (_connectionString.Length > 0)
+        {
+            try
+            {
+                mismatches = await MonthlyBalanceMismatchesAsync();
+            }
+            catch (SqlException e) when (e.Number == 4060)
+            {
+                // データベースがまだ作られていない（アプリを起動しなかったテスト）場合は照合できない。
+            }
+        }
+
         await base.DisposeAsync();
 
         if (_container is not null)
         {
             await _container.DisposeAsync();
+            ThrowIfMismatched(mismatches);
             return;
         }
 
@@ -75,5 +141,14 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
             END
             """;
         await command.ExecuteNonQueryAsync();
+        ThrowIfMismatched(mismatches);
+    }
+
+    private static void ThrowIfMismatched(List<string> mismatches)
+    {
+        if (mismatches.Count > 0)
+        {
+            throw new InvalidOperationException("月次残高が仕訳と一致しません:\n" + string.Join('\n', mismatches.Take(20)));
+        }
     }
 }

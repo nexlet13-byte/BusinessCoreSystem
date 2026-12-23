@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\docs\sql\check-references.sql" LogicalName="check-references.sql" />
+    <EmbeddedResource Include="..\..\docs\sql\check-monthly-balances.sql" LogicalName="check-monthly-balances.sql" />
   </ItemGroup>
 
   <!-- カバレッジの計測（coverlet）は、Infrastructure が参照する次の DLL を出力先で探す。ASP.NET の共有フレームワークにあって
