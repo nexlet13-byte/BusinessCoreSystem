@@ -149,11 +149,15 @@ internal sealed class JournalLineConfiguration : IEntityTypeConfiguration<Journa
             t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
             // 補助なしは NULL。月次残高は補助なしを 0 で持つので、0 が入ると補助なしの行と混ざる。
             t.HasCheckConstraint("CK_JournalLines_CustomerId", "[CustomerId] IS NULL OR [CustomerId] > 0");
+            t.HasCheckConstraint("CK_JournalLines_SupplierId", "[SupplierId] IS NULL OR [SupplierId] > 0");
+            // 補助は、得意先か仕入先のどちらか1つだけ。月次残高のキーが一意に決まる。
+            t.HasCheckConstraint("CK_JournalLines_OneSubledger", "[CustomerId] IS NULL OR [SupplierId] IS NULL");
         });
         builder.HasIndex(l => new { l.JournalEntryId, l.LineNo }).IsUnique();
         builder.Property(l => l.Debit).HasPrecision(18, 0).HasComment("借方金額（赤仕訳はマイナス）");
         builder.Property(l => l.Credit).HasPrecision(18, 0).HasComment("貸方金額（赤仕訳はマイナス）");
         builder.Property(l => l.CustomerId).HasComment("補助（得意先）");
+        builder.Property(l => l.SupplierId).HasComment("補助（仕入先）");
         builder.HasOne<Account>().WithMany().HasForeignKey(l => l.AccountId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Customer>().WithMany().HasForeignKey(l => l.CustomerId).OnDelete(DeleteBehavior.Restrict);
     }

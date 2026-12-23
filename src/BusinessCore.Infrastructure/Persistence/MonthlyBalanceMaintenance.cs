@@ -26,24 +26,25 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
 
     /// <summary>今ある仕訳明細から、月次残高の行を作る（空のテーブルに対して）。マイグレーション AddMonthlyBalances の文と同じ内容。</summary>
     private const string RebuildSql = """
-        INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [Debit], [Credit])
-        SELECT DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1), l.[AccountId], ISNULL(l.[CustomerId], 0), SUM(l.[Debit]), SUM(l.[Credit])
+        INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [SupplierId], [Debit], [Credit])
+        SELECT DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1), l.[AccountId], ISNULL(l.[CustomerId], 0), ISNULL(l.[SupplierId], 0), SUM(l.[Debit]), SUM(l.[Credit])
         FROM [JournalLines] l
         INNER JOIN [JournalEntries] e ON e.[Id] = l.[JournalEntryId]
-        GROUP BY DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1), l.[AccountId], ISNULL(l.[CustomerId], 0)
-        ORDER BY l.[AccountId], ISNULL(l.[CustomerId], 0), DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1);
+        GROUP BY DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1), l.[AccountId], ISNULL(l.[CustomerId], 0), ISNULL(l.[SupplierId], 0)
+        ORDER BY l.[AccountId], ISNULL(l.[CustomerId], 0), ISNULL(l.[SupplierId], 0), DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1);
         """;
 
     /// <summary>照合の SQL の1行（列名は SQL の別名）。</summary>
     /// <param name="MonthStart">月初。</param>
     /// <param name="AccountId">勘定科目の Id。</param>
     /// <param name="CustomerId">補助の得意先の Id（なしは 0）。</param>
+    /// <param name="SupplierId">補助の仕入先の Id（なしは 0）。</param>
     /// <param name="MonthlyDebit">月次残高の借方。</param>
     /// <param name="MonthlyCredit">月次残高の貸方。</param>
     /// <param name="JournalDebit">仕訳の借方。</param>
     /// <param name="JournalCredit">仕訳の貸方。</param>
     private sealed record CheckRow(
-        DateOnly MonthStart, int AccountId, int CustomerId, decimal? MonthlyDebit, decimal? MonthlyCredit, decimal? JournalDebit, decimal? JournalCredit);
+        DateOnly MonthStart, int AccountId, int CustomerId, int SupplierId, decimal? MonthlyDebit, decimal? MonthlyCredit, decimal? JournalDebit, decimal? JournalCredit);
 
     /// <summary>照合の集計。全行は持たず、件数と、先頭の行だけを持つ。</summary>
     private sealed class CheckSummary
@@ -57,7 +58,7 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
         /// <summary>月次残高にない（仕訳だけにある）行の数。</summary>
         public int OnlyJournal { get; set; }
 
-        /// <summary>先頭の行（月、科目、得意先の順）。</summary>
+        /// <summary>先頭の行（月、科目、得意先、仕入先の順）。</summary>
         public List<CheckRow> First { get; } = [];
     }
 
@@ -84,7 +85,7 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
                 var customer = customers.GetValueOrDefault(r.CustomerId);
                 return new MonthlyBalanceMismatch(
                     r.MonthStart, account?.Code ?? $"(科目 {r.AccountId})", account?.Name ?? string.Empty,
-                    r.CustomerId == 0 ? null : customer?.Code ?? $"(得意先 {r.CustomerId})", customer?.Name,
+                    r.SupplierId != 0 ? $"(仕入先 {r.SupplierId})" : r.CustomerId == 0 ? null : customer?.Code ?? $"(得意先 {r.CustomerId})", customer?.Name,
                     r.MonthlyDebit, r.MonthlyCredit, r.JournalDebit, r.JournalCredit);
             }).ToList();
             return new MonthlyBalanceCheck(monthlyRows, journalRows, summary.Count, mismatches);
@@ -150,9 +151,9 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandTimeout = db.Database.GetCommandTimeout() ?? 30;
 
-        // 照合の SQL は、1つの SELECT で終わる。表示するときだけ、月・科目・得意先の順に並べる。
+        // 照合の SQL は、1つの SELECT で終わる。表示するときだけ、月・科目・得意先・仕入先の順に並べる。
         var sql = ReadCheckSql().TrimEnd().TrimEnd(';');
-        command.CommandText = keep > 0 ? sql + " ORDER BY [MonthStart], [AccountId], [CustomerId];" : sql + ";";
+        command.CommandText = keep > 0 ? sql + " ORDER BY [MonthStart], [AccountId], [CustomerId], [SupplierId];" : sql + ";";
         var connection = command.Connection!;
         var wasClosed = connection.State != System.Data.ConnectionState.Open;
         if (wasClosed)
@@ -168,7 +169,7 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
             {
                 var row = new CheckRow(
                     DateOnly.FromDateTime(reader.GetDateTime(reader.GetOrdinal("MonthStart"))),
-                    reader.GetInt32(reader.GetOrdinal("AccountId")), reader.GetInt32(reader.GetOrdinal("CustomerId")),
+                    reader.GetInt32(reader.GetOrdinal("AccountId")), reader.GetInt32(reader.GetOrdinal("CustomerId")), reader.GetInt32(reader.GetOrdinal("SupplierId")),
                     Decimal(reader, "MonthlyDebit"), Decimal(reader, "MonthlyCredit"), Decimal(reader, "JournalDebit"), Decimal(reader, "JournalCredit"));
                 summary.Count++;
                 summary.OnlyMonthly += row.JournalDebit is null ? 1 : 0;
