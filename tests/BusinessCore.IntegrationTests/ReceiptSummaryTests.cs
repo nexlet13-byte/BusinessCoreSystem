@@ -441,7 +441,7 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
     }
 
     [Fact]
-    public async Task 開始日が2月29日の注記は入金集計だけに出る()
+    public async Task 開始日が2月29日の注記は売上集計と入金集計の両方に出る()
     {
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("sales@demo.local");
@@ -454,6 +454,7 @@ public class ReceiptSummaryTests(BusinessCoreWebFactory factory) : IntegrationTe
         var sales = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(
             "/SalesSummary?from=2028-02-29&to=2028-03-31&first=Day&compare=true&customerCodeFrom=ZZZ-NONE&customerCodeTo=ZZZ-NONE", UriKind.Relative)));
         Assert.Contains("id=\"previousPeriod\"", sales, StringComparison.Ordinal);
-        Assert.DoesNotContain("leapNote", sales, StringComparison.Ordinal);
+        Assert.Contains("id=\"leapNote\"", sales, StringComparison.Ordinal);
+        Assert.Contains("売上日の開始が2月29日のため、前年の2月28日の売上は前年同期に含みません。", sales, StringComparison.Ordinal);
     }
 }

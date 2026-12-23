@@ -96,7 +96,7 @@ public class SummaryTableTests
     }
 
     [Fact]
-    public void 開始日が2月29日の入金集計だけが前年同期の注記を持つ()
+    public void 開始日が2月29日の売上集計と入金集計は前年同期の注記を持つ()
     {
         var previous = new ReportPeriod(new(2027, 2, 28), new(2027, 3, 31));
         var leap = Receipt([], new(0, 0m), from: new(2028, 2, 29), previousPeriod: previous, previousAmount: 0m).ToTable();
@@ -106,11 +106,13 @@ public class SummaryTableTests
         Assert.Null(Receipt([], new(0, 0m), from: new(2028, 2, 29)).ToTable().LeapNote);
         Assert.Null(Receipt([], new(0, 0m), previousPeriod: previous, previousAmount: 0m).ToTable().LeapNote);
 
-        // 売上集計は、同じ条件でも注記を出さない（今は入金集計だけ）。
+        // 売上集計も、同じ条件で同じ注記を出す（呼び名だけが「売上」になる）。
         var sales = new SalesSummaryModel(
             new(2028, 2, 29), To, string.Empty, SalesSummaryAxis.Day, null, [], new(0, null, 0m, 0m), true, false, previous, 0m);
         Assert.True(sales.PreviousStartsAfterHeading);
-        Assert.Null(sales.ToTable().LeapNote);
+        Assert.Equal("売上日の開始が2月29日のため、前年の2月28日の売上は前年同期に含みません。", sales.ToTable().LeapNote);
+        Assert.Null(new SalesSummaryModel(
+            new(2028, 2, 29), To, string.Empty, SalesSummaryAxis.Day, null, [], new(0, null, 0m, 0m), true, false).ToTable().LeapNote);
     }
 
     [Fact]
