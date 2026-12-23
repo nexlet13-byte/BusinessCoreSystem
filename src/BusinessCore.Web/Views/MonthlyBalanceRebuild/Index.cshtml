@@ -1,0 +1,87 @@
+@using BusinessCore.Application.Accounting
+@model MonthlyBalanceCheck
+@{
+    ViewData["Title"] = "残高再計算";
+}
+
+<h1 class="h3 mb-1">残高再計算</h1>
+<p class="text-muted small">
+    月次残高（月×勘定科目×補助の得意先の借方計・貸方計）は、仕訳から求められる集計で、仕訳を保存するたびに自動で更新されます。
+    SQL で仕訳を直接直したときや、障害のあとに、月次残高が仕訳とずれていないかを照合し、ずれていれば仕訳から作り直します。
+    作り直しの間は、仕訳を含む保存（売上・入金など）が待たされます。
+</p>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<div class="card mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-4">
+        <div>月次残高の行数 <strong>@Model.MonthlyRows.ToString("N0")</strong></div>
+        <div>仕訳から求めた行数 <strong>@Model.JournalRows.ToString("N0")</strong></div>
+        <div>食い違う行 <strong class="@(Model.MismatchCount == 0 ? "text-success" : "text-danger")">@Model.MismatchCount.ToString("N0")</strong></div>
+    </div>
+</div>
+
+@if (Model.MismatchCount == 0)
+{
+    <div class="alert alert-success">月次残高は仕訳の集計と一致しています。</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th rowspan="2">月</th>
+                    <th rowspan="2">勘定科目</th>
+                    <th rowspan="2">得意先（補助）</th>
+                    <th colspan="2" class="text-center">月次残高</th>
+                    <th colspan="2" class="text-center">仕訳から求めた値</th>
+                    <th rowspan="2">状態</th>
+                </tr>
+                <tr>
+                    <th class="text-end">借方</th>
+                    <th class="text-end">貸方</th>
+                    <th class="text-end">借方</th>
+                    <th class="text-end">貸方</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in Model.Mismatches)
+                {
+                    <tr>
+                        <td>@m.MonthStart.ToString("yyyy/MM")</td>
+                        <td>@m.AccountCode @m.AccountName</td>
+                        <td>@(m.CustomerCode is null ? "—" : $"{m.CustomerCode} {m.CustomerName}")</td>
+                        <td class="text-end">@(m.MonthlyDebit?.ToString("N0") ?? "—")</td>
+                        <td class="text-end">@(m.MonthlyCredit?.ToString("N0") ?? "—")</td>
+                        <td class="text-end">@(m.JournalDebit?.ToString("N0") ?? "—")</td>
+                        <td class="text-end">@(m.JournalCredit?.ToString("N0") ?? "—")</td>
+                        <td>
+                            @if (m.MissingInMonthly)
+                            {
+                                <span class="badge text-bg-warning">月次残高にない</span>
+                            }
+                            else if (m.MissingInJournals)
+                            {
+                                <span class="badge text-bg-warning">仕訳にない</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-danger">金額が違う</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.MismatchCount > Model.Mismatches.Count)
+    {
+        <p class="text-muted small">食い違う行のうち、先頭の @Model.Mismatches.Count 行を表示しています（全部で @Model.MismatchCount.ToString("N0") 行）。</p>
+    }
+}
+
+<form asp-action="Rebuild" method="post" class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn btn-danger" data-confirm="全仕訳から月次残高を作り直します。作り直しの間、仕訳を含む保存は待たされます。よろしいですか？">仕訳から作り直す</button>
+    <a class="btn btn-outline-secondary" asp-action="Index">照合し直す</a>
+</form>

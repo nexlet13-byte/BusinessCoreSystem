@@ -1,4 +1,5 @@
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Reports;
 using BusinessCore.Infrastructure.Addresses;
 using BusinessCore.Infrastructure.Reports;
@@ -41,6 +42,7 @@ public static class DependencyInjection
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<BusinessCoreDbContext>());
         services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
+        services.AddScoped<IMonthlyBalanceMaintenance, MonthlyBalanceMaintenance>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<IPostalAddressLookup, PostalAddressLookup>();
         services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();

@@ -111,6 +111,7 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
             "/ReceiptSummary/Csv?from=2020-01-01&to=2030-12-31&first=Month&second=BankAccount", "/ReceiptSummary/Pdf?from=2020-01-01&to=2030-12-31&first=Staff&compare=true",
             "/ReceiptBalanceList/Csv?asOf=2027-01-31", "/ReceiptBalanceList/Pdf?asOf=2027-01-31&subtotals=true",
             "/AllowanceProvisions", "/AllowanceProvisions/Create", "/AllowanceProvisions/Opening",
+            "/MonthlyBalanceRebuild",
             "/SalesSummary", "/SalesSummary?from=2020-01-01&to=2030-12-31&first=Customer&second=Product&staffCode=E002&customerCodeFrom=C0001&customerCodeTo=C0003",
             "/SalesSummary/Csv?from=2020-01-01&to=2030-12-31&first=Month&second=Staff", "/SalesSummary/Pdf?from=2020-01-01&to=2030-12-31&first=Day",
             "/SalesSummary/Pdf?from=2020-01-01&to=2030-12-31&first=Department&second=Product",

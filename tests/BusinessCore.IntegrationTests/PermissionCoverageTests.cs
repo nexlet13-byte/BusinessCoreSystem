@@ -20,8 +20,8 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
     /// <summary>権限を確かめるデモユーザー。</summary>
     private const string UserName = "sales@demo.local";
 
-    /// <summary>権限の指定がなくてよいコントローラー（ログイン前後の共通の画面、検索 API、自分の担当者印）。</summary>
-    private static readonly HashSet<string> ExemptControllers = ["Account", "Home", "Lookup", "MySeal"];
+    /// <summary>権限の指定がなくてよいコントローラー（ログイン前後の共通の画面、検索 API、自分の担当者印、管理者だけの残高再計算。残高再計算は MonthlyBalanceRebuildTests で、管理者以外が拒否されることを確かめる）。</summary>
+    private static readonly HashSet<string> ExemptControllers = ["Account", "Home", "Lookup", "MySeal", "MonthlyBalanceRebuild"];
 
     /// <summary>権限の指定がなくてよいアクション（印の画像の表示と、自分の担当者印の登録・削除）。</summary>
     private static readonly HashSet<string> ExemptActions = ["Seals.Image", "Seals.UploadMine", "Seals.DeleteMine"];
