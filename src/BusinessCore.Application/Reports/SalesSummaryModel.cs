@@ -1,3 +1,5 @@
+using BusinessCore.Application.Common;
+
 namespace BusinessCore.Application.Reports;
 
 /// <summary>売上集計で行にできる軸。</summary>
@@ -74,19 +76,19 @@ public sealed record SalesSummaryModel(
 
     /// <inheritdoc/>
     private protected override SummaryTemplate<SalesSummaryAmounts> Template => new(
-        "salesSummary", "売上集計", "売上日", "売上", false,
+        "salesSummary", "売上集計", "売上日", "売上", true,
         [
-            new("伝票数", "伝票数", true, a => new($"{a.Count:N0}")),
+            new("伝票数", "伝票数", true, a => new($"{a.Count:N0}"), a => Csv.Number(a.Count)),
             .. ShowsQuantity
-                ? (SummaryColumn<SalesSummaryAmounts>[])[new("数量（基本単位）", "数量", false, a => new(a.Quantity is { } q ? $"{q:#,##0.########}" : "－"))]
+                ? (SummaryColumn<SalesSummaryAmounts>[])[new("数量（基本単位）", "数量", false, a => new(a.Quantity is { } q ? $"{q:#,##0.########}" : "－"), a => Csv.Number(a.Quantity))]
                 : [],
             // 前年同期の列が増えると金額の列が狭くなるので、PDF はそのときだけ短い見出しにする。
-            new("売上（税抜）", Compare ? "税抜売上" : "売上（税抜）", false, a => new($"{a.Amount:N0}")),
+            new("売上（税抜）", Compare ? "税抜売上" : "売上（税抜）", false, a => new($"{a.Amount:N0}"), a => Csv.Number(a.Amount)),
             .. ShowsTax
                 ? (SummaryColumn<SalesSummaryAmounts>[])
                 [
-                    new("消費税", "消費税", false, a => new($"{a.Tax:N0}")),
-                    new("売上（税込）", Compare ? "税込売上" : "売上（税込）", false, a => new($"{a.AmountWithTax:N0}")),
+                    new("消費税", "消費税", false, a => new($"{a.Tax:N0}"), a => Csv.Number(a.Tax)),
+                    new("売上（税込）", Compare ? "税込売上" : "売上（税込）", false, a => new($"{a.AmountWithTax:N0}"), a => Csv.Number(a.AmountWithTax)),
                 ]
                 : [],
         ]);

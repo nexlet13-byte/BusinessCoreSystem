@@ -1,3 +1,5 @@
+using BusinessCore.Application.Common;
+
 namespace BusinessCore.Application.Reports;
 
 /// <summary>入金集計で行にできる軸。</summary>
@@ -64,9 +66,9 @@ public sealed record ReceiptSummaryModel(
     private protected override SummaryTemplate<ReceiptSummaryAmounts> Template => new(
         "receiptSummary", "入金集計", "入金日", "入金", true,
         [
-            new("件数", "件数", true, a => new($"{a.Count:N0}")),
+            new("件数", "件数", true, a => new($"{a.Count:N0}"), a => Csv.Number(a.Count)),
             // マイナスの入金額（赤伝だけの期間など）は赤字にする（入金明細一覧と同じ）。
-            new("入金額", "入金額", false, a => new($"{a.Amount:N0}", RedOnScreen: a.Amount < 0, RedInPdf: a.Amount < 0)),
+            new("入金額", "入金額", false, a => new($"{a.Amount:N0}", RedOnScreen: a.Amount < 0, RedInPdf: a.Amount < 0), a => Csv.Number(a.Amount)),
         ]);
 }
 

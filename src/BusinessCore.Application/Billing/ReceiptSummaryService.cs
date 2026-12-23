@@ -63,14 +63,7 @@ public sealed class ReceiptSummaryService(IAppDbContext db, IReceiptSummaryRende
     /// <returns>CSV の中身。</returns>
     public async Task<byte[]> CreateCsvAsync(ReceiptSummaryQuery query, CancellationToken ct = default)
     {
-        var model = await BuildAsync(query, ct);
-        return SummaryBuilder.ToCsv(
-            ReceiptSummaryModel.AxisName(model.First),
-            model.Second is { } second ? ReceiptSummaryModel.AxisName(second) : null,
-            ["件数", "入金額"],
-            model.Compare,
-            model.Groups,
-            a => [Csv.Number(a.Count), Csv.Number(a.Amount)]);
+        return (await BuildAsync(query, ct)).ToCsv();
     }
 
     /// <summary>集計を PDF にする。</summary>

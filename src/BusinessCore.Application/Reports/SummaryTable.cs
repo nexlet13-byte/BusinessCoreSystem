@@ -12,9 +12,10 @@ public sealed record SummaryCell(string Text, bool RedOnScreen = false, bool Red
 /// <param name="PdfHeading">PDF の見出し（前年同期の列が増えて幅が狭いときだけ短くする見出しがあるため、画面と別にできる）。</param>
 /// <param name="Narrow">桁数が少ないので、前年同期の列があるとき PDF で幅を狭くする列か。</param>
 /// <param name="Cell">金額から、この列のマスを作る処理。</param>
-internal sealed record SummaryColumn<TAmounts>(string Heading, string PdfHeading, bool Narrow, Func<TAmounts, SummaryCell> Cell);
+/// <param name="Csv">金額から、この列の CSV の値を作る処理（画面の書式ではなく、表計算ソフトで加工できる数値。見出しは <paramref name="Heading"/> と同じ）。</param>
+internal sealed record SummaryColumn<TAmounts>(string Heading, string PdfHeading, bool Narrow, Func<TAmounts, SummaryCell> Cell, Func<TAmounts, string> Csv);
 
-/// <summary>集計の種類ごとの違い（名前・金額の列・注記の有無）。</summary>
+/// <summary>集計の種類ごとの違い（名前・金額の列・注記の有無。画面・PDF・CSV の列は、ここで一本にしている）。</summary>
 /// <typeparam name="TAmounts">金額の型。</typeparam>
 /// <param name="Id">画面の表の id。</param>
 /// <param name="ReportName">帳票名（「入金集計」）。</param>

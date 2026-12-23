@@ -52,6 +52,22 @@ public abstract record SummaryModel<TAxis, TAmounts>(
     /// <returns>表示名。</returns>
     protected abstract string AxisLabel(TAxis axis);
 
+    /// <summary>
+    /// 集計を CSV にする。金額の列は画面・PDF と同じ定義（<see cref="Template"/>）から作るので、列を足したときに CSV の入れ忘れが起きない。
+    /// </summary>
+    /// <returns>CSV の中身。</returns>
+    public byte[] ToCsv()
+    {
+        var columns = Template.Columns;
+        return SummaryBuilder.ToCsv(
+            AxisLabel(First),
+            Second is { } second ? AxisLabel(second) : null,
+            [.. columns.Select(c => c.Heading)],
+            Compare,
+            Groups,
+            amounts => [.. columns.Select(c => c.Csv(amounts))]);
+    }
+
     /// <summary>画面と PDF に出す表を作る。</summary>
     /// <returns>表示用に平らにした表。</returns>
     public SummaryTable ToTable()

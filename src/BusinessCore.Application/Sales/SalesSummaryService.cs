@@ -148,25 +148,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
     /// <returns>CSV の中身。</returns>
     public async Task<byte[]> CreateCsvAsync(SalesSummaryQuery query, CancellationToken ct = default)
     {
-        var model = await BuildAsync(query, ct);
-        return SummaryBuilder.ToCsv(
-            SalesSummaryModel.AxisName(model.First),
-            model.Second is { } second ? SalesSummaryModel.AxisName(second) : null,
-            [
-                "伝票数",
-                .. model.ShowsQuantity ? (string[])["数量（基本単位）"] : [],
-                "売上（税抜）",
-                .. model.ShowsTax ? (string[])["消費税", "売上（税込）"] : [],
-            ],
-            model.Compare,
-            model.Groups,
-            a =>
-            [
-                Csv.Number(a.Count),
-                .. model.ShowsQuantity ? (string[])[Csv.Number(a.Quantity)] : [],
-                Csv.Number(a.Amount),
-                .. model.ShowsTax ? (string[])[Csv.Number(a.Tax), Csv.Number(a.AmountWithTax)] : [],
-            ]);
+        return (await BuildAsync(query, ct)).ToCsv();
     }
 
     /// <summary>集計を PDF にする。</summary>
