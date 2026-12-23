@@ -59,3 +59,20 @@ dotnet_diagnostic.SA1633.severity = none
 dotnet_diagnostic.SA1642.severity = none
 dotnet_diagnostic.SA1643.severity = none
 dotnet_diagnostic.SA1649.severity = none
+
+[*.go]
+indent_style = tab
+end_of_line = lf
+[go.mod]
+indent_style = tab
+end_of_line = lf
+
+# 銀行の入金明細のサンプル（Shift_JIS・CRLF・最終行に改行なし等、形式の都合で変えられない）
+[tools/bank-matcher/sample/*.txt]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+[tools/bank-matcher/sample/*.json]
+end_of_line = lf

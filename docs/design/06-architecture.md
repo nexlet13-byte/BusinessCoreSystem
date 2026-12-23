@@ -170,6 +170,7 @@ flowchart TD
 | 単体テスト（326件） | ドメインの業務ルール | xUnit |
 | 結合テスト（638件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
+| 入金明細の照合ツールのテスト（Go、116件） | 全銀形式の読み取りと検査、名前の正規化、請求先の特定と金額の判定、レポートと終了コード | `go test`（CI は `go-tools` ジョブで gofmt と go vet も実行） |
 | ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
 | ブラウザテスト（33件） | 画面の JavaScript の動き（虫眼鏡、Enter 移動、区分の切り替え、合計の再計算） | Playwright |
 
@@ -180,7 +181,7 @@ flowchart TD
 - `main` 向けの Pull Request と `main` への push で、ビルド（警告はエラー扱い）とテストを実行する（GitHub Actions）。
 - マイグレーションは `Database:MigrateOnStartup` が有効ならアプリの起動時に適用する。開発環境の既定は有効。
 - 列の置き換えを含むマイグレーションは、登録済みのデータを移し替えてから古い列を削除する。
-- CI には、ビルドとテストのほかに、ダッシュボードの検査とテスト（`frontend`：ESLint、tsc、Vitest、ビルド）と、Python ツールの検査とテスト（`python-tools`：ruff の検査と書式の確認、pytest）と、コンテナのビルドの確認（`docker-build`）がある。イメージをビルドしたあと、`docker compose up` でアプリと SQL Server を実際に起動し、ログイン画面が開くことまで確認する。
+- CI には、ビルドとテストのほかに、ダッシュボードの検査とテスト（`frontend`：ESLint、tsc、Vitest、ビルド）と、Python ツールの検査とテスト（`python-tools`：ruff の検査と書式の確認、pytest）と、入金明細の照合ツールの検査とテスト（`go-tools`：gofmt、go vet、go test）と、コンテナのビルドの確認（`docker-build`）がある。イメージをビルドしたあと、`docker compose up` でアプリと SQL Server を実際に起動し、ログイン画面が開くことまで確認する。
 - Docker での起動は `docker compose up -d --build` で、ブラウザで `http://localhost:8080` を開く（起動時にデータベースの作成とデモ用のデータの投入を行う）。手順の詳細は README にある。
 
 ## 既知の制限
