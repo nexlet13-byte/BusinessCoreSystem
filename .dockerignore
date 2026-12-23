@@ -12,6 +12,10 @@ tools/
 tools/sales-dashboard/node_modules/
 src/BusinessCore.Web/wwwroot/dashboard/
 docs/
+# 月次残高の照合の SQL は、アプリに埋め込むので、ビルドに送る
+!docs/sql/
+docs/sql/*
+!docs/sql/check-monthly-balances.sql
 .git/
 .github/
 TestResults/

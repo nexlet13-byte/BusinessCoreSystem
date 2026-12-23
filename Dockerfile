@@ -24,6 +24,8 @@ COPY src/BusinessCore.Infrastructure/BusinessCore.Infrastructure.csproj src/Busi
 COPY src/BusinessCore.Web/BusinessCore.Web.csproj src/BusinessCore.Web/
 RUN dotnet restore src/BusinessCore.Web/BusinessCore.Web.csproj
 
+# 月次残高の照合の SQL（アプリに埋め込む。docs/sql が正本）
+COPY docs/sql/check-monthly-balances.sql docs/sql/
 COPY src src
 COPY --from=frontend /repo/src/BusinessCore.Web/wwwroot/dashboard src/BusinessCore.Web/wwwroot/dashboard
 RUN dotnet publish src/BusinessCore.Web/BusinessCore.Web.csproj -c Release --no-restore -o /app
