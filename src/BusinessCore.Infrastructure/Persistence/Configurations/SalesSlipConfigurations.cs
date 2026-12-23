@@ -147,6 +147,8 @@ internal sealed class JournalLineConfiguration : IEntityTypeConfiguration<Journa
         {
             t.HasComment("仕訳明細");
             t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
+            // 補助なしは NULL。月次残高は補助なしを 0 で持つので、0 が入ると補助なしの行と混ざる。
+            t.HasCheckConstraint("CK_JournalLines_CustomerId", "[CustomerId] IS NULL OR [CustomerId] > 0");
         });
         builder.HasIndex(l => new { l.JournalEntryId, l.LineNo }).IsUnique();
         builder.Property(l => l.Debit).HasPrecision(18, 0).HasComment("借方金額（赤仕訳はマイナス）");

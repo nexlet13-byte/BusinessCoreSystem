@@ -5,22 +5,34 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Billing;
 
-/// <summary>貸倒引当金の残高の求め方。引当金の設定と、貸倒れの入金で同じ式を使う。</summary>
+/// <summary>貸倒引当金の残高の求め方（月次残高と仕訳から）。引当金の設定と、貸倒れの入金で同じ式を使う。</summary>
 internal static class AllowanceBalance
 {
-    /// <summary>指定日までの仕訳から、貸倒引当金の残高（貸方 − 借方）を求める。</summary>
+    /// <summary>指定日までの月次残高と仕訳から、貸倒引当金の残高（貸方 − 借方）を求める。</summary>
     /// <param name="db">データベース。</param>
     /// <param name="asOf">残高を求める日。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>貸倒引当金の残高。</returns>
     public static async Task<decimal> AsOfAsync(IAppDbContext db, DateOnly asOf, CancellationToken ct)
-        => await (
+    {
+        // 日付までの月のうち、まるごとの月は月次残高から、その日の月の初日から当日までは仕訳から求める。
+        // 最大の日付（全期間の意味）は、翌日が作れないので、月次残高だけで求める。
+        var all = asOf == DateOnly.MaxValue;
+        var monthStart = all ? asOf : new DateOnly(asOf.AddDays(1).Year, asOf.AddDays(1).Month, 1);
+        var months = await (
+            from b in db.MonthlyBalances
+            join account in db.Accounts on b.AccountId equals account.Id
+            where account.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts && (all || b.MonthStart < monthStart)
+            select b.Credit - b.Debit).SumAsync(ct);
+        var days = all ? 0m : await (
             from entry in db.JournalEntries
-            where entry.EntryDate <= asOf
+            where entry.EntryDate >= monthStart && entry.EntryDate <= asOf
             from line in entry.Lines
             join account in db.Accounts on line.AccountId equals account.Id
             where account.Code == SystemAccountCodes.AllowanceForDoubtfulAccounts
             select line.Credit - line.Debit).SumAsync(ct);
+        return months + days;
+    }
 
     /// <summary>
     /// 貸倒引当金の残高を変える処理（設定、貸倒れの入金、開始残高）が同時に走ったときに、保存させないための行を、保存の条件に入れる。

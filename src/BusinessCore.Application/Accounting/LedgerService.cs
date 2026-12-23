@@ -37,7 +37,7 @@ public sealed record LedgerRow(
 public sealed record LedgerView(
     Account Account, LedgerPeriod Period, decimal Carried, IReadOnlyList<LedgerRow> Rows);
 
-/// <summary>総勘定元帳と試算表の照会。仕訳から毎回集計する。</summary>
+/// <summary>総勘定元帳と試算表の照会。繰越と期間の合計は月次残高と仕訳から求め、元帳の明細は仕訳を読む。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="fiscalCalendar">会計期間の照会。</param>
 /// <param name="timeProvider">現在時刻の提供元。</param>
@@ -80,7 +80,7 @@ public sealed class LedgerService(IAppDbContext db, FiscalCalendar fiscalCalenda
     public async Task<TrialBalanceView> GetTrialBalanceAsync(LedgerPeriod period, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(period);
-        var rows = await CalculateAsync(period, customerId: null, ct);
+        var rows = await CalculateAsync(period, customerId: null, accountCode: null, ct);
         return new TrialBalanceView(period, rows.Where(r => r.HasActivity).ToList());
     }
 
@@ -102,7 +102,7 @@ public sealed class LedgerService(IAppDbContext db, FiscalCalendar fiscalCalenda
         string accountCode, LedgerPeriod period, int? customerId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(period);
-        var row = (await CalculateAsync(period, customerId, ct)).FirstOrDefault(r => r.Account.Code == accountCode);
+        var row = (await CalculateAsync(period, customerId, accountCode, ct)).FirstOrDefault(r => r.Account.Code == accountCode);
         if (row is null)
         {
             return null;
@@ -155,34 +155,30 @@ public sealed class LedgerService(IAppDbContext db, FiscalCalendar fiscalCalenda
     /// <summary>試算表の行を計算する。</summary>
     /// <param name="period">集計期間。</param>
     /// <param name="customerId">得意先に絞る場合の Id。</param>
+    /// <param name="accountCode">1つの科目だけが要るとき（元帳）のコード。null なら全科目。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>科目ごとの行。</returns>
-    private async Task<IReadOnlyList<TrialBalanceRow>> CalculateAsync(LedgerPeriod period, int? customerId, CancellationToken ct)
+    /// <returns>科目ごとの行。1つの科目に絞ったときは、その科目以外の行の金額は0。</returns>
+    private async Task<IReadOnlyList<TrialBalanceRow>> CalculateAsync(
+        LedgerPeriod period, int? customerId, string? accountCode, CancellationToken ct)
     {
         var yearStart = (await fiscalCalendar.ContainingAsync(period.From, ct)).Start;
         var accounts = await db.Accounts.AsNoTracking().ToListAsync(ct);
-        var entries = db.JournalEntries.AsNoTracking();
 
+        // 元帳は1つの科目の行だけ使うので、月次残高はその科目だけ読む。繰越利益剰余金の繰越は、全部の損益科目の前年までの合計を
+        // 足して求めるので、その科目の元帳だけは全科目を読む。
+        var target = accountCode is null ? null : accounts.FirstOrDefault(a => a.Code == accountCode);
+        if (accountCode is not null && target is null)
+        {
+            return [];
+        }
+
+        int? accountId = target is null || target.Code == SystemAccountCodes.RetainedEarnings ? null : target.Id;
+
+        // 月次残高と仕訳の組み合わせで求める（過去全期間の仕訳を足し上げない）。
         return TrialBalance.Calculate(
             accounts,
-            await SumAsync(entries.Where(j => j.EntryDate < yearStart), customerId, ct),
-            await SumAsync(entries.Where(j => j.EntryDate >= yearStart && j.EntryDate < period.From), customerId, ct),
-            await SumAsync(entries.Where(j => j.EntryDate >= period.From && j.EntryDate <= period.To), customerId, ct));
-    }
-
-    /// <summary>仕訳の行を科目ごとに合計する。</summary>
-    /// <param name="entries">対象の仕訳。</param>
-    /// <param name="customerId">得意先に絞る場合の Id。</param>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>科目ごとの合計。</returns>
-    private static async Task<IReadOnlyList<AccountSum>> SumAsync(
-        IQueryable<JournalEntry> entries, int? customerId, CancellationToken ct)
-    {
-        var sums = await entries.SelectMany(j => j.Lines)
-            .Where(l => customerId == null || l.CustomerId == customerId)
-            .GroupBy(l => l.AccountId)
-            .Select(g => new { AccountId = g.Key, Debit = g.Sum(l => l.Debit), Credit = g.Sum(l => l.Credit) })
-            .ToListAsync(ct);
-        return sums.Select(s => new AccountSum(s.AccountId, s.Debit, s.Credit)).ToList();
+            await BalanceSums.SumAsync(db, null, yearStart, customerId, accountId, ct),
+            await BalanceSums.SumAsync(db, yearStart, period.From, customerId, accountId, ct),
+            await BalanceSums.SumAsync(db, period.From, period.To.AddDays(1), customerId, accountId, ct));
     }
 }

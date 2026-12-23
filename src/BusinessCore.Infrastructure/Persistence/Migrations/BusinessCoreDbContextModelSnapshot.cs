@@ -201,6 +201,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         {
                             t.HasComment("仕訳明細");
 
+                            t.HasCheckConstraint("CK_JournalLines_CustomerId", "[CustomerId] IS NULL OR [CustomerId] > 0");
+
                             t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
                         });
                 });

@@ -37,6 +37,9 @@ public interface IAppDbContext
     /// <summary>仕訳。</summary>
     DbSet<JournalEntry> JournalEntries { get; }
 
+    /// <summary>月次残高（仕訳の集計。読み取り専用で、更新は仕訳を保存するときに自動で行われる）。</summary>
+    DbSet<MonthlyBalance> MonthlyBalances { get; }
+
     /// <summary>請求書。</summary>
     DbSet<Invoice> Invoices { get; }
 

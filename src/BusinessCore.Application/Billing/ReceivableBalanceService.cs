@@ -98,7 +98,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         => renderer.Render(await BuildAsync(query, ct));
 
     /// <summary>
-    /// 仕訳の売掛金から、前月末残高と当月の売上・消費税を集計する。
+    /// 売掛金の前月末残高（月次残高と仕訳）と、当月の仕訳から売上・消費税を集計する。
     /// 開始残高の仕訳は売上ではないので前月末残高に入れる。入金の仕訳は、入金の明細から別に集計する。
     /// 仕訳の種別で分類する。新しい種別の仕訳は、ここに分類を足さないと例外になる（残高から黙って消えて、試算表とずれるのを防ぐ）。
     /// </summary>
@@ -114,8 +114,7 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         var taxId = await AccountIdAsync(SystemAccountCodes.ProvisionalTaxReceived, ct);
 
         // 前月末残高は、得意先の元帳の前期繰越と同じ問い合わせで求める（食い違わないように）。
-        var previous = await ReceivableLedger.Lines(db)
-            .Where(l => l.EntryDate < start)
+        var previous = await ReceivableLedger.Before(db, start)
             .GroupBy(l => l.CustomerId)
             .Select(g => new { CustomerId = g.Key, Balance = g.Sum(l => l.Amount) }).ToListAsync(ct);
         foreach (var p in previous)
