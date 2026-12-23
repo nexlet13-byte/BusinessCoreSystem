@@ -14,10 +14,11 @@ public partial class BusinessCoreDbContext
     /// <summary>月次残高の1行分の増減。</summary>
     /// <param name="AccountId">勘定科目の Id。</param>
     /// <param name="CustomerId">補助の得意先の Id（なしは 0）。</param>
+    /// <param name="SupplierId">補助の仕入先の Id（なしは 0）。</param>
     /// <param name="MonthStart">月初の日付。</param>
     /// <param name="Debit">借方の増減。</param>
     /// <param name="Credit">貸方の増減。</param>
-    private readonly record struct BalanceDelta(int AccountId, int CustomerId, DateOnly MonthStart, decimal Debit, decimal Credit);
+    private readonly record struct BalanceDelta(int AccountId, int CustomerId, int SupplierId, DateOnly MonthStart, decimal Debit, decimal Credit);
 
     /// <summary>
     /// 変更を保存する。追加される仕訳があれば、同じトランザクションで月次残高も更新する。
@@ -217,17 +218,17 @@ public partial class BusinessCoreDbContext
     }
 
     /// <summary>
-    /// 追加される仕訳から、月次残高の増減を (科目, 得意先, 月) ごとに集計する。再試行のたびに作り直す。
+    /// 追加される仕訳から、月次残高の増減を (科目, 得意先, 仕入先, 月) ごとに集計する。再試行のたびに作り直す。
     /// </summary>
-    /// <returns>(科目, 得意先, 月) の順に並べた増減。</returns>
+    /// <returns>(科目, 得意先, 仕入先, 月) の順に並べた増減。</returns>
     private List<BalanceDelta> CollectDeltas()
     {
         return ChangeTracker.Entries<JournalEntry>()
             .Where(e => e.State == EntityState.Added)
             .SelectMany(e => e.Entity.Lines.Select(l => (Entry: e.Entity, Line: l)))
-            .GroupBy(x => (x.Line.AccountId, CustomerId: x.Line.CustomerId ?? MonthlyBalance.NoCustomer, Month: new DateOnly(x.Entry.EntryDate.Year, x.Entry.EntryDate.Month, 1)))
-            .Select(g => new BalanceDelta(g.Key.AccountId, g.Key.CustomerId, g.Key.Month, g.Sum(x => x.Line.Debit), g.Sum(x => x.Line.Credit)))
-            .OrderBy(d => d.AccountId).ThenBy(d => d.CustomerId).ThenBy(d => d.MonthStart)
+            .GroupBy(x => (x.Line.AccountId, CustomerId: x.Line.CustomerId ?? MonthlyBalance.NoCustomer, SupplierId: x.Line.SupplierId ?? MonthlyBalance.NoSupplier, Month: new DateOnly(x.Entry.EntryDate.Year, x.Entry.EntryDate.Month, 1)))
+            .Select(g => new BalanceDelta(g.Key.AccountId, g.Key.CustomerId, g.Key.SupplierId, g.Key.Month, g.Sum(x => x.Line.Debit), g.Sum(x => x.Line.Credit)))
+            .OrderBy(d => d.AccountId).ThenBy(d => d.CustomerId).ThenBy(d => d.SupplierId).ThenBy(d => d.MonthStart)
             .ToList();
     }
 
@@ -243,12 +244,12 @@ public partial class BusinessCoreDbContext
         foreach (var d in deltas)
         {
             var updated = await Database.ExecuteSqlAsync(
-                $"UPDATE [MonthlyBalances] WITH (UPDLOCK, SERIALIZABLE) SET [Debit] = [Debit] + {d.Debit}, [Credit] = [Credit] + {d.Credit} WHERE [AccountId] = {d.AccountId} AND [CustomerId] = {d.CustomerId} AND [MonthStart] = {d.MonthStart}",
+                $"UPDATE [MonthlyBalances] WITH (UPDLOCK, SERIALIZABLE) SET [Debit] = [Debit] + {d.Debit}, [Credit] = [Credit] + {d.Credit} WHERE [AccountId] = {d.AccountId} AND [CustomerId] = {d.CustomerId} AND [SupplierId] = {d.SupplierId} AND [MonthStart] = {d.MonthStart}",
                 cancellationToken);
             if (updated == 0)
             {
                 await Database.ExecuteSqlAsync(
-                    $"INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [Debit], [Credit]) VALUES ({d.MonthStart}, {d.AccountId}, {d.CustomerId}, {d.Debit}, {d.Credit})",
+                    $"INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [SupplierId], [Debit], [Credit]) VALUES ({d.MonthStart}, {d.AccountId}, {d.CustomerId}, {d.SupplierId}, {d.Debit}, {d.Credit})",
                     cancellationToken);
             }
         }
@@ -261,11 +262,11 @@ public partial class BusinessCoreDbContext
         foreach (var d in deltas)
         {
             var updated = Database.ExecuteSql(
-                $"UPDATE [MonthlyBalances] WITH (UPDLOCK, SERIALIZABLE) SET [Debit] = [Debit] + {d.Debit}, [Credit] = [Credit] + {d.Credit} WHERE [AccountId] = {d.AccountId} AND [CustomerId] = {d.CustomerId} AND [MonthStart] = {d.MonthStart}");
+                $"UPDATE [MonthlyBalances] WITH (UPDLOCK, SERIALIZABLE) SET [Debit] = [Debit] + {d.Debit}, [Credit] = [Credit] + {d.Credit} WHERE [AccountId] = {d.AccountId} AND [CustomerId] = {d.CustomerId} AND [SupplierId] = {d.SupplierId} AND [MonthStart] = {d.MonthStart}");
             if (updated == 0)
             {
                 Database.ExecuteSql(
-                    $"INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [Debit], [Credit]) VALUES ({d.MonthStart}, {d.AccountId}, {d.CustomerId}, {d.Debit}, {d.Credit})");
+                    $"INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [SupplierId], [Debit], [Credit]) VALUES ({d.MonthStart}, {d.AccountId}, {d.CustomerId}, {d.SupplierId}, {d.Debit}, {d.Credit})");
             }
         }
     }

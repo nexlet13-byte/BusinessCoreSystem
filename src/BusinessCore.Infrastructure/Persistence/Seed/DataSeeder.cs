@@ -130,6 +130,8 @@ public sealed partial class DataSeeder(
             (SystemAccountCodes.MiscellaneousIncome, "雑収入", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.AllowanceReversal, "貸倒引当金戻入", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.AdvancesReceived, "前受金", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.PurchasePriceVariance, "仕入価格差異", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.SampleExpense, "見本品費", AccountCategory.Expense, false, true),
         ];
 
         var existing = await db.Accounts.Select(a => a.Code).ToListAsync(ct);

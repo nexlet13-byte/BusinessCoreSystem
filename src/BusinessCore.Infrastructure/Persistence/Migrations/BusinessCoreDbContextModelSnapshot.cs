@@ -188,6 +188,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int")
+                        .HasComment("補助（仕入先）");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
@@ -204,6 +208,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_JournalLines_CustomerId", "[CustomerId] IS NULL OR [CustomerId] > 0");
 
                             t.HasCheckConstraint("CK_JournalLines_OneSide", "[Debit] = 0 OR [Credit] = 0");
+
+                            t.HasCheckConstraint("CK_JournalLines_OneSubledger", "[CustomerId] IS NULL OR [SupplierId] IS NULL");
+
+                            t.HasCheckConstraint("CK_JournalLines_SupplierId", "[SupplierId] IS NULL OR [SupplierId] > 0");
                         });
                 });
 
@@ -237,20 +245,26 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasComment("月初の日付（毎月1日）");
 
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int")
+                        .HasComment("補助の仕入先（0=補助なし）");
+
                     b.HasKey("Id");
 
                     SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
 
-                    b.HasIndex("AccountId", "CustomerId", "MonthStart")
+                    b.HasIndex("AccountId", "CustomerId", "SupplierId", "MonthStart")
                         .IsUnique();
 
-                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("AccountId", "CustomerId", "MonthStart"));
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("AccountId", "CustomerId", "SupplierId", "MonthStart"));
 
                     b.ToTable("MonthlyBalances", null, t =>
                         {
-                            t.HasComment("月次残高（月×勘定科目×補助の得意先の借方計・貸方計。仕訳から求められる集計）");
+                            t.HasComment("月次残高（月×勘定科目×補助（得意先・仕入先）の借方計・貸方計。仕訳から求められる集計）");
 
                             t.HasCheckConstraint("CK_MonthlyBalances_MonthStart", "DAY([MonthStart]) = 1");
+
+                            t.HasCheckConstraint("CK_MonthlyBalances_OneSubledger", "[CustomerId] = 0 OR [SupplierId] = 0");
                         });
                 });
 

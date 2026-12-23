@@ -31,26 +31,31 @@ public class JournalLine
     /// <summary>補助（得意先）。売掛金などの相手先。</summary>
     public int? CustomerId { get; private set; }
 
+    /// <summary>補助（仕入先）。買掛金などの相手先。得意先とは同時に持たない。</summary>
+    public int? SupplierId { get; private set; }
+
     /// <summary>借方の行を作る。</summary>
     /// <param name="accountId">勘定科目の Id。</param>
     /// <param name="amount">金額。</param>
     /// <param name="customerId">補助の得意先の Id。</param>
+    /// <param name="supplierId">補助の仕入先の Id。得意先とは同時に指定しない。</param>
     /// <returns>作成した仕訳の行。</returns>
-    public static JournalLine OfDebit(int accountId, decimal amount, int? customerId = null)
-        => new() { AccountId = accountId, Debit = amount, CustomerId = customerId };
+    public static JournalLine OfDebit(int accountId, decimal amount, int? customerId = null, int? supplierId = null)
+        => new() { AccountId = accountId, Debit = amount, CustomerId = customerId, SupplierId = supplierId };
 
     /// <summary>貸方の行を作る。</summary>
     /// <param name="accountId">勘定科目の Id。</param>
     /// <param name="amount">金額。</param>
     /// <param name="customerId">補助の得意先の Id。</param>
+    /// <param name="supplierId">補助の仕入先の Id。得意先とは同時に指定しない。</param>
     /// <returns>作成した仕訳の行。</returns>
-    public static JournalLine OfCredit(int accountId, decimal amount, int? customerId = null)
-        => new() { AccountId = accountId, Credit = amount, CustomerId = customerId };
+    public static JournalLine OfCredit(int accountId, decimal amount, int? customerId = null, int? supplierId = null)
+        => new() { AccountId = accountId, Credit = amount, CustomerId = customerId, SupplierId = supplierId };
 
     /// <summary>借方と貸方の金額の符号を反転した行を作る。</summary>
     /// <returns>赤仕訳の行。</returns>
     internal JournalLine Negate()
-        => new() { LineNo = LineNo, AccountId = AccountId, Debit = -Debit, Credit = -Credit, CustomerId = CustomerId };
+        => new() { LineNo = LineNo, AccountId = AccountId, Debit = -Debit, Credit = -Credit, CustomerId = CustomerId, SupplierId = SupplierId };
 }
 
 /// <summary>
