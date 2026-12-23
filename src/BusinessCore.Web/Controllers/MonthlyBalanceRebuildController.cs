@@ -22,14 +22,16 @@ public sealed class MonthlyBalanceRebuildController(IMonthlyBalanceMaintenance m
 
     /// <summary>仕訳から月次残高を作り直す。</summary>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>成功したら照合の画面。排他が取れないなど、できなかったときは、エラーを出した画面。</returns>
+    /// <returns>照合の画面（成功したら結果、排他が取れないなどできなかったときはエラーを付けて）。</returns>
     [HttpPost]
     public async Task<IActionResult> Rebuild(CancellationToken ct)
     {
         MonthlyBalanceRebuildResult? result = null;
         if (!await TryExecuteAsync(async () => result = await maintenance.RebuildAsync(ct)))
         {
-            return View(nameof(Index), await maintenance.CheckAsync(ct));
+            // 失敗したときは、画面を再表示せず（もう一度の照合は重い）、エラーを付けて照合の画面に戻す。
+            SetErrorMessage(string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+            return RedirectToAction(nameof(Index));
         }
 
         SetSuccessMessage($"月次残高を作り直しました（{result!.RowsBefore:N0} 行 → {result.RowsAfter:N0} 行、食い違っていた行 {result.Fixed:N0} 行）。");

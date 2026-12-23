@@ -9,6 +9,7 @@
     月次残高（月×勘定科目×補助の得意先の借方計・貸方計）は、仕訳から求められる集計で、仕訳を保存するたびに自動で更新されます。
     SQL で仕訳を直接直したときや、障害のあとに、月次残高が仕訳とずれていないかを照合し、ずれていれば仕訳から作り直します。
     作り直しの間は、仕訳を含む保存（売上・入金など）が待たされます。
+    仕訳を保存している最中に照合すると、一時的に食い違って見えることがあります。食い違いが出たら、少し待ってからもう一度照合してください。
 </p>
 
 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -82,6 +83,6 @@ else
 }
 
 <form asp-action="Rebuild" method="post" class="d-flex gap-2 mt-3">
-    <button type="submit" class="btn btn-danger" data-confirm="全仕訳から月次残高を作り直します。作り直しの間、仕訳を含む保存は待たされます。よろしいですか？">仕訳から作り直す</button>
+    <button type="submit" class="btn @(Model.MismatchCount == 0 ? "btn-outline-danger" : "btn-danger")" data-confirm="全仕訳から月次残高を作り直します。作り直しの間、仕訳を含む保存は待たされます。よろしいですか？">仕訳から作り直す</button>
     <a class="btn btn-outline-secondary" asp-action="Index">照合し直す</a>
 </form>

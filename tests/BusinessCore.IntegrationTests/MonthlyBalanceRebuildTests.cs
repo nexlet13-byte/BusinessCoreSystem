@@ -93,6 +93,8 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
         Assert.Equal((new DateOnly(2090, 1, 1), 5m, null), (extra.MonthStart, extra.MonthlyDebit, extra.JournalDebit));
         Assert.Null(extra.CustomerCode);
         Assert.NotEmpty(extra.AccountName);
+        Assert.StartsWith("T-RB", changed.CustomerCode, StringComparison.Ordinal);
+        Assert.StartsWith("残高再計算テスト", changed.CustomerName, StringComparison.Ordinal);
         Assert.Equal(3, (await Factory.MonthlyBalanceMismatchesAsync()).Count);
 
         // 照合は何も変えない（もう一度やっても同じ）。
@@ -125,8 +127,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
     {
         var seed = await SeedAsync();
         var entry = Entry(new DateOnly(2033, 4, 1), seed.A, seed.B, 99, seed.Customer);
-        var original = MonthlyBalanceLock.TimeoutMilliseconds;
-        MonthlyBalanceLock.TimeoutMilliseconds = 500;
+        MonthlyBalanceLock.SharedTimeoutMilliseconds = 500;
         try
         {
             await using var rebuilding = await HoldLockAsync("Exclusive");
@@ -140,7 +141,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
         }
         finally
         {
-            MonthlyBalanceLock.TimeoutMilliseconds = original;
+            MonthlyBalanceLock.ResetTimeouts();
         }
 
         Assert.False(await DbAsync(db => db.JournalEntries.AnyAsync(j => j.EntryNumber == entry.EntryNumber)));
@@ -160,8 +161,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
     {
         var seed = await SeedAsync();
         await CorruptAsync(seed);
-        var original = MonthlyBalanceLock.TimeoutMilliseconds;
-        MonthlyBalanceLock.TimeoutMilliseconds = 500;
+        MonthlyBalanceLock.ExclusiveTimeoutMilliseconds = 500;
         try
         {
             await using var saving = await HoldLockAsync("Shared");
@@ -171,7 +171,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
         }
         finally
         {
-            MonthlyBalanceLock.TimeoutMilliseconds = original;
+            MonthlyBalanceLock.ResetTimeouts();
         }
 
         // 作り直しは何もせず終わった（ずれたまま）。保存が終われば作り直せる。
@@ -212,6 +212,202 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
         Assert.Equal(20, await DbAsync(db => db.JournalEntries.CountAsync(j => numbers.Contains(j.EntryNumber))));
         await RebuildAsync();
         Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 照合は存在しない科目と得意先をIdで示す()
+    {
+        await SqlAsync("INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [Debit], [Credit]) VALUES ('2091-01-01', 987654, 876543, 1, 0)");
+        var check = await CheckAsync();
+        var row = Assert.Single(check.Mismatches, m => m.MonthStart == new DateOnly(2091, 1, 1));
+        Assert.Equal("(科目 987654)", row.AccountCode);
+        Assert.Equal("(得意先 876543)", row.CustomerCode);
+        await RebuildAsync();
+    }
+
+    [Fact]
+    public async Task 食い違いが多いときは先頭の200行だけを月の順に返し件数は全部数える()
+    {
+        var seed = await SeedAsync();
+        var first = new DateOnly(2034, 1, 1);
+        await DbAsync(async db =>
+        {
+            for (var i = 0; i < 205; i++)
+            {
+                db.JournalEntries.Add(Entry(first.AddMonths(i), seed.A, seed.B, 10 + i, seed.Customer));
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        await SqlAsync("DELETE FROM [MonthlyBalances] WHERE [MonthStart] >= '2034-01-01' AND [MonthStart] < '2060-01-01'");
+
+        var check = await CheckAsync();
+
+        // 1つの仕訳が、借方（得意先つき）と貸方（補助なし）の2行になる。
+        Assert.Equal(410, check.MismatchCount);
+        Assert.Equal(200, check.Mismatches.Count);
+        Assert.Equal(first, check.Mismatches[0].MonthStart);
+        Assert.Equal(check.Mismatches.Select(m => m.MonthStart).Order().ToList(), check.Mismatches.Select(m => m.MonthStart).ToList());
+        Assert.Equal(check.MonthlyRows + 410, check.JournalRows);
+
+        var admin = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await admin.DemoLoginAsync("admin@demo.local");
+        var (html, _) = await admin.GetFormAsync("/MonthlyBalanceRebuild");
+        Assert.Contains("先頭の 200 行", html, StringComparison.Ordinal);
+        await RebuildAsync();
+        Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 作り直し中の保存は待たされ終わればそのまま通る()
+    {
+        var seed = await SeedAsync();
+        var entry = Entry(new DateOnly(2033, 4, 2), seed.A, seed.B, 55, seed.Customer);
+        await using var rebuilding = await HoldLockAsync("Exclusive");
+        var saving = Task.Run(() => DbAsync(async db =>
+        {
+            db.JournalEntries.Add(entry);
+            return await db.SaveChangesAsync();
+        }));
+
+        await Task.Delay(1_000);
+        Assert.False(saving.IsCompleted, "再計算中なのに、保存が待たずに終わった。");
+
+        await rebuilding.RollbackAsync();
+        await saving.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True(await DbAsync(db => db.JournalEntries.AnyAsync(j => j.EntryNumber == entry.EntryNumber)));
+        Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 同期の保存でも再計算中はエラーになり何も残らない()
+    {
+        var seed = await SeedAsync();
+        var entry = Entry(new DateOnly(2033, 4, 3), seed.A, seed.B, 12, seed.Customer);
+        MonthlyBalanceLock.SharedTimeoutMilliseconds = 500;
+        try
+        {
+            await using var rebuilding = await HoldLockAsync("Exclusive");
+            var ex = await DbAsync(db =>
+            {
+                db.JournalEntries.Add(entry);
+                return Task.FromResult(Assert.Throws<DomainException>(() => db.SaveChanges()));
+            });
+            Assert.Contains("再計算中", ex.Message, StringComparison.Ordinal);
+            await rebuilding.RollbackAsync();
+        }
+        finally
+        {
+            MonthlyBalanceLock.ResetTimeouts();
+        }
+
+        Assert.False(await DbAsync(db => db.JournalEntries.AnyAsync(j => j.EntryNumber == entry.EntryNumber)));
+        Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 呼び出し側のトランザクションに参加する保存でも再計算中はエラーになり何も残らない()
+    {
+        var seed = await SeedAsync();
+        var entry = Entry(new DateOnly(2033, 4, 4), seed.A, seed.B, 13, seed.Customer);
+        MonthlyBalanceLock.SharedTimeoutMilliseconds = 500;
+        try
+        {
+            await using var rebuilding = await HoldLockAsync("Exclusive");
+            await DbAsync(async db =>
+            {
+                await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+                {
+                    await using var outer = await db.Database.BeginTransactionAsync();
+                    db.JournalEntries.Add(entry);
+                    var ex = await Assert.ThrowsAsync<DomainException>(() => db.SaveChangesAsync());
+                    Assert.Contains("再計算中", ex.Message, StringComparison.Ordinal);
+                    await outer.RollbackAsync();
+                });
+                return 0;
+            });
+            await rebuilding.RollbackAsync();
+        }
+        finally
+        {
+            MonthlyBalanceLock.ResetTimeouts();
+        }
+
+        Assert.False(await DbAsync(db => db.JournalEntries.AnyAsync(j => j.EntryNumber == entry.EntryNumber)));
+        Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task ロックが取れず失敗した保存は同じコンテキストでやり直せる()
+    {
+        var seed = await SeedAsync();
+        var entry = Entry(new DateOnly(2033, 4, 5), seed.A, seed.B, 14, seed.Customer);
+        MonthlyBalanceLock.SharedTimeoutMilliseconds = 500;
+        try
+        {
+            await DbAsync(async db =>
+            {
+                db.JournalEntries.Add(entry);
+                await using (var rebuilding = await HoldLockAsync("Exclusive"))
+                {
+                    await Assert.ThrowsAsync<DomainException>(() => db.SaveChangesAsync());
+                    await rebuilding.RollbackAsync();
+                }
+
+                // 再計算が終わったあと、同じコンテキストの2回目の保存が通る（月次残高も合う）。
+                return await db.SaveChangesAsync();
+            });
+        }
+        finally
+        {
+            MonthlyBalanceLock.ResetTimeouts();
+        }
+
+        Assert.True(await DbAsync(db => db.JournalEntries.AnyAsync(j => j.EntryNumber == entry.EntryNumber)));
+        Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 画面の作り直しが排他を取れないときはエラーを表示して月次残高は変わらない()
+    {
+        var seed = await SeedAsync();
+        await CorruptAsync(seed);
+        var admin = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await admin.DemoLoginAsync("admin@demo.local");
+        var (_, token) = await admin.GetFormAsync("/MonthlyBalanceRebuild");
+        MonthlyBalanceLock.ExclusiveTimeoutMilliseconds = 500;
+        try
+        {
+            await using var saving = await HoldLockAsync("Shared");
+            var posted = await admin.PostFormAsync("/MonthlyBalanceRebuild/Rebuild", token, new Dictionary<string, string>());
+            Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+            var (html, _) = await admin.GetFormAsync("/MonthlyBalanceRebuild");
+            Assert.Contains("作り直せません", html, StringComparison.Ordinal);
+            await saving.RollbackAsync();
+        }
+        finally
+        {
+            MonthlyBalanceLock.ResetTimeouts();
+        }
+
+        Assert.Equal(3, (await CheckAsync()).MismatchCount);
+        await RebuildAsync();
+    }
+
+    [Fact]
+    public async Task 作り直しはトークンなしのPOSTを受け付けずメニューは管理者にだけ出る()
+    {
+        var admin = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await admin.DemoLoginAsync("admin@demo.local");
+        var noToken = await admin.PostAsync(new Uri("/MonthlyBalanceRebuild/Rebuild", UriKind.Relative), new FormUrlEncodedContent(new Dictionary<string, string>()));
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+        var (adminHtml, _) = await admin.GetFormAsync("/");
+        Assert.Contains("残高再計算", adminHtml, StringComparison.Ordinal);
+
+        var sales = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await sales.DemoLoginAsync("sales@demo.local");
+        var (salesHtml, _) = await sales.GetFormAsync("/");
+        Assert.DoesNotContain("残高再計算", salesHtml, StringComparison.Ordinal);
     }
 
     [Fact]
