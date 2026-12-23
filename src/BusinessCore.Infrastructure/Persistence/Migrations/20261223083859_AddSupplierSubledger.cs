@@ -89,6 +89,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                 comment: "月次残高（月×勘定科目×補助の得意先の借方計・貸方計。仕訳から求められる集計）",
                 oldComment: "月次残高（月×勘定科目×補助（得意先・仕入先）の借方計・貸方計。仕訳から求められる集計）");
 
+            // 仕入先の列がなくなると、(科目, 得意先, 月) が重なる行ができる。月次残高は仕訳から作り直せる集計なので、
+            // 列を消したあとの仕訳（この時点では仕入先の列がない）から作り直す。仕訳明細の仕入先の値は失われる。
+            migrationBuilder.Sql("DELETE FROM [MonthlyBalances];");
+            migrationBuilder.Sql(MonthlyBalanceMigration.BackfillSql);
+
             migrationBuilder.CreateIndex(
                 name: "IX_MonthlyBalances_AccountId_CustomerId_MonthStart",
                 table: "MonthlyBalances",

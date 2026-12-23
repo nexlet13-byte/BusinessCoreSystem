@@ -124,14 +124,14 @@ public sealed partial class DataSeeder(
             (SystemAccountCodes.BadDebtLoss, "貸倒損失", AccountCategory.Expense, false, true),
             ("5330", "棚卸減耗損", AccountCategory.Expense, false, false),
             ("5340", "商品評価損", AccountCategory.Expense, false, false),
-            ("5130", "仕入価格差異", AccountCategory.Expense, false, false),
-            ("5350", "見本品費", AccountCategory.Expense, false, false),
             (SystemAccountCodes.BankCharges, "支払手数料", AccountCategory.Expense, false, true),
             (SystemAccountCodes.SalesCashDiscount, "売上割引", AccountCategory.Expense, false, true),
             (SystemAccountCodes.MiscellaneousLoss, "雑損失", AccountCategory.Expense, false, true),
             (SystemAccountCodes.MiscellaneousIncome, "雑収入", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.AllowanceReversal, "貸倒引当金戻入", AccountCategory.Revenue, false, true),
             (SystemAccountCodes.AdvancesReceived, "前受金", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.PurchasePriceVariance, "仕入価格差異", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.SampleExpense, "見本品費", AccountCategory.Expense, false, true),
         ];
 
         var existing = await db.Accounts.Select(a => a.Code).ToListAsync(ct);

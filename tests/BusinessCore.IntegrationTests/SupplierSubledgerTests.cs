@@ -1,4 +1,5 @@
 using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Billing;
 using BusinessCore.Domain.Accounting;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -76,14 +77,19 @@ public class SupplierSubledgerTests(BusinessCoreWebFactory factory) : Integratio
         var (a, b) = await AccountsAsync();
         await DbAsync(async db =>
         {
+            var customer = new BusinessCore.Domain.Masters.Customer { Code = "T-SS2", Name = "補助の分離テスト" };
+            db.Add(customer);
+            await db.SaveChangesAsync();
             db.JournalEntries.Add(Entry(new DateOnly(2034, 3, 1), a, b, 10, null));
             db.JournalEntries.Add(Entry(new DateOnly(2034, 3, 2), a, b, 20, 7003));
+            db.JournalEntries.Add(Entry(new DateOnly(2034, 3, 3), a, b, 5, null, customer.Id));
             await db.SaveChangesAsync();
             return 0;
         });
         var march = await DbAsync(db => db.MonthlyBalances.AsNoTracking().Where(m => m.AccountId == a && m.MonthStart == new DateOnly(2034, 3, 1)).ToListAsync());
-        Assert.Equal(2, march.Count);
-        Assert.Equal(10m, march.Single(m => m.SupplierId == 0).Debit);
+        Assert.Equal(3, march.Count);
+        Assert.Equal(10m, march.Single(m => m is { SupplierId: 0, CustomerId: 0 }).Debit);
+        Assert.Equal(5m, march.Single(m => m.CustomerId != 0).Debit);
         Assert.Equal(20m, march.Single(m => m.SupplierId == 7003).Debit);
         Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
     }
@@ -116,6 +122,40 @@ public class SupplierSubledgerTests(BusinessCoreWebFactory factory) : Integratio
 
         Assert.Empty(await RowsAsync(7004));
         Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 売掛金の残高と合計は仕入先つきの行があっても仕訳から直接求めた値と同じになる()
+    {
+        var (receivable, sales) = await DbAsync(async db =>
+        {
+            var ids = await db.Accounts.Where(x => x.Code == SystemAccountCodes.AccountsReceivable || x.Code == SystemAccountCodes.Sales)
+                .OrderBy(x => x.Code).Select(x => x.Id).ToListAsync();
+            return (ids[0], ids[1]);
+        });
+        var customerId = await DbAsync(async db =>
+        {
+            var customer = new BusinessCore.Domain.Masters.Customer { Code = "T-SS3", Name = "読み取りの影響テスト" };
+            db.Add(customer);
+            await db.SaveChangesAsync();
+            db.JournalEntries.Add(Entry(new DateOnly(2035, 1, 10), receivable, sales, 100, null, customer.Id));
+            db.JournalEntries.Add(Entry(new DateOnly(2035, 1, 11), receivable, sales, 40, 7007));
+            await db.SaveChangesAsync();
+            return customer.Id;
+        });
+
+        await DbAsync(async db =>
+        {
+            // 得意先の売掛金は、仕入先つきの行（得意先 0）を含まない。
+            Assert.Equal(100m, await ReceivableLedger.Total(db).Where(l => l.CustomerId == customerId).SumAsync(l => l.Amount));
+            var direct = await db.JournalEntries.SelectMany(j => j.Lines).Where(l => l.AccountId == receivable && l.CustomerId != null).SumAsync(l => l.Debit - l.Credit);
+            Assert.Equal(direct, await ReceivableLedger.Total(db).SumAsync(l => l.Amount));
+
+            // 補助を問わない合計（試算表など）は、仕入先つきの行も含めて、仕訳の合計と一致する。
+            var sums = await BalanceSums.SumAsync(db, new DateOnly(2035, 1, 1), new DateOnly(2035, 2, 1), null, receivable, CancellationToken.None);
+            Assert.Equal(140m, Assert.Single(sums).Debit);
+            return 0;
+        });
     }
 
     [Fact]

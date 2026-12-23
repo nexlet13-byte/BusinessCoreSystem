@@ -35,6 +35,10 @@ public static class SystemAccountCodes
     public const string CostOfSales = "5110";
     /// <summary>仕入。</summary>
     public const string Purchases = "5120";
+    /// <summary>仕入価格差異（入荷の暫定の単価と請求書の単価の差）。</summary>
+    public const string PurchasePriceVariance = "5130";
+    /// <summary>見本品費（サンプルとして出した在庫）。</summary>
+    public const string SampleExpense = "5350";
     /// <summary>貸倒損失（貸倒引当金で足りない貸倒れ）。</summary>
     public const string BadDebtLoss = "5320";
     /// <summary>支払手数料（振込手数料）。</summary>

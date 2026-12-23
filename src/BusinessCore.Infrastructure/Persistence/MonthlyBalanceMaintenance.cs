@@ -24,7 +24,7 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
     /// <summary>作り直しの待ち時間（秒）。仕訳の件数が多くても足りるように、既定のコマンドの待ち時間より長くする。</summary>
     private const int RebuildCommandTimeoutSeconds = 600;
 
-    /// <summary>今ある仕訳明細から、月次残高の行を作る（空のテーブルに対して）。マイグレーション AddMonthlyBalances の文と同じ内容。</summary>
+    /// <summary>今ある仕訳明細から、月次残高の行を作る（空のテーブルに対して）。マイグレーション AddMonthlyBalances の文に、仕入先の列を足したもの（移行の文は過去の内容なので変えない）。</summary>
     private const string RebuildSql = """
         INSERT INTO [MonthlyBalances] ([MonthStart], [AccountId], [CustomerId], [SupplierId], [Debit], [Credit])
         SELECT DATEFROMPARTS(YEAR(e.[EntryDate]), MONTH(e.[EntryDate]), 1), l.[AccountId], ISNULL(l.[CustomerId], 0), ISNULL(l.[SupplierId], 0), SUM(l.[Debit]), SUM(l.[Credit])

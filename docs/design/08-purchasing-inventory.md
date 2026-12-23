@@ -219,7 +219,7 @@ flowchart LR
 
 **補助の拡張。** 買掛金は、仕入先ごとの残高を求める必要があるので、仕訳明細の補助を、得意先（CustomerId）に加えて**仕入先（SupplierId）**でも持つ
 （仕訳明細は、「どちらもなし」「得意先だけ」「仕入先だけ」のどれか。CHECK 制約で守る）。
-月次残高（MonthlyBalances）のキーも、仕入先なし＝0 を使う同じ方式で `SupplierId` を足し、次を直す：一意索引（`(AccountId, CustomerId, SupplierId, MonthStart)` とし、今の得意先の問い合わせが使えることを実行計画で確かめる）、照合の SQL、移行の `INSERT … SELECT`、作り直し、保存時の集計のキー、`BalanceSums`（仕入先で絞る引数）。
+月次残高（MonthlyBalances）のキーも、仕入先なし＝0 を使う同じ方式で `SupplierId` を足し、次を直す：一意索引（`(AccountId, CustomerId, SupplierId, MonthStart)`。得意先の問い合わせは先頭2列で絞るので同じ索引で読める。実行計画の実測は、仕入先の行が増える PR で行う）、照合の SQL、作り直しの SQL、保存時の集計のキー。過去のマイグレーションの移行の文は変えない。`BalanceSums` の仕入先で絞る引数は、仕入先元帳・買掛金の帳票を作る PR で足す。
 変える範囲が広いので、**独立した最初の Pull Request** で行う。
 
 ## 画面と権限（案）

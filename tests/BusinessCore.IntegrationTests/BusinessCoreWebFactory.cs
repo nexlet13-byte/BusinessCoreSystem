@@ -73,7 +73,7 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
         await using var rows = await command.ExecuteReaderAsync();
         while (await rows.ReadAsync())
         {
-            result.Add($"{rows["MonthStart"]:yyyy-MM} 科目{rows["AccountId"]} 得意先{rows["CustomerId"]}: 月次残高 借{rows["MonthlyDebit"]}/貸{rows["MonthlyCredit"]}、仕訳 借{rows["JournalDebit"]}/貸{rows["JournalCredit"]}");
+            result.Add($"{rows["MonthStart"]:yyyy-MM} 科目{rows["AccountId"]} 得意先{rows["CustomerId"]} 仕入先{rows["SupplierId"]}: 月次残高 借{rows["MonthlyDebit"]}/貸{rows["MonthlyCredit"]}、仕訳 借{rows["JournalDebit"]}/貸{rows["JournalCredit"]}");
         }
 
         return result;
