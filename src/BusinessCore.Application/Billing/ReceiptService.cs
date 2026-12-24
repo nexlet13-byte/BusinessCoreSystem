@@ -102,6 +102,12 @@ public sealed record ReceiptDetail(
     Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion,
     IReadOnlyDictionary<int, string> BankAccountLabels);
 
+/// <summary>入金の登録結果（API 用）。</summary>
+/// <param name="Id">入金の Id。</param>
+/// <param name="ReceiptNumber">入金番号。</param>
+/// <param name="AlreadyRegistered">同じ送信番号で、すでに登録されていたか（そのときは、新しい入金は作られていない）。</param>
+public sealed record ReceiptRegistration(int Id, string ReceiptNumber, bool AlreadyRegistered);
+
 /// <summary>入金の登録と取消。仕訳を自動で作る。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
@@ -185,6 +191,22 @@ public sealed class ReceiptService(
             select new { a.Id, a.Code, b.BankName, b.BranchName, a.DepositType, a.AccountNumber })
             .ToListAsync(ct);
         return accounts.Select(a => new BankAccountOption(a.Id, BankAccountLabel(a.Code, a.BankName, a.BranchName, a.DepositType, a.AccountNumber))).ToList();
+    }
+
+    /// <summary>
+    /// 入金を登録して、登録した入金の Id と番号を返す（API 用）。同じ送信番号で登録済みなら、新しく登録せず、登録済みの入金を返す。
+    /// 登録の内容は <see cref="CreateAsync"/> と同じ。
+    /// </summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>登録結果。</returns>
+    public async Task<ReceiptRegistration> RegisterAsync(ReceiptInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var already = await submissions.FindAsync(input.SubmissionToken, SubmissionKind.Receipt, ct) is not null;
+        var id = await CreateAsync(input, ct);
+        var number = await db.Receipts.AsNoTracking().Where(r => r.Id == id).Select(r => r.ReceiptNumber).SingleAsync(ct);
+        return new ReceiptRegistration(id, number, already);
     }
 
     /// <summary>入金を登録して仕訳を作る。</summary>

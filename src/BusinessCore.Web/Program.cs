@@ -49,7 +49,8 @@ builder.Services.AddControllersWithViews(options =>
     // 既定ですべての画面をログイン必須にし、ログイン画面だけ [AllowAnonymous] で開ける。
     options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
     options.Filters.Add<PermissionLoadFilter>();
-    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    // 偽造防止トークンは、画面（Cookie）の要求で確認する。/api への Bearer 付きの要求は、Cookie に頼らないので省く。
+    options.Filters.Add<BearerAwareAntiforgeryFilter>();
     options.Filters.Add<NotFoundExceptionFilter>();
     options.ModelBindingMessageProvider.UseJapanese();
 });
