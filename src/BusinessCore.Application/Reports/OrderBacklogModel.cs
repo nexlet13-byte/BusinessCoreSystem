@@ -39,12 +39,14 @@ public enum OrderBacklogSort
 /// <param name="Unit">受注の単位。</param>
 /// <param name="BaseUnit">基準単位の名称。</param>
 /// <param name="UnitPrice">単価（税抜。受注の単位あたり）。</param>
-/// <param name="RemainingAmount">受注残の金額（税抜。値引きなどはマイナス）。</param>
+/// <param name="RemainingAmount">受注残の金額（税抜。値引きなどはマイナス。単価が税込の行は税込）。</param>
 /// <param name="IsOverdue">希望納期を過ぎているか。</param>
+/// <param name="IsTaxInclusive">単価が税込か（内税の行は残金額も税込）。</param>
 public sealed record OrderBacklogLine(
     int OrderId, DateOnly OrderDate, string OrderNumber, int LineNo, string CustomerCode, string CustomerName, string ProductCode,
     string ProductName, string Category, DateOnly? RequestedDate, decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity,
-    decimal ConversionQuantity, string Unit, string BaseUnit, decimal UnitPrice, decimal RemainingAmount, bool IsOverdue)
+    decimal ConversionQuantity, string Unit, string BaseUnit, decimal UnitPrice, decimal RemainingAmount, bool IsOverdue,
+    bool IsTaxInclusive = false)
 {
     /// <summary>得意先（「コード 名称」）。</summary>
     public string Customer => $"{CustomerCode} {CustomerName}";
@@ -61,8 +63,8 @@ public sealed record OrderBacklogLine(
     /// <summary>受注残の表示。</summary>
     public string RemainingText => Text(RemainingQuantity);
 
-    /// <summary>備考（納期超過の印）。</summary>
-    public string Note => IsOverdue ? "納期超過" : string.Empty;
+    /// <summary>備考（納期超過の印、単価が税込の行の印）。</summary>
+    public string Note => string.Join(" ", new[] { IsOverdue ? "納期超過" : null, IsTaxInclusive ? "内税（税込）" : null }.OfType<string>());
 
     /// <summary>基準単位の数量を、受注の単位の表示にする。換算数量が1のときは、数値に単位を付ける。</summary>
     /// <param name="baseQuantity">基準単位の数量。</param>

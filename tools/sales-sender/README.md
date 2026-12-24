@@ -112,3 +112,5 @@ tests/        pytest（本物の通信はせず、MockTransport と TestClient �
 
 CSV の列の見出しは、基幹システムの `SalesDetailCsvService.Header` と同じです（`reader.py` の `EXPECTED_HEADER`）。
 どちらかを変えるときは、両方を直してください。
+
+末尾の「単価の基準」（税込／税抜）と「税込金額」は、内税（税込単価）の行のための列です。「金額（税抜）」は、内税の行でも税抜額で出ます。

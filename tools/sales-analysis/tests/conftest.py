@@ -21,7 +21,7 @@ def csv_text(rows: Sequence[Row]) -> str:
         product_name = f"商品{product}" if product else ""
         lines.append(
             f"{slip},{line_no},{day},{customer},会社{customer},{product},{product_name},{quantity},{unit},"
-            f"100,{amount},Standard,0.1,0,{reversal}"
+            f"100,{amount},Standard,0.1,0,{reversal},税抜,{amount}"
         )
     return "\r\n".join(lines) + "\r\n"
 

@@ -69,7 +69,7 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
                     header.Cell().Element(ReportParts.HeadingCell).Text(heading);
                 }
 
-                string[] right = ["受注数量", "出荷済", "受注残", "単価", "残金額（税抜）"];
+                string[] right = ["受注数量", "出荷済", "受注残", "単価", "残金額（税抜。内税は税込）"];
                 foreach (var heading in right)
                 {
                     header.Cell().Element(ReportParts.HeadingCell).AlignRight().Text(heading);

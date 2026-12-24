@@ -18,7 +18,7 @@ def payload(slip: str = "SL1", line_no: int = 1) -> dict[str, object]:
         "slip_number": slip, "line_no": line_no, "sales_date": "2027-05-10", "customer_code": "C1",
         "customer_name": "会社", "product_code": "P1", "product_name": "商品", "quantity": "1.5", "unit": "個",
         "unit_price": "100", "amount": "150", "tax_category": "Standard", "tax_rate": "0.1",
-        "tax_adjustment": "0", "is_reversal": False,
+        "tax_adjustment": "0", "is_reversal": False, "is_tax_inclusive": False, "gross_amount": "150",
     }  # fmt: skip
 
 

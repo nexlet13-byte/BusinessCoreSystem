@@ -1,3 +1,4 @@
+using System.Text;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Application.Reports;
@@ -410,5 +411,97 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
         Assert.False(lines[0].IsTaxInclusive);
         Assert.True(lines[1].IsTaxInclusive);
         Assert.Equal(2_200m, lines[1].Amount);
+    }
+
+    /// <summary>内税の行を含む直接売上（外税200円＋税込116円）を作る。内税の行の税抜は106円（切り捨て）、伝票の税抜は306円。</summary>
+    private async Task<int> MixedSaleAsync(string customerCode, string productCode, DateOnly date)
+    {
+        var customerId = await CustomerAsync(customerCode);
+        var productId = await ProductAsync(productCode);
+        return await SaleAsync(customerId, date, productId, (200, false), (116, true));
+    }
+
+    [Fact]
+    public async Task 売上集計と売上明細一覧は_内税の行を税抜額で数え_伝票の税抜と一致する()
+    {
+        var date = new DateOnly(2034, 5, 10);
+        await MixedSaleAsync("T-TI51", "T-TI51-S", date);
+
+        var summary = await WithAsync(sp => sp.GetRequiredService<SalesSummaryService>()
+            .BuildAsync(new SalesSummaryQuery(date, date, SalesSummaryAxis.Product)));
+        Assert.Equal(306m, summary.Total.Amount);
+
+        var list = await WithAsync(sp => sp.GetRequiredService<SalesDetailListService>().BuildAsync(new SalesDetailListQuery(date, date, CustomerCodeFrom: "T-TI51", CustomerCodeTo: "T-TI51")));
+        Assert.Equal(306m, list.Total.Amount);
+        var inclusive = Assert.Single(list.Entries, e => e.Line is { IsTaxInclusive: true });
+        Assert.Equal(106m, inclusive.Line!.Amount);
+        Assert.Equal(116m, inclusive.Line.GrossAmount);
+        Assert.Contains("単価は税込（116円）", inclusive.Line.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain(list.Entries, e => e.Line is { IsTaxInclusive: false } l && l.Note.Contains("税込", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 売上明細一覧のCSVと連携用のCSVは_金額を税抜で出し_単価の基準と税込金額の列を持つ()
+    {
+        var date = new DateOnly(2034, 5, 11);
+        await MixedSaleAsync("T-TI52", "T-TI52-S", date);
+
+        var listCsv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<SalesDetailListService>()
+            .CreateCsvAsync(new SalesDetailListQuery(date, date, CustomerCodeFrom: "T-TI52", CustomerCodeTo: "T-TI52")))).TrimStart('\uFEFF');
+        var listRows = listCsv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(listRows, r => r.Contains(",106,", StringComparison.Ordinal) && r.EndsWith(",税込,116", StringComparison.Ordinal));
+        Assert.Contains(listRows, r => r.EndsWith(",税抜,200", StringComparison.Ordinal));
+
+        var toolCsv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<SalesDetailCsvService>().CreateAsync(date, date))).TrimStart('\uFEFF');
+        var toolRows = toolCsv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Where(r => r.Contains("T-TI52", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, toolRows.Count);
+        Assert.Single(toolRows, r => r.EndsWith(",税込,116", StringComparison.Ordinal) && r.Contains(",106,", StringComparison.Ordinal));
+        Assert.Single(toolRows, r => r.EndsWith(",税抜,200", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 得意先元帳の売上は_内税の行を税抜額で出し_請求書の税抜と一致する()
+    {
+        var customerId = await CustomerAsync("T-TI53");
+        var productId = await ProductAsync("T-TI53-S");
+        // 内税の消費税は伝票ごとに10円ずつ（合計20円）だが、請求単位では税込232円から21円になり、1円の調整行が出る。
+        await SaleAsync(customerId, Day, productId, (116, true));
+        await SaleAsync(customerId, Day.AddDays(1), productId, (200, false), (116, true));
+        var invoice = await InvoiceAsync(await CloseAsync(Day.AddDays(15), customerId));
+
+        var rows = (await LedgerAsync("T-TI53")).Rows;
+        var sales = rows.Where(r => r.Kind == CustomerLedgerRowKind.Sales && !r.IsTax && r.Sales is not null).ToList();
+        // 売上の行（税抜）の合計に、締めの調整行（売上側）を足すと、請求書の売上と一致する。
+        var net = rows.Where(r => !r.IsTax && r.Kind is CustomerLedgerRowKind.Sales or CustomerLedgerRowKind.TaxAdjustment).Sum(r => r.Sales ?? 0);
+        Assert.Equal(invoice.SalesAmount, net);
+        Assert.Contains(sales, r => r.Description.EndsWith(" 内", StringComparison.Ordinal) && r.Sales == 106m);
+    }
+
+    [Fact]
+    public async Task 受注残一覧は_内税の行の備考に内税と出し_見出しで税込の金額と分かる()
+    {
+        var customerId = await CustomerAsync("T-TI54");
+        var productId = await ProductAsync("T-TI54-S");
+        var category = await CategoryAsync(SlipKind.SalesOrder);
+        await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = Day,
+            Lines =
+            [
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 116, IsTaxInclusive = true },
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 200 },
+            ],
+        }));
+
+        var model = await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>().BuildAsync(new OrderBacklogQuery(null, null, CustomerCodeFrom: "T-TI54", CustomerCodeTo: "T-TI54")));
+        var lines = model.Entries.Where(e => e.Line is not null).Select(e => e.Line!).OrderBy(l => l.RemainingAmount).ToList();
+        Assert.Equal([116m, 200m], lines.Select(l => l.RemainingAmount));
+        Assert.Contains("内税（税込）", lines[0].Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("内税", lines[1].Note, StringComparison.Ordinal);
+
+        var csv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>()
+            .CreateCsvAsync(new OrderBacklogQuery(null, null, CustomerCodeFrom: "T-TI54", CustomerCodeTo: "T-TI54"))));
+        Assert.Contains("受注残金額（税抜。内税の行は税込）", csv, StringComparison.Ordinal);
     }
 }

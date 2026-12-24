@@ -17,7 +17,7 @@ public sealed class SalesDetailCsvService(IAppDbContext db)
     public static readonly IReadOnlyList<string> Header =
     [
         "伝票番号", "行番号", "売上日", "得意先コード", "得意先名", "商品コード", "商品名",
-        "数量", "単位", "単価", "金額（税抜）", "税区分", "税率", "消費税調整額", "赤伝",
+        "数量", "単位", "単価", "金額（税抜）", "税区分", "税率", "消費税調整額", "赤伝", "単価の基準", "税込金額",
     ];
 
     /// <summary>
@@ -54,12 +54,13 @@ public sealed class SalesDetailCsvService(IAppDbContext db)
             Csv.Text(customers[slip.CustomerId].Code), Csv.Text(customers[slip.CustomerId].Name),
             Csv.Text(line.ProductId is { } id ? productCodes.GetValueOrDefault(id, string.Empty) : string.Empty),
             Csv.Text(line.ProductName),
-            Csv.Number(line.Quantity), Csv.Text(line.Unit), Csv.Number(line.UnitPrice), Csv.Number(line.Amount),
+            Csv.Number(line.Quantity), Csv.Text(line.Unit), Csv.Number(line.UnitPrice), Csv.Number(line.NetAmount),
             Csv.Text(line.TaxCategory.ToString()),
             // 税率は、伝票に計上した時点の値（後から税率表が変わっても変わらない）。
             Csv.Number(slip.Taxes.FirstOrDefault(t => t.TaxCategory == line.TaxCategory)?.TaxRate ?? 0m),
             Csv.Number(line.TaxDelta),
             slip.ReversalOfId is null ? "0" : "1",
+            line.IsTaxInclusive ? "税込" : "税抜", Csv.Number(line.Amount),
         ]));
         return Csv.Write(new[] { (IEnumerable<string>)Header }.Concat(rows));
     }

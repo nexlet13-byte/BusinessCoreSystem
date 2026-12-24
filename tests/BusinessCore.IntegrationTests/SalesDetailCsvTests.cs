@@ -12,7 +12,7 @@ namespace BusinessCore.IntegrationTests;
 public class SalesDetailCsvTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private const string ExpectedHeader =
-        "伝票番号,行番号,売上日,得意先コード,得意先名,商品コード,商品名,数量,単位,単価,金額（税抜）,税区分,税率,消費税調整額,赤伝";
+        "伝票番号,行番号,売上日,得意先コード,得意先名,商品コード,商品名,数量,単位,単価,金額（税抜）,税区分,税率,消費税調整額,赤伝,単価の基準,税込金額";
 
     private async Task<int> SaleAsync(string customerCode, DateOnly date, decimal quantity, decimal price)
     {
@@ -59,7 +59,7 @@ public class SalesDetailCsvTests(BusinessCoreWebFactory factory) : IntegrationTe
         var mine = Assert.Single(rows[1..], r => r.Contains(",T-SD01,", StringComparison.Ordinal));
         Assert.Contains(",2027-05-10,T-SD01,CSVの会社T-SD01,P-2003,", mine, StringComparison.Ordinal);
         Assert.Contains(",3,", mine, StringComparison.Ordinal);
-        Assert.Contains(",500,1500,Standard,0.1,0,0", mine, StringComparison.Ordinal);
+        Assert.Contains(",500,1500,Standard,0.1,0,0,税抜,1500", mine, StringComparison.Ordinal);
         Assert.DoesNotContain(rows, r => r.Contains("T-SD02", StringComparison.Ordinal));
     }
 
@@ -75,8 +75,8 @@ public class SalesDetailCsvTests(BusinessCoreWebFactory factory) : IntegrationTe
         var rows = (await RowsAsync(client, "from=2027-05-01&to=2027-05-31")).Where(r => r.Contains(",T-SD03,", StringComparison.Ordinal)).ToList();
 
         Assert.Equal(2, rows.Count);
-        var original = Assert.Single(rows, r => r.EndsWith(",0", StringComparison.Ordinal));
-        var red = Assert.Single(rows, r => r.EndsWith(",1", StringComparison.Ordinal));
+        var original = Assert.Single(rows, r => r.EndsWith(",0,税抜,800", StringComparison.Ordinal));
+        var red = Assert.Single(rows, r => r.EndsWith(",1,税抜,-800", StringComparison.Ordinal));
         Assert.Contains(",2,", original, StringComparison.Ordinal);
         Assert.Contains(",-2,", red, StringComparison.Ordinal);
         Assert.Contains(",400,-800,Standard,", red, StringComparison.Ordinal);

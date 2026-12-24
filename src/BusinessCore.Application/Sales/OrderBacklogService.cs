@@ -79,7 +79,7 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
         string[] header =
         [
             "受注日", "受注番号", "行", "得意先コード", "得意先名", "商品コード", "商品名", "区分", "希望納期",
-            "受注数量", "出荷済", "受注残", "基準単位", "受注の単位", "換算数量", "単価（受注の単位）", "受注残金額（税抜）", "備考",
+            "受注数量", "出荷済", "受注残", "基準単位", "受注の単位", "換算数量", "単価（受注の単位）", "受注残金額（税抜。内税の行は税込）", "備考",
         ];
         var lines = model.Entries.Where(e => e.Line is not null).Select(e => e.Line!).Select(l => (string[])
         [
@@ -180,7 +180,7 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
                 new OrderBacklogLine(
                     x.Order.Id, x.Order.OrderDate, x.Order.OrderNumber, l.LineNo, customer.Code, customer.Name, master.Code, l.ProductName,
                     l.CategoryName, x.Order.RequestedDeliveryDate, l.BaseQuantity, l.ShippedQuantity, remaining, l.ConversionQuantity,
-                    l.Unit, l.BaseUnit, l.UnitPrice, amount, overdue),
+                    l.Unit, l.BaseUnit, l.UnitPrice, amount, overdue, l.IsTaxInclusive),
                 x.Order.CustomerId, l.ProductId, SalesSummaryService.SignedQuantity(l.Behavior, remaining),
                 master.Code.Length > 0 ? $"{master.Code} {master.Name}" : "商品なし");
         }).ToList();
