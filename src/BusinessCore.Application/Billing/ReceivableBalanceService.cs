@@ -135,8 +135,8 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
         var closingCustomers = closingEntryIds.Count == 0
             ? []
             : await db.Invoices.AsNoTracking()
-                .Where(i => (i.JournalEntryId != null && closingEntryIds.Contains(i.JournalEntryId.Value))
-                    || (i.CancelJournalEntryId != null && closingEntryIds.Contains(i.CancelJournalEntryId.Value)))
+                .Where(i => (i.JournalEntry != null && i.JournalEntry.EntryDate >= start && i.JournalEntry.EntryDate <= end)
+                    || (i.CancelJournalEntry != null && i.CancelJournalEntry.EntryDate >= start && i.CancelJournalEntry.EntryDate <= end))
                 .Select(i => new { i.CustomerId, i.JournalEntryId, i.CancelJournalEntryId })
                 .ToListAsync(ct);
 
@@ -149,11 +149,9 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
                 .Select(l => (CustomerId: l.CustomerId!.Value, Amount: l.Debit - l.Credit)).ToList();
             if (receivables.Count == 0 && sourceType == JournalSourceType.ClosingAdjustment)
             {
-                var owner = closingCustomers.FirstOrDefault(i => i.JournalEntryId == entry.Key || i.CancelJournalEntryId == entry.Key);
-                if (owner is not null)
-                {
-                    receivables.Add((owner.CustomerId, 0m));
-                }
+                var owner = closingCustomers.FirstOrDefault(i => i.JournalEntryId == entry.Key || i.CancelJournalEntryId == entry.Key)
+                    ?? throw new InvalidOperationException($"締めの調整仕訳 {entry.Key} の請求書がありません。");
+                receivables.Add((owner.CustomerId, 0m));
             }
 
             foreach (var (customerId, amount) in receivables)

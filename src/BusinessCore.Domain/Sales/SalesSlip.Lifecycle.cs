@@ -226,8 +226,6 @@ public partial class SalesSlip
             throw new DomainException("変更がありません。");
         }
 
-        var entered = CarriedEnteredTaxes(corrected);
-
         CheckOrderCapacity(corrected, order);
 
         // 先に元の伝票を打ち消して受注残に戻してから、訂正後の数量で出荷し直す。
@@ -241,7 +239,7 @@ public partial class SalesSlip
             }
         }
 
-        corrected.ApplyTax(corrected.CalculateTax(salesDate, entered), salesDate);
+        corrected.ApplyTax(corrected.CalculateTax(salesDate, null), salesDate);
         corrected.Post(salesDate, createJournal);
         return (red, corrected);
     }
@@ -278,15 +276,6 @@ public partial class SalesSlip
 
         return changed;
     }
-
-    /// <summary>手入力した消費税のうち、訂正後も引き継げるもの（その税率の金額が変わらないもの）を返す。</summary>
-    /// <param name="corrected">訂正後の伝票。</param>
-    /// <returns>税区分ごとの手入力した消費税額。</returns>
-    private Dictionary<TaxCategory, decimal> CarriedEnteredTaxes(SalesSlip corrected)
-        => EnteredTaxes()
-            .Where(e => corrected.Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount)
-                == Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount))
-            .ToDictionary(e => e.Key, e => e.Value);
 
     /// <summary>
     /// 元の伝票を打ち消す前に、訂正後の数量が受注残に収まるかを確かめる（途中で失敗して、状態が中途半端に変わらないように）。

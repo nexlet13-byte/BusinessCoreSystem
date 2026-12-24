@@ -40,8 +40,11 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
 
     /// <summary>直接売上を登録する。各行は（商品、単価、税込か）。</summary>
     private async Task<int> SaleAsync(int customerId, DateOnly date, int productId, params (decimal Price, bool? Inclusive)[] lines)
+        => await SaleAsync(customerId, date, productId, LineBehavior.Normal, lines);
+
+    private async Task<int> SaleAsync(int customerId, DateOnly date, int productId, LineBehavior behavior, params (decimal Price, bool? Inclusive)[] lines)
     {
-        var category = await CategoryAsync(SlipKind.Sales);
+        var category = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
         return await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
         {
             CustomerId = customerId,
@@ -239,5 +242,173 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
         Assert.Equal(0m, invoice.IncludedTaxAdjustment);
         Assert.Equal(10m, invoice.SalesAmount);
         Assert.Equal(2, invoice.JournalEntry!.Lines.Count);
+    }
+
+    private Task<CustomerLedgerSheet> LedgerAsync(string code)
+        => WithAsync(async sp => Assert.Single((await sp.GetRequiredService<CustomerLedgerService>().BuildAsync(
+            new CustomerLedgerQuery(new DateOnly(Day.Year, Day.Month, 1), new DateOnly(Day.Year, Day.Month, 28), true, CustomerCodeFrom: code, CustomerCodeTo: code))).Sheets));
+
+    [Fact]
+    public async Task 得意先元帳の締めの調整行は_仕訳と同じに売上と消費税へ振り分ける()
+    {
+        var both = await CustomerAsync("T-TI07");
+        var mixed = await CustomerAsync("T-TI08");
+        var productId = await ProductAsync("T-TI07-S");
+        await SaleAsync(both, Day, productId, (116, true));
+        await SaleAsync(both, Day.AddDays(1), productId, (116, true));
+        await SaleAsync(mixed, Day, productId, (105, false), (116, true));
+        await SaleAsync(mixed, Day.AddDays(1), productId, (105, false), (116, true));
+        await CloseAsync(Day.AddDays(15), both);
+        await CloseAsync(Day.AddDays(15), mixed);
+
+        // 内税だけ：売上 −1円、消費税 +1円（請求額は変わらない）。
+        var bothRows = (await LedgerAsync("T-TI07")).Rows.Where(r => r.Kind == CustomerLedgerRowKind.TaxAdjustment).ToList();
+        Assert.Equal([(-1m, false), (1m, true)], bothRows.Select(r => (r.Sales!.Value, r.IsTax)));
+
+        // 混在：消費税の差は0円で、売上だけ −1円（請求額が1円減る）。
+        var mixedRows = (await LedgerAsync("T-TI08")).Rows.Where(r => r.Kind == CustomerLedgerRowKind.TaxAdjustment).ToList();
+        Assert.Equal([(-1m, false)], mixedRows.Select(r => (r.Sales!.Value, r.IsTax)));
+    }
+
+    [Fact]
+    public async Task 内税の返品を含む締めは_負の差を負の金額で仕訳し_集計も合う()
+    {
+        var customerId = await CustomerAsync("T-TI09");
+        var productId = await ProductAsync("T-TI09-S");
+        await SaleAsync(customerId, Day, productId, (116, true));
+        await SaleAsync(customerId, Day.AddDays(1), productId, LineBehavior.Return, (106, true));
+
+        var invoice = await InvoiceAsync(await CloseAsync(Day.AddDays(15), customerId));
+
+        // 伝票の消費税は 10円と −9円で合計1円。請求書は税込 10円から 0円。差は −1円（内税分）で、請求額（税込10円）は変わらない。
+        Assert.Equal(-1m, invoice.TaxAdjustment);
+        Assert.Equal(-1m, invoice.IncludedTaxAdjustment);
+        Assert.Equal(10m, invoice.SalesAmount);
+        Assert.Equal(0m, invoice.TaxAmount);
+        Assert.Equal(10m, invoice.BilledAmount);
+        var journal = invoice.JournalEntry!;
+        Assert.Equal(journal.Lines.Sum(l => l.Debit), journal.Lines.Sum(l => l.Credit));
+        var amounts = await AmountsAsync("T-TI09");
+        Assert.Equal(10m, amounts.Sales);
+        Assert.Equal(0m, amounts.Tax);
+    }
+
+    [Fact]
+    public async Task 輸出免税の取引に決め直した受注は_内税の指定を引き継がず_明示した内税は断る()
+    {
+        var customerId = await CustomerAsync("T-TI10");
+        var productId = await ProductAsync("T-TI10-S");
+        var category = await CategoryAsync(SlipKind.SalesOrder);
+        var orderId = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = Day,
+            Lines = [new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 1_100, IsTaxInclusive = true }],
+        }));
+
+        Task Update(bool? inclusive) => WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<SalesOrderService>();
+            var (_, input) = await service.GetForEditAsync(orderId);
+            input.IsExportTrade = true;
+            input.Lines[0].IsTaxInclusive = inclusive;
+            await service.UpdateAsync(orderId, input);
+            return 0;
+        });
+
+        await Assert.ThrowsAsync<DomainException>(() => Update(true));
+        await Update(null);
+
+        var line = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == orderId))).Lines.Single();
+        Assert.Equal(TaxCategory.ExportExempt, line.TaxCategory);
+        Assert.False(line.IsTaxInclusive);
+        Assert.Equal(1_100m, line.NetAmount);
+    }
+
+    [Fact]
+    public async Task 合計のプレビューは_保存と同じに変更前の行の基準を引き継ぐ()
+    {
+        var customerId = await CustomerAsync("T-TI11");
+        var productId = await ProductAsync("T-TI11-S");
+        var category = await CategoryAsync(SlipKind.SalesOrder);
+        var orderId = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = Day,
+            Lines =
+            [
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 1_100, IsTaxInclusive = true },
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 1_000, IsTaxInclusive = false },
+            ],
+        }));
+
+        // 基準を送らない（画面）。2行とも、変更前の同じ順の行の基準を使う。
+        var totals = await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<SalesOrderService>();
+            var (_, input) = await service.GetForEditAsync(orderId);
+            foreach (var line in input.Lines)
+            {
+                line.IsTaxInclusive = null;
+            }
+
+            return await service.PreviewTotalsAsync(input);
+        });
+        Assert.Equal(2_000m, totals.AmountExcludingTax);
+        Assert.Equal(200m, totals.TaxAmount);
+
+        // 1行目を入力途中（数量なし）にしても、2行目は2番目の行（外税）に対応する。
+        var second = await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<SalesOrderService>();
+            var (_, input) = await service.GetForEditAsync(orderId);
+            input.Lines[0].Quantity = null;
+            foreach (var line in input.Lines)
+            {
+                line.IsTaxInclusive = null;
+            }
+
+            return await service.PreviewTotalsAsync(input);
+        });
+        Assert.Equal(1_000m, second.AmountExcludingTax);
+        Assert.Equal(100m, second.TaxAmount);
+    }
+
+    [Fact]
+    public async Task 商品でない行も_基準を送らなければ変更前の同じ行の基準を引き継ぐ()
+    {
+        var customerId = await CustomerAsync("T-TI12");
+        var productId = await ProductAsync("T-TI12-S");
+        var normal = await CategoryAsync(SlipKind.SalesOrder);
+        var fee = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.SalesOrder && c.Behavior == LineBehavior.Fee).Select(c => c.Id).FirstAsync());
+        var orderId = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = Day,
+            Lines =
+            [
+                new() { LineCategoryId = normal, ProductId = productId, Quantity = 1, UnitPrice = 1_000 },
+                new() { LineCategoryId = fee, ProductName = "送料", Unit = "式", Quantity = 1, UnitPrice = 1_100, TaxCategory = TaxCategory.Standard, IsTaxInclusive = true },
+            ],
+        }));
+
+        await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<SalesOrderService>();
+            var (_, input) = await service.GetForEditAsync(orderId);
+            foreach (var line in input.Lines)
+            {
+                line.IsTaxInclusive = null;
+            }
+
+            input.Lines[1].Quantity = 2;
+            await service.UpdateAsync(orderId, input);
+            return 0;
+        });
+
+        var lines = (await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == orderId))).Lines.OrderBy(l => l.LineNo).ToList();
+        Assert.False(lines[0].IsTaxInclusive);
+        Assert.True(lines[1].IsTaxInclusive);
+        Assert.Equal(2_200m, lines[1].Amount);
     }
 }

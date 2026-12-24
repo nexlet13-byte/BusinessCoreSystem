@@ -116,7 +116,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                     behavior.IsAdjustment() && DocumentNumbers.Upgrade(MasterLookupService.NormalizeCode(line.RelatedSlipNumber)) is { Length: > 0 } related
                         ? related
                         : null,
-                    IsTaxInclusive: line.IsTaxInclusive == true);
+                    IsTaxInclusive: InclusiveOf(line, FreeRowBefore(existing, index + 1, behavior), line.TaxCategory));
             }
 
             if (line.ProductId is not { } productId)
@@ -154,6 +154,16 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 IsTaxInclusive: InclusiveOf(line, before, taxCategory));
         }).ToList();
     }
+
+    /// <summary>
+    /// 商品でない行（値引き・送料・諸口・調整）の、変更前の同じ行（同じ行番号で、商品なし、同じ区分の扱い）。基準を引き継ぐために使う。
+    /// </summary>
+    /// <param name="existing">変更前の明細。</param>
+    /// <param name="lineNo">入力の行番号。</param>
+    /// <param name="behavior">入力した区分の扱い。</param>
+    /// <returns>変更前の同じ行（なければ null）。</returns>
+    private static SalesOrderLine? FreeRowBefore(IReadOnlyList<SalesOrderLine> existing, int lineNo, LineBehavior behavior)
+        => existing.FirstOrDefault(l => l.LineNo == lineNo && l.ProductId is null && l.Behavior == behavior);
 
     /// <summary>
     /// 商品の行の単価の基準（税込か）。指定があればそのとおり（課税でない区分への指定は、受注・伝票の作成でエラーになる）。
@@ -241,8 +251,21 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         ArgumentNullException.ThrowIfNull(existing);
 
         var categories = await CategoriesForAsync(kind, existing, ct);
+        // 同じ商品の行は、先頭から順に、既存の明細と対応させる。番号は、入力が済んでいない行も含めて数える（BuildAsync と同じ）。
+        var counted = new Dictionary<int, int>();
         var complete = input
-            .Select(l => (Line: l, CategoryOf(l, categories, kind).Behavior))
+            .Select((l, index) =>
+            {
+                var behavior = CategoryOf(l, categories, kind).Behavior;
+                var nth = 0;
+                if (behavior.UsesProduct() && l.ProductId is { } id)
+                {
+                    nth = counted.GetValueOrDefault(id);
+                    counted[id] = nth + 1;
+                }
+
+                return (Line: l, Behavior: behavior, Index: index, Nth: nth);
+            })
             .Where(x => x.Line is { Quantity: > 0 and <= 999999, UnitPrice: >= 0 and <= 999999999 }
                 && (x.Behavior.IsAdjustment()
                     ? x.Line.Amount is >= -999999999 and <= 999999999
@@ -250,7 +273,6 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 && (x.Line.ProductId is not null || !x.Behavior.UsesProduct()))
             .ToList();
         var productIds = complete.Select(x => x.Line.ProductId).OfType<int>().ToList();
-        var seen = new Dictionary<int, int>();
         var taxes = await db.Products.AsNoTracking()
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
@@ -268,15 +290,15 @@ public sealed class LineSpecBuilder(IAppDbContext db)
             .Select(x =>
             {
                 var category = x.Behavior.UsesProduct() ? trade.Decide(taxes[x.Line.ProductId!.Value]) : x.Line.TaxCategory;
-                // 同じ商品の行は、先頭から順に、既存の明細と対応させる（BuildAsync と同じ）。
-                SalesOrderLine? before = null;
+                SalesOrderLine? before;
                 if (x.Behavior.UsesProduct())
                 {
-                    var productId = x.Line.ProductId!.Value;
-                    var nth = seen.GetValueOrDefault(productId);
-                    seen[productId] = nth + 1;
-                    var sameProduct = existing.Where(l => l.ProductId == productId).OrderBy(l => l.LineNo).ToList();
-                    before = sameProduct.Count > nth ? sameProduct[nth] : sameProduct.FirstOrDefault();
+                    var sameProduct = existing.Where(l => l.ProductId == x.Line.ProductId).OrderBy(l => l.LineNo).ToList();
+                    before = sameProduct.Count > x.Nth ? sameProduct[x.Nth] : sameProduct.FirstOrDefault();
+                }
+                else
+                {
+                    before = FreeRowBefore(existing, x.Index + 1, x.Behavior);
                 }
 
                 return new TaxableLine(
@@ -284,7 +306,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                         ? 0
                         : SalesOrderLine.AmountOf(x.Line.Quantity!.Value, x.Line.UnitPrice!.Value, rounding, x.Behavior, x.Line.Amount),
                     TaxRateTable.Get(category, date),
-                    x.Behavior != LineBehavior.TaxAdjust && (x.Behavior.UsesProduct() ? InclusiveOf(x.Line, before, category) : x.Line.IsTaxInclusive == true));
+                    x.Behavior != LineBehavior.TaxAdjust && InclusiveOf(x.Line, before, category));
             })
             .ToList();
     }

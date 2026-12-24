@@ -314,4 +314,61 @@ public class TaxInclusiveTests
         Assert.Equal(0m, summary.TaxAdjustment);
         Assert.Equal(0m, summary.IncludedTaxAdjustment);
     }
+
+    [Fact]
+    public void 訂正すると_手入力した消費税は引き継がず自動計算に戻す()
+    {
+        var slipUnit = new TradeSettings(TaxCalculationUnit.Slip, RoundingMode.Floor, RoundingMode.Floor);
+        var slip = SalesSlip.Direct(
+            "SL", Customer, Customer, Day, slipUnit,
+            [
+                new SalesOrderLineSpec(1, "標準", "個", 1, 1_000, TaxCategory.Standard),
+                new SalesOrderLineSpec(2, "軽減", "個", 1, 1_000, TaxCategory.Reduced),
+            ],
+            enteredTax: new Dictionary<TaxCategory, decimal> { [TaxCategory.Standard] = 101m });
+        slip.Post(Day, s => Journal(s.AmountIncludingTax));
+        Assert.Equal(101m, slip.Taxes.Single(t => t.TaxCategory == TaxCategory.Standard).TaxAmount);
+
+        // 軽減の行だけを直す。標準の行は変えないが、手入力は引き継がない。
+        var (_, corrected) = slip.Correct(
+            "RD", "SL2", [new SlipLineCorrection(1, 1, 1_000), new SlipLineCorrection(2, 2, 1_000)], null,
+            j => j.Reverse("JE2", Day, "赤"), s => Journal(s.AmountIncludingTax));
+
+        var standard = corrected.Taxes.Single(t => t.TaxCategory == TaxCategory.Standard);
+        Assert.Equal(100m, standard.TaxAmount);
+        Assert.False(standard.IsAdjusted);
+    }
+
+    [Fact]
+    public void 範囲外の手入力は_エラーにして自動計算の値を使う()
+    {
+        var settings = new TradeSettings(TaxCalculationUnit.Slip, RoundingMode.Floor, RoundingMode.Floor);
+
+        var line = Assert.Single(SalesTax.Calculate(
+            [new(1_000m, Standard), new(1_100m, Standard, true)], settings,
+            new Dictionary<TaxCategory, decimal> { [TaxCategory.Standard] = 210m }));
+
+        Assert.NotNull(line.Error);
+        Assert.Equal(200m, line.TaxAmount);
+        Assert.Equal(100m, line.IncludedTax);
+    }
+
+    [Fact]
+    public void 伝票単位の請求は_伝票の内税の金額と消費税をそのまま合計する()
+    {
+        var slips = new List<SalesSlip>
+        {
+            Posted(Order(TaxCalculationUnit.Slip, RoundingMode.Floor, (116m, true))),
+            Posted(Order(TaxCalculationUnit.Slip, RoundingMode.Floor, (116m, true))),
+        };
+
+        var summary = ClosingSummary.Calculate(0, slips, [], RoundingMode.Floor);
+
+        var tax = Assert.Single(summary.Taxes);
+        Assert.Equal(232m, tax.InclusiveAmount);
+        Assert.Equal(20m, tax.IncludedTaxAmount);
+        Assert.Equal(212m, summary.SalesAmount);
+        Assert.Equal(0m, summary.TaxAdjustment);
+        Assert.Equal(0m, summary.IncludedTaxAdjustment);
+    }
 }
