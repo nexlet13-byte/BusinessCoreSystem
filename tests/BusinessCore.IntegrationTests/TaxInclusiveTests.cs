@@ -435,13 +435,13 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
         Assert.Equal(306m, list.Total.Amount);
         var inclusive = Assert.Single(list.Entries, e => e.Line is { IsTaxInclusive: true });
         Assert.Equal(106m, inclusive.Line!.Amount);
-        Assert.Equal(116m, inclusive.Line.GrossAmount);
-        Assert.Contains("単価は税込（116円）", inclusive.Line.Note, StringComparison.Ordinal);
+        Assert.Equal(116m, inclusive.Line.BasisAmount);
+        Assert.Contains("単価は税込（行の金額 116円）", inclusive.Line.Note, StringComparison.Ordinal);
         Assert.DoesNotContain(list.Entries, e => e.Line is { IsTaxInclusive: false } l && l.Note.Contains("税込", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task 売上明細一覧のCSVと連携用のCSVは_金額を税抜で出し_単価の基準と税込金額の列を持つ()
+    public async Task 売上明細一覧のCSVと連携用のCSVは_金額を税抜で出し_単価の基準と基準の金額の列を持つ()
     {
         var date = new DateOnly(2034, 5, 11);
         await MixedSaleAsync("T-TI52", "T-TI52-S", date);
@@ -503,5 +503,57 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
         var csv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>()
             .CreateCsvAsync(new OrderBacklogQuery(null, null, CustomerCodeFrom: "T-TI54", CustomerCodeTo: "T-TI54"))));
         Assert.Contains("受注残金額（税抜。内税の行は税込）", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 受注一覧の税抜は_内税の行を税抜額で足す()
+    {
+        var customerId = await CustomerAsync("T-TI55");
+        var productId = await ProductAsync("T-TI55-S");
+        var category = await CategoryAsync(SlipKind.SalesOrder);
+        await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = Day,
+            Lines =
+            [
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 116, IsTaxInclusive = true },
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 200 },
+            ],
+        }));
+
+        var page = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().SearchAsync(new SalesOrderSearch(CustomerCode: "T-TI55")));
+
+        Assert.Equal(306m, Assert.Single(page.Items).AmountExcludingTax);
+    }
+
+    [Fact]
+    public async Task 内税の行の数量が2以上でも赤伝でも_備考は行の金額を出し_税抜額は符号が反転する()
+    {
+        var date = new DateOnly(2034, 5, 12);
+        var customerId = await CustomerAsync("T-TI56");
+        var productId = await ProductAsync("T-TI56-S");
+        var category = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        var slipId = await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = date,
+            Lines = [new() { LineCategoryId = category, ProductId = productId, Quantity = 3, UnitPrice = 116, IsTaxInclusive = true }],
+        }));
+        var rowVersion = await DbAsync(db => db.SalesSlips.Where(s => s.Id == slipId).Select(s => s.RowVersion).SingleAsync());
+        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().ReverseAsync(slipId, date, Convert.ToBase64String(rowVersion)));
+
+        var query = new SalesDetailListQuery(date, date, CustomerCodeFrom: "T-TI56", CustomerCodeTo: "T-TI56");
+        var list = await WithAsync(sp => sp.GetRequiredService<SalesDetailListService>().BuildAsync(query));
+        var lines = list.Entries.Where(e => e.Line is not null).Select(e => e.Line!).OrderBy(l => l.Amount).ToList();
+
+        // 348円（3×116）の税込。税抜は 348円に含まれる消費税（31円、切り捨て）を引いた 317円。
+        Assert.Equal([-317m, 317m], lines.Select(l => l.Amount));
+        Assert.Equal([-348m, 348m], lines.Select(l => l.BasisAmount));
+        Assert.All(lines, l => Assert.Contains("行の金額", l.Note, StringComparison.Ordinal));
+        Assert.Equal(0m, list.Total.Amount);
+
+        var pdf = await WithAsync(sp => sp.GetRequiredService<SalesDetailListService>().CreatePdfAsync(query));
+        Assert.True(pdf.Length > 0);
     }
 }

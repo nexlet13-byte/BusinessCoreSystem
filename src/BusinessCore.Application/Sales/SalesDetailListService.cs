@@ -74,14 +74,14 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
         string[] header =
         [
             "売上日", "伝票番号", "行", "得意先コード", "得意先名", "商品コード", "商品名", "区分",
-            "数量", "単位", "単価", "金額（税抜）", "税区分", "備考", "単価の基準", "税込金額",
+            "数量", "単位", "単価", "金額（税抜）", "税区分", "備考", "単価の基準", "基準の金額",
         ];
         var lines = model.Entries.Where(e => e.Line is not null).Select(e => e.Line!).Select(l => (string[])
         [
             Csv.Date(l.Date), Csv.Text(l.SlipNumber), l.LineNo.ToString(CultureInfo.InvariantCulture),
             Csv.Text(l.CustomerCode), Csv.Text(l.CustomerName), Csv.Text(l.ProductCode), Csv.Text(l.ProductName), Csv.Text(l.Category),
             Csv.Number(l.Quantity), Csv.Text(l.Unit), Csv.Number(l.UnitPrice), Csv.Amount(l.Amount), Csv.Text(l.TaxCategory), Csv.Text(l.Note),
-            l.IsTaxInclusive ? "税込" : "税抜", Csv.Amount(l.GrossAmount),
+            l.IsTaxInclusive ? "税込" : "税抜", Csv.Amount(l.BasisAmount),
         ]);
         return Csv.Write(new[] { header }.Concat(lines));
     }
@@ -246,13 +246,13 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     /// <param name="relatedSlipNumber">調整の元伝票番号。</param>
     /// <param name="taxDelta">消費税だけの調整額（金額に入らない分）。</param>
     /// <param name="isTaxInclusive">単価が税込の行か。</param>
-    /// <param name="grossAmount">税込金額。</param>
+    /// <param name="basisAmount">基準の金額。</param>
     /// <returns>備考。</returns>
-    private static string Note(bool isReversal, string? relatedSlipNumber, decimal taxDelta, bool isTaxInclusive, decimal grossAmount)
+    private static string Note(bool isReversal, string? relatedSlipNumber, decimal taxDelta, bool isTaxInclusive, decimal basisAmount)
         => string.Join(" ", new[]
         {
             isReversal ? "赤伝" : null,
-            isTaxInclusive ? $"単価は税込（{grossAmount.ToString("#,##0", CultureInfo.InvariantCulture)}円）" : null,
+            isTaxInclusive ? $"単価は税込（行の金額 {basisAmount.ToString("#,##0", CultureInfo.InvariantCulture)}円）" : null,
             string.IsNullOrEmpty(relatedSlipNumber) ? null : $"元伝票 {relatedSlipNumber}",
             taxDelta == 0 ? null : $"消費税のみ {taxDelta.ToString("+#,##0;-#,##0", CultureInfo.InvariantCulture)} 円",
         }.OfType<string>());

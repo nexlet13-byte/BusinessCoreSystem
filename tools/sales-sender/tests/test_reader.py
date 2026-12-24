@@ -109,16 +109,16 @@ def test_必須の列が空だと誤りにする() -> None:
     assert "得意先コード" in error.value.errors[0]
 
 
-def test_単価が税込の行は_基準と税込金額を読む() -> None:
+def test_単価が税込の行は_基準と基準の金額を読む() -> None:
     inclusive = GOOD_ROW.replace(",100,100,Standard", ",116,106,Standard").replace(",税抜,100", ",税込,116")
 
     line = parse(csv_of(GOOD_ROW, inclusive.replace("SL1", "SL2")))
 
     assert [x.is_tax_inclusive for x in line] == [False, True]
     assert line[1].amount == Decimal(106)
-    assert line[1].gross_amount == Decimal(116)
+    assert line[1].basis_amount == Decimal(116)
     assert line[1].to_payload()["is_tax_inclusive"] is True
-    assert line[1].to_payload()["gross_amount"] == "116"
+    assert line[1].to_payload()["basis_amount"] == "116"
 
 
 def test_単価の基準は税込か税抜だけ() -> None:

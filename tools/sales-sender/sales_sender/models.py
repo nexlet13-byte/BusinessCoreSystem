@@ -30,8 +30,8 @@ class SalesLine:
     is_reversal: bool
     #: 単価が税込（内税）の行か。税込の行は、単価・数量と金額（税抜）が合わない。
     is_tax_inclusive: bool = False
-    #: 税込金額（数量×単価。税抜の行は金額と同じ）。
-    gross_amount: Decimal | None = None
+    #: 基準の金額（数量×単価。税込の行は税込、税抜の行は税抜）。
+    basis_amount: Decimal | None = None
 
     @property
     def key(self) -> tuple[str, int]:
@@ -60,5 +60,5 @@ class SalesLine:
             "tax_adjustment": str(self.tax_adjustment),
             "is_reversal": self.is_reversal,
             "is_tax_inclusive": self.is_tax_inclusive,
-            "gross_amount": None if self.gross_amount is None else str(self.gross_amount),
+            "basis_amount": None if self.basis_amount is None else str(self.basis_amount),
         }

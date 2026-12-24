@@ -180,7 +180,7 @@ def test_全部の列が空の行は飛ばす(tmp_path: Path) -> None:
     assert len(load_files([path])) == 1
 
 
-def test_単価が税込の行は_基準と税込金額も読む(tmp_path: Path) -> None:
+def test_単価が税込の行は_基準と基準の金額も読む(tmp_path: Path) -> None:
     inclusive = GOOD.replace(",100,100,Standard", ",116,106,Standard").replace(",税抜,100", ",税込,116")
     path = write_text(tmp_path / "a.csv", inclusive)
 
@@ -188,7 +188,7 @@ def test_単価が税込の行は_基準と税込金額も読む(tmp_path: Path)
 
     assert sales["is_tax_inclusive"].tolist() == [True]
     assert sales["amount"].tolist() == [106]
-    assert sales["gross_amount"].tolist() == [116]
+    assert sales["basis_amount"].tolist() == [116]
 
 
 def test_単価の基準が税込でも税抜でもないと誤りにする(tmp_path: Path) -> None:

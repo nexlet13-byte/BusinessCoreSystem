@@ -43,7 +43,7 @@ class SalesLineIn(BaseModel):
     tax_adjustment: Decimal
     is_reversal: bool
     is_tax_inclusive: bool = False
-    gross_amount: Decimal | None = None
+    basis_amount: Decimal | None = None
 
 
 class SalesBatch(BaseModel):

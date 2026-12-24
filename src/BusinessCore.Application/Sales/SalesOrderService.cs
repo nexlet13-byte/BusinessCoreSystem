@@ -70,7 +70,7 @@ public sealed class SalesOrderService(
             .OrderByDescending(x => x.Order.OrderNumber)
             .Select(x => new SalesOrderListItem(
                 x.Order.Id, x.Order.OrderNumber, x.Order.OrderDate, x.Order.RequestedDeliveryDate,
-                x.Customer.Name, x.Order.Lines.Sum(l => l.Amount), x.Order.Status, x.Order.DeliveryName))
+                x.Customer.Name, x.Order.Lines.Sum(l => l.NetAmount), x.Order.Status, x.Order.DeliveryName))
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
 

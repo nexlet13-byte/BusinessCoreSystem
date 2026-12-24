@@ -17,7 +17,7 @@ public sealed class SalesDetailCsvService(IAppDbContext db)
     public static readonly IReadOnlyList<string> Header =
     [
         "伝票番号", "行番号", "売上日", "得意先コード", "得意先名", "商品コード", "商品名",
-        "数量", "単位", "単価", "金額（税抜）", "税区分", "税率", "消費税調整額", "赤伝", "単価の基準", "税込金額",
+        "数量", "単位", "単価", "金額（税抜）", "税区分", "税率", "消費税調整額", "赤伝", "単価の基準", "基準の金額",
     ];
 
     /// <summary>

@@ -18,7 +18,7 @@ def payload(slip: str = "SL1", line_no: int = 1) -> dict[str, object]:
         "slip_number": slip, "line_no": line_no, "sales_date": "2027-05-10", "customer_code": "C1",
         "customer_name": "会社", "product_code": "P1", "product_name": "商品", "quantity": "1.5", "unit": "個",
         "unit_price": "100", "amount": "150", "tax_category": "Standard", "tax_rate": "0.1",
-        "tax_adjustment": "0", "is_reversal": False, "is_tax_inclusive": False, "gross_amount": "150",
+        "tax_adjustment": "0", "is_reversal": False, "is_tax_inclusive": False, "basis_amount": "150",
     }  # fmt: skip
 
 
@@ -95,3 +95,12 @@ def test_空の送信は断る(client: TestClient) -> None:
 
 def test_死活確認はAPIキーなしで通る(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_基準の項目のない古い送信も受け取る(client: TestClient) -> None:
+    line = payload()
+    del line["is_tax_inclusive"], line["basis_amount"]
+
+    response = client.post("/sales", json={"lines": [line]}, headers=HEADERS)
+
+    assert response.json() == {"accepted": 1, "duplicates": 0}
