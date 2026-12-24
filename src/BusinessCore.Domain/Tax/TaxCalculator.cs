@@ -42,7 +42,7 @@ public static class TaxCalculator
         return parts
             .GroupBy(p => p.TaxRate)
             .Select(g => new TaxSummary(g.Key, g.Sum(p => p.AmountExcludingTax), g.Sum(p => p.TaxAmount)))
-            .OrderByDescending(s => s.TaxRate.Rate)
+            .OrderByDescending(s => s.TaxRate.Rate).ThenBy(s => s.TaxRate.Category)
             .ToList();
     }
 
@@ -66,7 +66,7 @@ public static class TaxCalculator
                 var tax = Rounding.ToYen(subtotal * g.Key.Rate, rounding);
                 return new TaxSummary(g.Key, subtotal, tax);
             })
-            .OrderByDescending(s => s.TaxRate.Rate)
+            .OrderByDescending(s => s.TaxRate.Rate).ThenBy(s => s.TaxRate.Category)
             .ToList();
     }
 }

@@ -295,7 +295,7 @@ public partial class SalesSlip
             }
 
             var taxOnly = line.Behavior == LineBehavior.TaxAdjust;
-            if (taxOnly && line.TaxCategory == TaxCategory.Exempt)
+            if (taxOnly && !line.TaxCategory.IsTaxable())
             {
                 throw new DomainException($"{no}行目：消費税調整は、課税の税区分を選んでください。");
             }

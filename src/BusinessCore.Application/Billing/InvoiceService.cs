@@ -238,8 +238,8 @@ public sealed class InvoiceService(
                     .Select(l => ReportLines.From(l, string.Empty))
                     .ToList())).ToList(),
             MigrationReceiptRows(invoice).Concat(receipts.SelectMany(r => r.Lines.OrderBy(l => l.LineNo).Select(l => ReceiptRow(r, l)))).ToList(),
-            invoice.Taxes.OrderByDescending(t => t.TaxRate)
-                .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount))
+            invoice.Taxes.OrderByDescending(t => t.TaxRate).ThenBy(t => t.TaxCategory)
+                .Select(t => DeliveryNoteTax.From(t.TaxCategory, t.TaxRate, t.AmountExcludingTax, t.TaxAmount))
                 .ToList(),
             invoice.TaxBasis,
             new DeliveryNoteSeals(

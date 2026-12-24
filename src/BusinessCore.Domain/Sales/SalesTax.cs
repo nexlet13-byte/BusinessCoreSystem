@@ -48,7 +48,7 @@ public static class SalesTax
         return TaxCalculator.Calculate([slip], settings.TaxUnit, settings.TaxRounding)
             .Select(summary =>
             {
-                var adjustable = settings.TaxUnit == TaxCalculationUnit.Slip && summary.TaxRate.Category != TaxCategory.Exempt;
+                var adjustable = settings.TaxUnit == TaxCalculationUnit.Slip && summary.TaxRate.Category.IsTaxable();
                 decimal? value = adjustable && entered is not null && entered.TryGetValue(summary.TaxRate.Category, out var v) ? v : null;
                 var (error, warning) = value is { } tax ? Check(summary, tax, lineCounts[summary.TaxRate]) : (null, null);
                 return new SalesTaxLine(

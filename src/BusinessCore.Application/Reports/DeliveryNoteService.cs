@@ -71,8 +71,8 @@ public sealed class DeliveryNoteService(IAppDbContext db, IDeliveryNoteRenderer 
             slip.Lines.OrderBy(l => l.LineNo)
                 .Select(l => ReportLines.From(l, print.ProductCodes.GetValueOrDefault(l.ProductId ?? 0, string.Empty)))
                 .ToList(),
-            slip.Taxes.OrderByDescending(t => t.TaxRate)
-                .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount))
+            slip.Taxes.OrderByDescending(t => t.TaxRate).ThenBy(t => t.TaxCategory)
+                .Select(t => DeliveryNoteTax.From(t.TaxCategory, t.TaxRate, t.AmountExcludingTax, t.TaxAmount))
                 .ToList(),
             slip.AmountExcludingTax, slip.TaxAmount, qualified,
             new DeliveryNoteSeals(

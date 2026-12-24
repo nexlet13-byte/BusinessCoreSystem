@@ -341,7 +341,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Code | nvarchar(20) |  |  | 商品コード |
 | Name | nvarchar(100) |  |  | 商品名 |
 | UnitPrice | decimal(18,3) |  |  | 標準販売単価（税抜） |
-| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
 | IsActive | bit |  |  | 有効（false は新規に選べない） |
 | UnitId | int |  | FK → Units | 単位 |
 
@@ -480,7 +480,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
 | SalesOrderId | int |  | FK → SalesOrders | 受注 |
-| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減。消費税額を計算する区分だけ手入力できる） |
 | TaxAmount | decimal(18,0) |  |  | 手入力した消費税額（円） |
 
 一意制約：(SalesOrderId, TaxCategory)
@@ -535,7 +535,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Unit | nvarchar(10) |  |  | 単位名 |
 | Quantity | decimal(18,5) |  |  | 数量（赤伝はマイナス） |
 | UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
-| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、9=非課税） |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
 | Amount | decimal(18,0) |  |  | 税抜金額（円） |
 | Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整） |
 | CategoryName | nvarchar(20) |  |  | 区分名 |

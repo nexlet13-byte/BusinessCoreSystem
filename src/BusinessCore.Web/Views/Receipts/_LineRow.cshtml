@@ -27,7 +27,7 @@
         <span asp-validation-for="Amount" class="text-danger small"></span>
     </td>
     <td>
-        <select asp-for="TaxCategory" asp-items="Html.GetEnumSelectList<TaxCategory>()" class="form-select form-select-sm js-tax-select @(taxed ? "" : "invisible")" aria-label="税区分" data-enter-skip></select>
+        <select asp-for="TaxCategory" asp-items="SelectLists.SalesTaxCategories()" class="form-select form-select-sm js-tax-select @(taxed ? "" : "invisible")" aria-label="税区分" data-enter-skip></select>
     </td>
     <td>
         @* 振込のときだけ表示する。隠れている間は Enter で飛ばす。 *@

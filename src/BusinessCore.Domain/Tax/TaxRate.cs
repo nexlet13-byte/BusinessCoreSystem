@@ -11,9 +11,14 @@ public sealed record TaxRate(TaxCategory Category, decimal Rate)
     public string Label => Category switch
     {
         TaxCategory.Reduced => $"{Rate * 100:0}%（軽減）",
+        TaxCategory.ExportExempt => "免税",
+        TaxCategory.OutOfScope => "対象外",
         TaxCategory.Exempt => "非課税",
         _ => $"{Rate * 100:0}%",
     };
+
+    /// <summary>税率ごとの内訳の見出し（課税の区分は「10% 対象」、消費税額を計算しない区分は「免税 金額」）。</summary>
+    public string AmountLabel => Category.IsTaxable() ? $"{Label} 対象" : $"{Label} 金額";
 }
 
 /// <summary>
@@ -35,9 +40,12 @@ public static class TaxRateTable
     /// <returns>税区分と税率の組み合わせ。</returns>
     public static TaxRate Get(TaxCategory category, DateOnly date)
     {
-        if (category == TaxCategory.Exempt)
+        if (!category.IsTaxable())
         {
-            return new TaxRate(TaxCategory.Exempt, 0m);
+            // 輸出免税・不課税・非課税は、日付に関係なく、消費税額を計算しない。
+            return Enum.IsDefined(category)
+                ? new TaxRate(category, 0m)
+                : throw new ArgumentOutOfRangeException(nameof(category), category, null);
         }
 
         var entry = History.LastOrDefault(h => h.From <= date);

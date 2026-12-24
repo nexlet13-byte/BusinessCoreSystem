@@ -263,9 +263,9 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                 table.Cell().Element(Cell).AlignRight().Text("消費税").Bold();
                 foreach (var tax in model.Taxes)
                 {
-                    table.Cell().Element(Cell).Text($"{tax.Label} 対象");
+                    table.Cell().Element(Cell).Text(tax.AmountLabel);
                     table.Cell().Element(Cell).AlignRight().Text(tax.AmountExcludingTax.ToString("N0"));
-                    table.Cell().Element(Cell).AlignRight().Text(tax.TaxAmount.ToString("N0"));
+                    table.Cell().Element(Cell).AlignRight().Text(tax.IsTaxable ? tax.TaxAmount.ToString("N0") : string.Empty);
                 }
 
                 table.Cell().Element(Cell).Text("合計").Bold();
