@@ -187,7 +187,7 @@
                     <tr>
                         <th class="fw-normal">@(new BusinessCore.Domain.Tax.TaxRate(tax.TaxCategory, tax.TaxRate).AmountLabel)</th>
                         <td class="text-end">@tax.AmountExcludingTax.ToString("N0") 円</td>
-                        <td class="text-end text-muted">消費税 @tax.TaxAmount.ToString("N0") 円@(tax.IsAdjusted ? "（調整）" : "")</td>
+                        <td class="text-end text-muted">@(tax.TaxCategory.IsTaxable() ? $"消費税 {tax.TaxAmount:N0} 円" : "")@(tax.IsAdjusted ? "（調整）" : "")</td>
                     </tr>
                 }
                 <tr class="table-light">

@@ -480,7 +480,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
 | SalesOrderId | int |  | FK → SalesOrders | 受注 |
-| TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
+| TaxCategory | int |  |  | 税区分（1=標準、2=軽減。消費税額を計算する区分だけ手入力できる） |
 | TaxAmount | decimal(18,0) |  |  | 手入力した消費税額（円） |
 
 一意制約：(SalesOrderId, TaxCategory)

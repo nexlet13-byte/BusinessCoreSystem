@@ -72,7 +72,7 @@ public sealed class DeliveryNoteService(IAppDbContext db, IDeliveryNoteRenderer 
                 .Select(l => ReportLines.From(l, print.ProductCodes.GetValueOrDefault(l.ProductId ?? 0, string.Empty)))
                 .ToList(),
             slip.Taxes.OrderByDescending(t => t.TaxRate).ThenBy(t => t.TaxCategory)
-                .Select(t => new DeliveryNoteTax(new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount, t.TaxCategory.IsTaxable()))
+                .Select(t => DeliveryNoteTax.From(t.TaxCategory, t.TaxRate, t.AmountExcludingTax, t.TaxAmount))
                 .ToList(),
             slip.AmountExcludingTax, slip.TaxAmount, qualified,
             new DeliveryNoteSeals(

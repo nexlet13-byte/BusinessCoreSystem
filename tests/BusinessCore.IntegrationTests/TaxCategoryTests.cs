@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
@@ -124,9 +125,45 @@ public class TaxCategoryTests(BusinessCoreWebFactory factory) : IntegrationTestB
         Assert.Contains("対象外 金額", html, StringComparison.Ordinal);
         Assert.Contains("非課税 金額", html, StringComparison.Ordinal);
         Assert.DoesNotContain("免税 対象", html, StringComparison.Ordinal);
+        // 税額0の区分の行は、消費税の欄を空欄にする（「消費税 0 円」は出さない）。
+        Assert.Contains("消費税 100 円", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("消費税 0 円", html, StringComparison.Ordinal);
 
         // 納品書の PDF も作れる。
         var pdf = await client.GetByteArrayAsync(new Uri($"/SalesSlips/DeliveryNote/{slipId}", UriKind.Relative));
+        Assert.StartsWith("%PDF", Encoding.ASCII.GetString(pdf, 0, 4), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 請求単位の締めでも課税でない区分は区分ごとの金額だけの行になる()
+    {
+        // 請求単位の得意先は、伝票の税額を確定せず、締めで税率ごとに1回だけ計算する。
+        var customer = new Customer { Code = "T-TC05", Name = "税区分の請求単位", ClosingDayValues = [10, 20], TaxCalculationUnit = TaxCalculationUnit.Invoice };
+        await DbAsync(async db =>
+        {
+            db.Add(customer);
+            return await db.SaveChangesAsync();
+        });
+        await SaleWithAllCategoriesAsync(customer.Id);
+
+        var invoiceId = await WithAsync(async sp => (await sp.GetRequiredService<ClosingService>().CloseAsync(new(2031, 4, 20), [customer.Id]))[0]);
+
+        var invoice = await DbAsync(db => db.Invoices.AsNoTracking().Include(i => i.Taxes).SingleAsync(i => i.Id == invoiceId));
+        var taxes = invoice.Taxes.OrderByDescending(t => t.TaxRate).ThenBy(t => t.TaxCategory).ToList();
+        Assert.Equal([TaxCategory.Standard, TaxCategory.ExportExempt, TaxCategory.OutOfScope, TaxCategory.Exempt], taxes.Select(t => t.TaxCategory));
+        Assert.Equal([1_000m, 2_000m, 300m, 40m], taxes.Select(t => t.AmountExcludingTax));
+        Assert.Equal([100m, 0m, 0m, 0m], taxes.Select(t => t.TaxAmount));
+
+        var model = await WithAsync(sp => sp.GetRequiredService<InvoiceService>().BuildAsync(invoiceId));
+        Assert.Equal(["10% 対象", "免税 金額", "対象外 金額", "非課税 金額"], model.Taxes.Select(t => t.AmountLabel));
+        Assert.Equal([true, false, false, false], model.Taxes.Select(t => t.IsTaxable));
+
+        var client = await ClientAsync("accounting@demo.local");
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/Invoices/Details/{invoiceId}", UriKind.Relative)));
+        Assert.Contains("免税", html, StringComparison.Ordinal);
+        Assert.Contains("対象外", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td class=\"text-end\">0</td>", html, StringComparison.Ordinal);
+        var pdf = await client.GetByteArrayAsync(new Uri($"/Invoices/Pdf/{invoiceId}", UriKind.Relative));
         Assert.StartsWith("%PDF", Encoding.ASCII.GetString(pdf, 0, 4), StringComparison.Ordinal);
     }
 
@@ -202,6 +239,48 @@ public class TaxCategoryTests(BusinessCoreWebFactory factory) : IntegrationTestB
 
         Assert.Contains("輸出免税は選べません", error.Message, StringComparison.Ordinal);
         Assert.False(await DbAsync(db => db.Products.AnyAsync(p => p.Code == "T-TCZ")));
+    }
+
+    [Fact]
+    public async Task 合計のプレビューも課税でない区分は消費税の欄を空にする()
+    {
+        var unitId = await DbAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
+        var productId = await WithAsync(sp => sp.GetRequiredService<ProductService>().CreateAsync(
+            new ProductInput { Code = "T-TCV", Name = "対象外の商品", UnitId = unitId, UnitPrice = 500, TaxCategory = TaxCategory.OutOfScope }));
+        var customerId = await CustomerAsync("T-TC06");
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+
+        var response = await client.PostFormAsync("/SalesOrders/PreviewTotals", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}",
+            ["OrderDate"] = "2031-04-10",
+            ["Lines[0].ProductId"] = $"{productId}",
+            ["Lines[0].Quantity"] = "1",
+            ["Lines[0].UnitPrice"] = "500",
+        });
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Contains("対象外 金額", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("消費税 0 円", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 商品の変更でも輸出免税を断り元の区分のまま残る()
+    {
+        var unitId = await DbAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
+        var id = await WithAsync(sp => sp.GetRequiredService<ProductService>().CreateAsync(
+            new ProductInput { Code = "T-TCW", Name = "変更の確認", UnitId = unitId, UnitPrice = 100, TaxCategory = TaxCategory.Standard }));
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<ProductService>().UpdateAsync(
+                id, new ProductInput { Code = "T-TCW", Name = "変更の確認", UnitId = unitId, UnitPrice = 100, TaxCategory = TaxCategory.ExportExempt });
+            return 0;
+        }));
+
+        Assert.Contains("輸出免税は選べません", error.Message, StringComparison.Ordinal);
+        Assert.Equal(TaxCategory.Standard, await DbAsync(db => db.Products.Where(p => p.Id == id).Select(p => p.TaxCategory).SingleAsync()));
     }
 
     [Fact]

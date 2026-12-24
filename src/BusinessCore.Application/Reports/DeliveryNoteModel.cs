@@ -1,3 +1,5 @@
+using BusinessCore.Domain.Tax;
+
 namespace BusinessCore.Application.Reports;
 
 /// <summary>帳票の発行者欄（会社）。</summary>
@@ -31,14 +33,20 @@ public sealed record DeliveryNoteLine(
 }
 
 /// <summary>帳票の税率ごとの金額。</summary>
-/// <param name="Label">税率の表示名。</param>
+/// <param name="AmountLabel">内訳の見出し（「10% 対象」「免税 金額」など。<see cref="TaxRate.AmountLabel"/>）。</param>
 /// <param name="AmountExcludingTax">税抜金額。</param>
 /// <param name="TaxAmount">消費税額。</param>
-/// <param name="IsTaxable">消費税額を計算する区分（標準・軽減）か。</param>
-public sealed record DeliveryNoteTax(string Label, decimal AmountExcludingTax, decimal TaxAmount, bool IsTaxable = true)
+/// <param name="IsTaxable">消費税額を計算する区分（標準・軽減）か。false なら、帳票の消費税の欄は空欄にする。</param>
+public sealed record DeliveryNoteTax(string AmountLabel, decimal AmountExcludingTax, decimal TaxAmount, bool IsTaxable)
 {
-    /// <summary>税率ごとの内訳の見出し（課税の区分は「10% 対象」、消費税額を計算しない区分は「免税 金額」）。</summary>
-    public string AmountLabel => IsTaxable ? $"{Label} 対象" : $"{Label} 金額";
+    /// <summary>税区分と税率から、帳票の内訳の1行を作る。</summary>
+    /// <param name="category">税区分。</param>
+    /// <param name="rate">税率（0.10 は10%）。</param>
+    /// <param name="amountExcludingTax">税抜金額。</param>
+    /// <param name="taxAmount">消費税額。</param>
+    /// <returns>帳票の内訳の1行。</returns>
+    public static DeliveryNoteTax From(TaxCategory category, decimal rate, decimal amountExcludingTax, decimal taxAmount)
+        => new(new TaxRate(category, rate).AmountLabel, amountExcludingTax, taxAmount, category.IsTaxable());
 }
 
 /// <summary>印影欄。<paramref name="StaffBox"/> が true なら担当者印の枠を出す（画像がなければ空欄）。</summary>

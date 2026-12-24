@@ -136,7 +136,7 @@
                     <tr>
                         <td>@(new BusinessCore.Domain.Tax.TaxRate(t.TaxCategory, t.TaxRate).Label)</td>
                         <td class="text-end">@t.AmountExcludingTax.ToString("N0")</td>
-                        <td class="text-end">@t.TaxAmount.ToString("N0")</td>
+                        <td class="text-end">@(t.TaxCategory.IsTaxable() ? t.TaxAmount.ToString("N0") : "")</td>
                     </tr>
                 }
             </tbody>

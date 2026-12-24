@@ -22,7 +22,7 @@ public class ReportRendererTests
         new(3, "", "金額調整", 0, "", 0, -10, false) { IsAdjustment = true },
     ];
 
-    private static IReadOnlyList<DeliveryNoteTax> Taxes() => [new("10%対象", 190, 19), new("8%対象", 75, 6)];
+    private static IReadOnlyList<DeliveryNoteTax> Taxes() => [new("10%対象", 190, 19, true), new("8%対象", 75, 6, true)];
 
     private static DeliveryNoteModel Note(DeliveryNoteIssuer issuer, DeliveryNoteSeals seals, bool full, bool qualified)
         => new(

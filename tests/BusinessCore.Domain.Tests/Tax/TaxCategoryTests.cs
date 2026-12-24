@@ -29,16 +29,16 @@ public class TaxCategoryTests
         Assert.Equal(3, (int)TaxCategory.ExportExempt);
         Assert.Equal(4, (int)TaxCategory.OutOfScope);
         Assert.Equal(9, (int)TaxCategory.Exempt);
-        Assert.True(TaxCategory.OutOfScope.IsDefined());
-        Assert.False(((TaxCategory)5).IsDefined());
-        Assert.False(((TaxCategory)0).IsDefined());
+        Assert.True(Enum.IsDefined(TaxCategory.OutOfScope));
+        Assert.False(Enum.IsDefined((TaxCategory)5));
+        Assert.False(Enum.IsDefined((TaxCategory)0));
     }
 
     [Fact]
     public void 場面ごとに選べる区分()
     {
         Assert.Equal(
-            [TaxCategory.Standard, TaxCategory.Reduced, TaxCategory.Exempt, TaxCategory.OutOfScope], TaxCategoryRules.ForProduct);
+            [TaxCategory.Standard, TaxCategory.Reduced, TaxCategory.OutOfScope, TaxCategory.Exempt], TaxCategoryRules.ForProduct);
         Assert.DoesNotContain(TaxCategory.ExportExempt, TaxCategoryRules.ForProduct);
         Assert.Equal(5, TaxCategoryRules.ForSales.Count);
         Assert.Contains(TaxCategory.ExportExempt, TaxCategoryRules.ForSales);
