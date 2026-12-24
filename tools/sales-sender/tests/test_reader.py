@@ -132,6 +132,6 @@ def test_古い見出しのCSVは読めない() -> None:
     old_header = ",".join(EXPECTED_HEADER[:-2])
 
     with pytest.raises(CsvFormatError) as error:
-        parse("\r\n".join([old_header, "SL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0"]) + "\r\n")
+        parse(f"{old_header}\r\nSL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0\r\n")
 
     assert "見出し" in error.value.errors[0]
