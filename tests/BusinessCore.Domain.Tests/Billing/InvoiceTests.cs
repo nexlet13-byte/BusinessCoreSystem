@@ -17,6 +17,12 @@ public class InvoiceTests
     private static JournalEntry Journal(decimal amount)
         => JournalEntry.Create(JournalSourceType.ClosingAdjustment, "JE", Closing, "テスト", [JournalLine.OfDebit(1, amount), JournalLine.OfCredit(2, amount)]);
 
+    /// <summary>締めの調整仕訳を作る処理（内税分の差と、残りの差を受け取る）。</summary>
+    private static JournalEntry Journal(decimal included, decimal other)
+        => JournalEntry.Create(
+            JournalSourceType.ClosingAdjustment, "JE", Closing, "テスト",
+            [JournalLine.OfDebit(1, other), JournalLine.OfCredit(2, other), JournalLine.OfDebit(3, included), JournalLine.OfCredit(2, included)]);
+
     /// <summary>105円（10%）1個を出荷して計上した伝票。伝票の消費税は切り捨てで10円。</summary>
     private static SalesSlip Slip(TaxCalculationUnit unit = TaxCalculationUnit.Invoice)
     {

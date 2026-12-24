@@ -61,7 +61,7 @@ public partial class SalesSlip
             throw new DomainException($"計上日は {PlannedSalesDate:yyyy/MM/dd} です。");
         }
 
-        ApplyTax(CalculateTax(salesDate, EnteredTaxes()));
+        ApplyTax(CalculateTax(salesDate, EnteredTaxes()), salesDate);
         SalesDate = salesDate;
         // 請求日の指定がない場合や、計上日より前の指定（検収が後になった場合など）は、計上日にする。
         // 現金売りは請求しないので、請求日は付けない。
@@ -137,6 +137,7 @@ public partial class SalesSlip
         red.Taxes = Taxes.Select(t => new SalesSlipTax
         {
             TaxCategory = t.TaxCategory, TaxRate = t.TaxRate, AmountExcludingTax = -t.AmountExcludingTax,
+            InclusiveAmount = -t.InclusiveAmount, IncludedTaxAmount = -t.IncludedTaxAmount,
             TaxAmount = -t.TaxAmount, IsAdjusted = t.IsAdjusted, AdjustmentAmount = -t.AdjustmentAmount,
         }).ToList();
         red.JournalEntry = JournalEntry is null ? null : reverseJournal(JournalEntry);
@@ -240,7 +241,7 @@ public partial class SalesSlip
             }
         }
 
-        corrected.ApplyTax(corrected.CalculateTax(salesDate, entered));
+        corrected.ApplyTax(corrected.CalculateTax(salesDate, entered), salesDate);
         corrected.Post(salesDate, createJournal);
         return (red, corrected);
     }

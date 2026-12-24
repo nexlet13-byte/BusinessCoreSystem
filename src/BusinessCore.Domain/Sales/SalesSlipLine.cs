@@ -48,14 +48,23 @@ public class SalesSlipLine
     /// <summary>基準単位での数量。赤伝はマイナス。</summary>
     public decimal BaseQuantity => Quantity * ConversionQuantity;
 
-    /// <summary>単価（税抜）。</summary>
+    /// <summary>単価。<see cref="IsTaxInclusive"/> が false なら税抜、true なら税込。</summary>
     public decimal UnitPrice { get; set; }
+
+    /// <summary>単価が税込（内税）か。false なら税抜（外税）。消費税調整の行は false。</summary>
+    public bool IsTaxInclusive { get; set; }
 
     /// <summary>消費税の税区分。</summary>
     public TaxCategory TaxCategory { get; set; }
 
-    /// <summary>税抜金額（円）。</summary>
+    /// <summary>金額（円）。数量×単価のまま。外税の行は税抜金額、内税の行は税込金額。</summary>
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// 税抜金額（円）。外税の行は <see cref="Amount"/> と同じ。
+    /// 内税の行は、税率ごとの合計が伝票の税抜金額に合うように、税を計算するたびに決め直す。
+    /// </summary>
+    public decimal NetAmount { get; set; }
 
     /// <summary>消費税調整の行で、直接加減する消費税（円）。ほかの行は0。</summary>
     public decimal TaxDelta { get; set; }
@@ -81,6 +90,7 @@ public class SalesSlipLine
         CategoryName = CategoryName,
         Behavior = Behavior,
         TaxCategory = TaxCategory,
+        IsTaxInclusive = IsTaxInclusive,
         RelatedSlipNumber = RelatedSlipNumber,
     };
 
@@ -93,6 +103,7 @@ public class SalesSlipLine
         line.Quantity = -Quantity;
         line.UnitPrice = UnitPrice;
         line.Amount = -Amount;
+        line.NetAmount = -NetAmount;
         line.TaxDelta = -TaxDelta;
         return line;
     }
@@ -113,8 +124,17 @@ public class SalesSlipTax
     /// <summary>税率（0.10 は10%）。</summary>
     public decimal TaxRate { get; set; }
 
-    /// <summary>この税率の税抜金額。</summary>
+    /// <summary>この税率の税抜金額（N＝外税の明細の金額＋内税の明細の税込金額－内税の明細に含まれる消費税）。</summary>
     public decimal AmountExcludingTax { get; set; }
+
+    /// <summary>この税率の内税（税込単価）の明細の金額の合計（G。税込）。内税の明細がなければ0。</summary>
+    public decimal InclusiveAmount { get; set; }
+
+    /// <summary>この税率の内税の明細に含まれる消費税額（Ti）。内税の明細がなければ0。</summary>
+    public decimal IncludedTaxAmount { get; set; }
+
+    /// <summary>この税率の外税（税抜単価）の明細の金額の合計（S＝N＋Ti－G）。</summary>
+    public decimal ExclusiveAmount => AmountExcludingTax + IncludedTaxAmount - InclusiveAmount;
 
     /// <summary>この税率の消費税額。</summary>
     public decimal TaxAmount { get; set; }

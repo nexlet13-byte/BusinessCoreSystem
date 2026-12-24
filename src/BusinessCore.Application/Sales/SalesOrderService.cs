@@ -175,6 +175,7 @@ public sealed class SalesOrderService(
                     ProductName = l.ProductId is null ? l.ProductName : null, Unit = l.ProductId is null ? l.Unit : null,
                     ProductUnit = l.ProductId is null ? null : l.Unit, ConversionQuantity = l.ProductId is null ? null : l.ConversionQuantity,
                     TaxCategory = l.TaxCategory, Amount = l.IsAmountOverridden ? Math.Abs(l.Amount) : null,
+                    IsTaxInclusive = l.IsTaxInclusive,
                 })
                 .ToList(),
             RowVersion = Convert.ToBase64String(order.RowVersion),

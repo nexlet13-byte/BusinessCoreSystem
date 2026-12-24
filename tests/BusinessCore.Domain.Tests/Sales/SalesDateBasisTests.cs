@@ -54,7 +54,7 @@ public class SalesDateBasisTests
         // 締日より後の請求日の伝票は、締めに含められない。
         Assert.Throws<DomainException>(() => Invoice.Close(
             "IV", 1, new DateOnly(2027, 1, 31), null, new DateOnly(2027, 2, 28), false,
-            ClosingSummary.Calculate(0, [slip], [], RoundingMode.Floor), [slip], [], _ => Journal(Shipped)));
+            ClosingSummary.Calculate(0, [slip], [], RoundingMode.Floor), [slip], [], (_, _) => Journal(Shipped)));
     }
 
     [Fact]

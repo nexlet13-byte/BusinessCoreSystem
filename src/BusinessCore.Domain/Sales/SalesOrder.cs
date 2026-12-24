@@ -45,10 +45,12 @@ public enum SalesOrderStatus
 /// <param name="RelatedSlipNumber">調整する元の伝票番号。</param>
 /// <param name="ConversionQuantity">換算数量。</param>
 /// <param name="BaseUnit">基準単位の名称（省略すると受注した単位）。</param>
+/// <param name="IsTaxInclusive">単価が税込（内税）か。課税の区分の明細だけ。</param>
 public sealed record SalesOrderLineSpec(
     int? ProductId, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, TaxCategory TaxCategory,
     LineBehavior Behavior = LineBehavior.Normal, string CategoryName = "受注", decimal? Amount = null,
-    string? RelatedSlipNumber = null, decimal ConversionQuantity = 1, string? BaseUnit = null);
+    string? RelatedSlipNumber = null, decimal ConversionQuantity = 1, string? BaseUnit = null,
+    bool IsTaxInclusive = false);
 
 /// <summary>
 /// 受注。受注は簿記上の取引ではない（資産・負債が動かない）ので、仕訳は作らない。
@@ -195,6 +197,7 @@ public class SalesOrder : AuditableEntity
         }
 
         Lines.RemoveRange(lines.Count, Lines.Count - lines.Count);
+        UpdateNetAmounts();
     }
 
     /// <summary>納入先を設定する。null なら得意先に納める。</summary>
@@ -227,10 +230,23 @@ public class SalesOrder : AuditableEntity
     /// <summary>受注の税率ごとの消費税（手入力を反映）。</summary>
     /// <returns>税率ごとの金額と消費税。</returns>
     public IReadOnlyList<SalesTaxLine> CalculateTax()
-        => SalesTax.Calculate(
-            Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))),
-            Settings,
-            TaxAdjustments.ToDictionary(a => a.TaxCategory, a => a.TaxAmount));
+        => SalesTax.Calculate(TaxableLines(), Settings, TaxAdjustments.ToDictionary(a => a.TaxCategory, a => a.TaxAmount));
+
+    /// <summary>税計算の対象の明細（受注の明細の順）。</summary>
+    /// <returns>明細ごとの金額・税率・単価の基準。</returns>
+    private List<TaxableLine> TaxableLines()
+        => Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate), l.IsTaxInclusive)).ToList();
+
+    /// <summary>明細ごとの税抜金額を、今の税の計算（手入力を含む）に合わせて決め直す。</summary>
+    private void UpdateNetAmounts()
+    {
+        var lines = TaxableLines();
+        var net = SalesNetAmounts.Allocate(lines, CalculateTax(), TaxRounding);
+        for (var i = 0; i < Lines.Count; i++)
+        {
+            Lines[i].NetAmount = net[i];
+        }
+    }
 
     /// <summary>
     /// 手入力の消費税を設定する。指定のない税率は自動計算に戻る。
@@ -242,8 +258,7 @@ public class SalesOrder : AuditableEntity
         ArgumentNullException.ThrowIfNull(entered);
         EnsureModifiable("変更");
 
-        var results = SalesTax.Calculate(
-            Lines.Select(l => new TaxableLine(l.Amount, TaxRateTable.Get(l.TaxCategory, OrderDate))), Settings, entered);
+        var results = SalesTax.Calculate(TaxableLines(), Settings, entered);
         var error = results.Select(r => r.Error).FirstOrDefault(e => e is not null);
         if (error is not null)
         {
@@ -264,6 +279,8 @@ public class SalesOrder : AuditableEntity
                 existing.TaxAmount = amount;
             }
         }
+
+        UpdateNetAmounts();
     }
 
     /// <summary>受注を取り消す。</summary>
@@ -395,6 +412,16 @@ public class SalesOrder : AuditableEntity
         if (decimal.Round(line.UnitPrice, 3) != line.UnitPrice)
         {
             throw new DomainException($"{lineNo}行目：単価は小数第3位までで入力してください。");
+        }
+
+        if (line.IsTaxInclusive && !line.TaxCategory.IsTaxable())
+        {
+            throw new DomainException($"{lineNo}行目：税込単価にできるのは、課税の区分（標準・軽減）だけです。");
+        }
+
+        if (line.IsTaxInclusive && line.Behavior == LineBehavior.TaxAdjust)
+        {
+            throw new DomainException($"{lineNo}行目：消費税調整の行は、税込単価にできません。");
         }
     }
 

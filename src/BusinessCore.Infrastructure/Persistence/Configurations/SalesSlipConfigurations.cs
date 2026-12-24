@@ -95,9 +95,11 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(l => l.Quantity).HasPrecision(18, 5).HasComment("数量（赤伝はマイナス）");
         builder.Property(l => l.TaxDelta).HasPrecision(18, 0).HasComment("消費税調整の行で加減する消費税（円）");
         builder.Property(l => l.RelatedSlipNumber).HasMaxLength(10).HasComment("調整する元の伝票番号");
-        builder.Property(l => l.UnitPrice).HasPrecision(18, 3);
+        builder.Property(l => l.UnitPrice).HasPrecision(18, 3).HasComment("単価（単価が税込の行は税込）");
+        builder.Property(l => l.IsTaxInclusive).HasComment("単価が税込（内税）か");
         builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
-        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("金額（円。数量×単価。単価が税込の行は税込）");
+        builder.Property(l => l.NetAmount).HasPrecision(18, 0).HasComment("税抜金額（円。単価が税抜の行は金額と同じ）");
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -112,6 +114,9 @@ internal sealed class SalesSlipTaxConfiguration : IEntityTypeConfiguration<Sales
         builder.HasIndex(t => new { t.SalesSlipId, t.TaxCategory }).IsUnique();
         builder.Property(t => t.TaxRate).HasPrecision(5, 4).HasComment("税率（0.1=10%）");
         builder.Property(t => t.AmountExcludingTax).HasPrecision(18, 0);
+        builder.Property(t => t.InclusiveAmount).HasPrecision(18, 0).HasComment("内税（税込単価）の明細の金額の合計（税込）");
+        builder.Property(t => t.IncludedTaxAmount).HasPrecision(18, 0).HasComment("内税の明細に含まれる消費税");
+        builder.Ignore(t => t.ExclusiveAmount);
         builder.Property(t => t.TaxAmount).HasPrecision(18, 0);
         builder.Property(t => t.IsAdjusted).HasComment("消費税を手入力した");
         builder.Property(t => t.AdjustmentAmount).HasPrecision(18, 0).HasComment("消費税のうち、消費税調整の行の額");

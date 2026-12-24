@@ -386,12 +386,14 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
         var invoices = await InvoicesQuery(query, scope).ToListAsync(ct);
         foreach (var invoice in invoices)
         {
-            if (invoice.TaxAdjustment != 0)
+            // 売掛金（請求額）が動く分だけを載せる。内税の明細に含まれる消費税の差は、売上と消費税の間の動きで、請求額は変わらない。
+            var receivableAdjustment = invoice.TaxAdjustment - invoice.IncludedTaxAdjustment;
+            if (receivableAdjustment != 0)
             {
                 add(invoice.CustomerId, new CustomerLedgerRow(
                     CustomerLedgerRowKind.TaxAdjustment, invoice.ClosingDate, invoice.InvoiceNumber, "消費税の調整（締め）")
                 {
-                    Sales = invoice.TaxAdjustment,
+                    Sales = receivableAdjustment,
                     IsTax = true,
                 });
             }

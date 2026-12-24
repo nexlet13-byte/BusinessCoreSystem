@@ -45,14 +45,20 @@ public class SalesOrderLine
     /// <summary>基準単位での受注数量。</summary>
     public decimal BaseQuantity => Quantity * ConversionQuantity;
 
-    /// <summary>単価（税抜）。</summary>
+    /// <summary>単価。<see cref="IsTaxInclusive"/> が false なら税抜、true なら税込。</summary>
     public decimal UnitPrice { get; private set; }
+
+    /// <summary>単価が税込（内税）か。false なら税抜（外税）。</summary>
+    public bool IsTaxInclusive { get; private set; }
 
     /// <summary>消費税の税区分。</summary>
     public TaxCategory TaxCategory { get; private set; }
 
-    /// <summary>税抜金額（円）。</summary>
+    /// <summary>金額（円）。数量×単価のまま。外税の行は税抜金額、内税の行は税込金額。</summary>
     public decimal Amount { get; private set; }
+
+    /// <summary>税抜金額（円）。外税の行は <see cref="Amount"/> と同じ。内税の行は、受注の税の計算に合わせて決め直す。</summary>
+    public decimal NetAmount { get; internal set; }
 
     /// <summary>金額を数量×単価から直接変えた。</summary>
     public bool IsAmountOverridden { get; private set; }
@@ -123,10 +129,12 @@ public class SalesOrderLine
         ConversionQuantity = spec.ConversionQuantity;
         Quantity = spec.Quantity;
         UnitPrice = spec.UnitPrice;
+        IsTaxInclusive = spec.IsTaxInclusive;
         TaxCategory = spec.TaxCategory;
         Behavior = spec.Behavior;
         CategoryName = spec.CategoryName;
         Amount = AmountOf(spec.Quantity, spec.UnitPrice, rounding, spec.Behavior, spec.Amount);
+        NetAmount = Amount;
         IsAmountOverridden = Amount != CalculateAmount(spec.Quantity, spec.UnitPrice, rounding, spec.Behavior);
     }
 }

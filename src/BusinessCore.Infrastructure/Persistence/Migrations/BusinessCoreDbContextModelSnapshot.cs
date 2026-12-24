@@ -549,6 +549,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasComment("入金予定日");
 
+                    b.Property<decimal>("IncludedTaxAdjustment")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("消費税の調整額のうち、内税の明細に含まれる消費税の差（売上と仮受消費税の間で動かす分）");
+
                     b.Property<string>("InvoiceNumber")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -671,6 +676,16 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("AmountExcludingTax")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal>("IncludedTaxAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("内税の明細に含まれる消費税");
+
+                    b.Property<decimal>("InclusiveAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("内税（税込単価）の明細の金額の合計（税込）");
 
                     b.Property<int>("InvoiceId")
                         .HasColumnType("int");
@@ -2441,7 +2456,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Amount")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)")
-                        .HasComment("税抜金額（円）");
+                        .HasComment("金額（円。数量×単価。単価が税込の行は税込）");
 
                     b.Property<string>("BaseUnit")
                         .IsRequired()
@@ -2473,6 +2488,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasComment("金額を直接変えた");
 
+                    b.Property<bool>("IsTaxInclusive")
+                        .HasColumnType("bit")
+                        .HasComment("単価が税込（内税）か");
+
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
 
@@ -2480,6 +2499,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 5)
                         .HasColumnType("decimal(18,5)")
                         .HasComment("失注にした数量（基準単位）");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("税抜金額（円。単価が税抜の行は金額と同じ）");
 
                     b.Property<int?>("ProductId")
                         .HasColumnType("int");
@@ -2515,7 +2539,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)")
-                        .HasComment("受注時点の単価（税抜）");
+                        .HasComment("受注時点の単価（税抜。単価が税込の行は税込）");
 
                     b.HasKey("Id");
 
@@ -2767,7 +2791,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Amount")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)")
-                        .HasComment("税抜金額（円）");
+                        .HasComment("金額（円。数量×単価。単価が税込の行は税込）");
 
                     b.Property<string>("BaseUnit")
                         .IsRequired()
@@ -2799,8 +2823,17 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasComment("金額を直接変えた");
 
+                    b.Property<bool>("IsTaxInclusive")
+                        .HasColumnType("bit")
+                        .HasComment("単価が税込（内税）か");
+
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("税抜金額（円。単価が税抜の行は金額と同じ）");
 
                     b.Property<int>("OrderLineNo")
                         .HasColumnType("int")
@@ -2843,7 +2876,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("単価（単価が税込の行は税込）");
 
                     b.HasKey("Id");
 
@@ -2874,6 +2908,16 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("AmountExcludingTax")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal>("IncludedTaxAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("内税の明細に含まれる消費税");
+
+                    b.Property<decimal>("InclusiveAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("内税（税込単価）の明細の金額の合計（税込）");
 
                     b.Property<bool>("IsAdjusted")
                         .HasColumnType("bit")

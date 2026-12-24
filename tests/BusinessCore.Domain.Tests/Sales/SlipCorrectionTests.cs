@@ -114,7 +114,7 @@ public class SlipCorrectionTests
         var (order, slip) = Posted();
         Invoice.Close(
             "IV", 1, Closing, null, Closing.AddMonths(1), false,
-            ClosingSummary.Calculate(0, [slip], [], RoundingMode.Floor), [slip], [], _ => Journal(slip));
+            ClosingSummary.Calculate(0, [slip], [], RoundingMode.Floor), [slip], [], (_, _) => Journal(slip));
 
         Assert.False(slip.CanCorrect);
         Assert.Throws<DomainException>(

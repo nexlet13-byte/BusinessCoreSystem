@@ -102,7 +102,7 @@ public sealed class ShipmentService(
             where entered.Quantity is > 0 and <= 999999
             select new TaxableLine(
                 SalesSlip.ShipmentAmount(line, entered.Quantity!.Value, units.GetValueOrDefault(line.LineNo), order.AmountRounding),
-                TaxRateTable.Get(line.TaxCategory, date));
+                TaxRateTable.Get(line.TaxCategory, date), line.IsTaxInclusive);
 
         return new SalesOrderTotals(SalesTax.Calculate(lines, order.Settings, SalesPosting.Entered(input)), order.Settings);
     }
