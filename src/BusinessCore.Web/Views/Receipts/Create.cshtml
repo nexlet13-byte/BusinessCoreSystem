@@ -30,7 +30,8 @@
 }
 
 <form id="receiptForm" asp-action="Create" method="post" data-enter-nav data-enter-lines="#receiptLines tbody"
-      data-enter-add="#addLine" data-max-lines="@Receipt.MaxLines">
+      data-enter-add="#addLine" data-max-lines="@Receipt.MaxLines"
+      data-export-trade="@(((BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem)?.IsExportTrade == true ? "true" : "false")">
     <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     @if (Model.UnmatchedReceiptId is { } unmatchedId)
     {

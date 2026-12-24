@@ -63,7 +63,13 @@
     <div class="card-body">
         <dl class="row mb-0">
             <dt class="col-sm-2">得意先</dt>
-            <dd class="col-sm-4">@Model.CustomerCode　@Model.CustomerName</dd>
+            <dd class="col-sm-4">
+                @Model.CustomerCode　@Model.CustomerName
+                @if (slip.IsExportTrade)
+                {
+                    <span class="badge text-bg-info ms-1">輸出免税の取引</span>
+                }
+            </dd>
             <dt class="col-sm-2">請求先</dt>
             <dd class="col-sm-4">@Model.BillingCustomerName</dd>
             <dt class="col-sm-2">起票日</dt>

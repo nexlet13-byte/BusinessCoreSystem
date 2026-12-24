@@ -106,7 +106,10 @@ public sealed class SalesOrderService(
                 l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
                 l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity, l.CategoryName, l.LostQuantity,
                 l.BaseUnit, l.ConversionQuantity)).ToList(),
-            totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion));
+            totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion))
+        {
+            IsExportTrade = order.IsExportTrade,
+        };
     }
 
     /// <summary>一覧を開いたときの検索条件。受注日は1ヵ月前から当日まで。</summary>
@@ -155,6 +158,7 @@ public sealed class SalesOrderService(
             RequestedDeliveryDate = order.RequestedDeliveryDate,
             Note = order.Note,
             OrderId = order.Id,
+            IsExportTrade = order.IsExportTrade,
             StaffEmployeeId = order.StaffEmployeeId,
             DeliveryDestinationId = order.DeliveryDestinationId,
             DeliveryName = order.DeliveryName,
@@ -292,7 +296,7 @@ public sealed class SalesOrderService(
         var settings = await SettingsForAsync(existing, customer, ct);
         var lines = await lineSpecs.PreviewAsync(
             input.Lines, SlipKind.SalesOrder, existing?.Lines ?? [], settings.AmountRounding,
-            input.OrderDate ?? timeProvider.Today(), ct);
+            input.OrderDate ?? timeProvider.Today(), ExportTradeFor(existing, customer, input.IsExportTrade), ct);
 
         return new SalesOrderTotals(SalesTax.Calculate(lines, settings, EnteredTax(input)), settings);
     }
@@ -314,7 +318,8 @@ public sealed class SalesOrderService(
             throw new DomainException("選択した得意先は使えません。");
         }
 
-        var specs = await lineSpecs.BuildAsync(input.Lines, SlipKind.SalesOrder, order.Lines, ct);
+        var trade = ExportTradeFor(order, customer, input.IsExportTrade);
+        var specs = await lineSpecs.BuildAsync(input.Lines, SlipKind.SalesOrder, order.Lines, trade, ct);
 
         // 担当者を指定しない場合は、操作しているユーザーの社員にする（紐づけがなければ未設定）。
         var staffId = input.StaffEmployeeId ?? await MyEmployeeIdAsync(ct);
@@ -325,7 +330,7 @@ public sealed class SalesOrderService(
         }
 
         var settings = await SettingsForAsync(order, customer, ct);
-        order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings);
+        order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings, trade.IsExport);
         order.SetTaxAdjustments(EnteredTax(input));
         order.AssignStaff(staff?.Id, staff?.DepartmentId);
         order.SetDelivery(await ResolveDeliveryAsync(order, customerId, input, ct));
@@ -389,6 +394,23 @@ public sealed class SalesOrderService(
         => order is { Id: > 0 } && order.CustomerId == customer?.Id
             ? order.Settings
             : await ResolveSettingsAsync(customer, ct);
+
+    /// <summary>
+    /// 輸出免税の取引かどうか。入力で指定がなければ、登録済みの受注は、得意先を変えない限り保存した値のまま。
+    /// 新しい受注と得意先を変えた受注は、得意先の設定から決める。
+    /// 登録済みの受注で、得意先か取引の値が保存した値と違うときは、商品の行の税区分を決め直す。
+    /// </summary>
+    /// <param name="order">受注（新規は null）。</param>
+    /// <param name="customer">得意先。</param>
+    /// <param name="requested">入力で指定した値（null は指定なし）。</param>
+    /// <returns>輸出免税の取引か、と、税区分を決め直すか。</returns>
+    private static ExportTrade ExportTradeFor(SalesOrder? order, Customer? customer, bool? requested)
+    {
+        var saved = order is { Id: > 0 };
+        var sameCustomer = saved && order!.CustomerId == customer?.Id;
+        var isExport = requested ?? (sameCustomer ? order!.IsExportTrade : customer?.IsExportTrade ?? false);
+        return new ExportTrade(isExport, saved && (!sameCustomer || isExport != order!.IsExportTrade));
+    }
 
     /// <summary>得意先に請求先があれば、請求先の設定で税と端数を計算する。</summary>
     /// <param name="customer">得意先。</param>

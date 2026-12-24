@@ -73,7 +73,11 @@ public sealed record SalesOrderDetail(
     string CustomerCode, string CustomerName, string? StaffName, string? DepartmentName, string? Note,
     SalesOrderStatus Status, bool CanModify, string? BillingCustomerName, DeliveryInfo? Delivery,
     IReadOnlyList<SalesOrderLineDetail> Lines, SalesOrderTotals Totals,
-    string CreatedBy, DateTime CreatedAt, string RowVersion);
+    string CreatedBy, DateTime CreatedAt, string RowVersion)
+{
+    /// <summary>輸出免税の取引か（受注した時点の値）。</summary>
+    public bool IsExportTrade { get; init; }
+}
 
 /// <summary>受注の合計。消費税は、適用した計算単位と丸め方での金額。</summary>
 /// <param name="TaxLines">税率ごとの金額と消費税。</param>

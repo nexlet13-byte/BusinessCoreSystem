@@ -1,0 +1,8 @@
+@* 「輸出免税の取引」のチェック。得意先を選ぶと初期値が変わる（sales-order-form.js）。モデルは、チェックを入れておくか。 *@
+@model bool
+<div class="form-check mt-2">
+    <input type="checkbox" id="IsExportTrade" name="IsExportTrade" value="true" class="form-check-input js-export-trade" data-enter-skip @(Model ? "checked" : null) />
+    <input type="hidden" name="IsExportTrade" value="false" />
+    <label for="IsExportTrade" class="form-check-label">輸出免税の取引</label>
+    <div class="form-text">チェックすると、商品の標準・軽減の行が輸出免税（消費税0円）になります。得意先を選ぶと、得意先の設定が入ります。</div>
+</div>

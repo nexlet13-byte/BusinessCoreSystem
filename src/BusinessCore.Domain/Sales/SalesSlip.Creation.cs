@@ -78,6 +78,7 @@ public partial class SalesSlip
             TaxUnit = order.TaxUnit,
             TaxRounding = order.TaxRounding,
             AmountRounding = order.AmountRounding,
+            IsExportTrade = order.IsExportTrade,
             StaffEmployeeId = order.StaffEmployeeId,
             DepartmentId = order.DepartmentId,
             DeliveryName = order.DeliveryName,
@@ -199,6 +200,7 @@ public partial class SalesSlip
     /// <param name="enteredTax">手入力した消費税額。</param>
     /// <param name="note">備考。</param>
     /// <param name="billingDate">請求日の指定。</param>
+    /// <param name="isExportTrade">輸出免税の取引か。</param>
     /// <returns>作成した伝票。</returns>
     public static SalesSlip Direct(
         string number,
@@ -211,7 +213,8 @@ public partial class SalesSlip
         int? departmentId = null,
         IReadOnlyDictionary<TaxCategory, decimal>? enteredTax = null,
         string? note = null,
-        DateOnly? billingDate = null)
+        DateOnly? billingDate = null,
+        bool isExportTrade = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(lines);
@@ -234,6 +237,7 @@ public partial class SalesSlip
             TaxUnit = settings.TaxUnit,
             TaxRounding = settings.TaxRounding,
             AmountRounding = settings.AmountRounding,
+            IsExportTrade = isExportTrade,
             StaffEmployeeId = staffEmployeeId,
             DepartmentId = departmentId,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),

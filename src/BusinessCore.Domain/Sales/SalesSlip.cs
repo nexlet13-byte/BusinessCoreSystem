@@ -107,6 +107,9 @@ public partial class SalesSlip : AuditableEntity
     /// <summary>金額の端数処理。</summary>
     public RoundingMode AmountRounding { get; private set; }
 
+    /// <summary>輸出免税の取引か。登録した時点の値（出荷は受注の値）。</summary>
+    public bool IsExportTrade { get; private set; }
+
     /// <summary>この伝票の計算に使う設定。</summary>
     public TradeSettings Settings => new(TaxUnit, TaxRounding, AmountRounding);
 

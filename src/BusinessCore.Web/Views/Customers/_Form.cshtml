@@ -170,6 +170,13 @@
             </select>
             <div class="form-text">納品書・請求書の印影欄</div>
         </div>
+        <div class="col-md-3">
+            <div class="form-check mt-4">
+                <input asp-for="IsExportTrade" class="form-check-input" />
+                <label asp-for="IsExportTrade" class="form-check-label"></label>
+            </div>
+            <div class="form-text">海外の取引先など。受注・直接売上で、商品の標準・軽減の行が輸出免税（消費税0円）になる初期値</div>
+        </div>
         <div class="col-12">
             <partial name="_TaxUnitWarning" />
         </div>

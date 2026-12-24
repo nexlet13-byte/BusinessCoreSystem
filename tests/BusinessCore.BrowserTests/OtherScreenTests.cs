@@ -128,6 +128,36 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 入金の税区分の初期値は輸出免税の得意先なら輸出免税になる()
+    {
+        var code = await app.ExportCustomerCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Receipts/Create");
+        var taxes = page.Locator("#receiptLines select.js-tax-select");
+        await Assertions.Expect(taxes.First).ToHaveValueAsync("1");
+
+        // 輸出免税の得意先を選ぶと、まだ初期値のままの行も、新しく足す行も、輸出免税になる。
+        await page.Locator(".js-customer .js-lookup-code").FillAsync(code);
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToContainTextAsync("海外商事");
+        await Assertions.Expect(taxes.First).ToHaveValueAsync("3");
+        await page.Locator("#addLine").ClickAsync();
+        await Assertions.Expect(taxes.Nth(1)).ToHaveValueAsync("3");
+
+        // 利用者が選んだ税区分は、請求先を替えても変わらない。
+        // （初期値と同じ「輸出免税」を自分で選んだ行は、請求先を国内に替えても、輸出免税のまま。）
+        await taxes.Nth(1).SelectOptionAsync("3", new LocatorSelectOptionOptions { Force = true });
+        await page.Locator(".js-customer .js-lookup-code").FillAsync("c0002");
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(taxes.Nth(1)).ToHaveValueAsync("3");
+
+        // 国内の得意先に替えると、標準税率に戻る。
+        await page.Locator(".js-customer .js-lookup-code").FillAsync("c0002");
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(taxes.First).ToHaveValueAsync("1");
+    }
+
+    [Fact]
     public async Task 入金の明細を追加して消して合計が出る()
     {
         var page = await app.OpenAsAsync();

@@ -104,6 +104,12 @@ public class SalesOrder : AuditableEntity
     /// <summary>受注した時点の金額の端数処理。</summary>
     public RoundingMode AmountRounding { get; private set; } = TradeSettings.Default.AmountRounding;
 
+    /// <summary>
+    /// 輸出免税の取引か。受注した時点の値を保存する（得意先のマスタを後で変えても変わらない）。
+    /// 出荷の伝票は、この値を写す。
+    /// </summary>
+    public bool IsExportTrade { get; private set; }
+
     /// <summary>この受注の計算に使う設定。</summary>
     public TradeSettings Settings => new(TaxUnit, TaxRounding, AmountRounding);
 
@@ -132,13 +138,15 @@ public class SalesOrder : AuditableEntity
     /// <param name="note">備考。</param>
     /// <param name="lines">明細の内容。</param>
     /// <param name="settings">税と端数処理の設定。</param>
+    /// <param name="isExportTrade">輸出免税の取引か。省略すると、保存している値のまま。</param>
     public void SetContents(
         int customerId,
         DateOnly orderDate,
         DateOnly? requestedDeliveryDate,
         string? note,
         IReadOnlyList<SalesOrderLineSpec> lines,
-        TradeSettings? settings = null)
+        TradeSettings? settings = null,
+        bool? isExportTrade = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         EnsureModifiable("変更");
@@ -164,6 +172,7 @@ public class SalesOrder : AuditableEntity
         }
 
         CustomerId = customerId;
+        IsExportTrade = isExportTrade ?? IsExportTrade;
         OrderDate = orderDate;
         RequestedDeliveryDate = requestedDeliveryDate;
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();

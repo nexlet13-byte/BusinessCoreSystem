@@ -37,6 +37,7 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(c => c.RevenueRecognitionBasis).HasComment("売上計上基準（1=出荷日、2=検収、3=売上日（起票日）、4=納品日）");
         builder.Property(c => c.SealLayout).HasComment("帳票の印影（null=会社の設定）");
         builder.Property(c => c.TaxCalculationUnit).HasComment("消費税の計算単位（null=会社の設定）");
+        builder.Property(c => c.IsExportTrade).HasComment("輸出免税の取引か（受注・直接売上の初期値）");
         builder.Property(c => c.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
         builder.Property(c => c.AmountRounding).HasComment("金額の端数処理（null=会社の設定）");
         builder.Ignore(c => c.ClosingSchedule);
@@ -62,7 +63,7 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Name).HasMaxLength(100).IsRequired().HasComment("商品名");
         builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(p => p.UnitId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（税抜）");
-        builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
+        builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、4=不課税、9=非課税。輸出免税は取引で決まるので設定できない）");
     }
 }
 

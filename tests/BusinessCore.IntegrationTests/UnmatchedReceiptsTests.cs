@@ -52,10 +52,10 @@ public partial class UnmatchedReceiptsTests(BusinessCoreWebFactory factory) : In
 
     /// <summary>掛売りの得意先を作る。</summary>
     /// <returns>作った得意先。</returns>
-    private async Task<Customer> CustomerAsync()
+    private async Task<Customer> CustomerAsync(bool exportTrade = false)
     {
         var code = $"U{Guid.NewGuid():N}"[..9];
-        var customer = new Customer { Code = code, Name = $"未消込請求先{code}", NameKana = $"ﾐｼｮｳｺﾞ{code}", ClosingDayValues = [20] };
+        var customer = new Customer { Code = code, Name = $"未消込請求先{code}", NameKana = $"ﾐｼｮｳｺﾞ{code}", ClosingDayValues = [20], IsExportTrade = exportTrade };
         await DbAsync(async db =>
         {
             db.Customers.Add(customer);
@@ -340,6 +340,32 @@ public partial class UnmatchedReceiptsTests(BusinessCoreWebFactory factory) : In
         var list = await JsonAsync(await SendAsync(NewClient(), HttpMethod.Get, "/api/billing-customers", token));
         var item = list.EnumerateArray().Single(e => e.GetProperty("id").GetInt32() == customer.Id);
         Assert.Contains(payer, item.GetProperty("aliases").EnumerateArray().Select(a => a.GetString()));
+    }
+
+    [Fact]
+    public async Task 輸出免税の取引の請求先の確定画面は税区分の初期値が輸出免税になる()
+    {
+        var token = (await IssueAsync()).Token;
+        var admin = await AdminAsync();
+        var export = await CustomerAsync(exportTrade: true);
+        var domestic = await CustomerAsync();
+        var exportId = await DepositAsync(token, await DepositBodyAsync(Guid.NewGuid(), Unique("ｶｲｶﾞｲ"), candidateId: export.Id));
+        var domesticId = await DepositAsync(token, await DepositBodyAsync(Guid.NewGuid(), Unique("ｺｸﾅｲ"), candidateId: domestic.Id));
+
+        var exportHtml = await admin.GetStringAsync(new Uri($"/Receipts/Create?unmatchedId={exportId}", UriKind.Relative));
+        var domesticHtml = await admin.GetStringAsync(new Uri($"/Receipts/Create?unmatchedId={domesticId}", UriKind.Relative));
+
+        Assert.Contains("data-export-trade=\"true\"", exportHtml, StringComparison.Ordinal);
+        Assert.Contains("data-export-trade=\"false\"", domesticHtml, StringComparison.Ordinal);
+        // 1行目の税区分の選択肢のうち、選ばれている値。
+        static string SelectedTax(string html)
+        {
+            var select = System.Text.RegularExpressions.Regex.Match(html, "<select[^>]*name=\"Lines\\[0\\]\\.TaxCategory\"[^>]*>(.*?)</select>", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+            return System.Text.RegularExpressions.Regex.Match(select, "<option[^>]*selected[^>]*value=\"(\\d+)\"|<option[^>]*value=\"(\\d+)\"[^>]*selected").Groups.Cast<System.Text.RegularExpressions.Group>().Skip(1).First(g => g.Success).Value;
+        }
+
+        Assert.Equal("3", SelectedTax(exportHtml));
+        Assert.Equal("1", SelectedTax(domesticHtml));
     }
 
     [Fact]

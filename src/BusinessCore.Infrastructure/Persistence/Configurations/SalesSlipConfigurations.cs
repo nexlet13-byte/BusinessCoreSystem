@@ -33,6 +33,7 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.Status).HasComment("状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消）");
         builder.Property(s => s.ReversalOfId).HasComment("赤伝の場合の元の伝票");
         builder.Property(s => s.TaxUnit).HasComment("消費税の計算単位（受注時点）");
+        builder.Property(s => s.IsExportTrade).HasComment("輸出免税の取引か（登録時点。出荷は受注の値）");
         builder.Property(s => s.TaxRounding).HasComment("消費税の端数処理（受注時点）");
         builder.Property(s => s.AmountRounding).HasComment("金額の端数処理（受注時点）");
         builder.Property(s => s.AmountExcludingTax).HasPrecision(18, 0).HasComment("税抜金額（円）");
@@ -95,7 +96,7 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(l => l.TaxDelta).HasPrecision(18, 0).HasComment("消費税調整の行で加減する消費税（円）");
         builder.Property(l => l.RelatedSlipNumber).HasMaxLength(10).HasComment("調整する元の伝票番号");
         builder.Property(l => l.UnitPrice).HasPrecision(18, 3);
-        builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、9=非課税）");
+        builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
     }

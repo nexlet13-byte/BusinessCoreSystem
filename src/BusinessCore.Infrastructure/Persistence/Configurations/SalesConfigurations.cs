@@ -28,6 +28,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         builder.Property(o => o.DeliveryPhone).HasMaxLength(20);
         builder.HasOne<DeliveryDestination>().WithMany().HasForeignKey(o => o.DeliveryDestinationId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(o => o.TaxUnit).HasComment("受注時点の消費税の計算単位（1=請求、2=伝票、3=明細）");
+        builder.Property(o => o.IsExportTrade).HasComment("輸出免税の取引か（受注時点。出荷の伝票に写す）");
         builder.Property(o => o.TaxRounding).HasComment("受注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
         builder.Property(o => o.AmountRounding).HasComment("受注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
         builder.Ignore(o => o.Settings);
@@ -74,7 +75,7 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
             .HasComment("換算数量（受注した単位1つが基準単位いくつか）");
         builder.Property(l => l.UnitPrice).HasPrecision(18, 3).HasComment("受注時点の単価（税抜）");
-        builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分");
+        builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
         builder.Ignore(l => l.RemainingQuantity);
         builder.Ignore(l => l.BaseQuantity);

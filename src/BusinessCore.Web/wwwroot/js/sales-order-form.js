@@ -9,6 +9,48 @@
   var maxLines = Number($form.data("maxLines"));
   var previewTimer = null;
   var previewRequest = null;
+  var $exportTrade = $form.find(".js-export-trade");
+
+  /**
+   * 輸出免税の取引にチェックが入っているか。
+   * @returns {boolean} 輸出免税の取引なら true。
+   */
+  function isExportTrade() {
+    return $exportTrade.prop("checked") === true;
+  }
+
+  /**
+   * 商品の行の税の表示を、取引に合わせる。輸出免税の取引で、商品が課税（標準・軽減）なら「免税」。
+   * 実際の区分はサーバーが決める（ここは表示だけ）。
+   * @param {jQuery} $row 明細の行。
+   */
+  function showTax($row) {
+    var $tax = $row.find(".js-tax");
+    $tax.text(isExportTrade() && String($tax.data("taxable")) === "true" ? "免税" : $tax.data("label") || "");
+  }
+
+  /**
+   * 品名を入力する行の税区分の初期値を、取引に合わせる（標準・軽減⇒輸出免税。取引を外したら、輸出免税にする前の値に戻す。
+   * 不課税・非課税は触らない）。利用者が自分で選んだ行と、消費税調整の行（輸出免税は選べない）は変えない。
+   * @param {jQuery} $row 明細の行。
+   */
+  function defaultFreeTax($row) {
+    var $select = $row.find("select[name$='.TaxCategory']");
+    if ($select.data("manual") === true) {
+      return;
+    }
+    var taxAdjust = String($row.find(".js-category option:selected").data("behavior")) === "9";
+    if (isExportTrade() && !taxAdjust && ($select.val() === "1" || $select.val() === "2")) {
+      $select.data("before", $select.val()).val("3");
+    } else if ((!isExportTrade() || taxAdjust) && $select.val() === "3") {
+      $select.val($select.data("before") || "1").removeData("before");
+    }
+  }
+
+  // 利用者が品名を入力する行の税区分を選んだら、取引を切り替えても、その値は変えない。
+  $body.on("change", "select[name$='.TaxCategory']", function () {
+    $(this).data("manual", true);
+  });
 
   /**
    * 行の追加・削除で、name・id・検証メッセージの添字を 0 から振り直す。
@@ -49,6 +91,7 @@
     var index = $body.children("tr").length;
     var html = $("#lineTemplate").html().replace(/__index__/g, index);
     $body.append($.parseHTML($.trim(html)));
+    defaultFreeTax($body.children("tr").last());
     reindex();
     reparseValidation();
     $body.children("tr").last().find(".js-lookup-code").trigger("focus");
@@ -205,6 +248,7 @@
       $name.val(free ? $option.data("name") : "");
     }
     if (free) {
+      defaultFreeTax($row);
       var $lookup = $row.find(".js-lookup");
       $lookup.find(".js-lookup-id").val("");
       $lookup.find(".js-lookup-code").val("").removeData("resolved");
@@ -281,7 +325,8 @@
   // 商品を選んだら、単位・税率・標準単価を反映する。
   $body.on("lookup:selected", ".js-lookup", function (event, product) {
     var $row = $(this).closest("tr");
-    $row.find(".js-tax").text(product.taxLabel);
+    $row.find(".js-tax").data("label", product.taxLabel).data("taxable", product.isTaxable === true);
+    showTax($row);
     // 同じ商品を選び直しただけ（変更画面で Enter を押したなど）なら、選んだ単位・換算数量・単価はそのまま。
     if ($row.data("productId") === String(product.id)) {
       return;
@@ -295,7 +340,7 @@
   // 商品の選択を解除したら、税率・単位・換算数量を消す。
   $body.on("lookup:cleared", ".js-lookup", function () {
     var $row = $(this).closest("tr");
-    $row.find(".js-tax").text("");
+    $row.find(".js-tax").data("label", "").data("taxable", false).text("");
     $row.removeData("productId");
     fillUnits($row, []);
     $row.find(".js-conversion").val("").addClass("d-none");
@@ -337,6 +382,35 @@
     applyAdjustment($(this));
     syncUnit($(this));
   });
+  // 画面を開いた時点の税の表示（サーバーが出した表示を、取引に合わせて直す）。
+  $body.find(".js-tax").each(function () {
+    $(this).data("label", $(this).text().trim());
+  });
+  $body.children("tr").each(function () {
+    showTax($(this));
+  });
+
+  // 得意先を選んだら、その得意先の「輸出免税の取引」を初期値にする（同じ得意先を選び直しただけなら、変えない）。
+  var exportCustomerId = String($form.find("[name='CustomerId']").val() || "");
+  $form.on("lookup:selected", ".js-customer", function (event, customer) {
+    if (String(customer.id) !== exportCustomerId) {
+      exportCustomerId = String(customer.id);
+      // チェックの値が実際に変わるときだけ、取引の切り替えとして扱う（変わらないなら、利用者が選んだ税区分も、そのまま）。
+      if ((customer.isExportTrade === true) !== isExportTrade()) {
+        $exportTrade.prop("checked", customer.isExportTrade === true).trigger("change");
+      }
+    }
+  });
+
+  // 取引を切り替えたら、商品の行の税の表示と、品名を入力する行の税区分の初期値を合わせる。
+  $exportTrade.on("change", function () {
+    $body.children("tr").each(function () {
+      showTax($(this));
+      defaultFreeTax($(this));
+    });
+    schedulePreview();
+  });
+
   // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
   $form.on("change", ".js-order-date", schedulePreview);
   $form.on("lookup:selected lookup:cleared", ".js-customer", schedulePreview);

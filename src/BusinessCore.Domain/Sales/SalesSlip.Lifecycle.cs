@@ -159,6 +159,7 @@ public partial class SalesSlip
         TaxUnit = TaxUnit,
         TaxRounding = TaxRounding,
         AmountRounding = AmountRounding,
+        IsExportTrade = IsExportTrade,
         StaffEmployeeId = StaffEmployeeId,
         DepartmentId = DepartmentId,
         IsCashSale = IsCashSale,

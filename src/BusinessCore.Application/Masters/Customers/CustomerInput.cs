@@ -108,6 +108,10 @@ public sealed class CustomerInput
     [EnumDataType(typeof(TaxCalculationUnit))]
     public TaxCalculationUnit? TaxCalculationUnit { get; set; }
 
+    /// <summary>輸出免税の取引か。</summary>
+    [Display(Name = "輸出免税の取引")]
+    public bool IsExportTrade { get; set; }
+
     /// <summary>消費税の端数処理。</summary>
     [Display(Name = "消費税の端数処理")]
     [EnumDataType(typeof(RoundingMode))]
@@ -145,6 +149,7 @@ public sealed class CustomerInput
         customer.HolidayAdjustment = HolidayAdjustment;
         customer.SealLayout = SealLayout;
         customer.TaxCalculationUnit = TaxCalculationUnit;
+        customer.IsExportTrade = IsExportTrade;
         customer.TaxRounding = TaxRounding;
         customer.AmountRounding = AmountRounding;
         customer.NormalizeTerms();
@@ -175,6 +180,7 @@ public sealed class CustomerInput
         HolidayAdjustment = c.HolidayAdjustment,
         SealLayout = c.SealLayout,
         TaxCalculationUnit = c.TaxCalculationUnit,
+        IsExportTrade = c.IsExportTrade,
         TaxRounding = c.TaxRounding,
         AmountRounding = c.AmountRounding,
         RowVersion = Convert.ToBase64String(c.RowVersion),
