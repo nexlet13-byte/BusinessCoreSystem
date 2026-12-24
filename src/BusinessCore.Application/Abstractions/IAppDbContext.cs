@@ -95,6 +95,12 @@ public interface IAppDbContext
     /// <summary>登録の送信の記録。</summary>
     DbSet<SubmissionRecord> SubmissionRecords { get; }
 
+    /// <summary>未消込の入金。</summary>
+    DbSet<UnmatchedReceipt> UnmatchedReceipts { get; }
+
+    /// <summary>振込名義。</summary>
+    DbSet<CustomerPayerAlias> CustomerPayerAliases { get; }
+
     /// <summary>単位。</summary>
     DbSet<UnitOfMeasure> Units { get; }
 

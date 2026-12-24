@@ -60,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<DeliveryNoteService>();
         services.AddScoped<ReceiptService>();
         services.AddScoped<ReceiptReferenceService>();
+        services.AddScoped<UnmatchedReceiptService>();
         services.AddScoped<OpeningBalanceService>();
         services.AddScoped<ClosingService>();
         services.AddScoped<InvoiceService>();

@@ -1,0 +1,51 @@
+@using BusinessCore.Application.Billing
+@model PagedResult<PayerAliasListItem>
+@{
+    ViewData["Title"] = "振込名義";
+    var canEdit = Context.Can(PermissionFeature.Receipts, PermissionLevel.Edit);
+}
+
+<h1 class="h3 mb-1">振込名義</h1>
+<p class="text-muted small mb-3">
+    未消込の入金を確定するときに「この名前を覚える」を選んだ、振込人名と請求先の組です。次回から、入金消込のバッチが、この名前で請求先を特定します。
+    間違って覚えたものは、削除してください。
+</p>
+
+<p class="small mb-2"><a asp-action="Index">未消込の入金へ戻る</a></p>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>振込人名</th>
+                <th>正規化した名前</th>
+                <th>請求先</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var a in Model.Items)
+            {
+                <tr>
+                    <td>@a.PayerName</td>
+                    <td class="small text-muted">@a.NormalizedName</td>
+                    <td><span class="font-monospace small text-muted">@a.CustomerCode</span> @a.CustomerName</td>
+                    <td class="text-end">
+                        @if (canEdit)
+                        {
+                            <form asp-action="DeleteAlias" asp-route-id="@a.Id" method="post" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="この振込名義を削除します。次回から、この名前では請求先を特定できなくなります。よろしいですか？">削除</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="4" class="text-center text-muted py-4">覚えてある振込名義はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

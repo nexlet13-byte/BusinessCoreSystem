@@ -1,0 +1,100 @@
+@using BusinessCore.Application.Billing
+@using BusinessCore.Domain.Billing
+@model PagedResult<UnmatchedReceiptListItem>
+@{
+    ViewData["Title"] = "未消込の入金";
+    var status = (string)ViewBag.Status;
+    var canEdit = Context.Can(PermissionFeature.Receipts, PermissionLevel.Edit);
+}
+
+<h1 class="h3 mb-1">未消込の入金</h1>
+<p class="text-muted small mb-3">
+    入金消込のバッチが、請求先を特定できなかった、または金額が入金残と合わなかった銀行の入金を預けたものです。
+    請求先と内訳（振込・手数料・差額）を確かめて「確定」すると、入金として登録されます。登録しない入金は「却下」します。
+</p>
+
+<p class="small mb-2"><a asp-action="Aliases">覚えてある振込名義の一覧</a></p>
+
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link @(status == "pending" ? "active" : "")" asp-action="Index" asp-route-status="pending">未確定</a></li>
+    <li class="nav-item"><a class="nav-link @(status == "confirmed" ? "active" : "")" asp-action="Index" asp-route-status="confirmed">確定</a></li>
+    <li class="nav-item"><a class="nav-link @(status == "rejected" ? "active" : "")" asp-action="Index" asp-route-status="rejected">却下</a></li>
+    <li class="nav-item"><a class="nav-link @(status == "all" ? "active" : "")" asp-action="Index" asp-route-status="all">すべて</a></li>
+</ul>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>入金日</th>
+                <th class="text-end">入金額</th>
+                <th>振込人名</th>
+                <th>候補の請求先</th>
+                <th>預けた理由</th>
+                <th>取込元</th>
+                <th>状態</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Model.Items)
+            {
+                <tr>
+                    <td>@r.ReceiptDate.ToString("yyyy/MM/dd")</td>
+                    <td class="text-end">@r.Amount.ToString("N0")</td>
+                    <td>@r.PayerName</td>
+                    <td>
+                        @if (r.CandidateCode is not null)
+                        {
+                            <span class="font-monospace small text-muted">@r.CandidateCode</span> @r.CandidateName
+                        }
+                        else
+                        {
+                            <span class="text-muted">なし</span>
+                        }
+                    </td>
+                    <td class="small">@r.Reason</td>
+                    <td class="small text-muted">@r.Source</td>
+                    <td>
+                        @switch (r.Status)
+                        {
+                            case UnmatchedReceiptStatus.Pending:
+                                <span class="badge text-bg-warning">未確定</span>
+                                break;
+                            case UnmatchedReceiptStatus.Confirmed:
+                                <span class="badge text-bg-success">確定</span>
+                                @if (r.ReceiptId is not null)
+                                {
+                                    <a asp-controller="Receipts" asp-action="Details" asp-route-id="@r.ReceiptId" class="small font-monospace">@r.ReceiptNumber</a>
+                                }
+                                break;
+                            default:
+                                <span class="badge text-bg-secondary">却下</span>
+                                @if (!string.IsNullOrEmpty(r.Note))
+                                {
+                                    <span class="small text-muted">@r.Note</span>
+                                }
+                                break;
+                        }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        @if (canEdit && r.Status == UnmatchedReceiptStatus.Pending)
+                        {
+                            <a asp-controller="Receipts" asp-action="Create" asp-route-unmatchedId="@r.Id" class="btn btn-sm btn-primary">確定</a>
+                            <form asp-action="Reject" asp-route-id="@r.Id" method="post" class="d-inline-flex gap-1 align-items-center">
+                                <input type="text" name="note" maxlength="200" class="form-control form-control-sm" style="width: 9rem" placeholder="却下の理由" aria-label="却下の理由" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="この入金を却下します。入金としては登録されません。よろしいですか？">却下</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="8" class="text-center text-muted py-4">該当する未消込の入金はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

@@ -459,6 +459,64 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Billing.CustomerPayerAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int")
+                        .HasComment("請求先");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("正規化した振込人名（一意）");
+
+                    b.Property<string>("PayerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("振込人名（銀行の明細のとおり。表示用）");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("CustomerPayerAliases", null, t =>
+                        {
+                            t.HasComment("振込名義（人が確定した、振込人名と請求先の組）");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Billing.Invoice", b =>
                 {
                     b.Property<int>("Id")
@@ -885,6 +943,127 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("ReceiptLines", null, t =>
                         {
                             t.HasComment("入金明細");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.UnmatchedReceipt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("入金額");
+
+                    b.Property<int?>("BankAccountId")
+                        .HasColumnType("int")
+                        .HasComment("入金先の自社の銀行口座");
+
+                    b.Property<int?>("CandidateCustomerId")
+                        .HasColumnType("int")
+                        .HasComment("候補の請求先（特定できなければ空）");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasComment("取込元のファイルの行番号");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("正規化した振込人名");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("却下の理由");
+
+                    b.Property<string>("PayerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("振込人名（銀行の明細のとおり）");
+
+                    b.Property<DateTime?>("ProcessedAt")
+                        .HasColumnType("datetime2")
+                        .HasComment("確定・却下した日時（UTC）");
+
+                    b.Property<string>("ProcessedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .HasComment("確定・却下したユーザー");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("預けた理由");
+
+                    b.Property<DateOnly>("ReceiptDate")
+                        .HasColumnType("date")
+                        .HasComment("入金日");
+
+                    b.Property<int?>("ReceiptId")
+                        .HasColumnType("int")
+                        .HasComment("確定して登録した入金");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("取込元の識別（銀行・口座・ファイル）");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=未確定、2=確定、3=却下）");
+
+                    b.Property<Guid>("SubmissionToken")
+                        .HasColumnType("uniqueidentifier")
+                        .HasComment("送信番号（入金明細1行ごとの固定の番号。確定のとき、入金の送信番号にも使う）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BankAccountId");
+
+                    b.HasIndex("CandidateCustomerId");
+
+                    b.HasIndex("ReceiptId")
+                        .IsUnique()
+                        .HasFilter("[ReceiptId] IS NOT NULL");
+
+                    b.HasIndex("SubmissionToken")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "ReceiptDate");
+
+                    b.ToTable("UnmatchedReceipts", null, t =>
+                        {
+                            t.HasComment("未消込の入金（入金消込のバッチが預けた、人が確定する銀行の入金）");
                         });
                 });
 
@@ -2979,6 +3158,15 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Navigation("JournalEntry");
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Billing.CustomerPayerAlias", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Billing.Invoice", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelJournalEntry")
@@ -3081,6 +3269,24 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReceiptId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Billing.UnmatchedReceipt", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.BankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("BankAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CandidateCustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Billing.Receipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Integration.ApiClientAccessRule", b =>

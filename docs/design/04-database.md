@@ -46,6 +46,10 @@ erDiagram
     AllowanceOpeningBalances |o--o| JournalEntries : "貸倒引当金の開始残高の仕訳"
     SalesSlips |o--o{ Receipts : "現金売りの入金"
     Receipts ||--|{ ReceiptLines : "入金明細"
+    Customers |o--o{ UnmatchedReceipts : "候補の請求先"
+    BankAccounts |o--o{ UnmatchedReceipts : "入金先"
+    Receipts |o--o| UnmatchedReceipts : "確定した入金"
+    Customers ||--o{ CustomerPayerAliases : "振込名義"
     BankAccounts ||--o{ ReceiptLines : "振込先"
     LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
@@ -671,6 +675,43 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Total | decimal(18,0) |  |  | 消し込む売掛金の合計（取消はマイナス） |
 
 一意制約：(JournalEntryId)、(ReceiptNumber)、(ReversalOfId)
+
+#### UnmatchedReceipts（未消込の入金）
+
+入金消込のバッチが、自動で登録できなかった銀行の入金を預けておく表。画面で人が確定すると、通常の入金（Receipts）になる。
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| SubmissionToken | uniqueidentifier |  |  | 送信番号（入金明細1行ごとの固定の番号。確定のとき、入金の送信番号にも使う） |
+| Source | nvarchar(100) |  |  | 取込元の識別（銀行・口座・ファイル） |
+| LineNo | int |  |  | 取込元のファイルの行番号 |
+| ReceiptDate | date |  |  | 入金日 |
+| Amount | decimal(18,0) |  |  | 入金額 |
+| PayerName | nvarchar(100) |  |  | 振込人名（銀行の明細のとおり） |
+| NormalizedName | nvarchar(100) |  |  | 正規化した振込人名 |
+| CandidateCustomerId | int | ○ | FK → Customers | 候補の請求先（特定できなければ空） |
+| BankAccountId | int | ○ | FK → BankAccounts | 入金先の自社の銀行口座 |
+| Reason | nvarchar(200) |  |  | 預けた理由 |
+| Status | int |  |  | 状態（1=未確定、2=確定、3=却下） |
+| ReceiptId | int | ○ | FK → Receipts | 確定して登録した入金 |
+| ProcessedAt / ProcessedBy | datetime2 / nvarchar(256) | ○ |  | 確定・却下した日時（UTC）とユーザー |
+| Note | nvarchar(200) | ○ |  | 却下の理由 |
+
+一意制約：(SubmissionToken)、(ReceiptId)（NULL を除く。1件の入金に、確定した預かりは1件）。索引：(Status, ReceiptDate)
+
+#### CustomerPayerAliases（振込名義）
+
+人が確定した「この振込人名は、この請求先」の組。入金消込のバッチが、請求先の特定に使う（`GET /api/billing-customers` の `aliases`）。
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| CustomerId | int |  | FK → Customers | 請求先 |
+| PayerName | nvarchar(100) |  |  | 振込人名（銀行の明細のとおり。表示用） |
+| NormalizedName | nvarchar(100) |  |  | 正規化した振込人名（バッチが比べる名前。預かった行のものをそのまま使う） |
+
+一意制約：(NormalizedName)（バッチは正規化した名前で比べるので、正規化した名前が同じ別の請求先は覚えられない）。索引：(CustomerId)
 
 #### ReceiptLines（入金明細）
 
