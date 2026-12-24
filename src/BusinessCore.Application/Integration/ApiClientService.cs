@@ -74,7 +74,8 @@ public sealed record IssuedApiToken(int ApiClientId, string Name, string Token);
 /// <summary>連携用アカウントの管理（管理者の画面の処理）。作成、権限・有効期限の変更、トークンの再発行、失効。</summary>
 /// <param name="db">データベース。</param>
 /// <param name="timeProvider">今日の日付を決める時計。</param>
-public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider)
+/// <param name="currentUser">操作している管理者（失効の更新者の記録に使う）。</param>
+public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider, ICurrentUser currentUser)
 {
     /// <summary>連携用アカウントに付けられる機能。権限設定（権限を変える機能）は、トークンには付けない。</summary>
     public static IReadOnlyList<PermissionFeature> Features { get; } = PermissionFeatures.All.Where(f => f != PermissionFeature.Permissions).ToList();
@@ -135,13 +136,15 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
             throw new DomainException($"連携名「{name}」は、すでに使われています。");
         }
 
+        // 権限の検査は、行を保存する前に済ませる（検査に落ちて、トークンのない使えるアカウントが残らないように）。
+        var sets = BuildPermissions(input);
         var token = ApiToken.Generate();
         var client = new ApiClient { Name = name, ExpiresOn = input.ExpiresOn };
         SetToken(client, token);
         db.ApiClients.Add(client);
         await SaveAsync(ct);
 
-        ApplyPermissions(client.Id, input, existing: new Dictionary<PermissionFeature, ApiClientAccessRule>());
+        ApplyPermissions(client.Id, sets, existing: new Dictionary<PermissionFeature, ApiClientAccessRule>());
         await SaveAsync(ct);
         return new IssuedApiToken(client.Id, client.Name, token);
     }
@@ -161,9 +164,10 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
         }
 
         ValidateExpiry(input.ExpiresOn);
+        var sets = BuildPermissions(input);
         client.ExpiresOn = input.ExpiresOn;
         var existing = await db.ApiClientAccessRules.Where(p => p.ApiClientId == id).ToDictionaryAsync(p => p.Feature, ct);
-        ApplyPermissions(id, input, existing);
+        ApplyPermissions(id, sets, existing);
         await SaveAsync(ct);
     }
 
@@ -176,7 +180,12 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
         var client = await FindAsync(id, ct);
         if (client.RevokedAt is not null)
         {
-            throw new DomainException("失効した連携用アカウントのトークンは、再発行できません。新しく作ってください。");
+            throw new DomainException("失効した連携用アカウントのトークンは、再発行できません。新しく作ってください（失効した連携名は、そのままでは使えません）。");
+        }
+
+        if (!client.IsUsableOn(timeProvider.Today()))
+        {
+            throw new DomainException("有効期限が過ぎています。先に「権限・期限」で期限を延ばしてから、再発行してください。");
         }
 
         var token = ApiToken.Generate();
@@ -192,14 +201,16 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
     /// <returns>非同期の処理。</returns>
     public async Task RevokeAsync(int id, CancellationToken ct = default)
     {
-        var client = await FindAsync(id, ct);
-        if (client.RevokedAt is not null)
+        // 読んでから保存する方式にすると、そのわずかな間にトークンが使われて「最後の使用」が書かれたとき（行バージョンが進む）、
+        // 失効が競合で失敗してしまう。失効は必ず通したいので、条件付きの1回の更新にする（監査項目は自分で書く）。
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var user = currentUser.UserName;
+        var updated = await db.ApiClients.Where(c => c.Id == id && c.RevokedAt == null).ExecuteUpdateAsync(
+            s => s.SetProperty(c => c.RevokedAt, now).SetProperty(c => c.UpdatedAt, now).SetProperty(c => c.UpdatedBy, user), ct);
+        if (updated == 0 && !await db.ApiClients.AnyAsync(c => c.Id == id, ct))
         {
-            return;
+            throw NotFoundException.For<ApiClient>(id);
         }
-
-        client.RevokedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await SaveAsync(ct);
     }
 
     /// <summary>連携名を整える。空は受け付けない。</summary>
@@ -277,11 +288,10 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
     private async Task<ApiClient> FindAsync(int id, CancellationToken ct)
         => await db.ApiClients.SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw NotFoundException.For<ApiClient>(id);
 
-    /// <summary>入力の権限を、行に反映する。許可のない機能は、行を持たない。</summary>
-    /// <param name="id">連携用アカウントの Id。</param>
+    /// <summary>入力の権限を検査し、整えた権限を機能ごとに返す（何も保存しない）。</summary>
     /// <param name="input">入力内容。</param>
-    /// <param name="existing">いまある行（機能ごと）。</param>
-    private void ApplyPermissions(int id, ApiClientInput input, Dictionary<PermissionFeature, ApiClientAccessRule> existing)
+    /// <returns>機能ごとの権限（すべての機能がそろう）。</returns>
+    private static Dictionary<PermissionFeature, PermissionSet> BuildPermissions(ApiClientInput input)
     {
         var posted = input.Rows.GroupBy(r => r.Feature).ToDictionary(g => g.Key, g => g.Last());
         if (!Features.All(posted.ContainsKey))
@@ -289,12 +299,26 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
             throw new DomainException("すべての機能の設定がそろっていません。画面を開き直して、もう一度保存してください。");
         }
 
+        var sets = new Dictionary<PermissionFeature, PermissionSet>();
         foreach (var feature in Features)
         {
             var row = posted[feature];
             var set = new PermissionSet(row.View, row.Edit, row.Cancel);
             PermissionResolver.ValidateDepartment(feature, set);
-            set = set.Normalize(feature);
+            sets[feature] = set.Normalize(feature);
+        }
+
+        return sets;
+    }
+
+    /// <summary>整えた権限を、行に反映する。許可のない機能は、行を持たない。</summary>
+    /// <param name="id">連携用アカウントの Id。</param>
+    /// <param name="sets">機能ごとの権限（<see cref="BuildPermissions"/> の結果）。</param>
+    /// <param name="existing">いまある行（機能ごと）。</param>
+    private void ApplyPermissions(int id, Dictionary<PermissionFeature, PermissionSet> sets, Dictionary<PermissionFeature, ApiClientAccessRule> existing)
+    {
+        foreach (var (feature, set) in sets)
+        {
             existing.TryGetValue(feature, out var rule);
             if (!set.View && !set.Edit && !set.Cancel)
             {
@@ -325,9 +349,14 @@ public sealed class ApiClientService(IAppDbContext db, TimeProvider timeProvider
         {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("IX_ApiClients_Name", StringComparison.Ordinal) == true)
+        {
+            // 同じ連携名の作成が同時に起きた（先の確認をすり抜けた）場合。
+            throw new DomainException("その連携名は、すでに使われています。", ex);
+        }
         catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException?.Message.Contains("IX_", StringComparison.Ordinal) == true)
         {
-            throw new ConcurrencyException();
+            throw new ConcurrencyException("他のユーザーが先に更新しました。画面を開き直してから、もう一度操作してください。", ex);
         }
     }
 }

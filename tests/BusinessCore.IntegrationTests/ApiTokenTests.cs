@@ -1,13 +1,19 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Common;
 using BusinessCore.Application.Integration;
+using BusinessCore.Application.Permissions;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Integration;
 using BusinessCore.Domain.Permissions;
+using BusinessCore.Web.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -373,11 +379,286 @@ public partial class ApiTokenTests(BusinessCoreWebFactory factory) : Integration
     }
 
     [Fact]
-    public async Task 画面のログインユーザーにはAPIトークンのクレームがない()
+    public void トークンで認証された要求だけが連携用アカウントのIdを持つ()
     {
-        await using var scope = Factory.Services.CreateAsyncScope();
+        static HttpCurrentUser UserOf(string authenticationType)
+        {
+            var identity = new ClaimsIdentity([new Claim(ApiTokenAuthentication.ApiClientIdClaim, "5")], authenticationType);
+            return new HttpCurrentUser(new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } });
+        }
 
-        Assert.Null(scope.ServiceProvider.GetRequiredService<ICurrentUser>().ApiClientId);
-        await Task.CompletedTask;
+        Assert.Equal(5, UserOf(ApiTokenAuthentication.Scheme).ApiClientId);
+        // Cookie のログインに同じ名前のクレームが紛れても、連携用アカウントとしては扱わない。
+        Assert.Null(UserOf(IdentityConstants.ApplicationScheme).ApiClientId);
+        Assert.Null(new HttpCurrentUser(new HttpContextAccessor()).ApiClientId);
+    }
+
+    [Fact]
+    public async Task Cookieでログイン済みでも不正なBearerを付けると401になる()
+    {
+        var client = await AdminAsync();
+
+        var response = await GetAsync(client, "/api/sales-dashboard?from=2031-01-01&to=2031-01-31", ApiToken.Generate());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task 管理者のCookieに権限のないトークンを付けるとトークンの権限で403になる()
+    {
+        var withoutSales = await IssueAsync(null, null, (PermissionFeature.Receipts, true, true));
+        var admin = await AdminAsync();
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(new Uri("/api/sales-dashboard?from=2031-01-01&to=2031-01-31", UriKind.Relative))).StatusCode);
+
+        var response = await GetAsync(admin, "/api/sales-dashboard?from=2031-01-01&to=2031-01-31", withoutSales.Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task トークンでは管理者だけの画面にも入れない()
+    {
+        var issued = await IssueAsync(null, null, (PermissionFeature.Customers, true, true));
+
+        foreach (var url in new[] { "/ApiClients", "/ApiClients/Create" })
+        {
+            var response = await GetAsync(NewClient(), url, issued.Token);
+
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Contains("/Account/Login", response.Headers.Location!.ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Bearerの書き方が揺れても正しいトークンは通り空のトークンは通らない()
+    {
+        var issued = await IssueAsync();
+        var client = NewClient();
+
+        using var lower = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        lower.Headers.TryAddWithoutValidation("Authorization", "bearer " + issued.Token);
+        using var upperPath = new HttpRequestMessage(HttpMethod.Get, "/API/me");
+        upperPath.Headers.Authorization = new AuthenticationHeaderValue("Bearer", issued.Token);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(lower)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(upperPath)).StatusCode);
+
+        foreach (var value in new[] { "Bearer ", "Bearer", "Bearer    ", "Basic " + issued.Token })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+            request.Headers.TryAddWithoutValidation("Authorization", value);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task 断る理由が違っても401の応答は同じ()
+    {
+        var revoked = await IssueAsync();
+        await WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<ApiClientService>().RevokeAsync(revoked.ApiClientId);
+            return 0;
+        });
+        var today = Factory.Services.GetRequiredService<TimeProvider>().Today();
+        var expired = await IssueAsync(null, today);
+        await DbAsync(db => db.ApiClients.Where(c => c.Id == expired.ApiClientId).ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresOn, today.AddDays(-1))));
+        var client = NewClient();
+
+        var responses = new List<HttpResponseMessage>
+        {
+            await GetAsync(client, "/api/me", revoked.Token),
+            await GetAsync(client, "/api/me", expired.Token),
+            await GetAsync(client, "/api/me", ApiToken.Generate()),
+            await GetAsync(client, "/api/me", "bcs_短い"),
+        };
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
+        Assert.Single(responses.Select(r => r.Headers.WwwAuthenticate.ToString()).Distinct());
+        Assert.Single(responses.Select(r => r.Content.ReadAsStringAsync().GetAwaiter().GetResult()).Distinct());
+    }
+
+    [Fact]
+    public async Task 作成で権限の検査に落ちたら連携用アカウントは残らず同じ名前でやり直せる()
+    {
+        var name = UniqueName();
+
+        await Assert.ThrowsAsync<DomainException>(() => IssueAsync(name, null, (PermissionFeature.Ledgers, true, true)));
+
+        Assert.False(await DbAsync(db => db.ApiClients.AnyAsync(c => c.Name == name)));
+        var issued = await IssueAsync(name, null, (PermissionFeature.Receipts, true, false));
+        Assert.Equal(name, issued.Name);
+    }
+
+    [Fact]
+    public async Task 更新で過去の有効期限は受け付けない()
+    {
+        var issued = await IssueAsync(null, null, (PermissionFeature.Receipts, true, false));
+        var today = Factory.Services.GetRequiredService<TimeProvider>().Today();
+
+        await Assert.ThrowsAsync<DomainException>(() => WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<ApiClientService>();
+            var input = await service.GetAsync(issued.ApiClientId);
+            input.ExpiresOn = today.AddDays(-1);
+            await service.UpdateAsync(issued.ApiClientId, input);
+            return 0;
+        }));
+        Assert.Null((await ClientRowAsync(issued.ApiClientId)).ExpiresOn);
+    }
+
+    [Fact]
+    public async Task 期限が過ぎたアカウントは期限を延ばさないと再発行できない()
+    {
+        var today = Factory.Services.GetRequiredService<TimeProvider>().Today();
+        var expired = await IssueAsync(null, today);
+        await DbAsync(db => db.ApiClients.Where(c => c.Id == expired.ApiClientId).ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresOn, today.AddDays(-1))));
+
+        await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<ApiClientService>().ReissueAsync(expired.ApiClientId)));
+
+        await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<ApiClientService>();
+            var input = await service.GetAsync(expired.ApiClientId);
+            input.ExpiresOn = today.AddDays(30);
+            await service.UpdateAsync(expired.ApiClientId, input);
+            return 0;
+        });
+        var reissued = await WithAsync(sp => sp.GetRequiredService<ApiClientService>().ReissueAsync(expired.ApiClientId));
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(NewClient(), "/api/me", reissued.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 失効は最後の使用の書き込みと重なっても必ず通り更新者が残る()
+    {
+        var clients = new List<IssuedApiToken>();
+        for (var i = 0; i < 6; i++)
+        {
+            clients.Add(await IssueAsync());
+        }
+
+        // 失効の読み書きの間に、トークンの使用（最後の使用の書き込みで行バージョンが進む）が割り込んでも、失効は失敗しない。
+        var tasks = clients.SelectMany(c => new[]
+        {
+            Task.Run(async () =>
+            {
+                await DbAsync(db => db.ApiClients.Where(x => x.Id == c.ApiClientId).ExecuteUpdateAsync(s => s.SetProperty(x => x.LastUsedAt, (DateTime?)null)));
+                await GetAsync(NewClient(), "/api/me", c.Token);
+            }),
+            Task.Run(() => WithAsync(async sp =>
+            {
+                await sp.GetRequiredService<ApiClientService>().RevokeAsync(c.ApiClientId);
+                return 0;
+            })),
+        }).ToList();
+        await Task.WhenAll(tasks);
+
+        foreach (var c in clients)
+        {
+            var row = await ClientRowAsync(c.ApiClientId);
+            Assert.NotNull(row.RevokedAt);
+            Assert.NotNull(row.UpdatedAt);
+            Assert.NotNull(row.UpdatedBy);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(NewClient(), "/api/me", c.Token)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task 存在しない連携用アカウントの失効は見つからないエラーになる()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<ApiClientService>().RevokeAsync(int.MaxValue);
+            return 0;
+        }));
+    }
+
+    [Fact]
+    public async Task 権限設定の機能はトークンに行があっても効かない()
+    {
+        var issued = await IssueAsync(null, null, (PermissionFeature.Receipts, true, false));
+        await DbAsync(async db =>
+        {
+            db.ApiClientAccessRules.Add(new ApiClientAccessRule { ApiClientId = issued.ApiClientId, Feature = PermissionFeature.Permissions, CanView = true, CanEdit = true });
+            return await db.SaveChangesAsync();
+        });
+
+        var permissions = await WithAsync(sp => new PermissionService(
+            sp.GetRequiredService<IAppDbContext>(), new FixedApiClientUser(issued.ApiClientId)).GetAsync());
+
+        Assert.True(permissions.Can(PermissionFeature.Receipts, PermissionLevel.View));
+        Assert.False(permissions.Can(PermissionFeature.Permissions, PermissionLevel.View));
+        Assert.False(permissions.Can(PermissionFeature.Permissions, PermissionLevel.Edit));
+    }
+
+    [Fact]
+    public async Task 管理画面の変更で権限と期限を保存でき検査に落ちると保存されない()
+    {
+        var issued = await IssueAsync(null, null, (PermissionFeature.Receipts, true, false));
+        var admin = await AdminAsync();
+        var (_, token) = await admin.GetFormAsync($"/ApiClients/Edit/{issued.ApiClientId}");
+        var expires = Factory.Services.GetRequiredService<TimeProvider>().Today().AddDays(10);
+
+        var saved = await admin.PostFormAsync($"/ApiClients/Edit/{issued.ApiClientId}", token, RowFields(
+            f => f == PermissionFeature.SalesSlips ? (true, false) : (false, false), expires));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.Equal(expires, (await ClientRowAsync(issued.ApiClientId)).ExpiresOn);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(NewClient(), "/api/sales-dashboard?from=2031-01-01&to=2031-01-31", issued.Token)).StatusCode);
+
+        // 仕訳・元帳には登録がないので、その機能に登録を付けると断られ、保存されない（画面は入力画面のまま）。
+        var failed = await admin.PostFormAsync($"/ApiClients/Edit/{issued.ApiClientId}", token, RowFields(
+            f => f == PermissionFeature.Ledgers ? (true, true) : (true, false), null));
+
+        Assert.Equal(HttpStatusCode.OK, failed.StatusCode);
+        Assert.Equal(expires, (await ClientRowAsync(issued.ApiClientId)).ExpiresOn);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(NewClient(), "/api/sales-dashboard?from=2031-01-01&to=2031-01-31", issued.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 再発行の応答もキャッシュさせない()
+    {
+        var issued = await IssueAsync();
+        var admin = await AdminAsync();
+        var (_, token) = await admin.GetFormAsync("/ApiClients");
+
+        var reissued = await admin.PostFormAsync($"/ApiClients/Reissue/{issued.ApiClientId}", token, new Dictionary<string, string>());
+
+        Assert.Equal(HttpStatusCode.OK, reissued.StatusCode);
+        Assert.Contains("no-store", reissued.Headers.CacheControl?.ToString() ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>管理画面の入力（権限の行と期限）を、フォームの項目にする。</summary>
+    private static Dictionary<string, string> RowFields(Func<PermissionFeature, (bool View, bool Edit)> pick, DateOnly? expiresOn)
+    {
+        var fields = new Dictionary<string, string>();
+        if (expiresOn is { } date)
+        {
+            fields["ExpiresOn"] = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        for (var i = 0; i < ApiClientService.Features.Count; i++)
+        {
+            var feature = ApiClientService.Features[i];
+            var (view, edit) = pick(feature);
+            fields[$"Rows[{i}].Feature"] = $"{(int)feature}";
+            fields[$"Rows[{i}].View"] = view ? "true" : "false";
+            fields[$"Rows[{i}].Edit"] = edit ? "true" : "false";
+            fields[$"Rows[{i}].Cancel"] = "false";
+        }
+
+        return fields;
+    }
+
+    /// <summary>指定した連携用アカウントとして動く、テスト用のログインユーザー。</summary>
+    /// <param name="apiClientId">連携用アカウントの Id。</param>
+    private sealed class FixedApiClientUser(int apiClientId) : ICurrentUser
+    {
+        public string UserName => "api:テスト";
+
+        public bool IsAdministrator => false;
+
+        public int? ApiClientId => apiClientId;
     }
 }

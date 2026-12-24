@@ -15,5 +15,16 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public bool IsAdministrator => accessor.HttpContext?.User.IsInRole(Roles.Admin) == true;
 
     /// <inheritdoc/>
-    public int? ApiClientId => int.TryParse(accessor.HttpContext?.User.FindFirstValue(ApiTokenAuthentication.ApiClientIdClaim), out var id) ? id : null;
+    public int? ApiClientId
+    {
+        get
+        {
+            // トークンで認証された要求のクレームだけを読む（Cookie のログインに、同じ名前のクレームが紛れても無視する）。
+            var user = accessor.HttpContext?.User;
+            return user?.Identity?.AuthenticationType == ApiTokenAuthentication.Scheme
+                && int.TryParse(user.FindFirstValue(ApiTokenAuthentication.ApiClientIdClaim), out var id)
+                ? id
+                : null;
+        }
+    }
 }

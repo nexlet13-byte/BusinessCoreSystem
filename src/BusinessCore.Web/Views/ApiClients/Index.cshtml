@@ -45,7 +45,7 @@ else
                             }
                         </td>
                         <td>@(c.ExpiresOn?.ToString("yyyy/MM/dd") ?? "なし")</td>
-                        <td>@(c.LastUsedAt is { } used ? used.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "—")</td>
+                        <td>@(c.LastUsedAt is { } used ? BusinessCore.Application.Abstractions.BusinessCalendar.ToJapanTime(used).ToString("yyyy/MM/dd HH:mm") : "—")</td>
                         <td>
                             @if (c.RevokedAt is not null)
                             {

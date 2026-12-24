@@ -9,7 +9,7 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>
 /// 売上ダッシュボードの JSON API（読み取り専用）。ブラウザの TypeScript（tools/sales-dashboard）が読む。
-/// 認証は画面と同じ Cookie。ログインしていなければ 401、権限がなければ 403 を返す（ログイン画面へはリダイレクトしない）。
+/// 認証は画面と同じ Cookie、または Bearer（API トークン。権限はトークンの権限で判定する）。認証できなければ 401、権限がなければ 403 を返す（ログイン画面へはリダイレクトしない）。
 /// </summary>
 /// <param name="service">ダッシュボードの内容を作る処理。</param>
 /// <param name="timeProvider">今日の日付を決める時計。</param>

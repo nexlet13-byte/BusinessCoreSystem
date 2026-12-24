@@ -130,7 +130,7 @@ flowchart TD
 ## JSON API とダッシュボード（TypeScript）
 
 - 売上ダッシュボード用に、**読み取り専用の JSON API** を 1 本持つ（`GET /api/sales-dashboard?from=&to=`、`SalesDashboardApiController`）。書き込みの API はまだない（API トークンの認証は、次の節）。
-- 認証は画面と同じ Cookie。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、未ログインなら 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
+- 認証は画面と同じ Cookie、または `/api` への Bearer（API トークン。権限はトークンの権限で判定する）。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、認証できなければ 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
 - 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。3つの集計（月別・得意先別・商品別）は、`SalesSummaryService.BuildManyAsync` で、売上の元データを1回ずつ読んで作る（1つずつ作ると同じデータを何度も読み、問い合わせが約9回になる。まとめて作ると約6回）。得意先・商品は上位 10 件と構成比。
 - ブラウザ側は `tools/sales-dashboard`（React + TypeScript + Vite）。ビルドの成果物を `wwwroot/dashboard` に出力し、画面（`Views/Dashboard/Index.cshtml`）が読み込む。成果物はコミットせず、CI と Docker でビルドする（静的ファイルの一覧はビルドのときに決まるので、`dotnet build`・`publish` より前に作る）。
 - API の形は、`SalesDashboardModel`（C#）と、TypeScript の `api/types.ts`・`api/parse.ts` の 3 か所を同じにする。食い違いは、JSON の見本（`tools/sales-dashboard/tests/contract/sales-dashboard.json`）を、C# の結合テスト（項目名が同じか）と TypeScript のテスト（`parseDashboard` で読めるか）の両方で使って見つける。
@@ -147,7 +147,9 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 | 認証方式の選び方 | 既定の認証方式を、要求を見て選ぶ方式（`ApiTokenOrCookie`）にした。**`/api` への、`Authorization: Bearer` 付きの要求だけ**がトークンの認証になり、それ以外は今までどおり Cookie。トークンでは画面（MVC）に入れず、Cookie のログインでは疎通確認の API（`/api/me`）を呼べない |
 | 失敗の返し方 | 形が違う・不明・失効・期限切れは、どれも 401（`WWW-Authenticate: Bearer`）。理由は返さず、ログに警告として残す（トークンは残さない）。権限がなければ 403 |
 | 有効期限と失効 | 有効期限は日付（その日の終わりまで。空は期限なし）。失効は元に戻せない（作り直す）。どちらも次の要求から効く（要求ごとに確認する） |
-| 最後に使った日時 | 1分に1回だけ書く（`ExecuteUpdate` で、更新者・更新日時を動かさない。SQL Server の行バージョンは進む） |
+| 最後に使った日時 | 1分に1回だけ書く（`ExecuteUpdate` で、更新者・更新日時を動かさない。SQL Server の行バージョンは進む）。書けなくても認証は通し、ログに警告を残す。行バージョンが進むので、管理画面の変更・再発行は、読み込みと保存の間に使われると競合のメッセージになる。**失効だけは競合させない**ため、読まずに条件付きの1回の更新（`RevokedAt` が空の行だけ）で行い、更新者・更新日時は自分で書く |
+| 作成の検査 | 権限の検査は、行を保存する前に済ませる（検査に落ちて、トークンのない使えるアカウントが残らない）。連携名の重複が同時に起きたときは「すでに使われています」になる |
+| 権限の取り出し | `ICurrentUser.ApiClientId` は、**トークンで認証された要求のクレームだけ**を読む（Cookie のログインに同じ名前のクレームが紛れても無視）。権限設定の機能は、行が DB にあっても効かせない |
 | 監査 | 作成者・更新者には `api:連携名` と記録される（`ICurrentUser.UserName`）。権限は `ICurrentUser.ApiClientId` があるとき、トークンの権限を使う（`PermissionService`） |
 | 管理画面 | 管理者だけ（`/ApiClients`。権限の機能は作らない。トークンを発行できる人は、その権限を使えることになるため）。作成、権限・期限の変更、再発行、失効 |
 | 書き込み API に必要なこと（予定） | 偽造防止トークンの確認は、Bearer の要求では要らない（Cookie がないので CSRF が起きない）が、Cookie の要求では残す。この切り替えは、最初の書き込み API を足す Pull Request で入れる |
@@ -185,7 +187,7 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（340件） | ドメインの業務ルール | xUnit |
-| 結合テスト（658件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（671件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
 | 入金明細の照合ツールのテスト（Go、116件） | 全銀形式の読み取りと検査、名前の正規化、請求先の特定と金額の判定、レポートと終了コード | `go test`（CI は `go-tools` ジョブで gofmt と go vet も実行） |
 | ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |

@@ -67,7 +67,9 @@ public sealed class PermissionService(IAppDbContext db, ICurrentUser currentUser
         if (currentUser.ApiClientId is { } apiClientId)
         {
             var granted = await db.ApiClientAccessRules.AsNoTracking().Where(r => r.ApiClientId == apiClientId).ToListAsync(ct);
-            var byFeature = granted.ToDictionary(r => r.Feature, r => r.ToSet().Normalize(r.Feature));
+            // トークンに付けられる機能だけを採用する（権限設定の機能は、DB に行があっても効かせない）。
+            var byFeature = granted.Where(r => Integration.ApiClientService.Features.Contains(r.Feature))
+                .ToDictionary(r => r.Feature, r => r.ToSet().Normalize(r.Feature));
             return new UserPermissions(PermissionFeatures.All.ToDictionary(f => f, f => byFeature.GetValueOrDefault(f)), null);
         }
 
