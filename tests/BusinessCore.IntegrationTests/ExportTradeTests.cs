@@ -2,6 +2,7 @@ using System.Net;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Application.Sales;
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
@@ -22,6 +23,10 @@ public class ExportTradeTests(BusinessCoreWebFactory factory) : IntegrationTestB
         await client.DemoLoginAsync(userName);
         return client;
     }
+
+    /// <summary>画面の「輸出免税の取引」のチェックボックス（input 要素）を取り出す。</summary>
+    private static string ExportCheckbox(string html)
+        => System.Text.RegularExpressions.Regex.Match(html, "<input[^>]*js-export-trade[^>]*>").Value;
 
     private async Task<int> CustomerAsync(string code, bool export)
     {
@@ -252,6 +257,87 @@ public class ExportTradeTests(BusinessCoreWebFactory factory) : IntegrationTestB
     }
 
     [Fact]
+    public async Task 訂正した伝票も元の取引を引き継ぐ()
+    {
+        var customerId = await CustomerAsync("T-EX21", export: true);
+        var products = await ProductsAsync("T-EX21");
+        var slipId = await WithAsync(async sp => await sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = Day,
+            Lines = (await LinesAsync(products[..1], SlipKind.Sales)),
+        }));
+        var slip = await DbAsync(db => db.SalesSlips.Include(s => s.Lines).SingleAsync(s => s.Id == slipId));
+
+        var correctedId = await WithAsync(sp => sp.GetRequiredService<SalesSlipService>().CorrectAsync(slipId, new SlipCorrectionInput
+        {
+            RowVersion = Convert.ToBase64String(slip.RowVersion),
+            Lines = [new() { LineNo = Assert.Single(slip.Lines).LineNo, Quantity = 2, UnitPrice = 1_000 }],
+        }));
+
+        var corrected = await DbAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).SingleAsync(s => s.Id == correctedId));
+        Assert.True(corrected.IsExportTrade);
+        Assert.Equal(TaxCategory.ExportExempt, Assert.Single(corrected.Lines).TaxCategory);
+        Assert.Equal(0m, corrected.TaxAmount);
+    }
+
+    [Fact]
+    public async Task 輸出免税の取引でも調整の行は選んだ区分のまま消費税調整は輸出免税を選べない()
+    {
+        var customerId = await CustomerAsync("T-EX22", export: true);
+        var amountAdjust = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.AmountAdjust).Select(c => c.Id).FirstAsync());
+        var taxAdjust = await DbAsync(db => db.LineCategories
+            .Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.TaxAdjust).Select(c => c.Id).FirstAsync());
+        SalesOrderLineInput Adjust(int category, TaxCategory tax)
+            => new() { LineCategoryId = category, ProductName = "調整", Quantity = 1, UnitPrice = 0, Amount = 100, TaxCategory = tax };
+
+        // 金額調整は、選んだ区分（標準）のまま保存する（輸出免税の取引でも、勝手に変えない）。
+        var slipId = await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId, SalesDate = Day, Lines = [Adjust(amountAdjust, TaxCategory.Standard)],
+        }));
+        var slip = await DbAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).SingleAsync(s => s.Id == slipId));
+        Assert.Equal(TaxCategory.Standard, Assert.Single(slip.Lines).TaxCategory);
+
+        // 消費税調整は、課税の区分だけ。輸出免税を選ぶと登録できない。
+        var error = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId, SalesDate = Day, Lines = [Adjust(taxAdjust, TaxCategory.ExportExempt)],
+        })));
+        Assert.Contains("課税の税区分", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 画面から送った取引の指定が受注と直接売上に反映される()
+    {
+        var customerId = await CustomerAsync("T-EX23", export: false);
+        var products = await ProductsAsync("T-EX23");
+        var category = await NormalCategoryAsync(SlipKind.SalesOrder);
+        var salesCategory = await NormalCategoryAsync(SlipKind.Sales);
+        var client = await ClientAsync();
+
+        Dictionary<string, string> Fields(int categoryId, string dateName, string export) => new()
+        {
+            ["CustomerId"] = $"{customerId}", [dateName] = "2032-05-10", ["IsExportTrade"] = export,
+            ["Lines[0].LineCategoryId"] = $"{categoryId}", ["Lines[0].ProductId"] = $"{products[0]}",
+            ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "1000",
+        };
+
+        var (_, orderToken) = await client.GetFormAsync("/SalesOrders/Create");
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/SalesOrders/Create", orderToken, Fields(category, "OrderDate", "true"))).StatusCode);
+        var (_, slipToken) = await client.GetFormAsync("/SalesSlips/Direct");
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostFormAsync("/SalesSlips/Direct", slipToken, Fields(salesCategory, "SalesDate", "true"))).StatusCode);
+
+        var order = await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.CustomerId == customerId));
+        Assert.True(order.IsExportTrade);
+        Assert.Equal(TaxCategory.ExportExempt, Assert.Single(order.Lines).TaxCategory);
+        var slip = await DbAsync(db => db.SalesSlips.AsNoTracking().Include(s => s.Lines).SingleAsync(s => s.CustomerId == customerId));
+        Assert.True(slip.IsExportTrade);
+        Assert.Equal(TaxCategory.ExportExempt, Assert.Single(slip.Lines).TaxCategory);
+    }
+
+    [Fact]
     public async Task 直接売上は取引を伝票に保存し仕訳に仮受消費税を作らない()
     {
         var customerId = await CustomerAsync("T-EX10", export: true);
@@ -366,15 +452,15 @@ public class ExportTradeTests(BusinessCoreWebFactory factory) : IntegrationTestB
         var create = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/SalesOrders/Create", UriKind.Relative)));
         Assert.Contains("輸出免税の取引", create, StringComparison.Ordinal);
         Assert.Contains("name=\"IsExportTrade\" value=\"true\"", create, StringComparison.Ordinal);
-        Assert.DoesNotContain("js-export-trade\" data-enter-skip checked", create, StringComparison.Ordinal);
+        Assert.False(ExportCheckbox(create).Contains("checked", StringComparison.Ordinal));
 
         // 変更画面は、得意先の設定（輸出免税）ではなく、受注に保存した値（国内）を出す。
         var edit = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesOrders/Edit/{orderId}", UriKind.Relative)));
-        Assert.DoesNotContain("js-export-trade\" data-enter-skip checked", edit, StringComparison.Ordinal);
+        Assert.False(ExportCheckbox(edit).Contains("checked", StringComparison.Ordinal));
 
         var exportOrderId = await OrderAsync(customerId, products);
         var exportEdit = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesOrders/Edit/{exportOrderId}", UriKind.Relative)));
-        Assert.Contains("js-export-trade\" data-enter-skip checked", exportEdit, StringComparison.Ordinal);
+        Assert.Contains("checked", ExportCheckbox(exportEdit), StringComparison.Ordinal);
 
         var details = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/SalesOrders/Details/{exportOrderId}", UriKind.Relative)));
         Assert.Contains("輸出免税の取引", details, StringComparison.Ordinal);

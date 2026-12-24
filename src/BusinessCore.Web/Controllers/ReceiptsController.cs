@@ -3,6 +3,7 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Lookup;
+using BusinessCore.Domain.Tax;
 using BusinessCore.Web.Infrastructure;
 using BusinessCore.Web.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -73,6 +74,16 @@ public sealed class ReceiptsController(ReceiptService service, UnmatchedReceiptS
         }
 
         input!.UnmatchedReceiptId = id;
+        // 請求先が輸出免税の取引の得意先なら、税区分の初期値を輸出免税にする（画面で請求先を選んだときと同じ）。
+        if (input.CustomerId is { } customerId
+            && (await lookup.GetByIdsAsync(LookupType.Customer, [customerId], ct)).GetValueOrDefault(customerId)?.IsExportTrade == true)
+        {
+            foreach (var line in input.Lines)
+            {
+                line.TaxCategory = TaxCategory.ExportExempt;
+            }
+        }
+
         return await FormViewAsync(input, ct);
     }
 

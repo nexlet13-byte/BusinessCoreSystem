@@ -6,7 +6,8 @@
   var $body = $("#receiptLines tbody");
   var maxLines = Number($form.data("maxLines"));
   // 税区分の初期値。輸出免税の取引の得意先なら「輸出免税」（3）、そうでなければ「標準税率」（1）。
-  var defaultTax = "1";
+  // 請求先が入った状態で開いたとき（未消込の入金の確定、入力エラーでの出し直し）は、サーバーが渡した値から始める。
+  var defaultTax = String($form.data("exportTrade")) === "true" ? "3" : "1";
 
   /**
    * 行の追加・削除で、name・id の添字を 0 から振り直す。
@@ -87,12 +88,23 @@
   });
 
   // 得意先を選んだら、税区分の初期値を得意先に合わせる。まだ前の初期値のままの行だけ変える（選び直した値は残す）。
-  $form.on("lookup:selected", ".js-customer", function (event, customer) {
-    var next = customer.isExportTrade === true ? "3" : "1";
+  function applyDefaultTax(next) {
     if (next !== defaultTax) {
-      $body.find(".js-tax-select").filter(function () { return this.value === defaultTax; }).val(next);
+      $body.find(".js-tax-select").filter(function () {
+        return this.value === defaultTax && $(this).data("manual") !== true;
+      }).val(next);
       defaultTax = next;
     }
+  }
+  $form.on("lookup:selected", ".js-customer", function (event, customer) {
+    applyDefaultTax(customer.isExportTrade === true ? "3" : "1");
+  });
+  $form.on("lookup:cleared", ".js-customer", function () {
+    applyDefaultTax("1");
+  });
+  // 利用者が選んだ税区分は、請求先を替えても変えない。
+  $body.on("change", ".js-tax-select", function () {
+    $(this).data("manual", true);
   });
 
   $body.on("input", ".js-amount", total);

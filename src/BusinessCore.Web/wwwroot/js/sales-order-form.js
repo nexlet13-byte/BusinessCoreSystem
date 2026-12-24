@@ -30,17 +30,27 @@
   }
 
   /**
-   * 品名を入力する行の税区分の初期値を、取引に合わせる（標準・軽減⇔輸出免税。不課税・非課税は触らない）。
+   * 品名を入力する行の税区分の初期値を、取引に合わせる（標準・軽減⇒輸出免税。取引を外したら、輸出免税にする前の値に戻す。
+   * 不課税・非課税は触らない）。利用者が自分で選んだ行と、消費税調整の行（輸出免税は選べない）は変えない。
    * @param {jQuery} $row 明細の行。
    */
   function defaultFreeTax($row) {
     var $select = $row.find("select[name$='.TaxCategory']");
-    if (isExportTrade() && ($select.val() === "1" || $select.val() === "2")) {
-      $select.val("3");
-    } else if (!isExportTrade() && $select.val() === "3") {
-      $select.val("1");
+    if ($select.data("manual") === true) {
+      return;
+    }
+    var taxAdjust = String($row.find(".js-category option:selected").data("behavior")) === "9";
+    if (isExportTrade() && !taxAdjust && ($select.val() === "1" || $select.val() === "2")) {
+      $select.data("before", $select.val()).val("3");
+    } else if ((!isExportTrade() || taxAdjust) && $select.val() === "3") {
+      $select.val($select.data("before") || "1").removeData("before");
     }
   }
+
+  // 利用者が品名を入力する行の税区分を選んだら、取引を切り替えても、その値は変えない。
+  $body.on("change", "select[name$='.TaxCategory']", function () {
+    $(this).data("manual", true);
+  });
 
   /**
    * 行の追加・削除で、name・id・検証メッセージの添字を 0 から振り直す。
@@ -385,7 +395,10 @@
   $form.on("lookup:selected", ".js-customer", function (event, customer) {
     if (String(customer.id) !== exportCustomerId) {
       exportCustomerId = String(customer.id);
-      $exportTrade.prop("checked", customer.isExportTrade === true).trigger("change");
+      // チェックの値が実際に変わるときだけ、取引の切り替えとして扱う（変わらないなら、利用者が選んだ税区分も、そのまま）。
+      if ((customer.isExportTrade === true) !== isExportTrade()) {
+        $exportTrade.prop("checked", customer.isExportTrade === true).trigger("change");
+      }
     }
   });
 

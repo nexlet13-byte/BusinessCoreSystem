@@ -55,6 +55,49 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 取引を切り替えても利用者が選んだ税区分と消費税調整の行は変わらない()
+    {
+        var code = await app.ExportCustomerCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Direct");
+        var check = page.Locator(".js-export-trade");
+
+        // 区分のコード 07（諸口）は品名を入力する行。1行目は、利用者が軽減を選ぶ（取引を切り替えても、変えない）。
+        var first = Row(page, 0);
+        await first.Locator(".js-category-code").FillAsync("07");
+        await first.Locator(".js-category-code").PressAsync("Tab");
+        var firstTax = first.Locator("select[name$='.TaxCategory']");
+        await firstTax.SelectOptionAsync("2");
+
+        // 2行目は、選ばずに初期値のまま。取引に合わせて動く（軽減に戻らず、標準に戻る）。
+        await page.Locator("#addLine").ClickAsync();
+        var second = Row(page, 1);
+        await second.Locator(".js-category-code").FillAsync("07");
+        await second.Locator(".js-category-code").PressAsync("Tab");
+        var secondTax = second.Locator("select[name$='.TaxCategory']");
+        await check.CheckAsync();
+        await Assertions.Expect(secondTax).ToHaveValueAsync("3");
+        await Assertions.Expect(firstTax).ToHaveValueAsync("2");
+        await check.UncheckAsync();
+        await Assertions.Expect(secondTax).ToHaveValueAsync("1");
+        await Assertions.Expect(firstTax).ToHaveValueAsync("2");
+
+        // 得意先を輸出免税の得意先に替えても、選んだ軽減は変わらない。
+        await Customer(page).FillAsync(code);
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(check).ToBeCheckedAsync();
+        await Assertions.Expect(firstTax).ToHaveValueAsync("2");
+        await Assertions.Expect(secondTax).ToHaveValueAsync("3");
+
+        // 消費税調整の行（区分 09）は、輸出免税を選べないので、初期値も輸出免税にしない。
+        await page.Locator("#addLine").ClickAsync();
+        var third = Row(page, 2);
+        await third.Locator(".js-category-code").FillAsync("09");
+        await third.Locator(".js-category-code").PressAsync("Tab");
+        await Assertions.Expect(third.Locator("select[name$='.TaxCategory']")).Not.ToHaveValueAsync("3");
+    }
+
+    [Fact]
     public async Task 受注を入力して登録できる()
     {
         var page = await app.OpenAsAsync();

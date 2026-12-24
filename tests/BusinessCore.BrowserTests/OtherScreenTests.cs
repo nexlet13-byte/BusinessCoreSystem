@@ -144,6 +144,13 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await page.Locator("#addLine").ClickAsync();
         await Assertions.Expect(taxes.Nth(1)).ToHaveValueAsync("3");
 
+        // 利用者が選んだ税区分は、請求先を替えても変わらない。
+        // （初期値と同じ「輸出免税」を自分で選んだ行は、請求先を国内に替えても、輸出免税のまま。）
+        await taxes.Nth(1).SelectOptionAsync("3", new LocatorSelectOptionOptions { Force = true });
+        await page.Locator(".js-customer .js-lookup-code").FillAsync("c0002");
+        await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(taxes.Nth(1)).ToHaveValueAsync("3");
+
         // 国内の得意先に替えると、標準税率に戻る。
         await page.Locator(".js-customer .js-lookup-code").FillAsync("c0002");
         await page.Locator(".js-customer .js-lookup-code").PressAsync("Enter");

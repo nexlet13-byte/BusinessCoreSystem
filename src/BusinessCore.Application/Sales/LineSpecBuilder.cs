@@ -16,9 +16,6 @@ namespace BusinessCore.Application.Sales;
 /// </param>
 public readonly record struct ExportTrade(bool IsExport, bool Redecide = false)
 {
-    /// <summary>輸出免税の取引ではない（国内の取引）。</summary>
-    public static ExportTrade Domestic => new(false);
-
     /// <summary>
     /// 商品の行の税区分を、取引に合わせて決める。標準・軽減の区分は、輸出免税の取引なら輸出免税になる。
     /// 不課税・非課税と、すでに輸出免税の区分は、そのまま。
@@ -148,6 +145,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 unit,
                 line.Quantity ?? 0,
                 line.UnitPrice ?? -1,
+                // 決め直すなら商品の今の区分（なければ保存した区分）、決め直さないなら保存した区分（なければ商品の区分）から、取引に合わせて決める。
                 trade.Decide(trade.Redecide ? product?.TaxCategory ?? before!.TaxCategory : before?.TaxCategory ?? product!.TaxCategory),
                 behavior, categoryName, line.Amount,
                 ConversionQuantity: conversion, BaseUnit: baseUnit);
@@ -241,6 +239,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var taxes = await db.Products.AsNoTracking()
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
+        // BuildAsync と同じ規則：決め直さないなら、保存した受注の区分を使う。
         if (!trade.Redecide)
         {
             foreach (var line in existing.Where(l => l.ProductId is not null))
