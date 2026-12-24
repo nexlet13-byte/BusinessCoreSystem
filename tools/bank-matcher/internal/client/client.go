@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,10 @@ import (
 
 // maxResponseBytes は、読み込む応答の大きさの上限。想定外に大きな応答でメモリを使い切らないための制限。
 const maxResponseBytes = 16 << 20
+
+// maxRetryAfter は、本体が Retry-After で求めた待ち時間のうち、待つ上限。これより長い待ちを求められたら、待たずに再試行をやめる
+// （1件ごとに何分も待つと、全体では何時間にもなるため。呼び出し側が、連続した失敗として処理を止める）。
+const maxRetryAfter = 60 * time.Second
 
 // DefaultFirstWait は、再試行の最初の待ち時間の既定値。
 const DefaultFirstWait = 1 * time.Second
@@ -166,7 +171,23 @@ type APIError struct {
 	Title, Detail string
 	// Errors は、入力の検査のエラー（項目ごとの理由。400 のとき）。
 	Errors map[string][]string
+	// RetryAfter は、本体が Retry-After で求めた、次の呼び出しまでの待ち時間（なければ 0）。
+	RetryAfter time.Duration
 }
+
+// ConnectionError は、本体に接続できない・応答を読めない、という通信の失敗。本体が落ちているときなどに起きる。
+type ConnectionError struct {
+	// Message は、失敗の説明。
+	Message string
+	// Err は、元のエラー。
+	Err error
+}
+
+// Error は、エラーの文字。
+func (e *ConnectionError) Error() string { return e.Message + ": " + e.Err.Error() }
+
+// Unwrap は、元のエラーを返す。
+func (e *ConnectionError) Unwrap() error { return e.Err }
 
 // Error は、エラーの文字。
 func (e *APIError) Error() string {
@@ -191,6 +212,18 @@ func (e *APIError) Error() string {
 func IsAuth(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && (apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusForbidden)
+}
+
+// IsUnavailable は、本体が使えない状態を示すエラーか（通信の失敗、または、再試行の対象の状態コード＝408・429・500・502・503・504）。
+// 入力の誤り（400）や送信番号の食い違い（409）のように、本体が応答して内容を判断した結果は、含めない。
+// 続けて起きるときは、本体が落ちている・過負荷だと考えて、処理を止める判断に使う。
+func IsUnavailable(err error) bool {
+	var conn *ConnectionError
+	if errors.As(err, &conn) {
+		return true
+	}
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && isRetryableStatus(apiErr.Status)
 }
 
 // Me は、API トークンの持ち主と権限を読む（GET /api/me）。処理を始める前に、トークンが使えるか・権限が足りるかを確かめるために使う。
@@ -270,7 +303,15 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		if !retryable || attempt >= len(backoffs) || ctx.Err() != nil {
 			return lastErr
 		}
-		if err := c.sleep(ctx, backoffs[attempt]); err != nil {
+		wait := backoffs[attempt]
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.RetryAfter > 0 {
+			if apiErr.RetryAfter > maxRetryAfter {
+				return lastErr
+			}
+			wait = max(wait, apiErr.RetryAfter)
+		}
+		if err := c.sleep(ctx, wait); err != nil {
 			return lastErr
 		}
 	}
@@ -297,12 +338,12 @@ func (c *Client) once(ctx context.Context, method, path string, payload []byte, 
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return 0, true, fmt.Errorf("本体に接続できません: %w", err)
+		return 0, true, &ConnectionError{Message: "本体に接続できません", Err: err}
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return resp.StatusCode, true, fmt.Errorf("応答を読めません: %w", err)
+		return resp.StatusCode, true, &ConnectionError{Message: "応答を読めません", Err: err}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		if err := json.Unmarshal(data, out); err != nil {
@@ -319,10 +360,28 @@ func (c *Client) once(ctx context.Context, method, path string, payload []byte, 
 	if json.Unmarshal(data, &problem) == nil {
 		apiErr.Title, apiErr.Detail, apiErr.Errors = problem.Title, problem.Detail, problem.Errors
 	}
+	apiErr.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		apiErr.Title = "リダイレクトされました。--api-url が、https:// の正しい URL か確かめてください（移動先: " + resp.Header.Get("Location") + "）"
 	}
 	return resp.StatusCode, isRetryableStatus(resp.StatusCode), apiErr
+}
+
+// parseRetryAfter は、Retry-After ヘッダー（秒数、または日時）を、待ち時間にする。なければ・読めなければ・過去なら 0。
+// now は、日時との差を求める基準（テストで固定できるよう、引数にしている）。
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		// 桁あふれを避けるため、1日で打ち切る（どのみち maxRetryAfter より長い）。
+		return time.Duration(min(max(seconds, 0), 86400)) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return max(at.Sub(now), 0)
+	}
+	return 0
 }
 
 // isRetryableStatus は、再試行する状態コードか（一時的な失敗）。

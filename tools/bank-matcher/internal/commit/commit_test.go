@@ -3,6 +3,7 @@ package commit
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -347,5 +348,123 @@ func TestEntrySubmissionTokenComesFromBankCodeAccountAndInquiry(t *testing.T) {
 
 	if got := rep.Accounts[0].Entries[0].SubmissionToken; got != want {
 		t.Errorf("送信番号 %s、想定 %s", got, want)
+	}
+}
+
+// outageAPI は、登録・預けの呼び出しの数を数え、指定した順番（0 から）の呼び出しだけ失敗させる擬似の本体。
+type outageAPI struct {
+	fakeAPI
+	// calls は、これまでの呼び出しの数。
+	calls int
+	// errs は、呼び出しの順番ごとに返すエラー（なければ成功）。
+	errs map[int]error
+	// onCall は、呼び出しのたびに実行する処理（nil でもよい）。
+	onCall func(n int)
+}
+
+// next は、次の呼び出しのエラーを返す。
+func (o *outageAPI) next() error {
+	n := o.calls
+	o.calls++
+	if o.onCall != nil {
+		o.onCall(n)
+	}
+	return o.errs[n]
+}
+
+func (o *outageAPI) Register(ctx context.Context, req client.ReceiptRequest) (client.Registration, error) {
+	if err := o.next(); err != nil {
+		return client.Registration{}, err
+	}
+	return o.fakeAPI.Register(ctx, req)
+}
+
+func (o *outageAPI) Deposit(ctx context.Context, req client.DepositRequest) (client.Deposit, error) {
+	if err := o.next(); err != nil {
+		return client.Deposit{}, err
+	}
+	return o.fakeAPI.Deposit(ctx, req)
+}
+
+// down は、本体が使えない状態のエラー。
+func down() error {
+	return &client.ConnectionError{Message: "本体に接続できません", Err: errors.New("refused")}
+}
+
+// results は、処理する4件（登録2・預け2）の結果を順に返す。
+func results(rep report.Report) []report.Result {
+	var list []report.Result
+	for _, e := range rep.Accounts[0].Entries {
+		if e.Outcome == report.OutcomeRegister || e.Outcome == report.OutcomeHold {
+			list = append(list, e.Result)
+		}
+	}
+	return list
+}
+
+// 本体が使えない状態が既定の件数（3）続いたら止めて、残りは呼ばずに「処理していません」の失敗にする。
+func TestRunStopsAfterConsecutiveOutage(t *testing.T) {
+	rep := statement(t)
+	api := &outageAPI{errs: map[int]error{0: down(), 1: &client.APIError{Status: 503}, 2: down()}}
+
+	stopped := Run(context.Background(), api, &rep, cats, "f")
+
+	if !stopped || api.calls != 3 {
+		t.Fatalf("stopped=%v, 呼び出し %d 回（3回で止まるはず）", stopped, api.calls)
+	}
+	last := rep.Accounts[0].Entries[3]
+	if last.Result != report.ResultFailed || !strings.Contains(last.Error, "3 件続いた") || !strings.Contains(last.Error, "処理していません") {
+		t.Errorf("残りの明細: %+v", last)
+	}
+}
+
+// 続いていなければ止めない（成功が挟まれば、数え直す）。
+func TestRunDoesNotStopWhenOutageIsNotConsecutive(t *testing.T) {
+	rep := statement(t)
+	api := &outageAPI{errs: map[int]error{0: down(), 2: down()}}
+
+	stopped := RunWith(context.Background(), api, &rep, cats, "f", 2)
+
+	got := results(rep)
+	if stopped || api.calls != 4 || got[0] != report.ResultFailed || got[1] != report.ResultRegistered || got[2] != report.ResultFailed || got[3] != report.ResultDeposited {
+		t.Errorf("stopped=%v, 呼び出し %d 回, 結果 %v", stopped, api.calls, got)
+	}
+}
+
+// 本体が応答した失敗（入力の誤りなど）は、続いた数を数え直す。
+func TestRunAnsweredErrorResetsOutageCount(t *testing.T) {
+	rep := statement(t)
+	api := &outageAPI{errs: map[int]error{0: down(), 1: &client.APIError{Status: 400, Title: "入力の誤り"}, 2: down()}}
+
+	stopped := RunWith(context.Background(), api, &rep, cats, "f", 2)
+
+	if stopped || api.calls != 4 {
+		t.Errorf("stopped=%v, 呼び出し %d 回（400 が挟まるので止まらないはず）", stopped, api.calls)
+	}
+}
+
+// 0 を指定すると、止めない。
+func TestRunZeroMaxOutageNeverStops(t *testing.T) {
+	rep := statement(t)
+	api := &outageAPI{errs: map[int]error{0: down(), 1: down(), 2: down(), 3: down()}}
+
+	stopped := RunWith(context.Background(), api, &rep, cats, "f", 0)
+
+	if stopped || api.calls != 4 {
+		t.Errorf("stopped=%v, 呼び出し %d 回", stopped, api.calls)
+	}
+}
+
+// キャンセルされたあとの通信の失敗は、本体の停止とは数えない（残りは「中断しました」のまま）。
+func TestRunCancelIsNotCountedAsOutage(t *testing.T) {
+	rep := statement(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	api := &outageAPI{errs: map[int]error{0: down()}, onCall: func(int) { cancel() }}
+
+	stopped := RunWith(ctx, api, &rep, cats, "f", 1)
+
+	if !stopped || rep.Accounts[0].Entries[1].Error != "中断しました" {
+		t.Errorf("stopped=%v, 残りの明細: %+v", stopped, rep.Accounts[0].Entries[1])
 	}
 }
