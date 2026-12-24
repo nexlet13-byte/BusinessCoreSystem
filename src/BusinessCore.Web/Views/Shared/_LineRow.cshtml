@@ -75,7 +75,7 @@
         <span asp-validation-for="Amount" class="text-danger small"></span>
     </td>
     <td class="small">
-        <span class="js-tax js-product-part @Hidden(free)">@selected?.TaxLabel</span>
+        <span class="js-tax js-product-part @Hidden(free)" data-taxable="@(selected?.IsTaxable == true ? "true" : "false")">@selected?.TaxLabel</span>
         <select asp-for="TaxCategory" asp-items="SelectLists.SalesTaxCategories()" class="form-select form-select-sm js-free-part js-amount @Hidden(!free)" aria-label="税区分" data-enter-skip></select>
     </td>
     <td class="text-end">

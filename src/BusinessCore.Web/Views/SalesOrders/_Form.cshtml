@@ -25,6 +25,7 @@
                 <partial name="_LookupField" model='new LookupFieldViewModel("得意先", customer)' />
             </div>
             <span asp-validation-for="CustomerId" class="text-danger small"></span>
+            <partial name="_ExportTrade" model="(Model.IsExportTrade ?? customer?.IsExportTrade) == true" />
         </div>
         <div class="col-md-6">
             <label asp-for="DeliveryDestinationId" class="form-label"></label>

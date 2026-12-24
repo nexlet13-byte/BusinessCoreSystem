@@ -46,6 +46,10 @@
                 {
                     <span class="text-muted small ms-2">請求先：@Model.BillingCustomerName</span>
                 }
+                @if (Model.IsExportTrade)
+                {
+                    <span class="badge text-bg-info ms-2">輸出免税の取引</span>
+                }
             </dd>
             <dt class="col-sm-2">納入先</dt>
             <dd class="col-sm-10">

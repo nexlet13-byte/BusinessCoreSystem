@@ -39,6 +39,13 @@ public sealed class DirectSaleInput
     /// <summary>明細。</summary>
     public List<SalesOrderLineInput> Lines { get; set; } = [];
 
+    /// <summary>
+    /// 輸出免税の取引か。null は指定なし（得意先の設定）。
+    /// 輸出免税の取引なら、商品の行の標準・軽減の区分が輸出免税になる。
+    /// </summary>
+    [Display(Name = "輸出免税の取引")]
+    public bool? IsExportTrade { get; set; }
+
     /// <summary>手入力した消費税額。</summary>
     public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
 }

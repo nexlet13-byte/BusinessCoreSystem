@@ -1565,6 +1565,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsExportTrade")
+                        .HasColumnType("bit")
+                        .HasComment("輸出免税の取引か（受注・直接売上の初期値）");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -2000,7 +2004,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
-                        .HasComment("税区分（1=標準、2=軽減、9=非課税）");
+                        .HasComment("税区分（1=標準、2=軽減、4=不課税、9=非課税。輸出免税は取引で決まるので設定できない）");
 
                     b.Property<int>("UnitId")
                         .HasColumnType("int");
@@ -2356,6 +2360,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("受注した時点の担当者の部署");
 
+                    b.Property<bool>("IsExportTrade")
+                        .HasColumnType("bit")
+                        .HasComment("輸出免税の取引か（受注時点。出荷の伝票に写す）");
+
                     b.Property<string>("Note")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -2496,7 +2504,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
-                        .HasComment("受注時点の税区分");
+                        .HasComment("受注時点の税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
 
                     b.Property<string>("Unit")
                         .IsRequired()
@@ -2628,6 +2636,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsCashSale")
                         .HasColumnType("bit")
                         .HasComment("現金売り（現金の得意先の売上。請求日を付けず、売上と同時に現金の入金を登録する）");
+
+                    b.Property<bool>("IsExportTrade")
+                        .HasColumnType("bit")
+                        .HasComment("輸出免税の取引か（登録時点。出荷は受注の値）");
 
                     b.Property<DateOnly>("IssueDate")
                         .HasColumnType("date")
@@ -2817,7 +2829,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
-                        .HasComment("税区分（1=標準、2=軽減、9=非課税）");
+                        .HasComment("税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
 
                     b.Property<decimal>("TaxDelta")
                         .HasPrecision(18)

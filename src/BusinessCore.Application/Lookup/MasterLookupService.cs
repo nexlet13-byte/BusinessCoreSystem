@@ -73,6 +73,12 @@ public sealed record LookupItem(int Id, string Code, string Name, string? Unit =
 
     /// <summary>商品の販売単位。先頭が基準単位（換算数量1）。</summary>
     public IReadOnlyList<UnitOption>? Units { get; init; }
+
+    /// <summary>得意先が輸出免税の取引か（得意先）。伝票の「輸出免税の取引」の初期値になる。</summary>
+    public bool? IsExportTrade { get; init; }
+
+    /// <summary>商品の税区分が、消費税額を計算する区分（標準・軽減）か（商品）。輸出免税の取引なら、画面の税の表示を「免税」にする。</summary>
+    public bool? IsTaxable { get; init; }
 }
 
 /// <summary>
@@ -161,7 +167,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             }
 
             return await customers.OrderBy(c => c.Code)
-                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
+                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null) { IsExportTrade = c.IsExportTrade })
                 .ToPagedResultAsync(page, PageSize, ct);
         }
 
@@ -241,7 +247,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         {
             return await Customers(includeInactive, outstanding)
                 .Where(c => c.Code == normalized)
-                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
+                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null) { IsExportTrade = c.IsExportTrade })
                 .FirstOrDefaultAsync(ct);
         }
 
@@ -316,7 +322,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         {
             return await db.Customers.AsNoTracking()
                 .Where(c => ids.Contains(c.Id))
-                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null))
+                .Select(c => new LookupItem(c.Id, c.Code, c.Name, null, null, null) { IsExportTrade = c.IsExportTrade })
                 .ToDictionaryAsync(c => c.Id, ct);
         }
 
@@ -408,6 +414,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         return products.Select(p => new LookupItem(
             p.Id, p.Code, p.Name, names[p.UnitId], p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label)
         {
+            IsTaxable = p.TaxCategory.IsTaxable(),
             Units = extra.Where(u => u.ProductId == p.Id)
                 .Select(u => new UnitOption(names[u.UnitId], u.ConversionQuantity, u.PriceFor(p.UnitPrice)))
                 .Prepend(new UnitOption(names[p.UnitId], 1, p.UnitPrice))

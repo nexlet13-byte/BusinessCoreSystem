@@ -127,6 +127,25 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         return page;
     }
 
+    /// <summary>輸出免税の取引の得意先を1件登録して、そのコードを返す（得意先を選ぶと取引のチェックが入る確認に使う）。</summary>
+    /// <returns>得意先コード。</returns>
+    public async Task<string> ExportCustomerCodeAsync()
+    {
+        const string code = "BX-EXPORT";
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCore.Infrastructure.Persistence.BusinessCoreDbContext>();
+        if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Customers, c => c.Code == code))
+        {
+            db.Customers.Add(new BusinessCore.Domain.Masters.Customer
+            {
+                Code = code, Name = "海外商事", ClosingDayValues = [20], IsExportTrade = true,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        return code;
+    }
+
     private readonly SemaphoreSlim _orderLock = new(1, 1);
     private int _multiUnitOrderId;
 

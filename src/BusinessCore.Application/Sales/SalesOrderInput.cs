@@ -64,6 +64,13 @@ public sealed class SalesOrderInput
     /// <summary>明細。</summary>
     public List<SalesOrderLineInput> Lines { get; set; } = [];
 
+    /// <summary>
+    /// 輸出免税の取引か。null は指定なし（新しい受注は得意先の設定、変更中の受注で得意先が同じなら保存した値）。
+    /// 輸出免税の取引なら、商品の行の標準・軽減の区分が輸出免税になる。
+    /// </summary>
+    [Display(Name = "輸出免税の取引")]
+    public bool? IsExportTrade { get; set; }
+
     /// <summary>手入力の消費税（計算単位が「伝票」の得意先のみ）。</summary>
     public List<TaxAdjustmentInput> TaxAdjustments { get; set; } = [];
 

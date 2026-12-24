@@ -45,9 +45,11 @@ public sealed class DirectSaleService(
     public async Task<SalesOrderTotals> PreviewDirectAsync(DirectSaleInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var settings = await SettingsForAsync(await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct), ct);
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
+        var settings = await SettingsForAsync(customer, ct);
         var lines = await lineSpecs.PreviewAsync(
-            input.Lines, Domain.Masters.SlipKind.Sales, [], settings.AmountRounding, input.SalesDate ?? timeProvider.Today(), ct);
+            input.Lines, Domain.Masters.SlipKind.Sales, [], settings.AmountRounding, input.SalesDate ?? timeProvider.Today(),
+            new ExportTrade(input.IsExportTrade ?? customer?.IsExportTrade ?? false), ct);
         var deltas = await lineSpecs.TaxDeltasAsync(input.Lines, Domain.Masters.SlipKind.Sales, ct);
         return new SalesOrderTotals(SalesTax.Calculate(lines, settings, SalesPosting.Entered(input.TaxAdjustments), deltas), settings);
     }
@@ -160,7 +162,8 @@ public sealed class DirectSaleService(
         }
 
         var date = input.SalesDate ?? throw new DomainException("売上日を入力してください。");
-        var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], ct);
+        var isExportTrade = input.IsExportTrade ?? customer.IsExportTrade;
+        var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], new ExportTrade(isExportTrade), ct);
         // 取引をやめた（無効な）得意先には、新しい売上は登録できないが、取引後の返品や値引きは処理できるようにする。
         var negativeOnly = specs.All(s => s.Behavior.IsNegative() || (s.Behavior.IsAdjustment() && s.Amount < 0));
         if (!customer.IsActive && !negativeOnly)
@@ -175,7 +178,7 @@ public sealed class DirectSaleService(
         var slip = SalesSlip.Direct(
             await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, billingId, date,
             await SettingsForAsync(customer, ct, ownSettings: billingId == customer.Id), specs, staffId, departmentId, SalesPosting.Entered(input.TaxAdjustments), input.Note,
-            input.BillingDate);
+            input.BillingDate, isExportTrade);
         SalesPosting.CheckBillingDate(input.BillingDate, date);
         await posting.PostAsync(slip, date, ct);
 

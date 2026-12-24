@@ -9,7 +9,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Sales;
 
-/// <summary>入力した明細を、区分に応じて伝票の明細にする（受注と直接売上で共通）。</summary>
+/// <summary>輸出免税の取引かどうかと、商品の行の税区分を決め直すかどうか。</summary>
+/// <param name="IsExport">輸出免税の取引か。</param>
+/// <param name="Redecide">
+/// 変更中の受注の、得意先か取引の値が保存した値と違うか。true なら、保存した受注の税区分を引き継がず、商品の今の区分から決め直す。
+/// </param>
+public readonly record struct ExportTrade(bool IsExport, bool Redecide = false)
+{
+    /// <summary>輸出免税の取引ではない（国内の取引）。</summary>
+    public static ExportTrade Domestic => new(false);
+
+    /// <summary>
+    /// 商品の行の税区分を、取引に合わせて決める。標準・軽減の区分は、輸出免税の取引なら輸出免税になる。
+    /// 不課税・非課税と、すでに輸出免税の区分は、そのまま。
+    /// </summary>
+    /// <param name="productCategory">基準にする区分（商品の区分か、保存した受注の区分）。</param>
+    /// <returns>明細の税区分。</returns>
+    public TaxCategory Decide(TaxCategory productCategory)
+        => IsExport && productCategory.IsTaxable() ? TaxCategory.ExportExempt : productCategory;
+}
+
+/// <summary>入力した明細を、区分に応じて伝票の明細にする（受注と直接売上で共通）。商品の行の税区分は、ここで決める。</summary>
 /// <param name="db">データベース。</param>
 public sealed class LineSpecBuilder(IAppDbContext db)
 {
@@ -42,11 +62,13 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     /// <summary>入力した明細を、伝票の明細の内容にする。</summary>
     /// <param name="input">入力した明細。</param>
     /// <param name="kind">伝票の種類。</param>
-    /// <param name="existing">変更前の明細。同じ商品は、当時の商品名・単位・税区分を引き継ぐ。</param>
+    /// <param name="existing">変更前の明細。同じ商品は、当時の商品名・単位・税区分を引き継ぐ（決め直す場合、税区分は除く）。</param>
+    /// <param name="trade">輸出免税の取引か。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>伝票の明細の内容。</returns>
     public async Task<List<SalesOrderLineSpec>> BuildAsync(
-        IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing, CancellationToken ct = default)
+        IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing, ExportTrade trade,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(existing);
@@ -126,7 +148,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 unit,
                 line.Quantity ?? 0,
                 line.UnitPrice ?? -1,
-                before?.TaxCategory ?? product!.TaxCategory,
+                trade.Decide(trade.Redecide ? product?.TaxCategory ?? before!.TaxCategory : before?.TaxCategory ?? product!.TaxCategory),
                 behavior, categoryName, line.Amount,
                 ConversionQuantity: conversion, BaseUnit: baseUnit);
         }).ToList();
@@ -196,11 +218,12 @@ public sealed class LineSpecBuilder(IAppDbContext db)
     /// <param name="existing">変更前の明細。</param>
     /// <param name="rounding">金額の端数処理。</param>
     /// <param name="date">税率を決める日付。</param>
+    /// <param name="trade">輸出免税の取引か。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>税計算の対象の明細。</returns>
     public async Task<IReadOnlyList<TaxableLine>> PreviewAsync(
         IReadOnlyList<SalesOrderLineInput> input, SlipKind kind, IReadOnlyList<SalesOrderLine> existing,
-        RoundingMode rounding, DateOnly date, CancellationToken ct = default)
+        RoundingMode rounding, DateOnly date, ExportTrade trade, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(existing);
@@ -218,9 +241,12 @@ public sealed class LineSpecBuilder(IAppDbContext db)
         var taxes = await db.Products.AsNoTracking()
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.TaxCategory, ct);
-        foreach (var line in existing.Where(l => l.ProductId is not null))
+        if (!trade.Redecide)
         {
-            taxes[line.ProductId!.Value] = line.TaxCategory;
+            foreach (var line in existing.Where(l => l.ProductId is not null))
+            {
+                taxes[line.ProductId!.Value] = line.TaxCategory;
+            }
         }
 
         return complete
@@ -229,7 +255,7 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                 x.Behavior == LineBehavior.TaxAdjust
                     ? 0
                     : SalesOrderLine.AmountOf(x.Line.Quantity!.Value, x.Line.UnitPrice!.Value, rounding, x.Behavior, x.Line.Amount),
-                TaxRateTable.Get(x.Behavior.UsesProduct() ? taxes[x.Line.ProductId!.Value] : x.Line.TaxCategory, date)))
+                TaxRateTable.Get(x.Behavior.UsesProduct() ? trade.Decide(taxes[x.Line.ProductId!.Value]) : x.Line.TaxCategory, date)))
             .ToList();
     }
 

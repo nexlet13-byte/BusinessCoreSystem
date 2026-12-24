@@ -5,6 +5,8 @@
   var $form = $("#receiptForm");
   var $body = $("#receiptLines tbody");
   var maxLines = Number($form.data("maxLines"));
+  // 税区分の初期値。輸出免税の取引の得意先なら「輸出免税」（3）、そうでなければ「標準税率」（1）。
+  var defaultTax = "1";
 
   /**
    * 行の追加・削除で、name・id の添字を 0 から振り直す。
@@ -43,6 +45,7 @@
   $("#addLine").on("click", function () {
     var index = $body.children("tr").length;
     $body.append($.parseHTML($.trim($("#lineTemplate").html().replace(/__index__/g, index))));
+    $body.children("tr").last().find(".js-tax-select").val(defaultTax);
     reindex();
     $body.children("tr").last().find(".js-category-code").trigger("focus").trigger("select");
   });
@@ -81,6 +84,15 @@
   // 区分を変えたら欄の表示を切り替える（貸倒れ以外に変えたら、発生日は空にする）。
   $body.on("change", ".js-category", function () {
     applyCategory($(this).closest("tr"), true);
+  });
+
+  // 得意先を選んだら、税区分の初期値を得意先に合わせる。まだ前の初期値のままの行だけ変える（選び直した値は残す）。
+  $form.on("lookup:selected", ".js-customer", function (event, customer) {
+    var next = customer.isExportTrade === true ? "3" : "1";
+    if (next !== defaultTax) {
+      $body.find(".js-tax-select").filter(function () { return this.value === defaultTax; }).val(next);
+      defaultTax = next;
+    }
   });
 
   $body.on("input", ".js-amount", total);

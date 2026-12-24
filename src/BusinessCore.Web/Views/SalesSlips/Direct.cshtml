@@ -30,6 +30,7 @@
                     <partial name="_LookupField" model="customer" />
                 </div>
                 <span asp-validation-for="CustomerId" class="text-danger small"></span>
+                <partial name="_ExportTrade" model="(Model.IsExportTrade ?? ((BusinessCore.Application.Lookup.LookupItem?)ViewBag.CustomerItem)?.IsExportTrade) == true" />
             </div>
             <div class="col-md-3">
                 <label asp-for="SalesDate" class="form-label required"></label>

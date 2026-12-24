@@ -69,6 +69,12 @@ public class Customer : AuditableEntity, IActivatable
     public RoundingMode? AmountRounding { get; set; }
 
     /// <summary>
+    /// 輸出免税の取引か（海外の取引先など）。受注・直接売上の「輸出免税の取引」の初期値になる。
+    /// 受注と売上伝票には、その時点の値を別に保存する（マスタを後で変えても、過去の伝票は変わらない）。
+    /// </summary>
+    public bool IsExportTrade { get; set; }
+
+    /// <summary>
     /// 請求先（別の得意先）。null はこの得意先自身に請求する。
     /// 請求先がある場合、締日・支払条件・消費税と端数処理は請求先の設定を使う。
     /// </summary>

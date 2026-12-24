@@ -276,6 +276,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | AmountRounding | int | ○ |  | 金額の端数処理（null=会社の設定） |
 | TaxCalculationUnit | int | ○ |  | 消費税の計算単位（null=会社の設定） |
 | TaxRounding | int | ○ |  | 消費税の端数処理（null=会社の設定） |
+| IsExportTrade | bit |  |  | 輸出免税の取引か（受注・直接売上の初期値。既定は false） |
 | BillingCustomerId | int | ○ | FK → Customers | 請求先（null=この得意先に請求） |
 | ClosingDayValues | nvarchar(50) |  |  | 締日の一覧（1-28、99=末日） |
 | SettlementType | int |  |  | 取引区分（1=掛け、2=現金） |
@@ -447,6 +448,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | AmountRounding | int |  |  | 受注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上） |
 | TaxRounding | int |  |  | 受注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上） |
 | TaxUnit | int |  |  | 受注時点の消費税の計算単位（1=請求、2=伝票、3=明細） |
+| IsExportTrade | bit |  |  | 輸出免税の取引か（受注時点。出荷の伝票に写す） |
 
 一意制約：(OrderNumber)
 
@@ -500,6 +502,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Status | int |  |  | 状態（1=未検収、2=売上計上、3=赤伝取消、9=出荷取消） |
 | ReversalOfId | int | ○ | FK → SalesSlips | 赤伝の場合の元の伝票 |
 | TaxUnit | int |  |  | 消費税の計算単位（受注時点） |
+| IsExportTrade | bit |  |  | 輸出免税の取引か（登録時点。出荷は受注の値。赤伝・訂正は元の伝票の値） |
 | TaxRounding | int |  |  | 消費税の端数処理（受注時点） |
 | AmountRounding | int |  |  | 金額の端数処理（受注時点） |
 | StaffEmployeeId | int | ○ | FK → Employees | 担当者 |
