@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nexlet13-byte/BusinessCoreSystem/tools/bank-matcher/internal/matcher"
+	"github.com/nexlet13-byte/BusinessCoreSystem/tools/bank-matcher/internal/submission"
 	"github.com/nexlet13-byte/BusinessCoreSystem/tools/bank-matcher/internal/zengin"
 )
 
@@ -17,7 +18,7 @@ import (
 type Outcome string
 
 const (
-	// OutcomeRegister は、自動で登録する（このコマンドは今は予定を出すだけ）。
+	// OutcomeRegister は、自動で登録する（--commit のときだけ、本体に登録する）。
 	OutcomeRegister Outcome = "register"
 	// OutcomeHold は、未消込として本体に預け、人が確定する。
 	OutcomeHold Outcome = "hold"
@@ -48,13 +49,18 @@ type Entry struct {
 	InquiryNumber string `json:"inquiryNumber"`
 	// Date は、入金日（預入・払出日）。
 	Date string `json:"date"`
+	// AccountingDate は、勘定日。
+	AccountingDate string `json:"accountingDate"`
+	// SubmissionToken は、この明細の送信番号（口座・勘定日・照会番号から決まる固定の UUID）。
+	SubmissionToken string `json:"submissionToken"`
 	// Amount は、金額（円）。
 	Amount int64 `json:"amount"`
 	// Payer は、振込依頼人名。
 	Payer string `json:"payer"`
 	// Outcome は、扱い。
 	Outcome Outcome `json:"outcome"`
-	// CustomerCode、CustomerName は、特定した請求先。
+	// CustomerID、CustomerCode、CustomerName は、特定した請求先。
+	CustomerID   int    `json:"customerId,omitempty"`
 	CustomerCode string `json:"customerCode,omitempty"`
 	CustomerName string `json:"customerName,omitempty"`
 	// Tier は、名前の一致の強さ。
@@ -65,9 +71,34 @@ type Entry struct {
 	Detail string `json:"detail,omitempty"`
 	// FinancialEDI は、金融 EDI 情報が付いているか。
 	FinancialEDI bool `json:"financialEdi,omitempty"`
+	// Result は、本体への登録・預けの結果（--commit のときだけ）。ResultRegistered などの値。
+	Result Result `json:"result,omitempty"`
+	// ReceiptNumber は、登録した入金の番号（登録したとき）。
+	ReceiptNumber string `json:"receiptNumber,omitempty"`
+	// Error は、失敗した理由（Result が ResultFailed のとき）。
+	Error string `json:"error,omitempty"`
+}
 
-	// customerID は、特定した請求先の Id（同じ請求先への入金が複数ないかの確認に使う。JSON には出さない）。
-	customerID int
+// Result は、本体への登録・預けの結果。
+type Result string
+
+const (
+	// ResultRegistered は、入金を新しく登録した。
+	ResultRegistered Result = "registered"
+	// ResultAlreadyRegistered は、同じ送信番号の入金が登録済みだった（流し直しなど）。
+	ResultAlreadyRegistered Result = "already-registered"
+	// ResultDeposited は、未消込の入金として新しく預けた。
+	ResultDeposited Result = "deposited"
+	// ResultAlreadyDeposited は、同じ送信番号で預けてあった（流し直しなど）。
+	ResultAlreadyDeposited Result = "already-deposited"
+	// ResultFailed は、本体への登録・預けに失敗した。
+	ResultFailed Result = "failed"
+)
+
+// resultLabel は、文字のレポートに出す結果の表示名。
+var resultLabel = map[Result]string{
+	ResultRegistered: "登録しました", ResultAlreadyRegistered: "登録済み", ResultDeposited: "預けました",
+	ResultAlreadyDeposited: "預け済み", ResultFailed: "失敗",
 }
 
 // AccountReport は、口座ごとの結果。
@@ -76,6 +107,8 @@ type AccountReport struct {
 	Label string `json:"label"`
 	// Skipped は、対象外の理由。
 	Skipped string `json:"skipped,omitempty"`
+	// BankAccountID は、本体の自社の銀行口座の Id（本体の口座と引き当てたとき）。
+	BankAccountID int `json:"bankAccountId,omitempty"`
 	// Fatal は、この口座を処理しなかった理由。
 	Fatal []zengin.Issue `json:"fatal,omitempty"`
 	// Issues は、読み飛ばした行。
@@ -104,14 +137,28 @@ type Report struct {
 //   - 同じ請求先への登録（予定）が、ファイル全体（口座をまたぐ）で2件以上あるときは、すべて「預ける」にする
 //     （同じ入金残に対して、1件ずつ判定しているので、そのままだと二重に登録される）。
 func Build(file *zengin.File, m *matcher.Matcher) Report {
+	return BuildWith(file, m, nil)
+}
+
+// BuildWith は、Build に加えて、口座ごとの本体の銀行口座の Id（accountIDs）を結果に付ける。
+// accountIDs が nil でないときは、そこにない口座（本体の口座と引き当てられなかった口座）は、処理しない口座として報告する。
+func BuildWith(file *zengin.File, m *matcher.Matcher, accountIDs map[*zengin.Account]int) Report {
 	rep := Report{Layout: file.Layout, Fatal: file.Fatal, Accounts: []AccountReport{}}
 	for _, acc := range file.Accounts {
 		ar := AccountReport{
 			Label: accountLabel(acc.Header), Skipped: acc.Skipped, Fatal: acc.Fatal, Issues: acc.Issues, Entries: []Entry{},
 		}
-		if acc.Processable() && len(file.Fatal) == 0 {
+		if accountIDs != nil && acc.Skipped == "" {
+			if id, ok := accountIDs[acc]; ok {
+				ar.BankAccountID = id
+			} else {
+				ar.Fatal = append(append([]zengin.Issue{}, ar.Fatal...), zengin.Issue{Message: "本体の自社の銀行口座に、この口座（支店・預金種目・口座番号）の登録がありません"})
+			}
+		}
+		if len(ar.Fatal) == 0 && acc.Skipped == "" && len(file.Fatal) == 0 {
 			for _, d := range acc.Deposits {
 				if entry, ok := judge(d, m); ok {
+					entry.SubmissionToken = submission.Token(file.BankCode, acc.Header, d)
 					ar.Entries = append(ar.Entries, entry)
 				} else {
 					ar.OutgoingSkipped++
@@ -152,15 +199,15 @@ func holdDuplicateCustomers(rep *Report) {
 	for _, a := range rep.Accounts {
 		for _, e := range a.Entries {
 			if e.Outcome == OutcomeRegister {
-				counts[e.customerID]++
+				counts[e.CustomerID]++
 			}
 		}
 	}
 	for ai := range rep.Accounts {
 		for ei := range rep.Accounts[ai].Entries {
 			e := &rep.Accounts[ai].Entries[ei]
-			if e.Outcome == OutcomeRegister && counts[e.customerID] > 1 {
-				e.hold(fmt.Sprintf("同じ請求先への入金がファイルの中に%d件あるため、確認が必要です", counts[e.customerID]))
+			if e.Outcome == OutcomeRegister && counts[e.CustomerID] > 1 {
+				e.hold(fmt.Sprintf("同じ請求先への入金がファイルの中に%d件あるため、確認が必要です", counts[e.CustomerID]))
 			}
 		}
 	}
@@ -186,7 +233,8 @@ func accountLabel(h zengin.Header) string {
 func judge(d zengin.Deposit, m *matcher.Matcher) (entry Entry, ok bool) {
 	entry = Entry{
 		Line: d.Line, InquiryNumber: d.InquiryNumber, Date: d.TransactionDate.Format(time.DateOnly),
-		Amount: d.Amount, Payer: d.PayerName, FinancialEDI: d.HasFinancialEDI(),
+		AccountingDate: d.AccountingDate.Format(time.DateOnly),
+		Amount:         d.Amount, Payer: d.PayerName, FinancialEDI: d.HasFinancialEDI(),
 	}
 	switch {
 	case d.Kind == zengin.KindCorrection:
@@ -211,7 +259,7 @@ func judge(d zengin.Deposit, m *matcher.Matcher) (entry Entry, ok bool) {
 
 	r := m.Match(d.PayerName, d.Amount)
 	if r.Customer != nil {
-		entry.CustomerCode, entry.CustomerName, entry.customerID = r.Customer.Code, r.Customer.Name, r.Customer.ID
+		entry.CustomerID, entry.CustomerCode, entry.CustomerName = r.Customer.ID, r.Customer.Code, r.Customer.Name
 	}
 	if r.Tier != matcher.TierNone {
 		entry.Tier = r.Tier.String()
@@ -246,8 +294,21 @@ func (r Report) Counts() map[Outcome]int {
 	return counts
 }
 
+// ResultCounts は、本体への登録・預けの結果ごとの件数（--commit のときだけ、結果がある）。
+func (r Report) ResultCounts() map[Result]int {
+	counts := map[Result]int{}
+	for _, a := range r.Accounts {
+		for _, e := range a.Entries {
+			if e.Result != "" {
+				counts[e.Result]++
+			}
+		}
+	}
+	return counts
+}
+
 // ExitCode は、終了コードを返す。
-// 0=すべて処理できた、1=読めない行・処理しなかった口座・要確認（銀行の訂正）がある、2=ファイル全体が処理できない。
+// 0=すべて処理できた、1=読めない行・処理しなかった口座・登録に失敗した行・要確認（銀行の訂正）がある、2=ファイル全体が処理できない。
 // 「預ける」は通常の結果なので、0 のまま。
 func (r Report) ExitCode() int {
 	if len(r.Fatal) > 0 {
@@ -258,7 +319,7 @@ func (r Report) ExitCode() int {
 			return 1
 		}
 		for _, e := range a.Entries {
-			if e.Outcome == OutcomeReview {
+			if e.Outcome == OutcomeReview || e.Result == ResultFailed {
 				return 1
 			}
 		}
@@ -311,6 +372,12 @@ func WriteText(w io.Writer, r Report) error {
 				if e.Tier != "" && e.Outcome == OutcomeRegister {
 					detail = strings.TrimSpace(detail + " [" + e.Tier + "]")
 				}
+				if e.Result != "" {
+					detail = strings.TrimSpace(detail + " → " + resultLabel[e.Result])
+					if e.Error != "" {
+						detail += "：" + e.Error
+					}
+				}
 				fmt.Fprintf(tw, "  %d\t%s\t%d\t%s\t%s\t%s\t%s\n", e.Line, e.Date, e.Amount, e.Payer, label[e.Outcome], customer, detail)
 			}
 			if ferr := tw.Flush(); err == nil {
@@ -324,6 +391,10 @@ func WriteText(w io.Writer, r Report) error {
 	counts := r.Counts()
 	printf("\n集計: 登録（予定） %d件、未消込に預ける %d件、対象外 %d件、要確認 %d件\n",
 		counts[OutcomeRegister], counts[OutcomeHold], counts[OutcomeIgnored], counts[OutcomeReview])
+	if results := r.ResultCounts(); len(results) > 0 {
+		printf("本体への結果: 登録 %d件、登録済み %d件、預けました %d件、預け済み %d件、失敗 %d件\n",
+			results[ResultRegistered], results[ResultAlreadyRegistered], results[ResultDeposited], results[ResultAlreadyDeposited], results[ResultFailed])
+	}
 	return err
 }
 

@@ -39,6 +39,14 @@ public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferen
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IReadOnlyList<BankAccountItem>> BankAccounts(CancellationToken ct) => await reference.BankAccountsAsync(ct);
 
+    /// <summary>入金の明細に使える区分の一覧を返す。バッチが、振込・手数料の区分の Id を、扱いから引き当てるために読む。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧（コード順）。</returns>
+    [HttpGet("receipt-categories")]
+    [RequirePermission(PermissionFeature.Receipts, PermissionLevel.View)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IReadOnlyList<ReceiptCategoryItem>> ReceiptCategories(CancellationToken ct) => await reference.ReceiptCategoriesAsync(ct);
+
     /// <summary>
     /// 入金を登録する（画面と同じ検査と仕訳）。送信番号（<c>submissionToken</c>）は必須で、同じ番号の2回目は、新しく登録せず、登録済みの入金を 200 で返す。
     /// </summary>
@@ -97,7 +105,7 @@ public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferen
         try
         {
             var deposit = await unmatched.DepositAsync(input, ct);
-            return deposit.AlreadyDeposited ? Ok(deposit) : StatusCode(StatusCodes.Status201Created, deposit);
+            return deposit.AlreadyDeposited || deposit.AlreadyRegistered ? Ok(deposit) : StatusCode(StatusCodes.Status201Created, deposit);
         }
         catch (DomainException ex)
         {

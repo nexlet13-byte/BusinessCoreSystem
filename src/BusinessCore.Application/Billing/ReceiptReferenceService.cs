@@ -26,6 +26,13 @@ public sealed record BillingPartyItem(int Id, string Code, string Name, string N
 public sealed record BankAccountItem(
     int Id, string Code, string BankCode, string BankName, string BranchCode, string BranchName, DepositType DepositType, string AccountNumber, string HolderName);
 
+/// <summary>入金の API が返す、入金の明細の区分の1件。登録する入金の明細（振込・手数料）の区分の Id を、扱い（<c>Behavior</c>）から引き当てるために読む。</summary>
+/// <param name="Id">区分の Id。</param>
+/// <param name="Code">区分のコード。</param>
+/// <param name="Name">区分の名称。</param>
+/// <param name="Behavior">区分の扱い（12=振込、17=手数料 など）。</param>
+public sealed record ReceiptCategoryItem(int Id, string Code, string Name, LineBehavior Behavior);
+
 /// <summary>
 /// 入金の API の、参照用の一覧。外部のプログラム（入金消込のバッチ）が、請求先と自社の口座を読むために使う。
 /// 入金残は、入金残一覧と同じ求め方（<see cref="ReceiptBalanceListService"/>）。
@@ -60,6 +67,16 @@ public sealed class ReceiptReferenceService(IAppDbContext db, ReceiptBalanceList
                 (long)decimal.Round(balances.GetValueOrDefault(c.Code), MidpointRounding.AwayFromZero)))
             .ToList();
     }
+
+    /// <summary>入金の明細に使える、有効な区分の一覧を返す（コード順）。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>区分の一覧。</returns>
+    public async Task<IReadOnlyList<ReceiptCategoryItem>> ReceiptCategoriesAsync(CancellationToken ct = default)
+        => await db.LineCategories.AsNoTracking()
+            .Where(c => c.SlipKind == SlipKind.Receipt && c.IsActive)
+            .OrderBy(c => c.Code)
+            .Select(c => new ReceiptCategoryItem(c.Id, c.Code, c.Name, c.Behavior))
+            .ToListAsync(ct);
 
     /// <summary>入金の振込先に選べる、有効な自社の銀行口座の一覧を返す（口座コード順）。</summary>
     /// <param name="ct">キャンセル通知。</param>

@@ -6,7 +6,7 @@
 画面の CRUD だけでなく、**会計として正しいこと**（消費税の端数処理、適格請求書の要件、締め処理、仕訳の自動生成）を、コードとテストで示すことを目標にしています。
 
 - 技術：ASP.NET Core MVC (.NET 10 LTS) / EF Core / SQL Server / xUnit / Playwright / Testcontainers / GitHub Actions
-- 規模：単体テスト 340 件、結合テスト 710 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 33 件（画面の JavaScript の動き）、Python ツールのテスト 119 件、ダッシュボード（TypeScript）のテスト 77 件
+- 規模：単体テスト 340 件、結合テスト 711 件（本物の SQL Server で、画面の送信から DB まで）、ブラウザテスト 33 件（画面の JavaScript の動き）、Python ツールのテスト 119 件、ダッシュボード（TypeScript）のテスト 77 件
 - デモ：公開サイトはありません。[手元で起動](#ローカルで動かす)すると、ログイン画面の「デモユーザーでログイン」ボタンで、パスワードなしで試せます。
 
 ## 特徴
@@ -118,7 +118,7 @@ tools/
   sales-sender/                     売上明細 CSV を WebAPI へ送る連携ツール（Python）
   sales-analysis/                   売上明細 CSV から月別推移・前年比・ABC 分析のレポートを作る分析ツール（Python、pandas）
   sales-dashboard/                  売上ダッシュボード（TypeScript、React）。基幹の JSON API を呼んで、グラフと表を描く
-  bank-matcher/                     銀行の入金明細（全銀形式）を読んで請求先を特定する照合ツール（Go、標準ライブラリのみ。API 連携は実装中）
+  bank-matcher/                     銀行の入金明細（全銀形式）を読んで請求先を特定する照合ツール（Go、標準ライブラリのみ。`--commit` で本体の API に登録・預けをする）
 ```
 
 ### 設計で決めたこと

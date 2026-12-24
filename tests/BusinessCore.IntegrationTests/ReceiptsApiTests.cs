@@ -545,4 +545,21 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
         Assert.DoesNotContain("テスト用の障害", body, StringComparison.Ordinal);
         Assert.DoesNotContain("<html", body, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task 入金の区分の一覧は有効な区分を扱いつきで返し照会の権限がなければ拒否する()
+    {
+        var token = (await IssueAsync()).Token;
+        var noView = (await IssueAsync(view: false, edit: false)).Token;
+
+        var response = await SendAsync(NewClient(), HttpMethod.Get, "/api/receipt-categories", token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = (await JsonAsync(response)).EnumerateArray().ToList();
+        var transfer = list.First(e => e.GetProperty("behavior").GetInt32() == (int)LineBehavior.BankTransfer);
+        Assert.Equal(await CategoryIdAsync(LineBehavior.BankTransfer), transfer.GetProperty("id").GetInt32());
+        Assert.Contains(list, e => e.GetProperty("behavior").GetInt32() == (int)LineBehavior.BankFee);
+        Assert.Equal(list.Select(e => e.GetProperty("code").GetString()).Order(StringComparer.Ordinal), list.Select(e => e.GetProperty("code").GetString()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(NewClient(), HttpMethod.Get, "/api/receipt-categories", noView)).StatusCode);
+    }
 }
