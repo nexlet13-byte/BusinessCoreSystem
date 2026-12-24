@@ -2,6 +2,7 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Integration;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
@@ -86,6 +87,12 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
 
     /// <inheritdoc/>
     public DbSet<EmployeeAccessRule> EmployeeAccessRules => Set<EmployeeAccessRule>();
+
+    /// <inheritdoc/>
+    public DbSet<ApiClient> ApiClients => Set<ApiClient>();
+
+    /// <inheritdoc/>
+    public DbSet<ApiClientAccessRule> ApiClientAccessRules => Set<ApiClientAccessRule>();
 
     /// <inheritdoc/>
     public DbSet<SubmissionRecord> SubmissionRecords => Set<SubmissionRecord>();

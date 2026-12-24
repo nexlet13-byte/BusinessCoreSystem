@@ -30,7 +30,7 @@
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Holidays") @Active("Company") @Active("Permissions")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Holidays") @Active("Company") @Active("Permissions") @Active("ApiClients")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
                             <ul class="dropdown-menu">
                                 @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
                                 {
@@ -68,6 +68,10 @@
                                 @if (Context.Can(PermissionFeature.Permissions, PermissionLevel.View))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Permissions" asp-action="Index">権限設定</a></li>
+                                }
+                                @if (isAdmin)
+                                {
+                                    <li><a class="dropdown-item" asp-controller="ApiClients" asp-action="Index">API 連携</a></li>
                                 }
                                 @if (Context.Can(PermissionFeature.Holidays, PermissionLevel.View))
                                 {

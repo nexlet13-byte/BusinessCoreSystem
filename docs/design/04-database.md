@@ -16,6 +16,7 @@ erDiagram
     Departments |o--o{ Employees : "所属"
     Departments ||--o{ DepartmentAccessRules : "部署の標準の権限"
     Employees ||--o{ EmployeeAccessRules : "社員ごとの上書き"
+    ApiClients ||--o{ ApiClientAccessRules : "トークンの権限"
     Departments |o--o{ SalesOrders : "受注時点の部署"
     Employees |o--o{ Customers : "営業担当"
     Employees |o--o{ SalesOrders : "担当"
@@ -367,6 +368,33 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | CanCancel | bit | ○ |  | 取消：空は部署に従う、1は許可、0は禁止 |
 
 一意制約：(EmployeeId, Feature)
+
+#### ApiClients（連携用アカウント（外部のプログラムが API トークンで本体の API を呼ぶ身元））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Name | nvarchar(50) |  |  | 連携名（監査項目には api:連携名 と記録される） |
+| TokenHash | char(64) |  |  | API トークンの SHA-256（16進）。トークンそのものは保存しない |
+| TokenPrefix | varchar(8) |  |  | トークンの先頭部分（一覧での見分け用。認証には使えない） |
+| ExpiresOn | date | ○ |  | 有効期限（この日の終わりまで。空は期限なし） |
+| RevokedAt | datetime2 | ○ |  | 失効した日時（UTC。空は失効していない） |
+| LastUsedAt | datetime2 | ○ |  | 最後に使われた日時（UTC。更新は1分に1回まで） |
+
+一意制約：(Name)、(TokenHash)
+
+#### ApiClientAccessRules（連携用アカウントの権限（機能ごと））
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ApiClientId | int |  | FK → ApiClients | 連携用アカウント |
+| Feature | int |  |  | 機能（DepartmentAccessRules と同じ。権限設定は付けられない） |
+| CanView | bit |  |  | 照会できる |
+| CanEdit | bit |  |  | 登録・変更できる |
+| CanCancel | bit |  |  | 取消できる |
+
+許可のない機能は行を持たない。一意制約：(ApiClientId, Feature)
 
 #### ProductUnits（商品の販売単位（基準単位のほかの単位と換算数量））
 
