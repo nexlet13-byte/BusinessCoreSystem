@@ -76,7 +76,7 @@
     </td>
     <td class="small">
         <span class="js-tax js-product-part @Hidden(free)">@selected?.TaxLabel</span>
-        <select asp-for="TaxCategory" asp-items="Html.GetEnumSelectList<TaxCategory>()" class="form-select form-select-sm js-free-part js-amount @Hidden(!free)" aria-label="税区分" data-enter-skip></select>
+        <select asp-for="TaxCategory" asp-items="SelectLists.SalesTaxCategories()" class="form-select form-select-sm js-free-part js-amount @Hidden(!free)" aria-label="税区分" data-enter-skip></select>
     </td>
     <td class="text-end">
         <button type="button" class="btn btn-sm btn-outline-danger js-remove-line" tabindex="-1" aria-label="この行を削除">×</button>

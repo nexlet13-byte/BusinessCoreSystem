@@ -34,7 +34,12 @@ public sealed record DeliveryNoteLine(
 /// <param name="Label">税率の表示名。</param>
 /// <param name="AmountExcludingTax">税抜金額。</param>
 /// <param name="TaxAmount">消費税額。</param>
-public sealed record DeliveryNoteTax(string Label, decimal AmountExcludingTax, decimal TaxAmount);
+/// <param name="IsTaxable">消費税額を計算する区分（標準・軽減）か。</param>
+public sealed record DeliveryNoteTax(string Label, decimal AmountExcludingTax, decimal TaxAmount, bool IsTaxable = true)
+{
+    /// <summary>税率ごとの内訳の見出し（課税の区分は「10% 対象」、消費税額を計算しない区分は「免税 金額」）。</summary>
+    public string AmountLabel => IsTaxable ? $"{Label} 対象" : $"{Label} 金額";
+}
 
 /// <summary>印影欄。<paramref name="StaffBox"/> が true なら担当者印の枠を出す（画像がなければ空欄）。</summary>
 /// <param name="Company">社印の画像。</param>

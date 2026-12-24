@@ -279,6 +279,11 @@ public class Receipt : AuditableEntity
 
         var taxed = spec.Behavior.HasTax();
         var category = taxed ? spec.TaxCategory ?? Tax.TaxCategory.Standard : (TaxCategory?)null;
+        if (category is { } chosen && !chosen.IsDefined())
+        {
+            throw new DomainException($"{lineNo}行目：税区分が正しくありません。");
+        }
+
         decimal rate;
         try
         {

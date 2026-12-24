@@ -114,7 +114,7 @@ public sealed record ClosingSummary(
                 AmountExcludingTax = g.Sum(x => x.Amount),
                 TaxAmount = g.Sum(x => x.Tax),
             })
-            .OrderByDescending(t => t.TaxRate)
+            .OrderByDescending(t => t.TaxRate).ThenBy(t => t.TaxCategory)
             .ToList();
 
         var units = slips.Select(s => s.TaxUnit).Distinct().ToList();

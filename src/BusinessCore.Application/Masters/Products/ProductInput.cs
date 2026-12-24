@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Application.Common;
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 
@@ -34,7 +35,7 @@ public sealed class ProductInput
 
     /// <summary>税区分。</summary>
     [Display(Name = "税区分")]
-    [EnumDataType(typeof(TaxCategory))]
+    [ProductTaxCategory]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
     /// <summary>基準単位のほかに登録する単位。画面は空欄の行も送るので、空の行は保存しない。</summary>
@@ -51,7 +52,9 @@ public sealed class ProductInput
         product.Name = Name.Trim();
         product.UnitId = UnitId!.Value;
         product.UnitPrice = UnitPrice;
-        product.TaxCategory = TaxCategory;
+        product.TaxCategory = TaxCategoryRules.ForProduct.Contains(TaxCategory)
+            ? TaxCategory
+            : throw new DomainException(ProductTaxCategoryAttribute.Message(TaxCategory));
     }
 
     /// <summary>商品から入力内容を作る。</summary>
@@ -66,6 +69,28 @@ public sealed class ProductInput
         TaxCategory = p.TaxCategory,
         RowVersion = Convert.ToBase64String(p.RowVersion),
     };
+}
+
+/// <summary>商品の税区分は、輸出免税以外（輸出免税は、取引で決まる）。</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ProductTaxCategoryAttribute : ValidationAttribute
+{
+    /// <summary>商品に設定できない区分の、エラーメッセージ。</summary>
+    /// <param name="category">税区分。</param>
+    /// <returns>メッセージ。</returns>
+    internal static string Message(TaxCategory category)
+        => category == TaxCategory.ExportExempt
+            ? "税区分に、輸出免税は選べません（輸出かどうかは取引で決まります）。"
+            : "税区分が正しくありません。";
+
+    /// <summary>税区分が商品に設定できる値かを確かめる。</summary>
+    /// <param name="value">税区分。</param>
+    /// <param name="validationContext">検証の対象。</param>
+    /// <returns>検証の結果。</returns>
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+        => value is TaxCategory category && !TaxCategoryRules.ForProduct.Contains(category)
+            ? new ValidationResult(Message(category), [validationContext?.MemberName ?? nameof(ProductInput.TaxCategory)])
+            : ValidationResult.Success;
 }
 
 /// <summary>商品に追加する単位1行分の入力。</summary>

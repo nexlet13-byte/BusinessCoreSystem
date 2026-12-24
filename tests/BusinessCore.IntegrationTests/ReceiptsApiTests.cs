@@ -562,4 +562,37 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
         Assert.Equal(list.Select(e => e.GetProperty("code").GetString()).Order(StringComparer.Ordinal), list.Select(e => e.GetProperty("code").GetString()));
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(NewClient(), HttpMethod.Get, "/api/receipt-categories", noView)).StatusCode);
     }
+
+    [Fact]
+    public async Task 入金の値引きは税額0の区分を選べて未定義の税区分は400で断る()
+    {
+        var issued = await IssueAsync();
+        var customer = await CustomerAsync("T-RA90");
+        await OpeningAsync(customer.Id, 5_500, 0);
+        var discount = await CategoryIdAsync(LineBehavior.ReceiptDiscount);
+
+        async Task<HttpResponseMessage> PostAsync(int taxCategory)
+            => await SendAsync(NewClient(), HttpMethod.Post, "/api/receipts", issued.Token, new Dictionary<string, object?>
+            {
+                ["submissionToken"] = Guid.NewGuid(),
+                ["customerId"] = customer.Id,
+                ["receiptDate"] = Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ["lines"] = new[] { new Dictionary<string, object?> { ["lineCategoryId"] = discount, ["amount"] = 1_100, ["taxCategory"] = taxCategory } },
+            });
+
+        // 輸出免税（3）は、金額に含まれる消費税を戻さない（税額0）。標準税率（1）は、1,100円のうち100円。
+        var exported = await PostAsync(3);
+        Assert.Equal(HttpStatusCode.Created, exported.StatusCode);
+        var standard = await PostAsync(1);
+        Assert.Equal(HttpStatusCode.Created, standard.StatusCode);
+        var taxes = await DbAsync(db => db.Receipts.Where(r => r.CustomerId == customer.Id)
+            .SelectMany(r => r.Lines).OrderBy(l => l.Id).Select(l => new { l.TaxCategory, l.TaxAmount }).ToListAsync());
+        Assert.Equal([(Domain.Tax.TaxCategory.ExportExempt, 0m), (Domain.Tax.TaxCategory.Standard, 100m)], taxes.Select(t => (t.TaxCategory!.Value, t.TaxAmount)));
+
+        // 未定義の値（99）は、400 で、入金は増えない。
+        var bad = await PostAsync(99);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Contains("税区分が正しくありません", (await JsonAsync(bad)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(2, await DbAsync(db => db.Receipts.CountAsync(r => r.CustomerId == customer.Id)));
+    }
 }

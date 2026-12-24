@@ -86,6 +86,11 @@ public sealed class LineSpecBuilder(IAppDbContext db)
                     throw new DomainException($"{index + 1}行目：品名を入力してください。");
                 }
 
+                if (!line.TaxCategory.IsDefined())
+                {
+                    throw new DomainException($"{index + 1}行目：税区分が正しくありません。");
+                }
+
                 return new SalesOrderLineSpec(
                     null, name ?? categoryName, string.IsNullOrWhiteSpace(line.Unit) ? "式" : line.Unit.Trim(),
                     line.Quantity ?? 0, line.UnitPrice ?? -1, line.TaxCategory, behavior, categoryName, line.Amount,

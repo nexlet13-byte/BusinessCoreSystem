@@ -233,6 +233,8 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
     {
         TaxCategory.Standard => "標準税率",
         TaxCategory.Reduced => "軽減税率",
+        TaxCategory.ExportExempt => "輸出免税",
+        TaxCategory.OutOfScope => "不課税",
         TaxCategory.Exempt => "非課税",
         _ => category.ToString(),
     };
