@@ -15,6 +15,7 @@ public sealed class HomeController : Controller
     /// <summary>エラー画面を表示する。</summary>
     /// <returns>画面。</returns>
     [AllowAnonymous]
+    [IgnoreAntiforgeryToken]
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
         => View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });

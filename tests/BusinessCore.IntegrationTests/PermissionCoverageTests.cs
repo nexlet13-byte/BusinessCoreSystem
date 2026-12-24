@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Integration;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessCore.IntegrationTests;
 
@@ -35,7 +37,8 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
     /// <param name="Required">必要な操作。指定がなければ null。</param>
     /// <param name="IsApi">JSON API か（API は、拒否をリダイレクトでなく 403 で返す）。</param>
     /// <param name="AdminOnly">管理者だけが使える入口か（<c>[Authorize(Roles = Roles.Admin)]</c>。機能ごとの権限は持たない）。</param>
-    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false, bool AdminOnly = false);
+    /// <param name="TokenOnly">API トークン（Bearer）だけで呼べる入口か（画面のログイン Cookie では呼べない）。</param>
+    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false, bool AdminOnly = false, bool TokenOnly = false);
 
     /// <summary>アクション（またはコントローラー）が、管理者のロールだけに限られているか（匿名の許可がないこと）。</summary>
     /// <param name="method">アクション。</param>
@@ -108,10 +111,14 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
                 }
 
                 var isApi = controller.GetCustomAttribute<ApiControllerAttribute>() is not null;
+                // JSON API の URL は、クラスの [Route] に、アクションの [HttpGet("...")] などの続きを足したもの。
                 var url = isApi
                     ? "/" + (controller.GetCustomAttribute<RouteAttribute>()?.Template ?? throw new InvalidOperationException($"{name} に [Route] がありません。"))
+                        + (method.GetCustomAttributes().OfType<HttpMethodAttribute>().FirstOrDefault()?.Template is { Length: > 0 } tail ? "/" + tail : string.Empty)
                     : $"/{name}/{action}/1";
-                result.Add(new Endpoint($"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi, IsAdminOnly(method)));
+                var tokenOnly = method.GetCustomAttributes().OfType<AuthorizeAttribute>()
+                    .Any(a => a.AuthenticationSchemes?.Split(',').Contains(ApiTokenAuthentication.Scheme) == true);
+                result.Add(new Endpoint($"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi, IsAdminOnly(method), tokenOnly));
             }
         }
 
@@ -145,6 +152,22 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
             ? response.StatusCode == HttpStatusCode.Forbidden
             : response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.ToString().Contains("AccessDenied", StringComparison.Ordinal);
 
+    /// <summary>すべての機能の権限を、指定した段階にそろえた連携用アカウントを作り、そのトークンを返す（段階は <see cref="SetLevelAsync"/> と同じ）。</summary>
+    private Task<string> IssueTokenAsync(int level)
+        => WithAsync(async sp =>
+        {
+            var input = ApiClientInput.Blank();
+            input.Name = $"網羅-{level}-{Guid.NewGuid():N}"[..30];
+            foreach (var row in input.Rows)
+            {
+                row.View = level >= 1;
+                row.Edit = level >= 2 && PermissionFeatures.Supports(row.Feature, PermissionLevel.Edit);
+                row.Cancel = level >= 3 && PermissionFeatures.Supports(row.Feature, PermissionLevel.Cancel);
+            }
+
+            return (await sp.GetRequiredService<ApiClientService>().CreateAsync(input)).Token;
+        });
+
     [Fact]
     public void すべてのアクションに権限の指定があり例外は決めたものだけ()
     {
@@ -153,6 +176,9 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         Assert.True(endpoints.Count > 150, $"アクションの収集に失敗しています（{endpoints.Count}件）。");
         // JSON API（ActionResult<T> を返す）も集められていること。拾えていないと、API の権限の付け忘れに気づけない。
         Assert.Contains(endpoints, e => e.IsApi && e.Name == "SalesDashboardApi.Get" && e.Required == PermissionLevel.View);
+        // 入金の API（請求先・口座の参照と、Bearer だけで呼べる登録）が集められていること。
+        Assert.Contains(endpoints, e => e is { IsApi: true, Name: "ReceiptsApi.BillingCustomers", Url: "/api/billing-customers" } && e.Required == PermissionLevel.View);
+        Assert.Contains(endpoints, e => e is { IsApi: true, IsPost: true, TokenOnly: true, Name: "ReceiptsApi.Register", Url: "/api/receipts" } && e.Required == PermissionLevel.Edit);
         // 管理者だけの入口が拾えていること（拾えないと、次の確認が空振りする）。
         Assert.Contains(endpoints, e => e is { AdminOnly: true, Name: "MonthlyBalanceRebuild.Rebuild", IsPost: true });
         var missing = endpoints
@@ -180,6 +206,9 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync(UserName);
         var (_, token) = await client.GetFormAsync("/");
+        var apiToken = await IssueTokenAsync(level);
+        // Bearer は、ログインの Cookie を持たないクライアントで送る（Cookie の権限に戻っても気づけるように）。
+        var bearerClient = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var endpoints = Endpoints().Where(e => e.Required is not null).ToList();
         var notDenied = new List<string>();
         var wronglyDenied = new List<string>();
@@ -192,16 +221,44 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
                 continue; // 通る POST は、実際に登録・取消をしてしまうので呼ばない。
             }
 
-            var response = endpoint.IsPost
-                ? await client.PostFormAsync(endpoint.Url, token, new Dictionary<string, string>())
-                : await client.GetAsync(new Uri(endpoint.Url, UriKind.Relative));
+            // 画面のログイン（Cookie）で呼ぶ。Bearer だけの入口は、Cookie では呼べない（別に確かめる）。
+            if (!endpoint.TokenOnly)
+            {
+                var response = endpoint.IsPost
+                    ? await client.PostFormAsync(endpoint.Url, token, new Dictionary<string, string>())
+                    : await client.GetAsync(new Uri(endpoint.Url, UriKind.Relative));
+                Check(endpoint, response, allowed, "Cookie");
+            }
+
+            // JSON API は、同じ段階の権限を持つ API トークン（Bearer）でも呼ぶ。
+            if (endpoint.IsApi)
+            {
+                using var request = new HttpRequestMessage(endpoint.IsPost ? HttpMethod.Post : HttpMethod.Get, endpoint.Url);
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiToken);
+                if (endpoint.IsPost)
+                {
+                    request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                }
+
+                Check(endpoint, await bearerClient.SendAsync(request), allowed, "Bearer");
+            }
+        }
+
+        void Check(Endpoint endpoint, HttpResponseMessage response, bool allowed, string how)
+        {
+            var label = $"{(endpoint.IsPost ? "POST" : "GET")} {endpoint.Url}（{how}）";
             if (!allowed && !IsDenied(response, endpoint.IsApi))
             {
-                notDenied.Add($"{(endpoint.IsPost ? "POST" : "GET")} {endpoint.Url}（{response.StatusCode}）");
+                notDenied.Add($"{label}（{response.StatusCode}）");
             }
             else if (allowed && IsDenied(response, endpoint.IsApi))
             {
-                wronglyDenied.Add($"GET {endpoint.Url}");
+                wronglyDenied.Add(label);
+            }
+            else if (allowed && how == "Bearer" && !endpoint.IsPost && !response.IsSuccessStatusCode)
+            {
+                // 権限がある GET の API は、成功する（401 や 500 を見逃さない）。
+                wronglyDenied.Add($"{label}（{response.StatusCode}）");
             }
         }
 

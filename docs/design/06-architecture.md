@@ -129,7 +129,7 @@ flowchart TD
 
 ## JSON API とダッシュボード（TypeScript）
 
-- 売上ダッシュボード用に、**読み取り専用の JSON API** を 1 本持つ（`GET /api/sales-dashboard?from=&to=`、`SalesDashboardApiController`）。書き込みの API はまだない（API トークンの認証は、次の節）。
+- 売上ダッシュボード用に、**読み取り専用の JSON API** を持つ（`GET /api/sales-dashboard?from=&to=`、`SalesDashboardApiController`）。入金の API（請求先と口座の参照、入金の登録）は、「API トークン認証」の節の後に書く。
 - 認証は画面と同じ Cookie、または `/api` への Bearer（API トークン。権限はトークンの権限で判定する）。権限は売上集計と同じ（売上の照会）。`/api` で始まるパスは、認証できなければ 401、権限がなければ 403 を返し、ログイン画面へはリダイレクトしない（`Program.cs` の Cookie の `OnRedirectToLogin` / `OnRedirectToAccessDenied`）。条件の誤り（期間）は 400（ProblemDetails）。
 - 集計は売上集計（`SalesSummaryService`）をそのまま使う（`SalesDashboardService`）ので、金額と伝票数は「売上集計」の画面と一致する。月別は前年同期つきで、売上のない月も 0 で返す。3つの集計（月別・得意先別・商品別）は、`SalesSummaryService.BuildManyAsync` で、売上の元データを1回ずつ読んで作る（1つずつ作ると同じデータを何度も読み、問い合わせが約9回になる。まとめて作ると約6回）。得意先・商品は上位 10 件と構成比。
 - ブラウザ側は `tools/sales-dashboard`（React + TypeScript + Vite）。ビルドの成果物を `wwwroot/dashboard` に出力し、画面（`Views/Dashboard/Index.cshtml`）が読み込む。成果物はコミットせず、CI と Docker でビルドする（静的ファイルの一覧はビルドのときに決まるので、`dotnet build`・`publish` より前に作る）。
@@ -138,7 +138,7 @@ flowchart TD
 
 ## API トークン認証（連携用アカウント）
 
-Go の入金消込バッチのような外部のプログラムが、本体の API を呼ぶための認証。設計は [09-bank-receipt-matching.md](09-bank-receipt-matching.md)。この版では、認証と管理画面、疎通確認の `GET /api/me` までを持つ（入金の登録 API などは、09 の実装の進め方の 3 以降）。
+Go の入金消込バッチのような外部のプログラムが、本体の API を呼ぶための認証。設計は [09-bank-receipt-matching.md](09-bank-receipt-matching.md)。認証と管理画面、疎通確認の `GET /api/me`、入金の API（次の節）を持つ。
 
 | 論点 | 方式 |
 |---|---|
@@ -152,7 +152,23 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 | 権限の取り出し | `ICurrentUser.ApiClientId` は、**トークンで認証された要求のクレームだけ**を読む（Cookie のログインに同じ名前のクレームが紛れても無視）。権限設定の機能は、行が DB にあっても効かせない |
 | 監査 | 作成者・更新者には `api:連携名` と記録される（`ICurrentUser.UserName`）。権限は `ICurrentUser.ApiClientId` があるとき、トークンの権限を使う（`PermissionService`） |
 | 管理画面 | 管理者だけ（`/ApiClients`。権限の機能は作らない。トークンを発行できる人は、その権限を使えることになるため）。作成、権限・期限の変更、再発行、失効 |
-| 書き込み API に必要なこと（予定） | 偽造防止トークンの確認は、Bearer の要求では要らない（Cookie がないので CSRF が起きない）が、Cookie の要求では残す。この切り替えは、最初の書き込み API を足す Pull Request で入れる |
+| 偽造防止トークン | `/api` への Bearer 付きの要求では確認を省く（Cookie に頼らず、`Authorization` ヘッダーはほかのサイトのページから送れないので、CSRF が起きない）。Cookie の要求（画面）は、これまでどおり確認する（`BearerAwareAntiforgeryFilter`。既定の確認を包むと、もとのフィルターが「自分は有効なポリシーではない」と判断して素通りするので、確認を自分で行う作り）。書き込みの API は Bearer だけを受け付け、Cookie の要求は 401 |
+
+## 入金の API
+
+入金消込のバッチ（Go）が使う入口（`ReceiptsApiController`）。権限は「入金」の機能（照会・登録）で、トークンの権限で判定する。JSON の項目名は camelCase。
+
+| 入口 | 内容 |
+|---|---|
+| `GET /api/billing-customers` | 請求先の一覧（コード順）。`id`、`code`、`name`、`nameKana`、`aliases`（人が確定した振込名義。振込名義を作るまでは空）、`balance`（入金残の円。入金残一覧と同じ求め方で、請求がなければ 0。入金が多すぎるとマイナス。まだ締めていない売上は入らない）。対象は、入金を登録できる相手と同じ（`BillingCustomers`。後から請求先を付けた得意先でも、残高が残っている間は含める）。取引をやめた得意先は、入金残が残っている間だけ含める。入金残は入金残一覧の画面と同じ情報なので、**入金の照会と請求の照会の両方**の権限が要る。Cookie でも Bearer でも呼べる |
+| `GET /api/bank-accounts` | 有効な自社の銀行口座（口座コード順）。`id`、`code`、`bankCode`、`bankName`、`branchCode`、`branchName`、`depositType`（1=普通、2=当座）、`accountNumber`、`holderName`。入金明細の口座を引き当てるために使う（入金の照会） |
+| `POST /api/receipts` | 入金を登録する（画面と同じ `ReceiptService`。検査も仕訳も同じ）。**Bearer だけ**（入金の登録）。本文は入金の入力と同じ形（`submissionToken`、`customerId`、`receiptDate`、`note`、`lines`）。**`submissionToken`（空でない UUID）は必須**で、同じ番号の2回目は登録せず、登録済みの入金を 200 で返す（`alreadyRegistered: true`。同時に送った場合も、新しく登録した 1 回だけが 201）。ただし、登録済みの入金と**請求先・入金日・合計が違う**ときは、黙って「登録済み」にせず 409（送信番号の重なりで入金を落とさない）。受注・売上で使った番号を送ると 400。応答は `id`、`receiptNumber`、`alreadyRegistered` |
+
+- エラーの形は ProblemDetails（`application/problem+json`）。入力の形の誤り（必須の欠け、桁あふれ、送信番号なし・空、空の明細行）は 400（項目ごとのエラー）、業務ルールの違反（現金の得意先への入金、明細なし、無効な口座など）は 400（`detail` に理由）、同時更新の競合と別の内容の同じ送信番号は 409、トークンがなければ 401、権限がなければ 403（トークン認証の 401・403 は、理由によらず同じ本文）。
+- **想定外の例外**（DB のタイムアウトなど）は、`/api` では HTML のエラー画面ではなく、固定の短いメッセージだけ（例外の内容は返さない）の ProblemDetails の **500** で返す（呼び出し側が、再試行してよい障害だと分かるように。400 は再試行しない入力の誤り）。例外ハンドラーは、あとに登録したものが先に例外を受けるので、`/api` 用を画面用（`/Home/Error`）より後に登録する。
+- 二重送信の防止は、同じ送信番号の同時送信も含めて 1 件にする（`SubmissionGuard`。一意索引で保証）。
+- 作成者・更新者には `api:連携名` と記録される。
+- 入金の権限の網羅テスト（`PermissionCoverageTests`）は、JSON API を、同じ段階の権限を持つトークンでも呼んで、拒否されることを確かめる。
 
 ## 入力チェックとエラー
 
@@ -187,7 +203,7 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（340件） | ドメインの業務ルール | xUnit |
-| 結合テスト（671件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（690件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
 | 入金明細の照合ツールのテスト（Go、116件） | 全銀形式の読み取りと検査、名前の正規化、請求先の特定と金額の判定、レポートと終了コード | `go test`（CI は `go-tools` ジョブで gofmt と go vet も実行） |
 | ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |
