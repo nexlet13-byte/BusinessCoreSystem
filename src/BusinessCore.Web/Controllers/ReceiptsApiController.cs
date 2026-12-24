@@ -15,9 +15,10 @@ namespace BusinessCore.Web.Controllers;
 /// </summary>
 /// <param name="service">入金の登録。</param>
 /// <param name="reference">参照用の一覧。</param>
+/// <param name="unmatched">未消込の入金。</param>
 [ApiController]
 [Route("api")]
-public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferenceService reference) : ControllerBase
+public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferenceService reference, UnmatchedReceiptService unmatched) : ControllerBase
 {
     /// <summary>
     /// 入金を登録できる請求先の一覧（請求先、名称カナ、振込名義、入金残）を返す。入金残は、入金残一覧の画面と同じ情報なので、請求の照会の権限も必要。
@@ -64,12 +65,43 @@ public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferen
 
         try
         {
+            // 人が却下した預かりと同じ送信番号は、登録しない（却下を、あとから無効にしない）。
+            await unmatched.EnsureNotRejectedAsync(input.SubmissionToken.Value, ct);
             var registered = await service.RegisterAsync(input, ct);
+            // 同じ送信番号で、未消込として預けてあれば、登録した入金で確定にする（預けたあとに、バッチが登録できるようになった場合）。
+            await unmatched.ResolveByTokenAsync(input.SubmissionToken.Value, registered.Id, ct);
             return registered.AlreadyRegistered ? Ok(registered) : StatusCode(StatusCodes.Status201Created, registered);
         }
         catch (DomainException ex)
         {
             return Problem(title: "入金を登録できません。", detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (ConcurrencyException ex)
+        {
+            return Problem(title: "ほかの更新と重なりました。", detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+    }
+    /// <summary>
+    /// 請求先を特定できなかった・金額が入金残と合わなかった入金を、未消込として預ける。人が画面で確定する。
+    /// 送信番号（<c>submissionToken</c>）は必須で、同じ番号の2回目は、新しく預けず、預かり済みのものを 200 で返す。
+    /// </summary>
+    /// <param name="input">預ける入金の内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>新しく預けたら 201、預かり済みなら 200、入力の誤りは 400、別の内容の同じ送信番号・登録済みの送信番号は 409。</returns>
+    [HttpPost("unmatched-receipts")]
+    [Authorize(AuthenticationSchemes = ApiTokenAuthentication.Scheme)]
+    [RequirePermission(PermissionFeature.Receipts, PermissionLevel.Edit)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<UnmatchedReceiptDeposit>> Deposit(UnmatchedReceiptDepositInput input, CancellationToken ct)
+    {
+        try
+        {
+            var deposit = await unmatched.DepositAsync(input, ct);
+            return deposit.AlreadyDeposited ? Ok(deposit) : StatusCode(StatusCodes.Status201Created, deposit);
+        }
+        catch (DomainException ex)
+        {
+            return Problem(title: "未消込の入金を預けられません。", detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
         }
         catch (ConcurrencyException ex)
         {

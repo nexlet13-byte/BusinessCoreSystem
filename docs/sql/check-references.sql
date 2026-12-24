@@ -216,4 +216,20 @@ WHERE x.[StaffEmployeeId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Employees] 
 UNION ALL
 SELECT N'SalesSlipTaxes' AS TableName, N'SalesSlipId' AS ColumnName, N'SalesSlips' AS ReferencedTable, x.[Id], x.[SalesSlipId] AS MissingValue
 FROM [SalesSlipTaxes] AS x
-WHERE x.[SalesSlipId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesSlips] AS r WHERE r.[Id] = x.[SalesSlipId]);
+WHERE x.[SalesSlipId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesSlips] AS r WHERE r.[Id] = x.[SalesSlipId])
+UNION ALL
+SELECT N'UnmatchedReceipts' AS TableName, N'BankAccountId' AS ColumnName, N'BankAccounts' AS ReferencedTable, x.[Id], x.[BankAccountId] AS MissingValue
+FROM [UnmatchedReceipts] AS x
+WHERE x.[BankAccountId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [BankAccounts] AS r WHERE r.[Id] = x.[BankAccountId])
+UNION ALL
+SELECT N'UnmatchedReceipts' AS TableName, N'CandidateCustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CandidateCustomerId] AS MissingValue
+FROM [UnmatchedReceipts] AS x
+WHERE x.[CandidateCustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CandidateCustomerId])
+UNION ALL
+SELECT N'UnmatchedReceipts' AS TableName, N'ReceiptId' AS ColumnName, N'Receipts' AS ReferencedTable, x.[Id], x.[ReceiptId] AS MissingValue
+FROM [UnmatchedReceipts] AS x
+WHERE x.[ReceiptId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Receipts] AS r WHERE r.[Id] = x.[ReceiptId])
+UNION ALL
+SELECT N'CustomerPayerAliases' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
+FROM [CustomerPayerAliases] AS x
+WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId]);

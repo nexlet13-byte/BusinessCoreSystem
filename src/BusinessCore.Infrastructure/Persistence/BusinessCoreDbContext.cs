@@ -98,6 +98,12 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
     public DbSet<SubmissionRecord> SubmissionRecords => Set<SubmissionRecord>();
 
     /// <inheritdoc/>
+    public DbSet<UnmatchedReceipt> UnmatchedReceipts => Set<UnmatchedReceipt>();
+
+    /// <inheritdoc/>
+    public DbSet<CustomerPayerAlias> CustomerPayerAliases => Set<CustomerPayerAlias>();
+
+    /// <inheritdoc/>
     public DbSet<UnitOfMeasure> Units => Set<UnitOfMeasure>();
 
     /// <inheritdoc/>

@@ -9,7 +9,7 @@ namespace BusinessCore.Application.Billing;
 /// <param name="Code">得意先コード。</param>
 /// <param name="Name">名称。</param>
 /// <param name="NameKana">名称カナ（振込人名との照合に使う。未登録は空）。</param>
-/// <param name="Aliases">人が確定した振込名義（振込人名のカナ）。振込名義を持つ前は空。</param>
+/// <param name="Aliases">人が確定した振込名義（振込人名。銀行の明細のとおりの形。バッチが、名称カナと同じ規則で正規化して比べる）。なければ空。</param>
 /// <param name="Balance">入金残（円。最新の請求書の今回請求額 − 請求後の入金。請求がなければ 0）。</param>
 public sealed record BillingPartyItem(int Id, string Code, string Name, string NameKana, IReadOnlyList<string> Aliases, long Balance);
 
@@ -51,10 +51,13 @@ public sealed class ReceiptReferenceService(IAppDbContext db, ReceiptBalanceList
             .OrderBy(c => c.Code)
             .Select(c => new { c.Id, c.Code, c.Name, c.NameKana, c.IsActive })
             .ToListAsync(ct);
+        var aliases = (await db.CustomerPayerAliases.AsNoTracking().OrderBy(a => a.PayerName).Select(a => new { a.CustomerId, a.PayerName }).ToListAsync(ct))
+            .GroupBy(a => a.CustomerId).ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(a => a.PayerName).ToList());
         return customers
             .Where(c => c.IsActive || balances.GetValueOrDefault(c.Code) != 0)
             .Select(c => new BillingPartyItem(
-                c.Id, c.Code, c.Name, c.NameKana ?? string.Empty, [], (long)decimal.Round(balances.GetValueOrDefault(c.Code), MidpointRounding.AwayFromZero)))
+                c.Id, c.Code, c.Name, c.NameKana ?? string.Empty, aliases.GetValueOrDefault(c.Id) ?? [],
+                (long)decimal.Round(balances.GetValueOrDefault(c.Code), MidpointRounding.AwayFromZero)))
             .ToList();
     }
 

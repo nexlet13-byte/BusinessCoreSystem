@@ -17,9 +17,25 @@
     振込手数料を差し引かれた場合は、振込と手数料の2行にします。多く受け取った入金差額は、マイナスで入力します。
 </p>
 
+@if (ViewBag.Unmatched is BusinessCore.Domain.Billing.UnmatchedReceipt unmatched)
+{
+    <div class="alert alert-info" role="alert">
+        <div class="fw-bold mb-1">未消込の入金を確定します</div>
+        <div class="small">
+            入金日 @unmatched.ReceiptDate.ToString("yyyy/MM/dd")、入金額 @unmatched.Amount.ToString("N0") 円、振込人名「@unmatched.PayerName」
+            （@unmatched.Source）。預けた理由：@unmatched.Reason<br />
+            請求先と内訳（振込・手数料・差額）を確かめて登録してください。
+        </div>
+    </div>
+}
+
 <form id="receiptForm" asp-action="Create" method="post" data-enter-nav data-enter-lines="#receiptLines tbody"
       data-enter-add="#addLine" data-max-lines="@Receipt.MaxLines">
     <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
+    @if (Model.UnmatchedReceiptId is { } unmatchedId)
+    {
+        <input type="hidden" name="UnmatchedReceiptId" value="@unmatchedId" />
+    }
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <div class="row g-3 mb-3">
         <div class="col-md-7">
@@ -76,9 +92,24 @@
         <span asp-validation-for="Note" class="text-danger small"></span>
     </div>
 
+    @if (Model.UnmatchedReceiptId is not null)
+    {
+        <div class="form-check mb-3">
+            <input asp-for="RememberPayerName" class="form-check-input" />
+            <label asp-for="RememberPayerName" class="form-check-label">この振込人名を、この請求先の振込名義として覚える（次回から、名前で請求先を特定できます）</label>
+        </div>
+    }
+
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-primary">登録</button>
-        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+        @if (Model.UnmatchedReceiptId is not null)
+        {
+            <a class="btn btn-outline-secondary" asp-controller="UnmatchedReceipts" asp-action="Index">戻る</a>
+        }
+        else
+        {
+            <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+        }
     </div>
 </form>
 

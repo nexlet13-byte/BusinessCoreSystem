@@ -207,3 +207,51 @@ internal sealed class InvoiceTaxConfiguration : IEntityTypeConfiguration<Invoice
         builder.Property(t => t.TaxAmount).HasPrecision(18, 0);
     }
 }
+
+/// <summary>未消込の入金のテーブル定義。</summary>
+internal sealed class UnmatchedReceiptConfiguration : IEntityTypeConfiguration<UnmatchedReceipt>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<UnmatchedReceipt> builder)
+    {
+        builder.ToTable("UnmatchedReceipts", t => t.HasComment("未消込の入金（入金消込のバッチが預けた、人が確定する銀行の入金）"));
+        builder.ConfigureAudit();
+        builder.HasIndex(r => r.SubmissionToken).IsUnique();
+        builder.HasIndex(r => r.ReceiptId).IsUnique().HasFilter("[ReceiptId] IS NOT NULL");
+        builder.HasIndex(r => new { r.Status, r.ReceiptDate });
+        builder.HasOne<Customer>().WithMany().HasForeignKey(r => r.CandidateCustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<BankAccount>().WithMany().HasForeignKey(r => r.BankAccountId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Receipt>().WithMany().HasForeignKey(r => r.ReceiptId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(r => r.SubmissionToken).HasComment("送信番号（入金明細1行ごとの固定の番号。確定のとき、入金の送信番号にも使う）");
+        builder.Property(r => r.Source).HasMaxLength(UnmatchedReceipt.SourceMaxLength).IsRequired().HasComment("取込元の識別（銀行・口座・ファイル）");
+        builder.Property(r => r.LineNo).HasComment("取込元のファイルの行番号");
+        builder.Property(r => r.ReceiptDate).HasComment("入金日");
+        builder.Property(r => r.Amount).HasPrecision(18, 0).HasComment("入金額");
+        builder.Property(r => r.PayerName).HasMaxLength(UnmatchedReceipt.PayerNameMaxLength).IsRequired().HasComment("振込人名（銀行の明細のとおり）");
+        builder.Property(r => r.NormalizedName).HasMaxLength(UnmatchedReceipt.PayerNameMaxLength).IsRequired().HasComment("正規化した振込人名");
+        builder.Property(r => r.CandidateCustomerId).HasComment("候補の請求先（特定できなければ空）");
+        builder.Property(r => r.BankAccountId).HasComment("入金先の自社の銀行口座");
+        builder.Property(r => r.Reason).HasMaxLength(UnmatchedReceipt.ReasonMaxLength).IsRequired().HasComment("預けた理由");
+        builder.Property(r => r.Status).HasComment("状態（1=未確定、2=確定、3=却下）");
+        builder.Property(r => r.ReceiptId).HasComment("確定して登録した入金");
+        builder.Property(r => r.ProcessedAt).HasComment("確定・却下した日時（UTC）");
+        builder.Property(r => r.ProcessedBy).HasMaxLength(256).HasComment("確定・却下したユーザー");
+        builder.Property(r => r.Note).HasMaxLength(UnmatchedReceipt.ReasonMaxLength).HasComment("却下の理由");
+    }
+}
+/// <summary>振込名義のテーブル定義。</summary>
+internal sealed class CustomerPayerAliasConfiguration : IEntityTypeConfiguration<CustomerPayerAlias>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<CustomerPayerAlias> builder)
+    {
+        builder.ToTable("CustomerPayerAliases", t => t.HasComment("振込名義（人が確定した、振込人名と請求先の組）"));
+        builder.ConfigureAudit();
+        builder.HasIndex(a => a.NormalizedName).IsUnique();
+        builder.HasIndex(a => a.CustomerId);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(a => a.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(a => a.CustomerId).HasComment("請求先");
+        builder.Property(a => a.PayerName).HasMaxLength(CustomerPayerAlias.PayerNameMaxLength).IsRequired().HasComment("振込人名（銀行の明細のとおり。表示用）");
+        builder.Property(a => a.NormalizedName).HasMaxLength(CustomerPayerAlias.PayerNameMaxLength).IsRequired().HasComment("正規化した振込人名（一意）");
+    }
+}

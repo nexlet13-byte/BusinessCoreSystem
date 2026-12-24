@@ -37,6 +37,12 @@ public sealed class ReceiptInput
 
     /// <summary>入金の明細。</summary>
     public List<ReceiptLineInput> Lines { get; set; } = [];
+
+    /// <summary>未消込の入金を確定するときの、元の未消込の入金の Id（画面専用。API では使わない）。</summary>
+    public int? UnmatchedReceiptId { get; set; }
+
+    /// <summary>未消込の入金を確定するとき、振込人名を請求先の振込名義として覚えるか（画面専用）。</summary>
+    public bool RememberPayerName { get; set; }
 }
 
 /// <summary>入金の明細1行分の入力。</summary>
