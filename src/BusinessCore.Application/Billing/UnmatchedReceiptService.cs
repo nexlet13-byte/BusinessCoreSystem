@@ -61,9 +61,11 @@ public sealed class UnmatchedReceiptDepositInput
 }
 
 /// <summary>預けた結果。</summary>
-/// <param name="Id">未消込の入金の Id。</param>
+/// <param name="Id">未消込の入金の Id（入金としてすでに登録済みで、預けなかったときは null）。</param>
 /// <param name="AlreadyDeposited">同じ送信番号で、すでに預けてあったか（そのときは、新しく預けていない）。</param>
-public sealed record UnmatchedReceiptDeposit(int Id, bool AlreadyDeposited);
+/// <param name="AlreadyRegistered">同じ送信番号の入金が、すでに入金として登録されていたか（バッチの流し直しなど。そのときは、預けていない）。</param>
+/// <param name="ReceiptNumber">登録済みの入金の番号（<paramref name="AlreadyRegistered"/> のとき）。</param>
+public sealed record UnmatchedReceiptDeposit(int? Id, bool AlreadyDeposited, bool AlreadyRegistered = false, string? ReceiptNumber = null);
 
 /// <summary>未消込の入金の一覧の1行。</summary>
 /// <param name="Id">主キー。</param>
@@ -112,7 +114,7 @@ public sealed class UnmatchedReceiptService(IAppDbContext db, SubmissionGuard su
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>預けた結果。</returns>
     /// <exception cref="DomainException">入力が正しくないとき（請求先・口座がない、金額が0以下など）。</exception>
-    /// <exception cref="ConcurrencyException">同じ送信番号で別の内容がすでに預けてあるとき、または、その送信番号の入金がすでに登録されているとき。</exception>
+    /// <exception cref="ConcurrencyException">同じ送信番号で別の内容がすでに預けてあるとき、または、その送信番号で、別の内容（入金日が違う）の入金がすでに登録されているとき。</exception>
     public async Task<UnmatchedReceiptDeposit> DepositAsync(UnmatchedReceiptDepositInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -142,9 +144,16 @@ public sealed class UnmatchedReceiptService(IAppDbContext db, SubmissionGuard su
             return Existing(existing, date, amount, payerName);
         }
 
-        if (await submissions.FindAsync(token, SubmissionKind.Receipt, ct) is not null)
+        if (await submissions.FindAsync(token, SubmissionKind.Receipt, ct) is { } receiptId)
         {
-            throw new ConcurrencyException("この送信番号の入金は、すでに登録されています。");
+            // 入金として登録済み（同じファイルの流し直しで、入金残が減ったために「迷う」判定になった場合など）。預けずに、登録済みとして返す。
+            var receipt = await db.Receipts.AsNoTracking().Where(r => r.Id == receiptId).Select(r => new { r.ReceiptNumber, r.ReceiptDate }).SingleAsync(ct);
+            if (receipt.ReceiptDate != date)
+            {
+                throw new ConcurrencyException("この送信番号では、別の内容の入金がすでに登録されています。送信番号を見直してください。");
+            }
+
+            return new UnmatchedReceiptDeposit(null, false, true, receipt.ReceiptNumber);
         }
 
         if (input.CandidateCustomerId is { } customerId

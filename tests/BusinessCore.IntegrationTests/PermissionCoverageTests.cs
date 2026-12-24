@@ -178,6 +178,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         Assert.Contains(endpoints, e => e.IsApi && e.Name == "SalesDashboardApi.Get" && e.Required == PermissionLevel.View);
         // 入金の API（請求先・口座の参照と、Bearer だけで呼べる登録）が集められていること。
         Assert.Contains(endpoints, e => e is { IsApi: true, Name: "ReceiptsApi.BillingCustomers", Url: "/api/billing-customers" } && e.Required == PermissionLevel.View);
+        Assert.Contains(endpoints, e => e is { IsApi: true, Name: "ReceiptsApi.ReceiptCategories", Url: "/api/receipt-categories" } && e.Required == PermissionLevel.View);
         Assert.Contains(endpoints, e => e is { IsApi: true, IsPost: true, TokenOnly: true, Name: "ReceiptsApi.Register", Url: "/api/receipts" } && e.Required == PermissionLevel.Edit);
         // 管理者だけの入口が拾えていること（拾えないと、次の確認が空振りする）。
         Assert.Contains(endpoints, e => e is { AdminOnly: true, Name: "MonthlyBalanceRebuild.Rebuild", IsPost: true });

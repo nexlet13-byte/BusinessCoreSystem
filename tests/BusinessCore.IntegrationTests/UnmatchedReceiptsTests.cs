@@ -243,7 +243,7 @@ public partial class UnmatchedReceiptsTests(BusinessCoreWebFactory factory) : In
     }
 
     [Fact]
-    public async Task 入金として登録済みの送信番号は預けられない()
+    public async Task 入金として登録済みの送信番号は預けずに登録済みとして返す()
     {
         var token = (await IssueAsync()).Token;
         var customer = await CustomerAsync();
@@ -266,8 +266,17 @@ public partial class UnmatchedReceiptsTests(BusinessCoreWebFactory factory) : In
         Assert.Equal(HttpStatusCode.Created, register.StatusCode);
 
         var deposit = await SendAsync(NewClient(), HttpMethod.Post, "/api/unmatched-receipts", token, await DepositBodyAsync(submission, Unique("ｲﾄｳ")));
+        var different = await DepositBodyAsync(submission, Unique("ｲﾄｳ"));
+        different["receiptDate"] = "2027-03-11";
+        var mismatch = await SendAsync(NewClient(), HttpMethod.Post, "/api/unmatched-receipts", token, different);
 
-        Assert.Equal(HttpStatusCode.Conflict, deposit.StatusCode);
+        // 登録済みの送信番号（流し直しで、入金残が減って「迷う」判定になった明細）は、預けずに「登録済み」として返す。入金日が違えば別の内容。
+        Assert.Equal(HttpStatusCode.OK, deposit.StatusCode);
+        var json = await JsonAsync(deposit);
+        Assert.True(json.GetProperty("alreadyRegistered").GetBoolean());
+        Assert.False(json.GetProperty("alreadyDeposited").GetBoolean());
+        Assert.StartsWith("R", json.GetProperty("receiptNumber").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
         Assert.Equal(0, await DbAsync(db => db.UnmatchedReceipts.CountAsync(r => r.SubmissionToken == submission)));
     }
 

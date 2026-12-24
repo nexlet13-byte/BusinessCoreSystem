@@ -26,6 +26,8 @@ func (f Field) End() int {
 type Layout struct {
 	// Name は、定義の名前（レポートに出す）。
 	Name string
+	// BankCode は、この定義の銀行の銀行コード（4桁）。ファイルには銀行コードがないので、本体の自社の口座との引き当てに使う。
+	BankCode string
 	// RecordLength は、1レコードのバイト数。
 	RecordLength int
 
@@ -91,6 +93,7 @@ const (
 // 仕様書：https://web.bizstn.bk.mufg.jp/biz/help/pdf/zengin_nyuushukkin_zengin.pdf
 var MUFG = Layout{
 	Name:         "三菱UFJ銀行 入出金明細（全銀形式・標準フォーマット）",
+	BankCode:     "0005",
 	RecordLength: 200,
 
 	HeaderKind: '1', DataKind: '2', TrailerKind: '8', EndKind: '9',

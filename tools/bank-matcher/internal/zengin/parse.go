@@ -36,7 +36,7 @@ func Parse(r io.Reader, layout Layout) (*File, error) {
 		return nil, err
 	}
 
-	p := &parser{layout: layout, file: &File{Layout: layout.Name}, total: len(records)}
+	p := &parser{layout: layout, file: &File{Layout: layout.Name, BankCode: layout.BankCode}, total: len(records)}
 	if len(records) == 0 {
 		p.file.Fatal = append(p.file.Fatal, Issue{Message: "レコードが1件もありません"})
 		return p.file, nil

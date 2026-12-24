@@ -82,8 +82,10 @@ func (a *Account) Processable() bool {
 
 // File は、読み取ったファイル全体。
 type File struct {
-	// Layout は、読み取りに使った定義の名前。
+	// Layout は、読み取りに使った定義の名前（表示用）。
 	Layout string
+	// BankCode は、読み取りに使った定義の銀行コード（4桁）。送信番号や、本体の口座との引き当てに使う。表示用の名前と違い、変えない。
+	BankCode string
 	// Accounts は、口座ごとの分。
 	Accounts []*Account
 	// Fatal は、ファイル全体が処理できない問題（エンドがない、EBCDIC など）。
