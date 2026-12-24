@@ -28,13 +28,16 @@ public enum SalesDetailSort
 /// <param name="Category">区分の名称（売上・返品・値引きなど。起票した時点）。</param>
 /// <param name="Quantity">数量（伝票の単位。赤伝はマイナス）。調整の行は空。</param>
 /// <param name="Unit">伝票の単位。</param>
-/// <param name="UnitPrice">単価（税抜）。調整の行は空。</param>
-/// <param name="Amount">金額（税抜。赤伝や返品はマイナス）。</param>
+/// <param name="UnitPrice">単価（行の基準の値。税込の行は税込）。調整の行は空。</param>
+/// <param name="Amount">金額（税抜。赤伝や返品はマイナス。税込単価の行は、税込金額から消費税を除いた額）。</param>
 /// <param name="TaxCategory">税区分の表示。</param>
-/// <param name="Note">備考（赤伝、調整の元伝票番号、消費税のみの調整額）。</param>
+/// <param name="Note">備考（赤伝、調整の元伝票番号、消費税のみの調整額、単価が税込の行）。</param>
+/// <param name="IsTaxInclusive">単価が税込（内税）の行か。</param>
+/// <param name="BasisAmount">基準の金額（数量×単価。税込単価の行は税込、税抜単価の行は税抜）。</param>
 public sealed record SalesDetailLine(
     int SlipId, DateOnly Date, string SlipNumber, int LineNo, string CustomerCode, string CustomerName, string ProductCode,
-    string ProductName, string Category, decimal? Quantity, string Unit, decimal? UnitPrice, decimal Amount, string TaxCategory, string Note)
+    string ProductName, string Category, decimal? Quantity, string Unit, decimal? UnitPrice, decimal Amount, string TaxCategory, string Note,
+    bool IsTaxInclusive, decimal BasisAmount)
 {
     /// <summary>得意先（「コード 名称」）。</summary>
     public string Customer => $"{CustomerCode} {CustomerName}";

@@ -17,7 +17,7 @@ def line(no: int) -> SalesLine:
         slip_number="SL1", line_no=no, sales_date=date(2027, 5, 10), customer_code="C1", customer_name="会社",
         product_code="P1", product_name="商品", quantity=Decimal("1.5"), unit="個", unit_price=Decimal(100),
         amount=Decimal(150), tax_category="Standard", tax_rate=Decimal("0.1"), tax_adjustment=Decimal(0),
-        is_reversal=False,
+        is_reversal=False, is_tax_inclusive=False, basis_amount=Decimal(150),
     )  # fmt: skip
 
 

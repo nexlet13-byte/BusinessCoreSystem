@@ -283,7 +283,7 @@ public class SalesDetailListTests(BusinessCoreWebFactory factory) : IntegrationT
 
         var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/SalesDetails/Csv?{Query}", UriKind.Relative)));
         var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("売上日,伝票番号,行,得意先コード,得意先名,商品コード,商品名,区分,数量,単位,単価,金額（税抜）,税区分,備考", rows[0]);
+        Assert.Equal("売上日,伝票番号,行,得意先コード,得意先名,商品コード,商品名,区分,数量,単位,単価,金額（税抜）,税区分,備考,単価の基準,基準の金額", rows[0]);
         Assert.Equal(102, rows.Length);
         Assert.StartsWith("2030/03/05,", rows[1], StringComparison.Ordinal);
         Assert.Contains(",T-SL10,", rows[1], StringComparison.Ordinal);

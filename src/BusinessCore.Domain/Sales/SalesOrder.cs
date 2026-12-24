@@ -125,7 +125,7 @@ public class SalesOrder : AuditableEntity
     public List<SalesOrderTaxAdjustment> TaxAdjustments { get; private set; } = [];
 
     /// <summary>税抜の合計。消費税は設定に従って計算するため、ここには持たない。</summary>
-    public decimal AmountExcludingTax => Lines.Sum(l => l.Amount);
+    public decimal AmountExcludingTax => Lines.Sum(l => l.NetAmount);
 
     /// <summary>出荷が始まる前だけ、内容の変更と取消ができる。</summary>
     public bool CanModify => Status == SalesOrderStatus.Ordered && Lines.All(l => l.LostQuantity == 0);

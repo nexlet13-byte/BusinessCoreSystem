@@ -285,7 +285,7 @@ public class OrderBacklogTests(BusinessCoreWebFactory factory) : IntegrationTest
 
         var csv = Encoding.UTF8.GetString(await client.GetByteArrayAsync(new Uri($"/OrderBacklog/Csv?{Query}", UriKind.Relative)));
         var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("受注日,受注番号,行,得意先コード,得意先名,商品コード,商品名,区分,希望納期,受注数量,出荷済,受注残,基準単位,受注の単位,換算数量,単価（受注の単位）,受注残金額（税抜）,備考", rows[0], StringComparison.Ordinal);
+        Assert.StartsWith("受注日,受注番号,行,得意先コード,得意先名,商品コード,商品名,区分,希望納期,受注数量,出荷済,受注残,基準単位,受注の単位,換算数量,単価（受注の単位）,受注残金額（税抜。内税の行は税込）,備考", rows[0], StringComparison.Ordinal);
         Assert.Equal(102, rows.Length);
 
         var pdf = await client.GetByteArrayAsync(new Uri($"/OrderBacklog/Pdf?{Query}", UriKind.Relative));

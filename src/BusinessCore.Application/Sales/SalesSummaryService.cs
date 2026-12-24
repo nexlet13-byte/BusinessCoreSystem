@@ -205,7 +205,7 @@ public sealed class SalesSummaryService(IAppDbContext db, ISalesSummaryRenderer 
             select new
             {
                 s.Id, SalesDate = s.SalesDate!.Value, s.CustomerId, s.BillingCustomerId, s.StaffEmployeeId, s.DepartmentId,
-                l.ProductId, l.Behavior, l.Quantity, l.ConversionQuantity, l.Amount, IsReversal = s.ReversalOfId != null,
+                l.ProductId, l.Behavior, l.Quantity, l.ConversionQuantity, Amount = l.NetAmount, IsReversal = s.ReversalOfId != null,
             }).ToListAsync(ct))
             .Select(l => new Fact(
                 l.Id, l.SalesDate, l.CustomerId, l.BillingCustomerId, l.StaffEmployeeId, l.DepartmentId, l.ProductId,

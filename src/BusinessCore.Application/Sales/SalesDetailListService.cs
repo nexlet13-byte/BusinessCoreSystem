@@ -74,13 +74,14 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
         string[] header =
         [
             "売上日", "伝票番号", "行", "得意先コード", "得意先名", "商品コード", "商品名", "区分",
-            "数量", "単位", "単価", "金額（税抜）", "税区分", "備考",
+            "数量", "単位", "単価", "金額（税抜）", "税区分", "備考", "単価の基準", "基準の金額",
         ];
         var lines = model.Entries.Where(e => e.Line is not null).Select(e => e.Line!).Select(l => (string[])
         [
             Csv.Date(l.Date), Csv.Text(l.SlipNumber), l.LineNo.ToString(CultureInfo.InvariantCulture),
             Csv.Text(l.CustomerCode), Csv.Text(l.CustomerName), Csv.Text(l.ProductCode), Csv.Text(l.ProductName), Csv.Text(l.Category),
             Csv.Number(l.Quantity), Csv.Text(l.Unit), Csv.Number(l.UnitPrice), Csv.Amount(l.Amount), Csv.Text(l.TaxCategory), Csv.Text(l.Note),
+            l.IsTaxInclusive ? "税込" : "税抜", Csv.Amount(l.BasisAmount),
         ]);
         return Csv.Write(new[] { header }.Concat(lines));
     }
@@ -121,7 +122,7 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
                     {
                         s.Id, s.SlipNumber, SalesDate = s.SalesDate!.Value, s.CustomerId, IsReversal = s.ReversalOfId != null,
                         l.LineNo, l.ProductId, l.CategoryName, l.ProductName, l.Unit, l.BaseUnit, l.ConversionQuantity,
-                        l.Quantity, l.UnitPrice, l.Behavior, l.TaxCategory, l.Amount, l.TaxDelta, l.RelatedSlipNumber,
+                        l.Quantity, l.UnitPrice, l.Behavior, l.TaxCategory, l.Amount, l.NetAmount, l.IsTaxInclusive, l.TaxDelta, l.RelatedSlipNumber,
                     };
         if (productId is { } pid)
         {
@@ -147,7 +148,8 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
                 new SalesDetailLine(
                     l.Id, l.SalesDate, l.SlipNumber, l.LineNo, x.CustomerCode, x.CustomerName,
                     master.Code, l.ProductName, l.CategoryName, adjustment ? null : l.Quantity, adjustment ? string.Empty : l.Unit,
-                    adjustment ? null : l.UnitPrice, l.Amount, TaxName(l.TaxCategory), Note(l.IsReversal, l.RelatedSlipNumber, l.TaxDelta)),
+                    adjustment ? null : l.UnitPrice, l.NetAmount, TaxName(l.TaxCategory), Note(l.IsReversal, l.RelatedSlipNumber, l.TaxDelta, l.IsTaxInclusive, l.Amount),
+                    l.IsTaxInclusive, l.Amount),
                 l.CustomerId, l.ProductId, SalesSummaryService.SignedQuantity(l.Behavior, l.Quantity * l.ConversionQuantity), l.BaseUnit,
                 master.Code.Length > 0 ? $"{master.Code} {master.Name}" : "商品なし");
         }).ToList();
@@ -239,15 +241,18 @@ public sealed class SalesDetailListService(IAppDbContext db, ISalesDetailListRen
         _ => category.ToString(),
     };
 
-    /// <summary>備考（赤伝、調整の元伝票番号）。</summary>
+    /// <summary>備考（赤伝、調整の元伝票番号、単価が税込の行）。</summary>
     /// <param name="isReversal">赤伝か。</param>
     /// <param name="relatedSlipNumber">調整の元伝票番号。</param>
     /// <param name="taxDelta">消費税だけの調整額（金額に入らない分）。</param>
+    /// <param name="isTaxInclusive">単価が税込の行か。</param>
+    /// <param name="basisAmount">基準の金額。</param>
     /// <returns>備考。</returns>
-    private static string Note(bool isReversal, string? relatedSlipNumber, decimal taxDelta)
+    private static string Note(bool isReversal, string? relatedSlipNumber, decimal taxDelta, bool isTaxInclusive, decimal basisAmount)
         => string.Join(" ", new[]
         {
             isReversal ? "赤伝" : null,
+            isTaxInclusive ? $"単価は税込（行の金額 {basisAmount.ToString("#,##0", CultureInfo.InvariantCulture)}円）" : null,
             string.IsNullOrEmpty(relatedSlipNumber) ? null : $"元伝票 {relatedSlipNumber}",
             taxDelta == 0 ? null : $"消費税のみ {taxDelta.ToString("+#,##0;-#,##0", CultureInfo.InvariantCulture)} 円",
         }.OfType<string>());

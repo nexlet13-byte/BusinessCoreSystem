@@ -112,4 +112,5 @@ tests/         pytest（tests/data に手で計算できる小さな CSV）
 ## 基幹側との約束
 
 CSV の列の見出しは、基幹システムの `SalesDetailCsvService.Header` と同じです。
+末尾の「単価の基準」（税込／税抜）と「基準の金額」は、内税（税込単価）の行のための列です。分析の金額は、今までどおり税抜（「金額（税抜）」）です。
 変えるときは、基幹の `SalesDetailCsvService.Header`、連携ツールの `sales_sender/reader.py`、このツールの `sales_analysis/loader.py` の **3 か所**を直してください。

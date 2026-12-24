@@ -310,12 +310,14 @@ public sealed class CustomerLedgerService(IAppDbContext db, ICustomerLedgerRende
                 var printed = ReportLines.From(line, "");
                 var category = line.Behavior == LineBehavior.Normal ? "" : $"[{line.CategoryName}] ";
                 var reduced = line.TaxCategory == TaxCategory.Reduced ? " ※" : "";
-                add(owner, new CustomerLedgerRow(CustomerLedgerRowKind.Sales, date, slip.SlipNumber, $"{category}{printed.ProductName}{reduced}{other}")
+                // 単価が税込の行は、単価・数量と金額（税抜）が合わないので、印を付ける。
+                var inclusive = line.IsTaxInclusive ? " 内" : "";
+                add(owner, new CustomerLedgerRow(CustomerLedgerRowKind.Sales, date, slip.SlipNumber, $"{category}{printed.ProductName}{reduced}{inclusive}{other}")
                 {
                     Quantity = printed.IsAdjustment ? null : line.Quantity,
                     Unit = printed.IsAdjustment ? "" : line.Unit,
                     UnitPrice = printed.IsAdjustment ? null : line.UnitPrice,
-                    Sales = line.Amount,
+                    Sales = line.NetAmount,
                 });
                 other = "";
             }

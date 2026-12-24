@@ -38,13 +38,15 @@ public enum OrderBacklogSort
 /// <param name="ConversionQuantity">換算数量（受注の単位1つが基準単位いくつか）。</param>
 /// <param name="Unit">受注の単位。</param>
 /// <param name="BaseUnit">基準単位の名称。</param>
-/// <param name="UnitPrice">単価（税抜。受注の単位あたり）。</param>
-/// <param name="RemainingAmount">受注残の金額（税抜。値引きなどはマイナス）。</param>
+/// <param name="UnitPrice">単価（行の基準の値。税込単価の行は税込。受注の単位あたり）。</param>
+/// <param name="RemainingAmount">受注残の金額（税抜。値引きなどはマイナス。単価が税込の行は税込）。</param>
 /// <param name="IsOverdue">希望納期を過ぎているか。</param>
+/// <param name="IsTaxInclusive">単価が税込か（内税の行は残金額も税込）。</param>
 public sealed record OrderBacklogLine(
     int OrderId, DateOnly OrderDate, string OrderNumber, int LineNo, string CustomerCode, string CustomerName, string ProductCode,
     string ProductName, string Category, DateOnly? RequestedDate, decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity,
-    decimal ConversionQuantity, string Unit, string BaseUnit, decimal UnitPrice, decimal RemainingAmount, bool IsOverdue)
+    decimal ConversionQuantity, string Unit, string BaseUnit, decimal UnitPrice, decimal RemainingAmount, bool IsOverdue,
+    bool IsTaxInclusive = false)
 {
     /// <summary>得意先（「コード 名称」）。</summary>
     public string Customer => $"{CustomerCode} {CustomerName}";
@@ -61,8 +63,8 @@ public sealed record OrderBacklogLine(
     /// <summary>受注残の表示。</summary>
     public string RemainingText => Text(RemainingQuantity);
 
-    /// <summary>備考（納期超過の印）。</summary>
-    public string Note => IsOverdue ? "納期超過" : string.Empty;
+    /// <summary>備考（納期超過の印、単価が税込の行の印）。</summary>
+    public string Note => string.Join(" ", new[] { IsOverdue ? "納期超過" : null, IsTaxInclusive ? "内税（税込）" : null }.OfType<string>());
 
     /// <summary>基準単位の数量を、受注の単位の表示にする。換算数量が1のときは、数値に単位を付ける。</summary>
     /// <param name="baseQuantity">基準単位の数量。</param>
@@ -75,7 +77,7 @@ public sealed record OrderBacklogLine(
 /// <param name="Count">明細の件数。</param>
 /// <param name="Quantity">受注残の数量（基本単位）。商品や単位が複数のまとまりでは、足せないので null。</param>
 /// <param name="QuantityUnit">数量の単位（基本単位の名称）。数量がないときは空。</param>
-/// <param name="Amount">受注残の金額（税抜）。</param>
+/// <param name="Amount">受注残の金額（税抜。税込単価の行は税込のまま足すので、内税の行を含むと税込と税抜が混ざる）。</param>
 public sealed record OrderBacklogTotals(int Count, decimal? Quantity, string QuantityUnit, decimal Amount);
 
 /// <summary>受注残一覧の1行分（明細の行、または小計の行）。</summary>
