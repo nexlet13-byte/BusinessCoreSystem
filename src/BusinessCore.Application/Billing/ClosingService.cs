@@ -148,7 +148,8 @@ public sealed class ClosingService(
         }
 
         var accounts = await db.Accounts.AsNoTracking()
-            .Where(a => a.Code == SystemAccountCodes.AccountsReceivable || a.Code == SystemAccountCodes.ProvisionalTaxReceived)
+            .Where(a => a.Code == SystemAccountCodes.AccountsReceivable || a.Code == SystemAccountCodes.ProvisionalTaxReceived
+                || a.Code == SystemAccountCodes.Sales)
             .ToDictionaryAsync(a => a.Code, a => a.Id, ct);
 
         var created = new List<Invoice>();
@@ -202,19 +203,23 @@ public sealed class ClosingService(
                     ? new[] { date, lastDate ?? date, receipts.Select(r => r.ReceiptDate).DefaultIfEmpty(date).Max() }.Max()
                     : date;
                 var summary = ClosingSummary.Calculate(previous, slips, receipts, context.Rounding(customer), migration);
-                var journalNumber = summary.TaxAdjustment != 0 ? await numbers.NextAsync(DocumentType.Journal, ct) : string.Empty;
+                var journalNumber = (summary.TaxAdjustment != 0 || summary.IncludedTaxAdjustment != 0) ? await numbers.NextAsync(DocumentType.Journal, ct) : string.Empty;
                 var invoiceNumber = await numbers.NextAsync(DocumentType.Invoice, ct);
 
                 var invoice = Invoice.Close(
                     invoiceNumber, customer.Id, invoiceDate,
                     perTransaction ? date : lastDate?.AddDays(1) ?? opening?.ClosingDate.AddDays(1), context.DueDate(customer, invoiceDate),
                     perTransaction, summary, slips, receipts,
-                    amount => JournalEntry.Create(
+                    (included, other) => JournalEntry.Create(
                         JournalSourceType.ClosingAdjustment,
                         journalNumber, invoiceDate, $"消費税の調整 {invoiceNumber}",
                         [
-                            JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], amount, customer.Id),
-                            JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], amount),
+                            // 内税の明細に含まれる消費税の差は、売上（税抜）と仮受消費税の間で動かす（売掛金は動かない）。
+                            JournalLine.OfDebit(accounts[SystemAccountCodes.Sales], included),
+                            JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], included),
+                            // 残りの差は、請求額（売掛金）が動く。
+                            JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], other, customer.Id),
+                            JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], other),
                         ]));
 
                 // 締めた時点の会社と得意先の内容を残す（再発行しても変わらないように）。

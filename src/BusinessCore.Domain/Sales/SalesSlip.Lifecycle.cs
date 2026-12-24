@@ -61,7 +61,7 @@ public partial class SalesSlip
             throw new DomainException($"計上日は {PlannedSalesDate:yyyy/MM/dd} です。");
         }
 
-        ApplyTax(CalculateTax(salesDate, EnteredTaxes()));
+        ApplyTax(CalculateTax(salesDate, EnteredTaxes()), salesDate);
         SalesDate = salesDate;
         // 請求日の指定がない場合や、計上日より前の指定（検収が後になった場合など）は、計上日にする。
         // 現金売りは請求しないので、請求日は付けない。
@@ -137,6 +137,7 @@ public partial class SalesSlip
         red.Taxes = Taxes.Select(t => new SalesSlipTax
         {
             TaxCategory = t.TaxCategory, TaxRate = t.TaxRate, AmountExcludingTax = -t.AmountExcludingTax,
+            InclusiveAmount = -t.InclusiveAmount, IncludedTaxAmount = -t.IncludedTaxAmount,
             TaxAmount = -t.TaxAmount, IsAdjusted = t.IsAdjusted, AdjustmentAmount = -t.AdjustmentAmount,
         }).ToList();
         red.JournalEntry = JournalEntry is null ? null : reverseJournal(JournalEntry);
@@ -225,8 +226,6 @@ public partial class SalesSlip
             throw new DomainException("変更がありません。");
         }
 
-        var entered = CarriedEnteredTaxes(corrected);
-
         CheckOrderCapacity(corrected, order);
 
         // 先に元の伝票を打ち消して受注残に戻してから、訂正後の数量で出荷し直す。
@@ -240,7 +239,7 @@ public partial class SalesSlip
             }
         }
 
-        corrected.ApplyTax(corrected.CalculateTax(salesDate, entered));
+        corrected.ApplyTax(corrected.CalculateTax(salesDate, null), salesDate);
         corrected.Post(salesDate, createJournal);
         return (red, corrected);
     }
@@ -277,15 +276,6 @@ public partial class SalesSlip
 
         return changed;
     }
-
-    /// <summary>手入力した消費税のうち、訂正後も引き継げるもの（その税率の金額が変わらないもの）を返す。</summary>
-    /// <param name="corrected">訂正後の伝票。</param>
-    /// <returns>税区分ごとの手入力した消費税額。</returns>
-    private Dictionary<TaxCategory, decimal> CarriedEnteredTaxes(SalesSlip corrected)
-        => EnteredTaxes()
-            .Where(e => corrected.Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount)
-                == Lines.Where(l => l.TaxCategory == e.Key).Sum(l => l.Amount))
-            .ToDictionary(e => e.Key, e => e.Value);
 
     /// <summary>
     /// 元の伝票を打ち消す前に、訂正後の数量が受注残に収まるかを確かめる（途中で失敗して、状態が中途半端に変わらないように）。

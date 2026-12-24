@@ -463,9 +463,11 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ProductName | nvarchar(100) |  |  | 受注時点の商品名 |
 | Unit | nvarchar(10) |  |  | 受注した単位（数量と単価はこの単位） |
 | Quantity | decimal(18,2) |  |  | 数量 |
-| UnitPrice | decimal(18,3) |  |  | 受注時点の単価（税抜） |
+| UnitPrice | decimal(18,3) |  |  | 受注時点の単価（税抜。IsTaxInclusive の行は税込） |
+| IsTaxInclusive | bit |  |  | 単価が税込（内税）か（既定 false） |
 | TaxCategory | int |  |  | 受注時点の税区分 |
-| Amount | decimal(18,0) |  |  | 税抜金額（円） |
+| Amount | decimal(18,0) |  |  | 金額（円。数量×単価。内税の行は税込） |
+| NetAmount | decimal(18,0) |  |  | 税抜金額（円。外税の行は Amount と同じ。内税の行は税の計算に合わせて決める） |
 | ShippedQuantity | decimal(18,5) |  |  | 出荷済みの数量（基準単位） |
 | Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口） |
 | CategoryName | nvarchar(20) |  |  | 区分名（受注時点） |
@@ -537,9 +539,11 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ProductName | nvarchar(100) |  |  | 出荷時点の商品名 |
 | Unit | nvarchar(10) |  |  | 単位名 |
 | Quantity | decimal(18,5) |  |  | 数量（赤伝はマイナス） |
-| UnitPrice | decimal(18,3) |  |  | 単価（税抜） |
+| UnitPrice | decimal(18,3) |  |  | 単価（税抜。IsTaxInclusive の行は税込） |
+| IsTaxInclusive | bit |  |  | 単価が税込（内税）か（既定 false。課税の区分の行だけ true にできる） |
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
-| Amount | decimal(18,0) |  |  | 税抜金額（円） |
+| Amount | decimal(18,0) |  |  | 金額（円。数量×単価。内税の行は税込） |
+| NetAmount | decimal(18,0) |  |  | 税抜金額（円。外税の行は Amount と同じ。内税の行は税率ごとの合計が伝票の税抜金額に合うように決める） |
 | Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整） |
 | CategoryName | nvarchar(20) |  |  | 区分名 |
 | IsAmountOverridden | bit |  |  | 金額を直接変えた |
@@ -558,7 +562,9 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | SalesSlipId | int |  | FK → SalesSlips | 出荷・売上伝票 |
 | TaxCategory | int |  |  | 税区分 |
 | TaxRate | decimal(5,4) |  |  | 税率（0.1=10%） |
-| AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円） |
+| AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円。外税の金額＋内税の税込金額−内税に含まれる消費税） |
+| InclusiveAmount | decimal(18,0) |  |  | その税率の内税の明細の税込金額の合計（内税がなければ0） |
+| IncludedTaxAmount | decimal(18,0) |  |  | その税率の内税の明細に含まれる消費税（内税がなければ0） |
 | TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
 | IsAdjusted | bit |  |  | 消費税を手入力した |
 | AdjustmentAmount | decimal(18,0) |  |  | 消費税のうち、消費税調整の行の額 |
@@ -583,7 +589,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | ReceiptAmount | decimal(18,0) |  |  | 入金額 |
 | SalesAmount | decimal(18,0) |  |  | 今回売上額（税抜） |
 | TaxAmount | decimal(18,0) |  |  | 今回の消費税 |
-| TaxAdjustment | decimal(18,0) |  |  | 消費税の調整額 |
+| TaxAdjustment | decimal(18,0) |  |  | 消費税の調整額（請求単位の消費税と伝票の合計との差） |
+| IncludedTaxAdjustment | decimal(18,0) |  |  | 調整額のうち、内税に含まれる消費税の差（売上と仮受消費税の間で動かす分） |
 | TaxBasis | int |  |  | 消費税の根拠（1=請求単位、2=伝票単位、3=その他） |
 | MigrationFrom | date | ○ |  | 移行前の期間の開始日（開始残高を載せた請求書だけ） |
 | MigrationTo | date | ○ |  | 移行前の期間の終了日 |
@@ -604,6 +611,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxCategory | int |  |  | 税区分 |
 | TaxRate | decimal(5,4) |  |  | 税率（0.1=10%） |
 | AmountExcludingTax | decimal(18,0) |  |  | その税率の税抜金額（円） |
+| InclusiveAmount | decimal(18,0) |  |  | その税率の内税の明細の税込金額の合計（内税がなければ0） |
+| IncludedTaxAmount | decimal(18,0) |  |  | その税率の内税の明細に含まれる消費税（内税がなければ0） |
 | TaxAmount | decimal(18,0) |  |  | 消費税額（円） |
 
 一意制約：(InvoiceId, TaxCategory, TaxRate)

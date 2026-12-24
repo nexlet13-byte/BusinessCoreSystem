@@ -161,9 +161,16 @@ public sealed class SalesOrderLineInput
     [Range(typeof(decimal), "0.01", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Quantity { get; set; }
 
-    /// <summary>単価。</summary>
+    /// <summary>単価。<see cref="IsTaxInclusive"/> が true なら税込、そうでなければ税抜。</summary>
     [Display(Name = "単価")]
     [Required(ErrorMessage = "{0}を入力してください。")]
     [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? UnitPrice { get; set; }
+
+    /// <summary>
+    /// 単価が税込（内税）か。課税の区分の明細だけ。
+    /// null（指定なし）の商品の行は、変更前の同じ商品の行の基準を引き継ぎ、なければ税抜（外税）にする。
+    /// </summary>
+    [Display(Name = "単価の基準")]
+    public bool? IsTaxInclusive { get; set; }
 }

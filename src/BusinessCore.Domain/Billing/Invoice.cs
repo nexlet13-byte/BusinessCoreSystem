@@ -46,8 +46,17 @@ public class InvoiceTax
     /// <summary>税率（0.10 は10%）。</summary>
     public decimal TaxRate { get; set; }
 
-    /// <summary>この税率の税抜金額。</summary>
+    /// <summary>この税率の税抜金額（外税の明細の金額＋内税の明細の税込金額－内税の明細に含まれる消費税）。</summary>
     public decimal AmountExcludingTax { get; set; }
+
+    /// <summary>この税率の内税（税込単価）の明細の金額の合計（税込）。内税の明細がなければ0。</summary>
+    public decimal InclusiveAmount { get; set; }
+
+    /// <summary>この税率の内税の明細に含まれる消費税額。内税の明細がなければ0。</summary>
+    public decimal IncludedTaxAmount { get; set; }
+
+    /// <summary>この税率の外税（税抜単価）の明細の金額の合計（税抜額＋内税の消費税－内税の税込金額）。</summary>
+    public decimal ExclusiveAmount => AmountExcludingTax + IncludedTaxAmount - InclusiveAmount;
 
     /// <summary>この税率の消費税額。</summary>
     public decimal TaxAmount { get; set; }
@@ -58,13 +67,18 @@ public class InvoiceTax
 /// <param name="ReceiptAmount">締め期間の入金額。</param>
 /// <param name="SalesAmount">締め期間の売上（税抜）。</param>
 /// <param name="TaxAmount">消費税額。</param>
-/// <param name="TaxAdjustment">請求単位の消費税と伝票の消費税の合計との差。</param>
+/// <param name="TaxAdjustment">請求単位の消費税と伝票の消費税の合計との差（ΔT）。</param>
 /// <param name="Taxes">税率ごとの金額と消費税。</param>
 /// <param name="TaxBasis">消費税の根拠。</param>
 /// <param name="Migration">開始残高のうち基準日より後の取引（最初の請求書だけ）。売上と入金の金額に含まれる。</param>
+/// <param name="IncludedTaxAdjustment">
+/// ΔT のうち、内税の明細に含まれる消費税の差（ΔTi。請求単位の Ti と伝票の Ti の合計との差）。
+/// 売上（税抜）が伝票の合計から動いた額で、残り（ΔT－ΔTi）が請求額（売掛金）を動かす。
+/// </param>
 public sealed record ClosingSummary(
     decimal PreviousAmount, decimal ReceiptAmount, decimal SalesAmount, decimal TaxAmount, decimal TaxAdjustment,
-    IReadOnlyList<InvoiceTax> Taxes, InvoiceTaxBasis TaxBasis, OpeningMigration? Migration = null)
+    IReadOnlyList<InvoiceTax> Taxes, InvoiceTaxBasis TaxBasis, OpeningMigration? Migration = null,
+    decimal IncludedTaxAdjustment = 0)
 {
     /// <summary>繰越額。</summary>
     public decimal CarriedOver => PreviousAmount - ReceiptAmount;
@@ -95,15 +109,24 @@ public sealed record ClosingSummary(
         var perInvoice = slips.Where(s => s.TaxUnit == TaxCalculationUnit.Invoice).SelectMany(s => s.Taxes).ToList();
         var others = slips.Where(s => s.TaxUnit != TaxCalculationUnit.Invoice).SelectMany(s => s.Taxes).ToList();
 
+        // 外税分（S）と内税分（G）を合わせて、税率ごとに消費税を1回だけ端数処理する。内税分の消費税（Ti）は G から別に端数処理する。
         var computed = perInvoice
             .GroupBy(t => (t.TaxCategory, t.TaxRate))
-            .Select(g => (g.Key, Amount: g.Sum(t => t.AmountExcludingTax),
-                // 消費税調整の行の額は、端数処理した税額にそのまま加える。
-                Tax: Rounding.ToYen(g.Sum(t => t.AmountExcludingTax) * g.Key.TaxRate, rounding) + g.Sum(t => t.AdjustmentAmount)))
+            .Select(g =>
+            {
+                var exclusive = g.Sum(t => t.ExclusiveAmount);
+                var inclusive = g.Sum(t => t.InclusiveAmount);
+                var rate = g.Key.TaxRate;
+                var included = Rounding.ToYen(inclusive * rate / (1 + rate), rounding);
+                return (g.Key, Amount: exclusive + inclusive - included, Inclusive: inclusive, Included: included,
+                    // 消費税調整の行の額は、端数処理した税額にそのまま加える。
+                    Tax: Rounding.ToYen(exclusive * rate + inclusive * rate / (1 + rate), rounding) + g.Sum(t => t.AdjustmentAmount));
+            })
             .ToList();
         var stored = others
             .GroupBy(t => (t.TaxCategory, t.TaxRate))
-            .Select(g => (g.Key, Amount: g.Sum(t => t.AmountExcludingTax), Tax: g.Sum(t => t.TaxAmount)));
+            .Select(g => (g.Key, Amount: g.Sum(t => t.AmountExcludingTax), Inclusive: g.Sum(t => t.InclusiveAmount),
+                Included: g.Sum(t => t.IncludedTaxAmount), Tax: g.Sum(t => t.TaxAmount)));
 
         var taxes = computed.Concat(stored)
             .GroupBy(x => x.Key)
@@ -112,6 +135,8 @@ public sealed record ClosingSummary(
                 TaxCategory = g.Key.TaxCategory,
                 TaxRate = g.Key.TaxRate,
                 AmountExcludingTax = g.Sum(x => x.Amount),
+                InclusiveAmount = g.Sum(x => x.Inclusive),
+                IncludedTaxAmount = g.Sum(x => x.Included),
                 TaxAmount = g.Sum(x => x.Tax),
             })
             .OrderByDescending(t => t.TaxRate).ThenBy(t => t.TaxCategory)
@@ -125,12 +150,15 @@ public sealed record ClosingSummary(
         return new ClosingSummary(
             previousAmount,
             receipts.Sum(r => r.Total) + (migration?.Receipts ?? 0),
-            slips.Sum(s => s.AmountExcludingTax) + (migration?.Sales ?? 0),
+            // 請求単位の売上は、請求単位で計算し直した税抜金額（内税の消費税の端数が、伝票の合計と違うことがある）。
+            slips.Sum(s => s.AmountExcludingTax) + (computed.Sum(c => c.Amount) - perInvoice.Sum(t => t.AmountExcludingTax))
+                + (migration?.Sales ?? 0),
             taxes.Sum(t => t.TaxAmount),
             computed.Sum(c => c.Tax) - perInvoice.Sum(t => t.TaxAmount),
             taxes,
             basis,
-            migration);
+            migration,
+            computed.Sum(c => c.Included) - perInvoice.Sum(t => t.IncludedTaxAmount));
     }
 }
 
@@ -185,8 +213,14 @@ public class Invoice : AuditableEntity
     /// <summary>消費税額。</summary>
     public decimal TaxAmount { get; private set; }
 
-    /// <summary>請求単位の消費税と、伝票の消費税の合計との差。仕訳で調整する。</summary>
+    /// <summary>請求単位の消費税と、伝票の消費税の合計との差（ΔT）。仕訳で調整する。</summary>
     public decimal TaxAdjustment { get; private set; }
+
+    /// <summary>
+    /// <see cref="TaxAdjustment"/> のうち、内税の明細に含まれる消費税の差（ΔTi）。
+    /// 売上（税抜）を動かす分で、残り（ΔT－ΔTi）が請求額（売掛金）を動かす。
+    /// </summary>
+    public decimal IncludedTaxAdjustment { get; private set; }
 
     /// <summary>消費税の根拠。</summary>
     public InvoiceTaxBasis TaxBasis { get; private set; }
@@ -236,7 +270,7 @@ public class Invoice : AuditableEntity
     /// <param name="summary">締めの計算結果。</param>
     /// <param name="slips">締め対象の売上伝票。</param>
     /// <param name="receipts">締め対象の入金。</param>
-    /// <param name="createAdjustment">消費税の調整仕訳を作る処理。</param>
+    /// <param name="createAdjustment">消費税の調整仕訳を作る処理（内税分の差 ΔTi と、残りの差 ΔTo を受け取る）。</param>
     /// <returns>作成した請求書。</returns>
     public static Invoice Close(
         string number,
@@ -248,7 +282,7 @@ public class Invoice : AuditableEntity
         ClosingSummary summary,
         IReadOnlyList<SalesSlip> slips,
         IReadOnlyList<Receipt> receipts,
-        Func<decimal, JournalEntry> createAdjustment)
+        Func<decimal, decimal, JournalEntry> createAdjustment)
     {
         ArgumentNullException.ThrowIfNull(summary);
         ArgumentNullException.ThrowIfNull(slips);
@@ -281,6 +315,7 @@ public class Invoice : AuditableEntity
             SalesAmount = summary.SalesAmount,
             TaxAmount = summary.TaxAmount,
             TaxAdjustment = summary.TaxAdjustment,
+            IncludedTaxAdjustment = summary.IncludedTaxAdjustment,
             TaxBasis = summary.TaxBasis,
             MigrationFrom = summary.Migration?.From,
             MigrationTo = summary.Migration?.To,
@@ -289,9 +324,9 @@ public class Invoice : AuditableEntity
             Taxes = summary.Taxes.ToList(),
         };
 
-        if (invoice.TaxAdjustment != 0)
+        if (invoice.TaxAdjustment != 0 || invoice.IncludedTaxAdjustment != 0)
         {
-            invoice.JournalEntry = createAdjustment(invoice.TaxAdjustment);
+            invoice.JournalEntry = createAdjustment(invoice.IncludedTaxAdjustment, invoice.TaxAdjustment - invoice.IncludedTaxAdjustment);
         }
 
         foreach (var slip in slips)

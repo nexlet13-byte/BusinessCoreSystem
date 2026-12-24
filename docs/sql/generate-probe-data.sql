@@ -41,8 +41,8 @@ SELECT 'slips',COUNT(*) FROM SalesSlips UNION ALL SELECT 'lines',COUNT(*) FROM J
 
 GO
 SET NOCOUNT ON;
-INSERT SalesSlipLines(SalesSlipId,[LineNo],OrderLineNo,ProductName,Unit,Quantity,UnitPrice,TaxCategory,Amount,Behavior,CategoryName,IsAmountOverridden,TaxDelta,BaseUnit,ConversionQuantity)
-SELECT Id,1,1,N'商品',N'個',1,1000,1,1000,1,N'通常',0,0,N'個',1 FROM SalesSlips;
-INSERT SalesOrderLines(SalesOrderId,[LineNo],ProductName,Unit,Quantity,UnitPrice,TaxCategory,Amount,ShippedQuantity,Behavior,CategoryName,LostQuantity,IsAmountOverridden,BaseUnit,ConversionQuantity)
-SELECT Id,1,N'商品',N'個',10,100,1,1000,CASE WHEN Status=3 THEN 10 ELSE 0 END,1,N'通常',0,0,N'個',1 FROM SalesOrders;
+INSERT SalesSlipLines(SalesSlipId,[LineNo],OrderLineNo,ProductName,Unit,Quantity,UnitPrice,TaxCategory,Amount,NetAmount,Behavior,CategoryName,IsAmountOverridden,TaxDelta,BaseUnit,ConversionQuantity)
+SELECT Id,1,1,N'商品',N'個',1,1000,1,1000,1000,1,N'通常',0,0,N'個',1 FROM SalesSlips;
+INSERT SalesOrderLines(SalesOrderId,[LineNo],ProductName,Unit,Quantity,UnitPrice,TaxCategory,Amount,NetAmount,ShippedQuantity,Behavior,CategoryName,LostQuantity,IsAmountOverridden,BaseUnit,ConversionQuantity)
+SELECT Id,1,N'商品',N'個',10,100,1,1000,1000,CASE WHEN Status=3 THEN 10 ELSE 0 END,1,N'通常',0,0,N'個',1 FROM SalesOrders;
 UPDATE STATISTICS SalesSlipLines; UPDATE STATISTICS SalesOrderLines;

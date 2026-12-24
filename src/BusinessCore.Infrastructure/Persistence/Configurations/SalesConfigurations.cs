@@ -74,9 +74,11 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         builder.Property(l => l.BaseUnit).HasMaxLength(10).IsRequired().HasComment("基準単位の名称");
         builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
             .HasComment("換算数量（受注した単位1つが基準単位いくつか）");
-        builder.Property(l => l.UnitPrice).HasPrecision(18, 3).HasComment("受注時点の単価（税抜）");
+        builder.Property(l => l.UnitPrice).HasPrecision(18, 3).HasComment("受注時点の単価（税抜。単価が税込の行は税込）");
+        builder.Property(l => l.IsTaxInclusive).HasComment("単価が税込（内税）か");
         builder.Property(l => l.TaxCategory).HasComment("受注時点の税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
-        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("税抜金額（円）");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("金額（円。数量×単価。単価が税込の行は税込）");
+        builder.Property(l => l.NetAmount).HasPrecision(18, 0).HasComment("税抜金額（円。単価が税抜の行は金額と同じ）");
         builder.Ignore(l => l.RemainingQuantity);
         builder.Ignore(l => l.BaseQuantity);
         builder.Property(l => l.ShippedQuantity).HasPrecision(18, 5).HasComment("出荷済みの数量（基準単位）");

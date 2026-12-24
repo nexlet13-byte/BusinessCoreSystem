@@ -124,19 +124,38 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
 
         var lines = await (
             from entry in db.JournalEntries
-            where entry.EntryDate >= start && entry.EntryDate <= end && entry.Lines.Any(l => l.AccountId == receivableId)
+            where entry.EntryDate >= start && entry.EntryDate <= end
+                && (entry.Lines.Any(l => l.AccountId == receivableId) || entry.SourceType == JournalSourceType.ClosingAdjustment)
             from line in entry.Lines
             where line.AccountId == receivableId || line.AccountId == taxId
             select new { EntryId = entry.Id, entry.SourceType, line.AccountId, line.CustomerId, line.Debit, line.Credit }).ToListAsync(ct);
+
+        // 締めの調整仕訳は、内税の消費税の差だけのとき売掛金の行がない（請求額は動かない）。請求書から得意先を求める。
+        var closingEntryIds = lines.Where(l => l.SourceType == JournalSourceType.ClosingAdjustment).Select(l => l.EntryId).Distinct().ToList();
+        var closingCustomers = closingEntryIds.Count == 0
+            ? []
+            : await db.Invoices.AsNoTracking()
+                .Where(i => (i.JournalEntry != null && i.JournalEntry.EntryDate >= start && i.JournalEntry.EntryDate <= end)
+                    || (i.CancelJournalEntry != null && i.CancelJournalEntry.EntryDate >= start && i.CancelJournalEntry.EntryDate <= end))
+                .Select(i => new { i.CustomerId, i.JournalEntryId, i.CancelJournalEntryId })
+                .ToListAsync(ct);
 
         // 仕訳の種別で分類する（入金は入金の明細から別に集計するので、ここでは数えない）。
         foreach (var entry in lines.GroupBy(l => l.EntryId))
         {
             var sourceType = entry.First().SourceType;
             var tax = entry.Where(l => l.AccountId == taxId).Sum(l => l.Credit - l.Debit);
-            foreach (var line in entry.Where(l => l.AccountId == receivableId && l.CustomerId != null))
+            var receivables = entry.Where(l => l.AccountId == receivableId && l.CustomerId != null)
+                .Select(l => (CustomerId: l.CustomerId!.Value, Amount: l.Debit - l.Credit)).ToList();
+            if (receivables.Count == 0 && sourceType == JournalSourceType.ClosingAdjustment)
             {
-                var amount = line.Debit - line.Credit;
+                var owner = closingCustomers.FirstOrDefault(i => i.JournalEntryId == entry.Key || i.CancelJournalEntryId == entry.Key)
+                    ?? throw new InvalidOperationException($"締めの調整仕訳 {entry.Key} の請求書がありません。");
+                receivables.Add((owner.CustomerId, 0m));
+            }
+
+            foreach (var (customerId, amount) in receivables)
+            {
                 switch (sourceType)
                 {
                     case JournalSourceType.Receipt:
@@ -144,11 +163,11 @@ public sealed class ReceivableBalanceService(IAppDbContext db, IReceivableBalanc
                     case JournalSourceType.AllowanceProvision:
                         break;
                     case JournalSourceType.OpeningBalance:
-                        add(line.CustomerId!.Value, a => a with { Previous = a.Previous + amount });
+                        add(customerId, a => a with { Previous = a.Previous + amount });
                         break;
                     case JournalSourceType.Sales:
                     case JournalSourceType.ClosingAdjustment:
-                        add(line.CustomerId!.Value, a => a with { Sales = a.Sales + amount - tax, Tax = a.Tax + tax });
+                        add(customerId, a => a with { Sales = a.Sales + amount - tax, Tax = a.Tax + tax });
                         break;
                     default:
                         throw new InvalidOperationException($"仕訳の種別 {sourceType} の分類がありません（仕訳 {entry.Key}）。");

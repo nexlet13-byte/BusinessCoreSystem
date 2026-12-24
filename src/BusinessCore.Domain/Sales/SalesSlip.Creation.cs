@@ -101,7 +101,7 @@ public partial class SalesSlip
             throw new DomainException(error);
         }
 
-        slip.ApplyTax(taxes);
+        slip.ApplyTax(taxes, slip.PlannedSalesDate);
         return slip;
     }
 
@@ -145,8 +145,10 @@ public partial class SalesSlip
             ConversionQuantity = conversion,
             Quantity = quantity,
             UnitPrice = unitPrice,
+            IsTaxInclusive = source.IsTaxInclusive,
             TaxCategory = source.TaxCategory,
             Amount = amount,
+            NetAmount = amount,
         });
     }
 
@@ -266,6 +268,7 @@ public partial class SalesSlip
                 CategoryName = line.CategoryName,
                 Behavior = line.Behavior,
                 TaxCategory = line.TaxCategory,
+                IsTaxInclusive = line.IsTaxInclusive,
                 RelatedSlipNumber = line.Behavior.IsAdjustment() ? line.RelatedSlipNumber : null,
             };
             slip.SetValues(added, line.Quantity, line.UnitPrice, line.Amount);
@@ -279,7 +282,7 @@ public partial class SalesSlip
             throw new DomainException(error);
         }
 
-        slip.ApplyTax(taxes);
+        slip.ApplyTax(taxes, salesDate);
         return slip;
     }
 
@@ -291,6 +294,11 @@ public partial class SalesSlip
     private void SetValues(SalesSlipLine line, decimal quantity, decimal unitPrice, decimal? amount)
     {
         var no = line.LineNo;
+        if (line.IsTaxInclusive && (!line.TaxCategory.IsTaxable() || line.Behavior == LineBehavior.TaxAdjust))
+        {
+            throw new DomainException($"{no}行目：税込単価にできるのは、課税の区分の明細（消費税調整を除く）だけです。");
+        }
+
         if (line.Behavior.IsAdjustment())
         {
             if (amount is not { } value || value == 0 || value != decimal.Truncate(value))

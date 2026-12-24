@@ -84,6 +84,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.SalesAmount).HasPrecision(18, 0).HasComment("今回売上額（税抜）");
         builder.Property(i => i.TaxAmount).HasPrecision(18, 0).HasComment("今回の消費税");
         builder.Property(i => i.TaxAdjustment).HasPrecision(18, 0).HasComment("消費税の調整額");
+        builder.Property(i => i.IncludedTaxAdjustment).HasPrecision(18, 0).HasComment("消費税の調整額のうち、内税の明細に含まれる消費税の差（売上と仮受消費税の間で動かす分）");
         builder.Property(i => i.TaxBasis).HasComment("消費税の根拠（1=請求単位、2=伝票単位、3=その他）");
         builder.Property(i => i.MigrationFrom).HasComment("移行前の期間の開始日");
         builder.Property(i => i.MigrationTo).HasComment("移行前の期間の終了日");
@@ -204,6 +205,9 @@ internal sealed class InvoiceTaxConfiguration : IEntityTypeConfiguration<Invoice
         builder.HasIndex(t => new { t.InvoiceId, t.TaxCategory, t.TaxRate }).IsUnique();
         builder.Property(t => t.TaxRate).HasPrecision(5, 4).HasComment("税率（0.1=10%）");
         builder.Property(t => t.AmountExcludingTax).HasPrecision(18, 0);
+        builder.Property(t => t.InclusiveAmount).HasPrecision(18, 0).HasComment("内税（税込単価）の明細の金額の合計（税込）");
+        builder.Property(t => t.IncludedTaxAmount).HasPrecision(18, 0).HasComment("内税の明細に含まれる消費税");
+        builder.Ignore(t => t.ExclusiveAmount);
         builder.Property(t => t.TaxAmount).HasPrecision(18, 0);
     }
 }

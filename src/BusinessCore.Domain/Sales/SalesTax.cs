@@ -7,19 +7,35 @@ namespace BusinessCore.Domain.Sales;
 /// <param name="CalculatedTax">設定どおりに自動計算した消費税。</param>
 /// <param name="EnteredTax">手入力した消費税（伝票単位のみ）。</param>
 /// <param name="TaxRate">税率。</param>
-/// <param name="AmountExcludingTax">税抜金額。</param>
+/// <param name="ExclusiveAmount">外税（税抜単価）の明細の金額の合計（S）。</param>
+/// <param name="InclusiveAmount">内税（税込単価）の明細の金額の合計（G。税込）。</param>
+/// <param name="CalculatedIncludedTax">自動計算した、内税の明細に含まれる消費税（Ti）。</param>
 /// <param name="Adjustable">消費税を手入力できるか（計算単位が伝票で、課税の税率）。</param>
 /// <param name="Error">手入力した消費税が受け付けられない理由（問題がなければ null）。</param>
 /// <param name="Warning">受け付けるが確認してほしい内容（なければ null）。</param>
 public sealed record SalesTaxLine(
-    TaxRate TaxRate, decimal AmountExcludingTax, decimal CalculatedTax, decimal? EnteredTax,
-    bool Adjustable, string? Error, string? Warning)
+    TaxRate TaxRate, decimal ExclusiveAmount, decimal InclusiveAmount, decimal CalculatedIncludedTax, decimal CalculatedTax,
+    decimal? EnteredTax, bool Adjustable, string? Error, string? Warning)
 {
     /// <summary>消費税調整の行で加減する額。</summary>
     public decimal AdditionalTax { get; init; }
 
+    /// <summary>手入力した消費税を採用するか（手入力できて、エラーがなく、入力があるとき）。</summary>
+    private bool UsesEntered => Adjustable && Error is null && EnteredTax is not null;
+
     /// <summary>採用する消費税。手入力がエラーの場合は自動計算の値。消費税調整の額を加える。</summary>
-    public decimal TaxAmount => (Adjustable && Error is null ? EnteredTax ?? CalculatedTax : CalculatedTax) + AdditionalTax;
+    public decimal TaxAmount => (UsesEntered ? EnteredTax!.Value : CalculatedTax) + AdditionalTax;
+
+    /// <summary>
+    /// 採用する、内税の明細に含まれる消費税（Ti）。
+    /// 内税の明細だけの税率に手入力した場合は、その額を採用する（外税の明細がなければ、手入力の税額がそのまま内税の消費税になる）。
+    /// 外税と内税が混ざる税率では、手入力は全体の消費税で、Ti は自動計算のまま。
+    /// </summary>
+    public decimal IncludedTax => UsesEntered && ExclusiveAmount == 0 && InclusiveAmount != 0
+        ? EnteredTax!.Value : CalculatedIncludedTax;
+
+    /// <summary>税抜金額（N＝S＋G－Ti）。</summary>
+    public decimal AmountExcludingTax => ExclusiveAmount + InclusiveAmount - IncludedTax;
 }
 
 /// <summary>伝票の消費税の計算。</summary>
@@ -52,7 +68,8 @@ public static class SalesTax
                 decimal? value = adjustable && entered is not null && entered.TryGetValue(summary.TaxRate.Category, out var v) ? v : null;
                 var (error, warning) = value is { } tax ? Check(summary, tax, lineCounts[summary.TaxRate]) : (null, null);
                 return new SalesTaxLine(
-                    summary.TaxRate, summary.AmountExcludingTax, summary.TaxAmount, value, adjustable, error, warning)
+                    summary.TaxRate, summary.ExclusiveAmount, summary.InclusiveAmount, summary.IncludedTax, summary.TaxAmount,
+                    value, adjustable, error, warning)
                 {
                     AdditionalTax = additional?.GetValueOrDefault(summary.TaxRate.Category) ?? 0,
                 };
@@ -78,7 +95,7 @@ public static class SalesTax
             return ($"{label}の消費税は、自動計算（{calculated.TaxAmount:N0}円）との差を{lineCount}円以内にしてください。", null);
         }
 
-        var exact = calculated.AmountExcludingTax * calculated.TaxRate.Rate;
+        var exact = calculated.ExactTax;
         var low = Rounding.ToYen(exact, RoundingMode.Floor);
         var high = Rounding.ToYen(exact, RoundingMode.Ceiling);
         var outside = entered < Math.Min(low, high) || entered > Math.Max(low, high);
