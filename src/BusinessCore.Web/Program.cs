@@ -70,6 +70,19 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// JSON API（/api）の想定外の例外は、HTML のエラー画面ではなく、ProblemDetails の 500 で返す（呼び出し側が、再試行してよい障害だと分かるように）。
+// 例外は、あとに登録したハンドラーが先に受けるので、画面用の /Home/Error より後に登録する。
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase),
+    api => api.UseExceptionHandler(handler => handler.Run(context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        return context.Response.WriteAsJsonAsync(
+            new ProblemDetails { Status = StatusCodes.Status500InternalServerError, Title = "サーバーでエラーが発生しました。", Detail = "しばらくしてから、もう一度試してください。" },
+            (System.Text.Json.JsonSerializerOptions?)null,
+            "application/problem+json");
+    })));
+
 var japanese = new CultureInfo("ja-JP");
 app.UseRequestLocalization(new RequestLocalizationOptions
 {

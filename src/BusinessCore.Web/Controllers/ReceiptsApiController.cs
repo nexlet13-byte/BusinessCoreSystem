@@ -8,12 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BusinessCore.Web.Controllers;
 
-/// <summary>入金の登録 API の結果。</summary>
-/// <param name="Id">入金の Id。</param>
-/// <param name="ReceiptNumber">入金番号。</param>
-/// <param name="AlreadyRegistered">同じ送信番号で、すでに登録されていたか（そのときは、新しい入金は作られていない）。</param>
-public sealed record ReceiptApiResult(int Id, string ReceiptNumber, bool AlreadyRegistered);
-
 /// <summary>
 /// 入金の JSON API。外部のプログラム（入金消込のバッチ）が、請求先と自社の口座を読み、入金を登録するための入口。
 /// 照会（GET）は、画面と同じ Cookie、または Bearer（API トークン）。登録（POST）は<b>Bearer だけ</b>で、偽造防止トークンは要らない（<see cref="BearerAwareAntiforgeryFilter"/>）。
@@ -25,11 +19,14 @@ public sealed record ReceiptApiResult(int Id, string ReceiptNumber, bool Already
 [Route("api")]
 public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferenceService reference) : ControllerBase
 {
-    /// <summary>入金を登録できる請求先の一覧（請求先、名称カナ、振込名義、入金残）を返す。</summary>
+    /// <summary>
+    /// 入金を登録できる請求先の一覧（請求先、名称カナ、振込名義、入金残）を返す。入金残は、入金残一覧の画面と同じ情報なので、請求の照会の権限も必要。
+    /// </summary>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>請求先の一覧（コード順）。</returns>
     [HttpGet("billing-customers")]
     [RequirePermission(PermissionFeature.Receipts, PermissionLevel.View)]
+    [RequirePermission(PermissionFeature.Invoices, PermissionLevel.View)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IReadOnlyList<BillingPartyItem>> BillingCustomers(CancellationToken ct) => await reference.BillingPartiesAsync(ct);
 
@@ -46,24 +43,29 @@ public sealed class ReceiptsApiController(ReceiptService service, ReceiptReferen
     /// </summary>
     /// <param name="input">入金の内容。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>新しく登録したら 201、登録済みなら 200、入力の誤りは 400、競合は 409。</returns>
+    /// <returns>新しく登録したら 201、登録済みなら 200、入力の誤りは 400、競合・別の内容の同じ送信番号は 409。</returns>
     [HttpPost("receipts")]
     [Authorize(AuthenticationSchemes = ApiTokenAuthentication.Scheme)]
     [RequirePermission(PermissionFeature.Receipts, PermissionLevel.Edit)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<ActionResult<ReceiptApiResult>> Register(ReceiptInput input, CancellationToken ct)
+    public async Task<ActionResult<ReceiptRegistration>> Register(ReceiptInput input, CancellationToken ct)
     {
-        if (input.SubmissionToken is null)
+        if (input.SubmissionToken is null || input.SubmissionToken == Guid.Empty)
         {
-            ModelState.AddModelError(nameof(ReceiptInput.SubmissionToken), "送信番号（submissionToken）は必須です。");
+            ModelState.AddModelError("submissionToken", "送信番号（submissionToken）は、空でない UUID で必ず付けてください。");
+            return ValidationProblem(ModelState);
+        }
+
+        if (input.Lines.Any(l => l is null))
+        {
+            ModelState.AddModelError("lines", "明細に空の行があります。");
             return ValidationProblem(ModelState);
         }
 
         try
         {
             var registered = await service.RegisterAsync(input, ct);
-            var result = new ReceiptApiResult(registered.Id, registered.ReceiptNumber, registered.AlreadyRegistered);
-            return registered.AlreadyRegistered ? Ok(result) : StatusCode(StatusCodes.Status201Created, result);
+            return registered.AlreadyRegistered ? Ok(registered) : StatusCode(StatusCodes.Status201Created, registered);
         }
         catch (DomainException ex)
         {

@@ -200,13 +200,20 @@ public sealed class ReceiptService(
     /// <param name="input">入力内容。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>登録結果。</returns>
+    /// <exception cref="ConcurrencyException">同じ送信番号で、別の内容（請求先・入金日・合計が違う）の入金が登録済みのとき。</exception>
     public async Task<ReceiptRegistration> RegisterAsync(ReceiptInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var already = await submissions.FindAsync(input.SubmissionToken, SubmissionKind.Receipt, ct) is not null;
-        var id = await CreateAsync(input, ct);
-        var number = await db.Receipts.AsNoTracking().Where(r => r.Id == id).Select(r => r.ReceiptNumber).SingleAsync(ct);
-        return new ReceiptRegistration(id, number, already);
+        var (id, already) = await CreateCoreAsync(input, ct);
+        var saved = await db.Receipts.AsNoTracking().Where(r => r.Id == id)
+            .Select(r => new { r.ReceiptNumber, r.CustomerId, r.ReceiptDate, r.Total }).SingleAsync(ct);
+        // 送信番号が重なった（別の入金に同じ番号を付けた、送り側の不具合など）ときに、黙って「登録済み」にして入金を落とさない。
+        if (already && (saved.CustomerId != input.CustomerId || saved.ReceiptDate != input.ReceiptDate || saved.Total != input.Lines.Sum(l => l.Amount ?? 0)))
+        {
+            throw new ConcurrencyException("この送信番号では、別の内容の入金がすでに登録されています。送信番号を見直してください。");
+        }
+
+        return new ReceiptRegistration(id, saved.ReceiptNumber, already);
     }
 
     /// <summary>入金を登録して仕訳を作る。</summary>
@@ -214,11 +221,18 @@ public sealed class ReceiptService(
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>登録した入金の Id。</returns>
     public async Task<int> CreateAsync(ReceiptInput input, CancellationToken ct = default)
+        => (await CreateCoreAsync(input, ct)).Id;
+
+    /// <summary>入金を登録して仕訳を作る。同じ送信番号で登録済みだったか（同時送信で先に登録されていた場合を含む）も返す。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入金の Id と、登録済みの入金を返したか。</returns>
+    private async Task<(int Id, bool Already)> CreateCoreAsync(ReceiptInput input, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (await submissions.FindAsync(input.SubmissionToken, SubmissionKind.Receipt, ct) is { } existing)
         {
-            return existing;
+            return (existing, true);
         }
 
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct)
@@ -269,7 +283,7 @@ public sealed class ReceiptService(
 
         db.Receipts.Add(receipt);
         submissions.Record(input.SubmissionToken, SubmissionKind.Receipt, receipt.ReceiptNumber);
-        return await submissions.SaveAsync(
+        var savedId = await submissions.SaveAsync(
             async () =>
             {
                 try
@@ -282,6 +296,9 @@ public sealed class ReceiptService(
                 }
             },
             input.SubmissionToken, SubmissionKind.Receipt, () => receipt.Id, ct);
+
+        // 保存できていれば、返った Id は自分の入金の Id。違えば、同時に送られた同じ送信番号が先に登録されていた。
+        return (savedId, !(receipt.Id > 0 && receipt.Id == savedId));
     }
 
     /// <summary>

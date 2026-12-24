@@ -36,8 +36,9 @@ public sealed record BankAccountItem(
 public sealed class ReceiptReferenceService(IAppDbContext db, ReceiptBalanceListService balanceList, TimeProvider timeProvider)
 {
     /// <summary>
-    /// 入金を登録できる請求先の一覧を返す（コード順）。掛売りで、ほかの得意先の請求に含まれていない得意先。
+    /// 入金を登録できる請求先の一覧を返す（コード順）。入金の登録と同じ条件（<c>BillingCustomers</c>）の、掛売りの請求先。
     /// 取引をやめた（無効の）得意先は、入金残が残っている間だけ含める（支払いは続くため）。
+    /// 入金残は、入金が多すぎた場合などにマイナスになる。まだ締めていない売上は入金残に入らない。
     /// </summary>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>請求先の一覧。</returns>
@@ -45,8 +46,8 @@ public sealed class ReceiptReferenceService(IAppDbContext db, ReceiptBalanceList
     {
         var model = await balanceList.BuildAsync(new ReceiptBalanceQuery(timeProvider.Today(), OutstandingOnly: false), ct);
         var balances = model.Rows.ToDictionary(r => r.CustomerCode, r => r.Remaining, StringComparer.Ordinal);
-        var customers = await db.Customers.AsNoTracking()
-            .Where(c => c.SettlementType == SettlementType.Credit && c.BillingCustomerId == null)
+        // 入金を登録できる相手と同じ条件（後から請求先を付けた得意先でも、残高が残っている間は含める）。
+        var customers = await BillingCustomers.Query(db).AsNoTracking()
             .OrderBy(c => c.Code)
             .Select(c => new { c.Id, c.Code, c.Name, c.NameKana, c.IsActive })
             .ToListAsync(ct);

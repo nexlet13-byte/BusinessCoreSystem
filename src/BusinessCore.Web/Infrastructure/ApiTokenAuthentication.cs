@@ -96,9 +96,25 @@ public sealed partial class ApiTokenAuthenticationHandler(
     /// <inheritdoc/>
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        Response.StatusCode = StatusCodes.Status401Unauthorized;
         Response.Headers.WWWAuthenticate = "Bearer";
-        return Task.CompletedTask;
+        // 理由によらず同じ本文にする（どの理由で断ったかは教えない）。
+        return WriteProblemAsync(StatusCodes.Status401Unauthorized, "認証できません。", "API トークンがないか、正しくありません。");
+    }
+
+    /// <inheritdoc/>
+    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+        => WriteProblemAsync(StatusCodes.Status403Forbidden, "権限がありません。", "この API トークンには、この操作の権限がありません。");
+
+    /// <summary>エラーを ProblemDetails の JSON で返す。</summary>
+    /// <param name="status">HTTP のステータス。</param>
+    /// <param name="title">タイトル。</param>
+    /// <param name="detail">詳細。</param>
+    /// <returns>非同期の処理。</returns>
+    private Task WriteProblemAsync(int status, string title, string detail)
+    {
+        Response.StatusCode = status;
+        return Response.WriteAsJsonAsync(
+            new Microsoft.AspNetCore.Mvc.ProblemDetails { Status = status, Title = title, Detail = detail }, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
     }
 
     /// <summary>認証に失敗したことをログに残す（トークンそのものは残さない）。</summary>

@@ -6,9 +6,11 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Integration;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Integration;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,13 +19,21 @@ namespace BusinessCore.IntegrationTests;
 /// <summary>入金の API（請求先・口座の参照、入金の登録、二重送信の防止、権限、偽造防止トークン）の確認。同じ DB を共有するので、得意先コードと連携名はテストごとに一意にする。</summary>
 public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
+    /// <summary>リダイレクトを追わない、Cookie を持たない新しいクライアントを作る。</summary>
+    /// <returns>クライアント。</returns>
     private HttpClient NewClient() => Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
+    /// <summary>今日の日付（アプリの時計）。</summary>
     private DateOnly Today => Factory.Services.GetRequiredService<TimeProvider>().Today();
 
+    /// <summary>テストごとに一意の連携名を作る。</summary>
+    /// <returns>連携名。</returns>
     private static string UniqueName() => $"入金API-{Guid.NewGuid():N}"[..30];
 
-    /// <summary>入金の権限（照会、登録）を持つ連携用アカウントのトークンを作る。</summary>
+    /// <summary>入金の権限（照会、登録）と、請求の照会の権限を持つ連携用アカウントのトークンを作る（請求先の一覧は、入金残を含むので、請求の照会も要る）。</summary>
+    /// <param name="view">入金の照会を許可するか。</param>
+    /// <param name="edit">入金の登録を許可するか。</param>
+    /// <returns>発行したトークン。</returns>
     private Task<IssuedApiToken> IssueAsync(bool view = true, bool edit = true)
         => WithAsync(sp =>
         {
@@ -31,9 +41,14 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
             input.Name = UniqueName();
             var row = input.Rows.Single(r => r.Feature == PermissionFeature.Receipts);
             (row.View, row.Edit) = (view, edit);
+            input.Rows.Single(r => r.Feature == PermissionFeature.Invoices).View = true;
             return sp.GetRequiredService<ApiClientService>().CreateAsync(input);
         });
 
+    /// <summary>掛売りの得意先を作る。</summary>
+    /// <param name="code">得意先コード。</param>
+    /// <param name="configure">作る前に設定を変える処理。</param>
+    /// <returns>作った得意先。</returns>
     private async Task<Customer> CustomerAsync(string code, Action<Customer>? configure = null)
     {
         var customer = new Customer { Code = code, Name = $"API請求先{code}", NameKana = $"ｴｰﾋﾟｰｱｲ{code}", ClosingDayValues = [20] };
@@ -47,6 +62,10 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
     }
 
     /// <summary>得意先に、今日より前の日付の開始残高を入れる（入金残の基準日が今日なので、入金残に出る）。</summary>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="billing">請求残高。</param>
+    /// <param name="received">切替日までの入金額。</param>
+    /// <returns>開始残高の Id。</returns>
     private Task<int> OpeningAsync(int customerId, decimal billing, decimal received)
         => WithAsync(sp => sp.GetRequiredService<OpeningBalanceService>().CreateAsync(new OpeningBalanceInput
         {
@@ -54,10 +73,17 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
             BillingBalance = billing, ReceivedAfterClosing = received, MonthEndBalance = billing + received,
         }));
 
+    /// <summary>入金の区分の Id を返す。</summary>
+    /// <param name="behavior">区分の扱い。</param>
+    /// <returns>区分の Id。</returns>
     private Task<int> CategoryIdAsync(LineBehavior behavior)
         => DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt && c.Behavior == behavior).Select(c => c.Id).FirstAsync());
 
     /// <summary>振込の入金1行を、API の形（JSON の項目名）で作る。</summary>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <param name="amount">金額。</param>
+    /// <param name="submissionToken">送信番号。</param>
+    /// <returns>本文。</returns>
     private async Task<Dictionary<string, object?>> BodyAsync(int customerId, decimal amount, Guid? submissionToken)
         => new()
         {
@@ -76,6 +102,13 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
             },
         };
 
+    /// <summary>API を呼ぶ。</summary>
+    /// <param name="client">クライアント。</param>
+    /// <param name="method">HTTP のメソッド。</param>
+    /// <param name="url">URL。</param>
+    /// <param name="token">Bearer のトークン（なしは null）。</param>
+    /// <param name="body">JSON の本文（なしは null）。</param>
+    /// <returns>応答。</returns>
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string url, string? token, object? body = null)
     {
         using var request = new HttpRequestMessage(method, url);
@@ -92,14 +125,24 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
         return await client.SendAsync(request);
     }
 
+    /// <summary>応答の本文を JSON として読む。</summary>
+    /// <param name="response">応答。</param>
+    /// <returns>JSON。</returns>
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return document.RootElement.Clone();
     }
 
+    /// <summary>得意先の入金の件数を返す。</summary>
+    /// <param name="customerId">得意先の Id。</param>
+    /// <returns>件数。</returns>
     private Task<int> ReceiptCountAsync(int customerId) => DbAsync(db => db.Receipts.CountAsync(r => r.CustomerId == customerId));
 
+    /// <summary>請求先の一覧から、コードの一致する1件を探す。</summary>
+    /// <param name="list">請求先の一覧（JSON）。</param>
+    /// <param name="code">得意先コード。</param>
+    /// <returns>見つかった1件（なければ null）。</returns>
     private static JsonElement? Find(JsonElement list, string code)
         => list.EnumerateArray().Select(e => (JsonElement?)e).FirstOrDefault(e => e!.Value.GetProperty("code").GetString() == code);
 
@@ -112,6 +155,14 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
         var parent = await CustomerAsync("T-RA02");
         var child = await CustomerAsync("T-RA03", c => c.BillingCustomerId = parent.Id);
         var cash = await CustomerAsync("T-RA04", c => c.SettlementType = SettlementType.Cash);
+        // 請求先を後から付けた得意先でも、残高が残っている間は、入金を登録できる相手なので一覧に出る。
+        var reattached = await CustomerAsync("T-RA07");
+        await OpeningAsync(reattached.Id, 2_000, 0);
+        await DbAsync(async db =>
+        {
+            (await db.Customers.SingleAsync(c => c.Id == reattached.Id)).BillingCustomerId = parent.Id;
+            return await db.SaveChangesAsync();
+        });
         var inactive = await CustomerAsync("T-RA05", c => c.IsActive = false);
         var inactiveOwing = await CustomerAsync("T-RA06");
         await OpeningAsync(inactiveOwing.Id, 3_000, 0);
@@ -137,6 +188,7 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
         Assert.NotNull(Find(list, parent.Code));
         Assert.Null(Find(list, child.Code));
         Assert.Null(Find(list, cash.Code));
+        Assert.Equal(2_000L, Find(list, reattached.Code)!.Value.GetProperty("balance").GetInt64());
         Assert.Null(Find(list, inactive.Code));
         Assert.Equal(3_000L, Find(list, inactiveOwing.Code)!.Value.GetProperty("balance").GetInt64());
         var codes = list.EnumerateArray().Select(e => e.GetProperty("code").GetString()!).ToList();
@@ -248,7 +300,9 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => SendAsync(NewClient(), HttpMethod.Post, "/api/receipts", issued.Token, body)));
 
-        Assert.All(responses, r => Assert.True(r.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK, $"{r.StatusCode}"));
+        // 同時に送っても、新しく登録したのは1回だけ（残りは登録済みとして 200）。
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(5, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
         var ids = new HashSet<int>();
         foreach (var response in responses)
         {
@@ -309,18 +363,34 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
     }
 
     [Fact]
-    public async Task トークンがなければ401で管理者のCookieだけでも登録できない()
+    public async Task トークンがなければ401で管理者のCookieと正しい偽造防止トークンがあっても登録できない()
     {
         var customer = await CustomerAsync("T-RA17");
         var body = await BodyAsync(customer.Id, 500, Guid.NewGuid());
         var admin = NewClient();
         await admin.DemoLoginAsync("admin@demo.local");
+        var (_, antiforgery) = await admin.GetFormAsync("/");
 
         var anonymous = await SendAsync(NewClient(), HttpMethod.Post, "/api/receipts", null, body);
-        var cookieOnly = await SendAsync(admin, HttpMethod.Post, "/api/receipts", null, body);
+        using var cookieRequest = new HttpRequestMessage(HttpMethod.Post, "/api/receipts") { Content = JsonContent.Create(body, options: JsonSerializerOptions.Web) };
+        cookieRequest.Headers.Add("RequestVerificationToken", antiforgery);
+        var cookieOnly = await admin.SendAsync(cookieRequest);
 
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        Assert.False(cookieOnly.IsSuccessStatusCode, $"{cookieOnly.StatusCode}");
+        Assert.Equal(HttpStatusCode.Unauthorized, cookieOnly.StatusCode);
+        Assert.Equal(0, await ReceiptCountAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task Cookieでログイン済みでも不正なBearerを付けた登録は401()
+    {
+        var customer = await CustomerAsync("T-RA19");
+        var admin = NewClient();
+        await admin.DemoLoginAsync("admin@demo.local");
+
+        var response = await SendAsync(admin, HttpMethod.Post, "/api/receipts", ApiToken.Generate(), await BodyAsync(customer.Id, 500, Guid.NewGuid()));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(0, await ReceiptCountAsync(customer.Id));
     }
 
@@ -347,5 +417,132 @@ public class ReceiptsApiTests(BusinessCoreWebFactory factory) : IntegrationTestB
 
         Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{response.StatusCode} {response.Headers.Location}");
         Assert.Equal(0, await ReceiptCountAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task 同じ送信番号で別の内容を送ると409で登録済みの入金は変わらない()
+    {
+        var issued = await IssueAsync();
+        var customer = await CustomerAsync("T-RA20");
+        var other = await CustomerAsync("T-RA21");
+        var submission = Guid.NewGuid();
+        var client = NewClient();
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(client, HttpMethod.Post, "/api/receipts", issued.Token, await BodyAsync(customer.Id, 700, submission))).StatusCode);
+
+        var otherAmount = await SendAsync(client, HttpMethod.Post, "/api/receipts", issued.Token, await BodyAsync(customer.Id, 800, submission));
+        var otherCustomer = await SendAsync(client, HttpMethod.Post, "/api/receipts", issued.Token, await BodyAsync(other.Id, 700, submission));
+
+        Assert.Equal(HttpStatusCode.Conflict, otherAmount.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, otherCustomer.StatusCode);
+        Assert.Contains("別の内容", (await JsonAsync(otherAmount)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(1, await ReceiptCountAsync(customer.Id));
+        Assert.Equal(0, await ReceiptCountAsync(other.Id));
+    }
+
+    [Fact]
+    public async Task 空の送信番号と空の明細行は400で登録しない()
+    {
+        var issued = await IssueAsync();
+        var customer = await CustomerAsync("T-RA22");
+        var client = NewClient();
+
+        var empty = await SendAsync(client, HttpMethod.Post, "/api/receipts", issued.Token, await BodyAsync(customer.Id, 500, Guid.Empty));
+        var nullLine = await BodyAsync(customer.Id, 500, Guid.NewGuid());
+        nullLine["lines"] = new object?[] { null };
+
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(client, HttpMethod.Post, "/api/receipts", issued.Token, nullLine)).StatusCode);
+        Assert.Equal(0, await ReceiptCountAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task 受注など別の種類で使った送信番号を入金で送ると400で理由を返す()
+    {
+        var issued = await IssueAsync();
+        var customer = await CustomerAsync("T-RA23");
+        var submission = Guid.NewGuid();
+        await DbAsync(async db =>
+        {
+            db.SubmissionRecords.Add(new SubmissionRecord { Token = submission, Kind = SubmissionKind.SalesOrder, DocumentNumber = "SO-DUMMY" });
+            return await db.SaveChangesAsync();
+        });
+
+        var response = await SendAsync(NewClient(), HttpMethod.Post, "/api/receipts", issued.Token, await BodyAsync(customer.Id, 500, submission));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("別の種類", (await JsonAsync(response)).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, await ReceiptCountAsync(customer.Id));
+    }
+
+    [Fact]
+    public async Task 無効にした口座を指定した登録は400()
+    {
+        var issued = await IssueAsync();
+        var customer = await CustomerAsync("T-RA24");
+        var body = await BodyAsync(customer.Id, 500, Guid.NewGuid());
+        var inactiveId = await BankAccountIdAsync(DepositType.Current);
+        ((Dictionary<string, object?>[])body["lines"]!)[0]["bankAccountId"] = inactiveId;
+        await DbAsync(async db =>
+        {
+            (await db.BankAccounts.SingleAsync(a => a.Id == inactiveId)).IsActive = false;
+            return await db.SaveChangesAsync();
+        });
+        try
+        {
+            var response = await SendAsync(NewClient(), HttpMethod.Post, "/api/receipts", issued.Token, body);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(0, await ReceiptCountAsync(customer.Id));
+        }
+        finally
+        {
+            await DbAsync(async db =>
+            {
+                (await db.BankAccounts.SingleAsync(a => a.Id == inactiveId)).IsActive = true;
+                return await db.SaveChangesAsync();
+            });
+        }
+    }
+
+    [Fact]
+    public async Task 請求先の一覧は入金の照会だけでなく請求の照会も必要()
+    {
+        var receiptsOnly = await WithAsync(sp =>
+        {
+            var input = ApiClientInput.Blank();
+            input.Name = UniqueName();
+            input.Rows.Single(r => r.Feature == PermissionFeature.Receipts).View = true;
+            return sp.GetRequiredService<ApiClientService>().CreateAsync(input);
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(NewClient(), HttpMethod.Get, "/api/billing-customers", receiptsOnly.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(NewClient(), HttpMethod.Get, "/api/bank-accounts", receiptsOnly.Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 登録した入金は月次残高にも反映され仕訳と食い違わない()
+    {
+        var issued = await IssueAsync();
+        var customer = await CustomerAsync("T-RA25");
+
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(NewClient(), HttpMethod.Post, "/api/receipts", issued.Token, await BodyAsync(customer.Id, 1_200, Guid.NewGuid()))).StatusCode);
+
+        Assert.Empty(await Factory.MonthlyBalanceMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task APIの想定外の例外はHTMLではなくProblemDetailsの500で返す()
+    {
+        var issued = await IssueAsync();
+        using var broken = Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddScoped<ReceiptReferenceService>(_ => throw new InvalidOperationException("テスト用の障害")))).CreateClient();
+
+        var response = await SendAsync(broken, HttpMethod.Get, "/api/bank-accounts", issued.Token);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("テスト用の障害", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<html", body, StringComparison.OrdinalIgnoreCase);
     }
 }

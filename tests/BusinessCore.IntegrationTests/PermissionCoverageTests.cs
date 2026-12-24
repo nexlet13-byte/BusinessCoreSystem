@@ -207,6 +207,8 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         await client.DemoLoginAsync(UserName);
         var (_, token) = await client.GetFormAsync("/");
         var apiToken = await IssueTokenAsync(level);
+        // Bearer は、ログインの Cookie を持たないクライアントで送る（Cookie の権限に戻っても気づけるように）。
+        var bearerClient = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var endpoints = Endpoints().Where(e => e.Required is not null).ToList();
         var notDenied = new List<string>();
         var wronglyDenied = new List<string>();
@@ -238,7 +240,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
                     request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
                 }
 
-                Check(endpoint, await client.SendAsync(request), allowed, "Bearer");
+                Check(endpoint, await bearerClient.SendAsync(request), allowed, "Bearer");
             }
         }
 
@@ -252,6 +254,11 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
             else if (allowed && IsDenied(response, endpoint.IsApi))
             {
                 wronglyDenied.Add(label);
+            }
+            else if (allowed && how == "Bearer" && !endpoint.IsPost && !response.IsSuccessStatusCode)
+            {
+                // 権限がある GET の API は、成功する（401 や 500 を見逃さない）。
+                wronglyDenied.Add($"{label}（{response.StatusCode}）");
             }
         }
 

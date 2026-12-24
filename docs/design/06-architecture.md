@@ -160,11 +160,12 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 
 | 入口 | 内容 |
 |---|---|
-| `GET /api/billing-customers` | 請求先の一覧（コード順）。`id`、`code`、`name`、`nameKana`、`aliases`（人が確定した振込名義。振込名義を作るまでは空）、`balance`（入金残の円。入金残一覧と同じ求め方で、請求がなければ 0）。対象は、掛売りで、ほかの得意先の請求に含まれない得意先。取引をやめた得意先は、入金残が残っている間だけ含める。Cookie でも Bearer でも呼べる（入金の照会） |
+| `GET /api/billing-customers` | 請求先の一覧（コード順）。`id`、`code`、`name`、`nameKana`、`aliases`（人が確定した振込名義。振込名義を作るまでは空）、`balance`（入金残の円。入金残一覧と同じ求め方で、請求がなければ 0。入金が多すぎるとマイナス。まだ締めていない売上は入らない）。対象は、入金を登録できる相手と同じ（`BillingCustomers`。後から請求先を付けた得意先でも、残高が残っている間は含める）。取引をやめた得意先は、入金残が残っている間だけ含める。入金残は入金残一覧の画面と同じ情報なので、**入金の照会と請求の照会の両方**の権限が要る。Cookie でも Bearer でも呼べる |
 | `GET /api/bank-accounts` | 有効な自社の銀行口座（口座コード順）。`id`、`code`、`bankCode`、`bankName`、`branchCode`、`branchName`、`depositType`（1=普通、2=当座）、`accountNumber`、`holderName`。入金明細の口座を引き当てるために使う（入金の照会） |
-| `POST /api/receipts` | 入金を登録する（画面と同じ `ReceiptService`。検査も仕訳も同じ）。**Bearer だけ**（入金の登録）。本文は入金の入力と同じ形（`submissionToken`、`customerId`、`receiptDate`、`note`、`lines`）。**`submissionToken`（UUID）は必須**で、同じ番号の2回目は登録せず、登録済みの入金を 200 で返す（`alreadyRegistered: true`）。新しく登録したら 201。応答は `id`、`receiptNumber`、`alreadyRegistered` |
+| `POST /api/receipts` | 入金を登録する（画面と同じ `ReceiptService`。検査も仕訳も同じ）。**Bearer だけ**（入金の登録）。本文は入金の入力と同じ形（`submissionToken`、`customerId`、`receiptDate`、`note`、`lines`）。**`submissionToken`（空でない UUID）は必須**で、同じ番号の2回目は登録せず、登録済みの入金を 200 で返す（`alreadyRegistered: true`。同時に送った場合も、新しく登録した 1 回だけが 201）。ただし、登録済みの入金と**請求先・入金日・合計が違う**ときは、黙って「登録済み」にせず 409（送信番号の重なりで入金を落とさない）。受注・売上で使った番号を送ると 400。応答は `id`、`receiptNumber`、`alreadyRegistered` |
 
-- エラーの形は ProblemDetails。入力の形の誤り（必須の欠け、桁あふれ、送信番号なし）は 400（項目ごとのエラー）、業務ルールの違反（現金の得意先への入金など）は 400（`detail` に理由）、同時更新の競合は 409、認証できなければ 401、権限がなければ 403。
+- エラーの形は ProblemDetails（`application/problem+json`）。入力の形の誤り（必須の欠け、桁あふれ、送信番号なし・空、空の明細行）は 400（項目ごとのエラー）、業務ルールの違反（現金の得意先への入金、明細なし、無効な口座など）は 400（`detail` に理由）、同時更新の競合と別の内容の同じ送信番号は 409、トークンがなければ 401、権限がなければ 403（トークン認証の 401・403 は、理由によらず同じ本文）。
+- **想定外の例外**（DB のタイムアウトなど）は、`/api` では HTML のエラー画面ではなく、固定の短いメッセージだけ（例外の内容は返さない）の ProblemDetails の **500** で返す（呼び出し側が、再試行してよい障害だと分かるように。400 は再試行しない入力の誤り）。例外ハンドラーは、あとに登録したものが先に例外を受けるので、`/api` 用を画面用（`/Home/Error`）より後に登録する。
 - 二重送信の防止は、同じ送信番号の同時送信も含めて 1 件にする（`SubmissionGuard`。一意索引で保証）。
 - 作成者・更新者には `api:連携名` と記録される。
 - 入金の権限の網羅テスト（`PermissionCoverageTests`）は、JSON API を、同じ段階の権限を持つトークンでも呼んで、拒否されることを確かめる。
@@ -202,7 +203,7 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 | 種類 | 対象 | 方法 |
 |---|---|---|
 | 単体テスト（340件） | ドメインの業務ルール | xUnit |
-| 結合テスト（682件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
+| 結合テスト（690件） | 画面の送信から DB まで、権限、排他制御 | WebApplicationFactory と本物の SQL Server（CI はコンテナ、開発機は LocalDB も可） |
 | Python ツールのテスト（119件） | 連携ツール（39件）と分析ツール（80件）の CSV の検証、集計、ABC 分析、出力 | pytest（CI は `python-tools` ジョブで ruff の検査と書式の確認も実行） |
 | 入金明細の照合ツールのテスト（Go、116件） | 全銀形式の読み取りと検査、名前の正規化、請求先の特定と金額の判定、レポートと終了コード | `go test`（CI は `go-tools` ジョブで gofmt と go vet も実行） |
 | ダッシュボードのテスト（TypeScript、77件） | API の応答の検証、通信の失敗の種類、部品、画面全体の流れ | Vitest と Testing Library（CI は `frontend` ジョブで ESLint・型検査・ビルドも実行） |

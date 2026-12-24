@@ -75,7 +75,8 @@ public sealed class SubmissionGuard(IAppDbContext db)
         }
         catch (DbUpdateException ex) when (token is not null && ex.InnerException?.Message.Contains(IndexName, StringComparison.Ordinal) == true)
         {
-            return await FindAsync(token, kind, ct) ?? throw new ConcurrencyException();
+            // 同じ送信番号が、ほかの種類の伝票（受注・売上・入金のうち別のもの）で使われていると、ここで見つからない。
+            return await FindAsync(token, kind, ct) ?? throw new DomainException("この送信番号は、別の種類の登録ですでに使われています。");
         }
         catch (ConcurrencyException) when (token is not null)
         {
