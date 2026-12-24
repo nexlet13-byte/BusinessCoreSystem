@@ -59,6 +59,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	customersPath := fs.String("customers", "", "請求先の一覧の JSON ファイル（--api-url を使わないとき）")
 	apiURL := fs.String("api-url", os.Getenv(envAPIURL), "本体の URL。指定すると、請求先と自社の口座を本体の API から読む（環境変数 "+envAPIURL+" でも指定できる）")
 	retryWait := fs.Duration("retry-wait", client.DefaultFirstWait, "本体への通信を再試行するときの最初の待ち時間（待ちは倍にして3回まで再試行する）")
+	maxOutage := fs.Int("max-outage", commit.DefaultMaxOutage, "本体が使えない状態（接続できない・一時的なエラー）が何件続いたら、登録を止めるか（0 なら止めない）")
 	feesArg := fs.String("fees", joinFees(matcher.DefaultFees), "振込手数料の候補（円、カンマ区切り）")
 	asJSON := fs.Bool("json", false, "レポートを JSON で出す")
 	doCommit := fs.Bool("commit", false, "本体に入金を登録し、迷う入金を未消込として預ける（指定しなければ、結果の報告だけをする）。--api-url が要る")
@@ -81,6 +82,10 @@ func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if *retryWait <= 0 {
 		fmt.Fprintln(stderr, "エラー: --retry-wait は、0 より長い時間を指定してください")
+		return exitFatal
+	}
+	if *maxOutage < 0 {
+		fmt.Fprintln(stderr, "エラー: --max-outage は、0 以上を指定してください")
 		return exitFatal
 	}
 	fees, err := parseFees(*feesArg)
@@ -136,7 +141,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 
 	var rep report.Report
-	stopped := false // 認証・権限のエラーやキャンセルで、登録を途中で止めたか
+	stopped := false // 認証・権限のエラー、本体が使えない状態、キャンセルで、登録を途中で止めたか
 	if api == nil {
 		rep = report.Build(parsed, matcher.New(customers, fees))
 	} else {
@@ -154,7 +159,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		}
 		rep = report.BuildWith(parsed, matcher.New(customers, fees), commit.MatchAccounts(parsed, zengin.MUFG.BankCode, accounts))
 		if *doCommit {
-			stopped = commit.Run(ctx, api, &rep, cats, filepath.Base(*file))
+			stopped = commit.RunWith(ctx, api, &rep, cats, filepath.Base(*file), *maxOutage)
 		}
 	}
 	if *asJSON {

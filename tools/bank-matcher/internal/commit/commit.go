@@ -25,6 +25,10 @@ const (
 	maxSource = 100
 )
 
+// DefaultMaxOutage は、本体が使えない（通信の失敗・一時的なエラー）状態が何件続いたら、処理を止めるかの既定値。
+// 1件ごとの再試行で待つ（最大で、通信の待ち 30 秒×4 回＋再試行の待ち）ので、止めないと、件数に比例して何時間も待つことになる。
+const DefaultMaxOutage = 3
+
 // API は、登録と預けに使う本体の API。テストで差し替えられるよう、インターフェースにしている。
 type API interface {
 	// Register は、入金を登録する。
@@ -81,9 +85,18 @@ func MatchAccounts(file *zengin.File, bankCode string, accounts []client.BankAcc
 // 認証・権限のエラー（401・403）は、続けても全部失敗するので、そこで止めて、残りを「処理していません」の失敗にする。
 // キャンセル（Ctrl+C）されたときも、そこで止めて、残りを「中断しました」の失敗にする。
 // source は、預けた入金の取込元の識別（ファイル名など）。口座の表示名を付けて送る。
-// 途中で止めたとき（認証・権限のエラー、キャンセル）は true を返す。
+// 本体が使えない状態（通信の失敗、408・429・500・502・503・504）が DefaultMaxOutage 件続いたときも、そこで止める。
+// 途中で止めたとき（認証・権限のエラー、本体が使えない、キャンセル）は true を返す。
 func Run(ctx context.Context, api API, rep *report.Report, cats Categories, source string) (stopped bool) {
+	return RunWith(ctx, api, rep, cats, source, DefaultMaxOutage)
+}
+
+// RunWith は、Run と同じ。本体が使えない状態が maxOutage 件続いたら止める（0 以下なら、止めない）。
+// 本体が応答した件（成功、入力の誤り、送信番号の食い違いなど）があれば、続いた数は 0 に戻る。
+// 止めたあとの明細は、「処理していません」の失敗にする（流し直せば、済んだ明細は二重にならない）。
+func RunWith(ctx context.Context, api API, rep *report.Report, cats Categories, source string, maxOutage int) (stopped bool) {
 	aborted := ""
+	outage := 0 // 本体が使えない状態が、何件続いているか
 	for ai := range rep.Accounts {
 		acc := &rep.Accounts[ai]
 		for ei := range acc.Entries {
@@ -106,11 +119,20 @@ func Run(ctx context.Context, api API, rep *report.Report, cats Categories, sour
 			default:
 				err = deposit(ctx, api, e, acc, truncate(source+" "+acc.Label, maxSource))
 			}
+			if err == nil || !client.IsUnavailable(err) {
+				outage = 0
+			}
 			if err != nil {
 				e.Result, e.Error = report.ResultFailed, err.Error()
 				if client.IsAuth(err) {
 					aborted = "認証または権限のエラーのため、処理していません"
 					stopped = true
+				} else if client.IsUnavailable(err) && ctx.Err() == nil {
+					outage++
+					if maxOutage > 0 && outage >= maxOutage {
+						aborted = fmt.Sprintf("本体が使えない状態が %d 件続いたため、処理していません（本体を確かめてから、同じファイルを流し直してください）", outage)
+						stopped = true
+					}
 				}
 			}
 		}

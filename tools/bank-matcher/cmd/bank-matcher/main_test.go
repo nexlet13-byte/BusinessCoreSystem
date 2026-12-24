@@ -160,6 +160,9 @@ type fakeServer struct {
 	unavailable int
 	// failAfterCommit が true だと、登録を記録したあとで、1回だけ 503 を返す（応答が届かなかった場合。再試行しても1件のままになるか）。
 	failAfterCommit bool
+	// downPost が true だと、登録・預けの POST を 503 にする（本体が落ちている場合）。postCalls は、その POST の回数。
+	downPost  bool
+	postCalls int
 	// forbidPost が true だと、登録・預けの POST を 403 にする（確認では権限があるのに、書き込みで拒否された場合）。
 	forbidPost bool
 	// noEdit が true だと、入金の「登録」の権限がないトークンとして振る舞う。
@@ -200,6 +203,11 @@ func (f *fakeServer) handler(t *testing.T) http.Handler {
 		case "/api/receipt-categories":
 			_, _ = w.Write([]byte(`[{"id":3,"code":"01","name":"振込","behavior":12},{"id":9,"code":"07","name":"手数料","behavior":17}]`))
 		case "/api/receipts", "/api/unmatched-receipts":
+			if f.downPost {
+				f.postCalls++
+				http.Error(w, `{"title":"停止しています"}`, http.StatusServiceUnavailable)
+				return
+			}
 			if f.forbidPost {
 				http.Error(w, `{"title":"権限がありません。"}`, http.StatusForbidden)
 				return
@@ -538,5 +546,37 @@ func TestCommitStopsWithExitCode2OnForbiddenWrite(t *testing.T) {
 
 	if code != 2 || !strings.Contains(out.String(), "処理していません") || !strings.Contains(out.String(), "失敗 2件") {
 		t.Errorf("終了コード %d\n%s", code, out.String())
+	}
+}
+
+// 書き込みで本体が使えない状態が続いたら、指定した件数で止めて、終了コードは 2。残りは呼ばずに、処理していないと報告する。
+func TestCommitStopsWhenServerStaysDown(t *testing.T) {
+	srv := newFakeServer()
+	srv.downPost = true
+	ts := httptest.NewServer(srv.handler(t))
+	defer ts.Close()
+	t.Setenv(envToken, "bcs_secret")
+	file := write(t, "in.txt", statement(func(b *zengin.Builder) {
+		b.Data("22000001", "081222", "081222", true, "11", 1100000, "ｶ)ﾐﾅﾄｼﾖｸﾋﾝ")
+		b.Data("22000002", "081222", "081222", true, "11", 550000, "ｻｸﾗﾌﾞﾂｻﾝ")
+		b.Data("22000003", "081222", "081222", true, "11", 330000, "ｱｵｿﾞﾗｼﾖｳｼﾞ")
+		b.Data("22000004", "081222", "081222", true, "11", 1, "ﾌﾒｲ")
+	}))
+
+	var out, errOut bytes.Buffer
+	code := run([]string{"--file", file, "--api-url", ts.URL, "--commit", "--retry-wait", "1ms", "--max-outage", "2"}, &out, &errOut)
+
+	// 1件につき、最初の1回＋再試行3回＝4回。2件続いたところで止まるので、8回。
+	if code != 2 || srv.postCalls != 8 || !strings.Contains(out.String(), "本体が使えない状態が 2 件続いた") {
+		t.Errorf("終了コード %d, POST %d 回\n%s", code, srv.postCalls, out.String())
+	}
+}
+
+// --max-outage に負の数は指定できない。
+func TestNegativeMaxOutageIsRejected(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := run([]string{"--file", "x", "--customers", "y", "--max-outage", "-1"}, &out, &errOut)
+	if code != 2 || !strings.Contains(errOut.String(), "--max-outage") {
+		t.Errorf("終了コード %d: %s", code, errOut.String())
 	}
 }

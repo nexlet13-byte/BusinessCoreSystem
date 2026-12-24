@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -287,5 +288,167 @@ func TestBackoffsDouble(t *testing.T) {
 	got := Backoffs(time.Millisecond)
 	if len(got) != 3 || got[0] != time.Millisecond || got[1] != 2*time.Millisecond || got[2] != 4*time.Millisecond {
 		t.Errorf("got %v", got)
+	}
+}
+
+// Retry-After で求められた待ちが、既定の待ちより長ければ、その長さ待つ。短ければ、既定の待ちのまま。
+func TestRetryAfterLengthensWaitOnly(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		switch calls.Add(1) {
+		case 1:
+			w.Header().Set("Retry-After", "5")
+			problem(w, http.StatusServiceUnavailable, "混み合っています", "")
+		case 2:
+			w.Header().Set("Retry-After", "1")
+			problem(w, http.StatusTooManyRequests, "多すぎます", "")
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+	defer srv.Close()
+	var waits []time.Duration
+
+	_, err := newClient(srv.URL, &waits).BankAccounts(context.Background())
+
+	if err != nil || len(waits) != 2 || waits[0] != 5*time.Second || waits[1] != 2*time.Second {
+		t.Errorf("err=%v, 待ち %v（5 秒、既定の 2 秒のはず）", err, waits)
+	}
+}
+
+// Retry-After が上限より長いときは、待たずに再試行をやめる（件ごとに何分も待たないため）。
+func TestRetryAfterBeyondLimitStopsRetrying(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "3600")
+		problem(w, http.StatusServiceUnavailable, "メンテナンス中です", "")
+	}))
+	defer srv.Close()
+	var waits []time.Duration
+
+	_, err := newClient(srv.URL, &waits).Customers(context.Background())
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.RetryAfter != time.Hour || calls.Load() != 1 || len(waits) != 0 || !IsUnavailable(err) {
+		t.Errorf("err=%v, 呼び出し %d 回, 待ち %v", err, calls.Load(), waits)
+	}
+}
+
+// 上限ちょうどの Retry-After は、待って再試行する。
+func TestRetryAfterAtLimitIsHonored(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "60")
+			problem(w, http.StatusServiceUnavailable, "混み合っています", "")
+			return
+		}
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	var waits []time.Duration
+
+	_, err := newClient(srv.URL, &waits).Customers(context.Background())
+
+	if err != nil || len(waits) != 1 || waits[0] != 60*time.Second {
+		t.Errorf("err=%v, 待ち %v", err, waits)
+	}
+}
+
+// Retry-After は、秒数でも日時でも読める。読めない・過去・負の値は 0。
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", 0},
+		{"abc", 0},
+		{"5", 5 * time.Second},
+		{" 7 ", 7 * time.Second},
+		{"0", 0},
+		{"-3", 0},
+		{"99999999999", 24 * time.Hour},
+		{now.Add(10 * time.Second).Format(http.TimeFormat), 10 * time.Second},
+		{now.Add(-10 * time.Second).Format(http.TimeFormat), 0},
+	}
+	for _, tc := range cases {
+		if got := parseRetryAfter(tc.value, now); got != tc.want {
+			t.Errorf("parseRetryAfter(%q) = %v, want %v", tc.value, got, tc.want)
+		}
+	}
+}
+
+// 本体が使えない状態か。通信の失敗と、一時的な状態コードだけがそうで、本体が内容を判断した結果は違う。
+func TestIsUnavailable(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"通信の失敗", &ConnectionError{Message: "本体に接続できません", Err: errors.New("refused")}, true},
+		{"包まれた通信の失敗", fmt.Errorf("包む: %w", &ConnectionError{Message: "m", Err: errors.New("x")}), true},
+		{"408", &APIError{Status: 408}, true},
+		{"429", &APIError{Status: 429}, true},
+		{"500", &APIError{Status: 500}, true},
+		{"502", &APIError{Status: 502}, true},
+		{"503", &APIError{Status: 503}, true},
+		{"504", &APIError{Status: 504}, true},
+		{"400", &APIError{Status: 400}, false},
+		{"401", &APIError{Status: 401}, false},
+		{"403", &APIError{Status: 403}, false},
+		{"409", &APIError{Status: 409}, false},
+		{"ふつうのエラー", errors.New("x"), false},
+	}
+	for _, tc := range cases {
+		if got := IsUnavailable(tc.err); got != tc.want {
+			t.Errorf("%s: IsUnavailable = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// つながらないときのエラーは、通信の失敗（ConnectionError）として取り出せる。
+func TestConnectionFailureIsConnectionError(t *testing.T) {
+	var waits []time.Duration
+	c := newClient("http://localhost.invalid", &waits)
+	c.HTTP = &http.Client{Transport: failingTransport{}}
+
+	_, err := c.BankAccounts(context.Background())
+
+	var conn *ConnectionError
+	if !errors.As(err, &conn) || !IsUnavailable(err) || !strings.Contains(conn.Err.Error(), "connection refused") {
+		t.Errorf("err=%v", err)
+	}
+}
+
+// 既定の待ちが短いとき（1 秒未満）は、Retry-After の 1 秒を守る。上限を少し超える（61 秒）なら、待たずにやめる。
+func TestRetryAfterShortAndJustOverLimit(t *testing.T) {
+	var calls atomic.Int32
+	var header atomic.Value
+	header.Store("1")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", header.Load().(string))
+			problem(w, http.StatusServiceUnavailable, "混み合っています", "")
+			return
+		}
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	var waits []time.Duration
+	c := newClient(srv.URL, &waits)
+	c.Backoffs = Backoffs(time.Millisecond)
+
+	if _, err := c.Customers(context.Background()); err != nil || len(waits) != 1 || waits[0] != time.Second {
+		t.Fatalf("1 秒: err=%v, 待ち %v", err, waits)
+	}
+
+	calls.Store(0)
+	header.Store("61")
+	waits = nil
+	if _, err := c.Customers(context.Background()); err == nil || calls.Load() != 1 || len(waits) != 0 {
+		t.Errorf("61 秒: err=%v, 呼び出し %d 回, 待ち %v", err, calls.Load(), waits)
 	}
 }
