@@ -56,7 +56,12 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
                 columns.RelativeColumn(1.4f); // 出荷済
                 columns.RelativeColumn(1.6f); // 受注残
                 columns.RelativeColumn(1f); // 単価
-                columns.RelativeColumn(1.6f); // 受注残金額
+                columns.RelativeColumn(1.6f); // 受注残金額（税抜）
+                if (model.HasInclusive)
+                {
+                    columns.RelativeColumn(1.6f); // 受注残金額（税込の行）
+                }
+
                 columns.RelativeColumn(1f); // 備考
             });
 
@@ -69,7 +74,9 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
                     header.Cell().Element(ReportParts.HeadingCell).Text(heading);
                 }
 
-                string[] right = ["受注数量", "出荷済", "受注残", "単価", "残金額（税抜。内税は税込）"];
+                string[] right = model.HasInclusive
+                    ? ["受注数量", "出荷済", "受注残", "単価", "残金額（税抜）", "残金額（税込の行）"]
+                    : ["受注数量", "出荷済", "受注残", "単価", "残金額（税抜）"];
                 foreach (var heading in right)
                 {
                     header.Cell().Element(ReportParts.HeadingCell).AlignRight().Text(heading);
@@ -82,18 +89,18 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
             {
                 if (entry.Line is { } line)
                 {
-                    DetailRow(table, line);
+                    DetailRow(table, line, model.HasInclusive);
                 }
                 else
                 {
-                    SubtotalRow(table, entry);
+                    SubtotalRow(table, entry, model.HasInclusive);
                 }
             }
 
             var total = model.Total;
             table.Cell().ColumnSpan(LabelColumns).Element(ReportParts.GrandTotalCell)
                 .Text(model.IsEmpty ? "該当なし" : $"合計　{total.Count:N0}件").Bold();
-            TotalCells(table, total, ReportParts.GrandTotalCell);
+            TotalCells(table, total, ReportParts.GrandTotalCell, model.HasInclusive);
         });
 
         ReportParts.PageNumberFooter(page);
@@ -102,7 +109,8 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
     /// <summary>明細の行を描く。納期超過の行は赤字にする。</summary>
     /// <param name="table">表。</param>
     /// <param name="line">明細。</param>
-    private static void DetailRow(TableDescriptor table, OrderBacklogLine line)
+    /// <param name="inclusive">残金額を税抜と税込の列に分けるか。</param>
+    private static void DetailRow(TableDescriptor table, OrderBacklogLine line, bool inclusive)
     {
         // 文字を書く。納期超過の行は赤字にする。
         void Write(TextDescriptor cell, string value)
@@ -128,31 +136,43 @@ public sealed class OrderBacklogRenderer : IOrderBacklogRenderer
         Right(line.ShippedText);
         Right(line.RemainingText);
         Right($"{line.UnitPrice:#,##0.###}");
-        Right($"{line.RemainingAmount:N0}");
+        Right(line.IsTaxInclusive ? string.Empty : $"{line.RemainingAmount:N0}");
+        if (inclusive)
+        {
+            Right(line.IsTaxInclusive ? $"{line.RemainingAmount:N0}" : string.Empty);
+        }
+
         Left(line.Note);
     }
 
     /// <summary>小計の行を描く。内側の小計は細い罫線、外側（得意先別・商品別の得意先の小計）は濃い罫線にする。</summary>
     /// <param name="table">表。</param>
     /// <param name="entry">小計の行。</param>
-    private static void SubtotalRow(TableDescriptor table, OrderBacklogEntry entry)
+    /// <param name="inclusive">残金額を税抜と税込の列に分けるか。</param>
+    private static void SubtotalRow(TableDescriptor table, OrderBacklogEntry entry, bool inclusive)
     {
         Func<IContainer, IContainer> style = entry.Level >= 2 ? ReportParts.TotalCell : ReportParts.SubtotalCell;
         var totals = entry.Totals!;
         table.Cell().ColumnSpan(LabelColumns).Element(style).Text($"{entry.Label}　{totals.Count:N0}件").Bold();
-        TotalCells(table, totals, style);
+        TotalCells(table, totals, style, inclusive);
     }
 
     /// <summary>小計・合計の、受注数量から備考までの列を描く（数量は受注残の列に、基準単位で出す）。</summary>
     /// <param name="table">表。</param>
     /// <param name="totals">小計・合計。</param>
     /// <param name="style">マスの装飾。</param>
-    private static void TotalCells(TableDescriptor table, OrderBacklogTotals totals, Func<IContainer, IContainer> style)
+    /// <param name="inclusive">残金額を税抜と税込の列に分けるか。</param>
+    private static void TotalCells(TableDescriptor table, OrderBacklogTotals totals, Func<IContainer, IContainer> style, bool inclusive)
     {
         table.Cell().ColumnSpan(2).Element(style).Text(string.Empty);
         table.Cell().Element(style).AlignRight().Text(totals.Quantity is { } q ? $"{q:#,##0.#####}{totals.QuantityUnit}" : string.Empty).Bold();
         table.Cell().Element(style).Text(string.Empty);
         table.Cell().Element(style).AlignRight().Text($"{totals.Amount:N0}").Bold();
+        if (inclusive)
+        {
+            table.Cell().Element(style).AlignRight().Text(totals.InclusiveAmount != 0 ? $"{totals.InclusiveAmount:N0}" : string.Empty).Bold();
+        }
+
         table.Cell().Element(style).Text(string.Empty);
     }
 }

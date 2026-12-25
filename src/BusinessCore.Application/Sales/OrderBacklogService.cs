@@ -262,7 +262,8 @@ public sealed class OrderBacklogService(IAppDbContext db, IOrderBacklogRenderer 
             && rows.Select(r => r.Line.BaseUnit).Distinct().Count() == 1;
         return new OrderBacklogTotals(
             rows.Count, single ? rows.Sum(r => r.BaseQuantity) : null, single ? rows.First().Line.BaseUnit : string.Empty,
-            rows.Sum(r => r.Line.RemainingAmount));
+            rows.Where(r => !r.Line.IsTaxInclusive).Sum(r => r.Line.RemainingAmount),
+            rows.Where(r => r.Line.IsTaxInclusive).Sum(r => r.Line.RemainingAmount));
     }
 
     /// <summary>一覧の元になる明細1件と、小計に使う値。</summary>

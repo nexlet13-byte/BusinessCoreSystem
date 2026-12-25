@@ -67,6 +67,7 @@
 @if (Model is not null)
 {
     var entries = (PagedResult<OrderBacklogEntry>)ViewBag.Entries;
+    var inclusive = Model.HasInclusive;
     <div class="d-flex justify-content-between align-items-center mb-2">
         <h2 class="h5 m-0">
             @OrderBacklogModel.SortName(Model.Sort)　基準日 @Model.AsOf.ToString("yyyy/MM/dd")
@@ -96,7 +97,11 @@
                     <th class="text-end">出荷済</th>
                     <th class="text-end">受注残</th>
                     <th class="text-end">単価</th>
-                    <th class="text-end">残金額（税抜。内税の行は税込）</th>
+                    <th class="text-end">残金額（税抜）</th>
+                    @if (inclusive)
+                    {
+                        <th class="text-end">残金額（税込の行）</th>
+                    }
                     <th>備考</th>
                 </tr>
             </thead>
@@ -117,7 +122,11 @@
                             <td class="text-end text-nowrap">@line.ShippedText</td>
                             <td class="text-end text-nowrap">@line.RemainingText</td>
                             <td class="text-end">@line.UnitPrice.ToString("#,##0.###")</td>
-                            <td class="text-end">@line.RemainingAmount.ToString("N0")</td>
+                            <td class="text-end">@(line.IsTaxInclusive ? "" : line.RemainingAmount.ToString("N0"))</td>
+                            @if (inclusive)
+                            {
+                                <td class="text-end">@(line.IsTaxInclusive ? line.RemainingAmount.ToString("N0") : "")</td>
+                            }
                             <td>@line.Note</td>
                         </tr>
                     }
@@ -129,13 +138,17 @@
                             <td class="text-end text-nowrap">@(entry.Totals.Quantity is { } q ? q.ToString("#,##0.#####") + entry.Totals.QuantityUnit : "")</td>
                             <td></td>
                             <td class="text-end">@entry.Totals.Amount.ToString("N0")</td>
+                            @if (inclusive)
+                            {
+                                <td class="text-end">@(entry.Totals.InclusiveAmount != 0 ? entry.Totals.InclusiveAmount.ToString("N0") : "")</td>
+                            }
                             <td></td>
                         </tr>
                     }
                 }
                 @if (Model.IsEmpty)
                 {
-                    <tr><td colspan="13" class="text-center text-muted py-4">受注残のある明細はありません。</td></tr>
+                    <tr><td colspan="14" class="text-center text-muted py-4">受注残のある明細はありません。</td></tr>
                 }
             </tbody>
             @if (!Model.IsEmpty)
@@ -147,6 +160,10 @@
                         <td class="text-end text-nowrap">@(Model.Total.Quantity is { } totalQuantity ? totalQuantity.ToString("#,##0.#####") + Model.Total.QuantityUnit : "")</td>
                         <td></td>
                         <td class="text-end">@Model.Total.Amount.ToString("N0")</td>
+                        @if (inclusive)
+                        {
+                            <td class="text-end">@(Model.Total.InclusiveAmount != 0 ? Model.Total.InclusiveAmount.ToString("N0") : "")</td>
+                        }
                         <td></td>
                     </tr>
                 </tfoot>

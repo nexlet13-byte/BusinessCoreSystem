@@ -39,7 +39,7 @@ public enum OrderBacklogSort
 /// <param name="Unit">受注の単位。</param>
 /// <param name="BaseUnit">基準単位の名称。</param>
 /// <param name="UnitPrice">単価（行の基準の値。税込単価の行は税込。受注の単位あたり）。</param>
-/// <param name="RemainingAmount">受注残の金額（税抜。値引きなどはマイナス。単価が税込の行は税込）。</param>
+/// <param name="RemainingAmount">受注残の金額（値引きなどはマイナス）。税抜の行は税抜、単価が税込の行は税込（<paramref name="IsTaxInclusive"/>）。</param>
 /// <param name="IsOverdue">希望納期を過ぎているか。</param>
 /// <param name="IsTaxInclusive">単価が税込か（内税の行は残金額も税込）。</param>
 public sealed record OrderBacklogLine(
@@ -77,8 +77,9 @@ public sealed record OrderBacklogLine(
 /// <param name="Count">明細の件数。</param>
 /// <param name="Quantity">受注残の数量（基本単位）。商品や単位が複数のまとまりでは、足せないので null。</param>
 /// <param name="QuantityUnit">数量の単位（基本単位の名称）。数量がないときは空。</param>
-/// <param name="Amount">受注残の金額（税抜。税込単価の行は税込のまま足すので、内税の行を含むと税込と税抜が混ざる）。</param>
-public sealed record OrderBacklogTotals(int Count, decimal? Quantity, string QuantityUnit, decimal Amount);
+/// <param name="Amount">単価が税抜の行の、受注残の金額の合計（税抜。値引きなどはマイナス）。</param>
+/// <param name="InclusiveAmount">単価が税込（内税）の行の、受注残の金額の合計（税込）。税抜の金額と混ぜないよう、別に持つ。</param>
+public sealed record OrderBacklogTotals(int Count, decimal? Quantity, string QuantityUnit, decimal Amount, decimal InclusiveAmount = 0);
 
 /// <summary>受注残一覧の1行分（明細の行、または小計の行）。</summary>
 /// <param name="Line">明細。小計の行は null。</param>
@@ -115,6 +116,9 @@ public sealed record OrderBacklogModel(
 
     /// <summary>行がないか。</summary>
     public bool IsEmpty => Entries.Count == 0;
+
+    /// <summary>単価が税込（内税）の行があるか。あれば、画面と帳票は、残金額を税抜と税込の列に分けて出す。</summary>
+    public bool HasInclusive => Entries.Any(e => e.Line is { IsTaxInclusive: true });
 }
 
 /// <summary>受注残一覧の PDF を作る。</summary>
