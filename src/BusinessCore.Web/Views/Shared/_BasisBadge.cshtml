@@ -1,0 +1,6 @@
+@* 明細の単価・金額の基準が税込のときに「税込」と示す（税抜は何も出さない）。モデルは、税込か。 *@
+@model bool
+@if (Model)
+{
+    <span class="badge text-bg-light border ms-1" title="この行の単価・金額は税込です">税込</span>
+}

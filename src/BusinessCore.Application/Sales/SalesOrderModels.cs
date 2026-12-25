@@ -44,10 +44,11 @@ public sealed record SalesOrderListItem(
 /// <param name="LostQuantity">失注の数量（基準単位）。</param>
 /// <param name="BaseUnit">基準単位。</param>
 /// <param name="ConversionQuantity">換算数量。</param>
+/// <param name="IsTaxInclusive">単価・金額が税込か（false は税抜）。</param>
 public sealed record SalesOrderLineDetail(
     int LineNo, string ProductCode, string ProductName, string Unit, decimal Quantity, decimal UnitPrice,
     TaxCategory TaxCategory, decimal Amount, decimal ShippedQuantity, decimal RemainingQuantity,
-    string CategoryName, decimal LostQuantity, string BaseUnit, decimal ConversionQuantity);
+    string CategoryName, decimal LostQuantity, string BaseUnit, decimal ConversionQuantity, bool IsTaxInclusive);
 
 /// <summary>受注の詳細。</summary>
 /// <param name="Id">受注の Id。</param>

@@ -274,4 +274,72 @@ public class TaxInclusiveInputTests(BusinessCoreWebFactory factory) : Integratio
         var box = Regex.Match(edit, "<input[^>]*js-inclusive[^>]*>").Value;
         Assert.Contains("checked", box, StringComparison.Ordinal);
     }
+
+    /// <summary>基準の表示を確かめる画面の組（受注の詳細・出荷・伝票の詳細・訂正）の本文を集める。</summary>
+    /// <param name="inclusive">受注の行を税込にするか。</param>
+    /// <param name="code">得意先・商品コードの元になる文字列。</param>
+    /// <returns>画面の名前と本文の組。</returns>
+    private async Task<IReadOnlyDictionary<string, string>> BasisPagesAsync(bool inclusive, string code)
+    {
+        var customerId = await CustomerAsync(code);
+        var productId = await ProductAsync($"{code}-S", TaxCategory.Standard, inclusive);
+        var category = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.SalesOrder && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        var day = new DateOnly(2034, 6, 20);
+        var orderId = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = day,
+            Lines = [new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 1_100, IsTaxInclusive = inclusive }],
+        }));
+        var client = await ClientAsync();
+        async Task<string> PageAsync(string url) => WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(url, UriKind.Relative)));
+        var shipPage = await PageAsync($"/SalesSlips/Create?orderId={orderId}");
+        var slipId = await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<ShipmentService>();
+            var (_, shipment) = await service.PrepareAsync(orderId);
+            shipment.ShipmentDate = day;
+            shipment.IssueDate = day;
+            return await service.CreateAsync(shipment);
+        });
+
+        return new Dictionary<string, string>
+        {
+            ["受注の詳細"] = await PageAsync($"/SalesOrders/Details/{orderId}"),
+            ["出荷"] = shipPage,
+            ["伝票の詳細"] = await PageAsync($"/SalesSlips/Details/{slipId}"),
+            ["訂正"] = await PageAsync($"/SalesSlips/Correct/{slipId}"),
+        };
+    }
+
+    [Fact]
+    public async Task 内税の行がある受注と伝票の画面は_単価に税込と示し_金額の見出しから税抜を外し_注記を出す()
+    {
+        var pages = await BasisPagesAsync(true, "T-TIN12");
+
+        foreach (var (name, html) in pages)
+        {
+            Assert.True(html.Contains(">税込</span>", StringComparison.Ordinal), $"{name}：行に「税込」の表示がありません");
+        }
+
+        Assert.Contains("「税込」の行は、単価と金額が税込です。", pages["受注の詳細"], StringComparison.Ordinal);
+        Assert.Contains("「税込」の行は、受注の単価が税込です。", pages["出荷"], StringComparison.Ordinal);
+        Assert.Contains("「税込」の行は、単価と金額が税込です。", pages["伝票の詳細"], StringComparison.Ordinal);
+        Assert.Contains("「税込」の行は、単価と金額が税込です（基準は変えられません）。", pages["訂正"], StringComparison.Ordinal);
+        Assert.Contains("<th class=\"text-end\">金額</th>", pages["受注の詳細"], StringComparison.Ordinal);
+        Assert.Contains("<th class=\"text-end\">金額</th>", pages["伝票の詳細"], StringComparison.Ordinal);
+        Assert.DoesNotContain("単価（税抜）", pages["訂正"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 税抜の行だけの受注と伝票の画面は_税込の表示も注記も出さない()
+    {
+        var pages = await BasisPagesAsync(false, "T-TIN13");
+
+        foreach (var (name, html) in pages)
+        {
+            Assert.False(html.Contains(">税込</span>", StringComparison.Ordinal), $"{name}：税抜の行に「税込」が出ています");
+            Assert.DoesNotContain("「税込」の行は", html, StringComparison.Ordinal);
+        }
+    }
 }
