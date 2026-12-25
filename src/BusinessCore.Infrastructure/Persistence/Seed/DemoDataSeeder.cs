@@ -106,6 +106,7 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                 new() { Code = "C0006", Name = "つばき商事株式会社（架空）", NameKana = "ツバキショウジ", ClosingDayValues = [10, 20, ClosingDay.EndOfMonthValue] },
                 new() { Code = "C0007", Name = "かえで食堂（架空）", NameKana = "カエデショクドウ", TaxCalculationUnit = TaxCalculationUnit.Slip },
                 new() { Code = "C0008", Name = "みどり青果店（架空）", NameKana = "ミドリセイカテン", SettlementType = SettlementType.Cash },
+                new() { Code = "C0009", Name = "あさひ貿易株式会社（架空）", NameKana = "アサヒボウエキ", IsExportTrade = true },
             ];
             var existingCustomers = await db.Customers.Select(c => c.Code).ToListAsync(ct);
             db.Customers.AddRange(customers.Where(c => !existingCustomers.Contains(c.Code)));
@@ -223,7 +224,9 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
         });
         await ReceiveAsync("C0001", Day(lastMonth, 28), LineBehavior.BankTransfer, 1.0m, 440, ct);
         await ReceiveAsync("C0007", Day(lastMonth, 28), LineBehavior.Cash, 0.5m, 0, ct);
-        await CloseAsync(Day(lastMonth, 31), ct, "C0001", "C0007");
+        // 輸出免税の取引の得意先（商品は標準・軽減の区分のまま、売上の行が輸出免税になり、消費税が0円の売上と請求書になる）。
+        await SellAsync("C0009", Day(lastMonth, 26), ct, ("P-1001", 6), ("P-2001", 2));
+        await CloseAsync(Day(lastMonth, 31), ct, "C0001", "C0007", "C0009");
 
         // 当月：まだ締めていない取引と、受注残・未検収・取消
         await ReceiveAsync("C0005", Day(thisMonth, 2), LineBehavior.Cash, 1.0m, 0, ct);

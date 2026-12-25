@@ -57,6 +57,19 @@ public class DemoDataTests(BusinessCoreWebFactory factory) : IClassFixture<Busin
         var note = await scope.ServiceProvider.GetRequiredService<DeliveryNoteService>().BuildAsync(direct[0].Id);
         Assert.False(string.IsNullOrEmpty(note.StaffName));
 
+        // 輸出免税の取引の得意先の売上は、消費税が0円で、請求書にも載る。
+        var exportCustomer = await db.Customers.AsNoTracking().SingleAsync(c => c.Code == "C0009");
+        Assert.True(exportCustomer.IsExportTrade);
+        var exportSlips = await db.SalesSlips.AsNoTracking().Include(s => s.Lines).Where(s => s.CustomerId == exportCustomer.Id).ToListAsync();
+        Assert.NotEmpty(exportSlips);
+        Assert.All(exportSlips, s =>
+        {
+            Assert.True(s.IsExportTrade);
+            Assert.Equal(0m, s.TaxAmount);
+            Assert.All(s.Lines, l => Assert.Equal(BusinessCore.Domain.Tax.TaxCategory.ExportExempt, l.TaxCategory));
+        });
+        Assert.True(await db.Invoices.AnyAsync(i => i.CustomerId == exportCustomer.Id));
+
         Assert.True(await db.Invoices.CountAsync() >= 6);
         Assert.True(await db.Receipts.CountAsync() >= 5);
 
