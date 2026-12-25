@@ -3,12 +3,16 @@
 (function ($) {
   "use strict";
 
+  // 画面の select の値。C# の ClosingSchedule.PerTransaction（都度締め）と PaymentTermType.DaysAfterClosing（締日から○日後）。
+  const PER_TRANSACTION = "2";
+  const DAYS_AFTER_CLOSING = "2";
+
   /**
    * 締め方と入金予定の決め方の選択に合わせて、入力欄の表示を切り替える。
    */
   function update(): void {
-    const perTransaction = $(".js-closing-type").val() === "2";
-    const daysAfter = $(".js-payment-term").val() === "2";
+    const perTransaction = $(".js-closing-type").val() === PER_TRANSACTION;
+    const daysAfter = $(".js-payment-term").val() === DAYS_AFTER_CLOSING;
     $(".js-closing-days").toggleClass("d-none", perTransaction);
     $(".js-payment-month").toggleClass("d-none", daysAfter);
     $(".js-payment-days").toggleClass("d-none", !daysAfter);
