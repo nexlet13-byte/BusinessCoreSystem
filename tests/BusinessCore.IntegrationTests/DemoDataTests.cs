@@ -73,23 +73,7 @@ public class DemoDataTests(BusinessCoreWebFactory factory) : IClassFixture<Busin
         Assert.True(await db.Invoices.CountAsync() >= 6);
         Assert.True(await db.Receipts.CountAsync() >= 5);
 
-        var journals = await db.JournalEntries.AsNoTracking().Include(j => j.Lines).ToListAsync();
-        Assert.All(journals, j => Assert.Equal(j.TotalDebit, j.TotalCredit));
-
-        // 売掛金の残高 ＝ 請求先ごとの直近の請求額 ＋ 未請求の売上（税込）－ 未請求の入金
-        var receivable = await (
-            from j in db.JournalEntries
-            from l in j.Lines
-            join a in db.Accounts on l.AccountId equals a.Id
-            where a.Code == SystemAccountCodes.AccountsReceivable
-            select l.Debit - l.Credit).SumAsync();
-        var invoices = await db.Invoices.AsNoTracking().Where(i => i.Status == InvoiceStatus.Issued).ToListAsync();
-        var billed = invoices.GroupBy(i => i.CustomerId)
-            .Sum(g => g.OrderBy(i => i.ClosingDate).ThenBy(i => i.InvoiceNumber).Last().BilledAmount);
-        var unbilledSales = await db.SalesSlips.Where(s => s.InvoiceId == null && s.SalesDate != null)
-            .SumAsync(s => s.AmountExcludingTax + s.TaxAmount);
-        var unbilledReceipts = await db.Receipts.Where(r => r.InvoiceId == null).SumAsync(r => r.Total);
-        Assert.Equal(receivable, billed + unbilledSales - unbilledReceipts);
+        await DemoLedgerAssertions.AssertConsistentAsync(db);
 
         await seeder.SeedAsync();
         Assert.Equal(orders, await db.SalesOrders.CountAsync());
