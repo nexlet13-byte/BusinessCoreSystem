@@ -9,7 +9,8 @@
   <div class="card shadow-sm">
     <div class="card-body">
       <p class="mb-2"><span sec:authentication="name">社員番号</span> さん、ようこそ。</p>
-      <p class="text-muted mb-0">打刻・申請・月次集計は、次の段階（J2 以降）で追加します。</p>
+      <p class="mb-2"><a class="btn btn-primary" th:href="@{/punch}">打刻する</a></p>
+      <p class="text-muted mb-0">申請・月次集計は、次の段階（J3 以降）で追加します。</p>
     </div>
   </div>
 </main>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('打刻')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">打刻</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <p class="fs-5 mb-3" th:if="${open != null}">
+        <span class="badge text-bg-success">勤務中</span>
+        <span th:text="${open.workDate} + ' ' + ${open.inLabel} + ' に出勤'">2026-12-25 09:00 に出勤</span>
+      </p>
+      <p class="fs-5 mb-3" th:unless="${open != null}"><span class="badge text-bg-secondary">未出勤</span></p>
+      <div class="d-flex gap-2">
+        <form th:action="@{/punch/in}" method="post" th:if="${open == null}">
+          <button type="submit" class="btn btn-primary btn-lg" data-once>出勤</button>
+        </form>
+        <form th:action="@{/punch/out}" method="post" th:if="${open != null}">
+          <button type="submit" class="btn btn-warning btn-lg" data-once>退勤</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h5">今日（<span th:text="${today.date}">2026-12-25</span>）の記録</h2>
+      <p class="text-muted mb-0" th:if="${today.entries.isEmpty()}">まだ記録がありません。</p>
+      <table class="table mb-0" th:unless="${today.entries.isEmpty()}">
+        <thead><tr><th scope="col">出勤</th><th scope="col">退勤</th><th scope="col">時間</th></tr></thead>
+        <tbody>
+          <tr th:each="e : ${today.entries}">
+            <td th:text="${e.inLabel}">09:00</td><td th:text="${e.outLabel}">18:00</td><td th:text="${e.durationLabel}">9時間00分</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 mb-0" th:text="${month.year} + '年' + ${month.monthValue} + '月'">2026年12月</h2>
+        <div class="btn-group">
+          <a class="btn btn-outline-secondary btn-sm" th:href="@{/punch(month=${prevMonth})}">&laquo; 前の月</a>
+          <a class="btn btn-outline-secondary btn-sm" th:href="@{/punch(month=${nextMonth})}">次の月 &raquo;</a>
+        </div>
+      </div>
+      <p class="text-muted" th:if="${days.isEmpty()}">この月の記録はありません。</p>
+      <div class="table-responsive" th:unless="${days.isEmpty()}">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th scope="col">日付</th><th scope="col">出勤・退勤</th><th scope="col">合計</th></tr></thead>
+          <tbody>
+            <tr th:each="d : ${days}">
+              <td th:text="${d.date}">2026-12-25</td>
+              <td>
+                <div th:each="e : ${d.entries}" th:text="${e.inLabel} + ' 〜 ' + ${e.outLabel}">09:00 〜 18:00</div>
+              </td>
+              <td th:text="${d.working} ? ${d.totalLabel} + '（勤務中を除く）' : ${d.totalLabel}">9時間00分</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-muted small mt-2 mb-0">時間は退勤−出勤の単純な合計です（休憩の控除は月次集計で扱います）。</p>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+  // 二重押し防止：押したボタンは、送信が始まったら無効にする
+  document.querySelectorAll('form button[data-once]').forEach(function (b) {
+    b.form.addEventListener('submit', function () { setTimeout(function () { b.disabled = true; }, 0); });
+  });
+</script>
+</body>
+</html>
