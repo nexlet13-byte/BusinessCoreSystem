@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('ログイン')}"></head>
+<body>
+<main>
+  <h1>ログイン</h1>
+  <p class="error" th:if="${param.error}">社員番号またはパスワードが違います。</p>
+  <p th:if="${param.logout}">ログアウトしました。</p>
+  <form th:action="@{/login}" method="post">
+    <label for="employeeNo">社員番号</label>
+    <input type="text" id="employeeNo" name="employeeNo" autofocus required>
+    <label for="password">パスワード</label>
+    <input type="password" id="password" name="password" required>
+    <p><button type="submit">ログイン</button></p>
+  </form>
+  <div class="demo" th:if="${demoEnabled}">
+    <p>ローカルで試す専用です。</p>
+    <form th:each="u : ${demoUsers}" th:action="@{/demo-login}" method="post">
+      <input type="hidden" name="employeeNo" th:value="${u.employeeNo}">
+      <button type="submit" th:text="${u.role.label} + 'でログイン'">デモユーザーでログイン</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>

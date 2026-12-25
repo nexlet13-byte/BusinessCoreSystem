@@ -1,0 +1,67 @@
+# 勤怠管理システム（Java）
+
+基幹業務システムの**サブシステム**です。基幹（.NET）とは別のアプリ・別の DB で、最終的に API で給与・預り金の仕訳を基幹へ送ります。設計は [docs/design/11-attendance.md](../docs/design/11-attendance.md)。
+
+**現在の段階：J1（骨組み）**。ログイン、動作確認の画面、DB のマイグレーション、CI までです。打刻・申請・集計は J2 以降で追加します。
+
+## 技術
+
+Java 21、Spring Boot 3.5、Thymeleaf、Spring Security、JPA、Flyway、PostgreSQL、Maven（Maven Wrapper）。テストは JUnit 5 と Testcontainers。
+
+## 前提
+
+- JDK 21
+- Docker（PostgreSQL の起動と、テスト（Testcontainers）に使う）
+
+Maven は入れなくて構いません（`mvnw` が取得します）。
+
+## 起動
+
+リポジトリの直下で、PostgreSQL を起動します（ポート 5433）。
+
+```
+docker compose up -d attendance-db
+```
+
+`attendance/` で、アプリを起動します（デモ用の社員とデモログインを有効にする場合）。
+
+```
+cd attendance
+ATTENDANCE_DEMO_ENABLED=true ./mvnw spring-boot:run          # Git Bash / Mac / Linux
+$env:ATTENDANCE_DEMO_ENABLED="true"; ./mvnw spring-boot:run  # PowerShell
+```
+
+VS Code では、`基幹業務システム-勤怠` のようにこのリポジトリのフォルダを開き、F5 で「勤怠管理をデバッグ（Java）」を選ぶと、DB の起動とアプリの起動（デモ有効）を自動で行い、ブラウザーも開きます（Java 拡張機能が必要）。
+
+`http://localhost:8081` を開き、「管理者でログイン」などのボタンで入れます。`/health` で、DB につながっているかと、マイグレーションの版を確認できます。
+
+※ デモログインはローカルで試す専用です。公開する環境では有効にしないでください（既定は無効）。
+
+## 設定（環境変数）
+
+| 名前 | 既定値 | 内容 |
+|---|---|---|
+| `SERVER_PORT` | 8081 | アプリのポート（基幹の 8080 と重ならない） |
+| `ATTENDANCE_DB_URL` | `jdbc:postgresql://localhost:5433/attendance` | 接続先 |
+| `ATTENDANCE_DB_USER` / `ATTENDANCE_DB_PASSWORD` | `attendance` / `attendance_local_dev` | 接続のユーザー（ローカル用の値） |
+| `ATTENDANCE_DEMO_ENABLED` | `false` | デモ社員の作成とデモログイン |
+
+## ビルドとテスト
+
+```
+cd attendance
+./mvnw -B verify
+```
+
+コンパイルの警告はエラーになります。結合テストは Testcontainers で PostgreSQL を起動するので、Docker が動いている必要があります。CI（GitHub Actions の `java-attendance`）も同じコマンドです。
+
+## 構成
+
+| 場所 | 内容 |
+|---|---|
+| `src/main/java/jp/businesscore/attendance/employee` | 社員（エンティティ、リポジトリ、ログインのユーザー読み込み） |
+| `.../security` | 認証の設定（社員番号とパスワードのフォームログイン、BCrypt） |
+| `.../demo` | デモ社員の作成とデモログイン（有効にしたときだけ） |
+| `.../web` | 画面のコントローラー（ログイン、ホーム、動作確認） |
+| `src/main/resources/db/migration` | Flyway のマイグレーション（`V1__...sql`） |
+| `src/main/resources/templates` | Thymeleaf の画面 |

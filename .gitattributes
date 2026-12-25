@@ -20,3 +20,7 @@ go.sum text eol=lf
 # 銀行の入金明細のサンプル（200バイト固定長。改行コードを変えない）
 tools/bank-matcher/sample/** -text
 tools/bank-matcher/sample/*.json text eol=lf
+
+# 勤怠管理（Java）の Maven Wrapper（mvnw は Linux で実行するので LF、cmd は CRLF）
+mvnw text eol=lf
+*.cmd text eol=crlf

@@ -138,8 +138,8 @@
 
 | 段階 | 内容 |
 |---|---|
-| J0 | この設計書 |
-| J1 | 骨組み（Maven、Spring Boot、Flyway、PostgreSQL、docker compose、CI、ログイン） |
+| J0 | この設計書（済） |
+| J1（実装済み） | 骨組み（Maven、Spring Boot、Flyway、PostgreSQL、docker compose、CI、ログイン）。`attendance/` に実装。起動方法は [attendance/README.md](../../attendance/README.md) |
 | J2 | マスタ（社員・勤務区分・休日）と打刻 |
 | J3 | 修正・休暇の申請と承認 |
 | J4 | 月次集計と締め（割増の区分、36協定の警告） |

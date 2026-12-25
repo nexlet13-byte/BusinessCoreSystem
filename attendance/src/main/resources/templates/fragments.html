@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<!-- 共通の部品。各画面から th:replace で取り込む -->
+<head th:fragment="head(title)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' - 勤怠管理'">勤怠管理</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="app" th:fragment="header">
+  <span><a th:href="@{/}">勤怠管理</a><a th:href="@{/health}">動作確認</a></span>
+  <span sec:authorize="isAuthenticated()">
+    <span sec:authentication="name">社員番号</span>
+    <form th:action="@{/logout}" method="post"><button type="submit">ログアウト</button></form>
+  </span>
+</header>
+</body>
+</html>
