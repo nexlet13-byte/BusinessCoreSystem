@@ -8,6 +8,15 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
 {
     private static ILocator Customer(IPage page) => page.Locator(".js-customer .js-lookup-code");
 
+    /// <summary>金額の欄は、フォーカスするとカンマを外すので、フォーカスしてから全選択して打ち、Tab で確定する（Fill だと、カンマを外す前の選択が崩れて、値が足されることがある）。</summary>
+    private static async Task TypePriceAsync(ILocator price, string value)
+    {
+        await price.FocusAsync();
+        await price.SelectTextAsync();
+        await price.PressSequentiallyAsync(value);
+        await price.PressAsync("Tab");
+    }
+
     private static ILocator Row(IPage page, int index) => page.Locator("#orderLines tbody tr").Nth(index);
 
     [Fact]
@@ -52,6 +61,171 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
         await Assertions.Expect(free.Locator("select[name$='.TaxCategory']")).ToHaveValueAsync("3");
         await check.UncheckAsync();
         await Assertions.Expect(free.Locator("select[name$='.TaxCategory']")).ToHaveValueAsync("1");
+    }
+
+    [Fact]
+    public async Task 税込単価の商品を選ぶと税込チェックが入り_輸出免税の取引では無効になり単価が税抜に換算される()
+    {
+        var product = await app.InclusiveProductCodeAsync();
+        var exportCode = await app.ExportCustomerCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        await Customer(page).FillAsync("c0001");
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToContainTextAsync("みなと食品");
+        var row = Row(page, 0);
+        var box = row.Locator(".js-inclusive");
+        var price = row.Locator("input[name$='.UnitPrice']");
+
+        // 商品を選ぶ前は、チェックできない。選ぶと、商品の設定（税込）が入り、単価は商品のまま。合計は税込から税を引いた額になる。
+        await Assertions.Expect(box).ToBeDisabledAsync();
+        await row.Locator(".js-lookup-code").FillAsync(product);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await row.Locator("input[name$='.Quantity']").FillAsync("1");
+        await Assertions.Expect(box).ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,100");
+        await Assertions.Expect(page.Locator("#totals [data-total='excluding']")).ToHaveTextAsync("1,000 円");
+        await Assertions.Expect(page.Locator("#totals [data-total='including']")).ToHaveTextAsync("1,100 円");
+
+        // 輸出免税の得意先に替える：チェックは外れて無効になり、単価は税抜（1,100 ÷ 1.1 ＝ 1,000）に換算される。
+        await Customer(page).FillAsync(exportCode);
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-export-trade")).ToBeCheckedAsync();
+        await Assertions.Expect(box).ToBeDisabledAsync();
+        await Assertions.Expect(box).Not.ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,000");
+
+        // 国内の得意先に戻すと、チェックと単価が元に戻る。
+        await Customer(page).FillAsync("c0001");
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-export-trade")).Not.ToBeCheckedAsync();
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await Assertions.Expect(box).ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,100");
+
+        // チェックを外すと税抜の単価として扱い、合計が計算し直される（税抜 1,100 円、税込 1,210 円）。
+        await box.UncheckAsync();
+        await Assertions.Expect(page.Locator("#totals [data-total='excluding']")).ToHaveTextAsync("1,100 円");
+        await Assertions.Expect(page.Locator("#totals [data-total='including']")).ToHaveTextAsync("1,210 円");
+    }
+
+    [Fact]
+    public async Task 輸出免税の換算は_打ち直した単価を守り_軽減税率と受注日の税率で行う()
+    {
+        var product = await app.InclusiveProductCodeAsync();
+        var reduced = await app.InclusiveReducedProductCodeAsync();
+        var exportCode = await app.ExportCustomerCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        await Customer(page).FillAsync("c0001");
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToContainTextAsync("みなと食品");
+        var row = Row(page, 0);
+        var box = row.Locator(".js-inclusive");
+        var price = row.Locator("input[name$='.UnitPrice']");
+        var export = page.Locator(".js-export-trade");
+
+        // 税込単価を打ち直しても、輸出免税の取引にすると、その単価を税抜に換算する。戻すと、打ち直した値に戻る。
+        await row.Locator(".js-lookup-code").FillAsync(product);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await row.Locator("input[name$='.Quantity']").FillAsync("1");
+        await Assertions.Expect(price).ToHaveValueAsync("1,100");
+        await TypePriceAsync(price, "1200");
+        await export.CheckAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,090.909");
+        await export.UncheckAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,200");
+        await Assertions.Expect(box).ToBeCheckedAsync();
+
+        // 免税の間に単価を打ち直したら、その単価は税抜として扱う（戻しても、税込に戻さない）。
+        await export.CheckAsync();
+        await TypePriceAsync(price, "900");
+        await export.UncheckAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("900");
+        await Assertions.Expect(box).Not.ToBeCheckedAsync();
+
+        // 軽減税率の商品は、÷1.08 で換算する（1,080 → 1,000）。
+        await row.Locator(".js-lookup-code").FillAsync(reduced);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(price).ToHaveValueAsync("1,080");
+        await Assertions.Expect(box).ToBeCheckedAsync();
+        await export.CheckAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,000");
+        await export.UncheckAsync();
+
+        // 受注日の税率で換算する：2019年9月30日は標準税率8%（1,100 ÷ 1.08）、10月1日は10%。
+        await row.Locator(".js-lookup-code").FillAsync(product);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(price).ToHaveValueAsync("1,100");
+        await page.Locator(".js-order-date").FillAsync("2019-09-30");
+        await Customer(page).FillAsync(exportCode);
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(export).ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,018.519");
+        await page.Locator(".js-order-date").FillAsync("2019-10-01");
+        await Assertions.Expect(price).ToHaveValueAsync("1,000");
+    }
+
+    [Fact]
+    public async Task 商品の行を品名の行に替えると税込は外れ_行を足しても商品の行の税込は残る()
+    {
+        var product = await app.InclusiveProductCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        var row = Row(page, 0);
+        var box = row.Locator(".js-inclusive");
+        await row.Locator(".js-lookup-code").FillAsync(product);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(box).ToBeCheckedAsync();
+
+        // 行を足しても、1行目のチェックは残り、名前の添字は変わらない。
+        await page.Locator("#addLine").ClickAsync();
+        await Assertions.Expect(box).ToBeCheckedAsync();
+        await Assertions.Expect(box).ToHaveAttributeAsync("name", "Lines[0].IsTaxInclusive");
+        await Assertions.Expect(Row(page, 1).Locator(".js-inclusive")).ToHaveAttributeAsync("name", "Lines[1].IsTaxInclusive");
+
+        // 区分を送料（品名の行）に替えると、前の商品の「税込」は引き継がない（初期値は税抜）。
+        await row.Locator(".js-category-code").FillAsync("02");
+        await row.Locator(".js-category-code").PressAsync("Tab");
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await Assertions.Expect(box).Not.ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task 品名を入力する行は税区分が標準か軽減のときだけ税込にでき_消費税調整の行はできない()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        await page.Locator("#addLine").ClickAsync();
+        var free = Row(page, 1);
+        await free.Locator(".js-category-code").FillAsync("02");
+        await free.Locator(".js-category-code").PressAsync("Tab");
+        var box = free.Locator(".js-inclusive");
+
+        // 税区分が標準：税込にできる。非課税を選ぶとチェックが外れて無効になり、標準に戻すと元の値に戻る。
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await box.CheckAsync();
+        await free.Locator("select[name$='.TaxCategory']").SelectOptionAsync("9");
+        await Assertions.Expect(box).ToBeDisabledAsync();
+        await Assertions.Expect(box).Not.ToBeCheckedAsync();
+        await free.Locator("select[name$='.TaxCategory']").SelectOptionAsync("1");
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await Assertions.Expect(box).ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task 消費税調整の行は税込にできない()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Direct");
+        var row = Row(page, 0);
+        var box = row.Locator(".js-inclusive");
+        await row.Locator(".js-category-code").FillAsync("08");
+        await row.Locator(".js-category-code").PressAsync("Tab");
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await row.Locator(".js-category-code").FillAsync("09");
+        await row.Locator(".js-category-code").PressAsync("Tab");
+        await Assertions.Expect(box).ToBeDisabledAsync();
     }
 
     [Fact]

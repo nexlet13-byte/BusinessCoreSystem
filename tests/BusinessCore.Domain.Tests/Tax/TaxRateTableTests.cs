@@ -32,4 +32,21 @@ public class TaxRateTableTests
         Assert.Equal("10%", TaxRateTable.Get(TaxCategory.Standard, date).Label);
         Assert.Equal("8%（軽減）", TaxRateTable.Get(TaxCategory.Reduced, date).Label);
     }
+
+    [Fact]
+    public void 画面に渡す税率表は_Getと同じ値を適用開始日の順に持つ()
+    {
+        var entries = TaxRateTable.Entries;
+
+        Assert.Equal(entries.OrderBy(e => e.From).ToList(), entries);
+        foreach (var entry in entries)
+        {
+            Assert.Equal(TaxRateTable.Get(TaxCategory.Standard, entry.From).Rate, entry.Standard);
+            Assert.Equal(entry.Reduced, entry.Reduced is null ? null : TaxRateTable.Get(TaxCategory.Reduced, entry.From).Rate);
+        }
+
+        Assert.Equal(new DateOnly(2019, 10, 1), entries[^1].From);
+        Assert.Equal((0.10m, 0.08m), (entries[^1].Standard, entries[^1].Reduced));
+        Assert.Null(entries[0].Reduced);
+    }
 }

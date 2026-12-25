@@ -62,7 +62,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Code).HasMaxLength(20).IsRequired().HasComment("商品コード");
         builder.Property(p => p.Name).HasMaxLength(100).IsRequired().HasComment("商品名");
         builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(p => p.UnitId).OnDelete(DeleteBehavior.Restrict);
-        builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（税抜）");
+        builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（IsPriceTaxInclusive が true なら税込）");
+        builder.Property(p => p.IsPriceTaxInclusive).HasComment("単価（標準単価と販売単位ごとの単価）が税込か。標準・軽減の商品だけ true にできる");
         builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、4=不課税、9=非課税。輸出免税は取引で決まるので設定できない）");
     }
 }
@@ -77,7 +78,7 @@ internal sealed class ProductUnitConfiguration : IEntityTypeConfiguration<Produc
         builder.ConfigureAudit();
         builder.HasIndex(u => new { u.ProductId, u.UnitId }).IsUnique();
         builder.Property(u => u.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasComment("換算数量（この単位1つが基準単位いくつか）");
-        builder.Property(u => u.UnitPrice).HasPrecision(18, 3).HasComment("この単位の単価（税抜）。空なら基準単価×換算数量");
+        builder.Property(u => u.UnitPrice).HasPrecision(18, 3).HasComment("この単位の単価（商品の IsPriceTaxInclusive と同じ基準）。空なら基準単価×換算数量");
         builder.Property(u => u.DisplayOrder).HasComment("表示順");
         builder.HasOne(u => u.Product).WithMany().HasForeignKey(u => u.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(u => u.UnitId).OnDelete(DeleteBehavior.Restrict);

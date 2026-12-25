@@ -75,6 +75,9 @@
         </table>
     </div>
     <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addLine">＋ 行を追加</button>
+    <p class="form-text mt-0">単価の下の「税込」は、商品を選ぶと商品の設定が入ります。<strong>返品の行</strong>は、元の伝票とつながっていないので、商品の今の設定が初期値です。元の伝票の基準と違うときは、チェックを直してください。</p>
+
+    <partial name="_TaxRates" />
 
     <template id="lineTemplate">
         <partial name="_LineRow" model="new SalesOrderLineInput()" view-data="LineViewData(templatePrefix)" />

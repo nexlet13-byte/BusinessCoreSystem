@@ -23,7 +23,7 @@
                 <th>コード</th>
                 <th>商品名</th>
                 <th>単位</th>
-                <th class="text-end">標準単価（税抜）</th>
+                <th class="text-end">標準単価</th>
                 <th>税区分</th>
                 <th>状態</th>
                 @if (canEdit || canCancel) { <th></th> }
@@ -36,7 +36,7 @@
                     <td class="font-monospace">@p.Code</td>
                     <td>@p.Name</td>
                     <td>@p.Unit</td>
-                    <td class="text-end">@p.UnitPrice.ToString("#,##0.###")</td>
+                    <td class="text-end">@p.UnitPrice.ToString("#,##0.###")@(p.IsPriceTaxInclusive ? " 税込" : "")</td>
                     <td>
                         @if (p.TaxCategory == TaxCategory.Reduced)
                         {

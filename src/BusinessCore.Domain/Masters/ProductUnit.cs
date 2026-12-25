@@ -29,7 +29,7 @@ public class ProductUnit : AuditableEntity
     /// <summary>換算数量（基準単位の数）。</summary>
     public decimal ConversionQuantity { get; set; }
 
-    /// <summary>この単位の単価（税抜）。空なら「基準単価 × 換算数量」。</summary>
+    /// <summary>この単位の単価（商品の「単価は税込」と同じ基準）。空なら「基準単価 × 換算数量」。</summary>
     public decimal? UnitPrice { get; set; }
 
     /// <summary>表示順。</summary>

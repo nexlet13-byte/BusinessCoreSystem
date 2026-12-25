@@ -1,0 +1,3 @@
+@* 税率表（適用開始日ごとの標準・軽減の税率）。税込単価の商品を輸出免税の行に入れるとき、画面が受注日の税率で単価を税抜に換算するために読む（sales-order-form.js）。 *@
+@using System.Text.Json
+<script type="application/json" id="taxRates">@Html.Raw(JsonSerializer.Serialize(BusinessCore.Domain.Tax.TaxRateTable.Entries.Select(e => new { from = e.From.ToString("yyyy-MM-dd"), standard = e.Standard, reduced = e.Reduced })))</script>

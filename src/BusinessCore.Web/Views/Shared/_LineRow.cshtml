@@ -67,6 +67,12 @@
     <td>
         <input asp-for="UnitPrice" type="text" inputmode="decimal" asp-format="{0:0.###}" class="form-control form-control-sm text-end js-amount js-money" aria-label="単価" />
         <span asp-validation-for="UnitPrice" class="text-danger small"></span>
+        @* 単価の基準。チェックすると単価は税込（内税）。商品を選ぶと商品の設定が入る。無効の行は、隠しの false が送られる（sales-order-form.js） *@
+        <label class="form-check small mb-0 mt-1 text-nowrap" title="チェックすると、単価は税込（内税）として扱います">
+            <input type="checkbox" class="form-check-input js-inclusive" name="@Html.NameFor(m => m.IsTaxInclusive)" value="true" checked="@(Model.IsTaxInclusive == true)" data-enter-skip />
+            税込
+        </label>
+        <input type="hidden" name="@Html.NameFor(m => m.IsTaxInclusive)" value="false" />
     </td>
     <td>
         @* 空欄なら数量×単価。Enter では飛ばす。 *@
@@ -75,7 +81,9 @@
         <span asp-validation-for="Amount" class="text-danger small"></span>
     </td>
     <td class="small">
-        <span class="js-tax js-product-part @Hidden(free)" data-taxable="@(selected?.IsTaxable == true ? "true" : "false")">@selected?.TaxLabel</span>
+        @* 保存済みの内税の行は、商品マスタが後から非課税に変わっても課税として扱う（保存した行の税区分のまま、外税に変わらないように）。inclusive・category は、輸出免税への換算に使う。 *@
+        <span class="js-tax js-product-part @Hidden(free)" data-taxable="@(selected?.IsTaxable == true || Model.IsTaxInclusive == true ? "true" : "false")"
+              data-inclusive="@(selected?.IsTaxInclusive == true ? "true" : "false")" data-category="@selected?.TaxCategory">@selected?.TaxLabel</span>
         <select asp-for="TaxCategory" asp-items="SelectLists.SalesTaxCategories()" class="form-select form-select-sm js-free-part js-amount @Hidden(!free)" aria-label="税区分" data-enter-skip></select>
     </td>
     <td class="text-end">

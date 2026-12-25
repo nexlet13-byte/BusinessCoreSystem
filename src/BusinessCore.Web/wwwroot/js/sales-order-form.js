@@ -1,6 +1,6 @@
 // 受注の入力画面：明細行の追加・削除、商品を選んだときの単価の反映、合計のプレビュー。
 // マスタの選択（コード入力・虫眼鏡）は master-lookup.js。
-// 税計算はここには書かず、サーバーの計算結果を表示する。
+// 税計算はここには書かず、サーバーの計算結果を表示する。（例外：税込単価の商品を輸出免税の取引に入れたときの、単価の初期値の税抜への換算だけは、受注日の税率で行う。）
 (function ($) {
   "use strict";
 
@@ -29,6 +29,182 @@
     $tax.text(isExportTrade() && String($tax.data("taxable")) === "true" ? "免税" : $tax.data("label") || "");
   }
 
+  // 税率表（適用開始日ごとの標準・軽減の税率）。サーバーが画面に埋め込む。
+  var taxRates = (function () {
+    var json = $("#taxRates").text();
+    return json ? JSON.parse(json) : [];
+  }());
+
+  /**
+   * 受注日（売上日）の税率を、税率表から引く。
+   * @param {number} category 税区分の値（1=標準、2=軽減）。
+   * @returns {number} 税率（0.1 など）。受注日が空、または表にないときは 0。
+   */
+  function taxRateOf(category) {
+    var date = String($form.find(".js-order-date").val() || "");
+    var entry = null;
+    taxRates.forEach(function (e) {
+      if (e.from <= date) {
+        entry = e;
+      }
+    });
+    if (!entry) {
+      return 0;
+    }
+    return Number(category) === 2 ? Number(entry.reduced || 0) : Number(entry.standard);
+  }
+
+  /**
+   * @param {jQuery} $row 明細の行。
+   * @returns {boolean} 品名を入力する行（商品を選ばない区分）なら true。
+   */
+  function isFreeRow($row) {
+    return String($row.find(".js-category option:selected").data("free")) === "1";
+  }
+
+  /**
+   * @param {jQuery} $row 明細の行。
+   * @returns {number} 行の税区分の値。品名の行は選んだ税区分、商品の行は商品の税区分（商品を選んでいなければ NaN）。
+   */
+  function categoryOf($row) {
+    return isFreeRow($row) ? Number($row.find("select[name$='.TaxCategory']").val()) : Number($row.find(".js-tax").data("category"));
+  }
+
+  /**
+   * @param {jQuery} $row 明細の行。
+   * @returns {boolean} 輸出免税になる行か。品名の行は税区分が輸出免税、商品の行は輸出免税の取引の課税商品。
+   */
+  function isExportRow($row) {
+    if (isFreeRow($row)) {
+      return $row.find("select[name$='.TaxCategory']").val() === "3";
+    }
+    return isExportTrade() && String($row.find(".js-tax").data("taxable")) === "true";
+  }
+
+  /**
+   * @param {jQuery} $row 明細の行。
+   * @returns {boolean} 単価を税込（内税）にできる行か。消費税調整の行、輸出免税の取引の商品の行、税区分が標準・軽減でない品名の行は、できない。
+   */
+  function canBeInclusive($row) {
+    if (String($row.find(".js-category option:selected").data("behavior")) === "9") {
+      return false;
+    }
+    if (isFreeRow($row)) {
+      var category = $row.find("select[name$='.TaxCategory']").val();
+      return category === "1" || category === "2";
+    }
+    return String($row.find(".js-tax").data("taxable")) === "true" && !isExportTrade();
+  }
+
+  /**
+   * @param {jQuery} $row 明細の行。
+   * @returns {number} 単価の欄の値。
+   */
+  function readPrice($row) {
+    return window.MoneyInput.toNumber($row.find("input[name$='.UnitPrice']").val());
+  }
+
+  /**
+   * 単価の欄に値を入れる。
+   * @param {jQuery} $row 明細の行。
+   * @param {number} value 単価。
+   */
+  function writePrice($row, value) {
+    $row.find("input[name$='.UnitPrice']").val(value).trigger("money:format");
+  }
+
+  /**
+   * 税込の単価を、受注日の税率で税抜にする（単価 ÷ (1 ＋ 税率) を小数第3位に四捨五入）。画面の初期値で、直せる。
+   * 換算したことを行に覚えておく（輸出免税でなくなったとき、打ち直していなければ元に戻すため）。税率が引けなければ、そのまま返す。
+   * @param {jQuery} $row 明細の行。
+   * @param {number} price 税込の単価。
+   * @returns {number} 行に入れる単価。
+   */
+  function toExclusive($row, price) {
+    $row.removeData("preExportPrice").removeData("convertedTo");
+    var rate = taxRateOf($row.data("basisCategory"));
+    if (!(rate > 0)) {
+      return price;
+    }
+    var converted = Math.round(price / (1 + rate) * 1000) / 1000;
+    $row.data("preExportPrice", price).data("convertedTo", converted);
+    return converted;
+  }
+
+  /**
+   * マスタの単価を行に入れるときの換算。税込単価の商品が輸出免税の行になるなら税抜にし、それ以外はそのまま返す。
+   * @param {jQuery} $row 明細の行。
+   * @param {number} price マスタの単価。
+   * @returns {number} 行に入れる単価。
+   */
+  function adjustForExport($row, price) {
+    $row.removeData("preExportPrice").removeData("convertedTo");
+    if ($row.find(".js-tax").data("inclusive") === true && isExportRow($row)) {
+      $row.data("basisCategory", categoryOf($row));
+      return toExclusive($row, price);
+    }
+    return price;
+  }
+
+  /**
+   * 受注日が変わったとき、輸出免税のために換算した単価（打ち直していないもの）を、新しい税率で換算し直す。
+   * @param {jQuery} $row 明細の行。
+   */
+  function reconvert($row) {
+    var converted = $row.data("convertedTo");
+    if (converted !== undefined && Math.abs(readPrice($row) - converted) < 0.0005) {
+      writePrice($row, toExclusive($row, $row.data("preExportPrice")));
+    }
+  }
+
+  /**
+   * 「税込」チェックを、行の状態に合わせる。できない行は、チェックを外して無効にする（もとの値は覚えておき、できる行に戻ったら戻す）。
+   * 税込で入れた単価が輸出免税の行になるときは、単価を税抜に換算する。できる行に戻ったとき、換算した単価を打ち直していなければ元に戻し、
+   * 打ち直していれば、その単価は税抜として扱う（チェックは外したまま）。サーバーは、内税のまま送られた免税・非課税の行を断るので、送る値も false にする。
+   * @param {jQuery} $row 明細の行。
+   */
+  function syncInclusive($row) {
+    var $box = $row.find(".js-inclusive");
+    if (canBeInclusive($row)) {
+      $row.data("basisCategory", categoryOf($row));
+      if ($box.prop("disabled")) {
+        $box.prop("disabled", false);
+        var saved = $box.data("saved") === true;
+        $box.removeData("saved");
+        if ($row.data("convertedTo") !== undefined) {
+          if (Math.abs(readPrice($row) - $row.data("convertedTo")) < 0.0005) {
+            writePrice($row, $row.data("preExportPrice"));
+          } else {
+            saved = false;
+          }
+          $row.removeData("preExportPrice").removeData("convertedTo");
+        }
+        $box.prop("checked", saved);
+      }
+    } else if (!$box.prop("disabled")) {
+      var wasChecked = $box.prop("checked");
+      $box.data("saved", wasChecked).prop({ checked: false, disabled: true });
+      if (wasChecked && isExportRow($row)) {
+        writePrice($row, toExclusive($row, readPrice($row)));
+      }
+    }
+  }
+
+  /**
+   * 「税込」チェックに値を入れる（商品を選んだとき）。無効の行は、戻ったときに入る値として覚える。
+   * @param {jQuery} $row 明細の行。
+   * @param {boolean} value 税込にするか。
+   */
+  function setInclusive($row, value) {
+    var $box = $row.find(".js-inclusive");
+    syncInclusive($row);
+    if ($box.prop("disabled")) {
+      $box.data("saved", value);
+    } else {
+      $box.prop("checked", value);
+    }
+  }
+
   /**
    * 品名を入力する行の税区分の初期値を、取引に合わせる（標準・軽減⇒輸出免税。取引を外したら、輸出免税にする前の値に戻す。
    * 不課税・非課税は触らない）。利用者が自分で選んだ行と、消費税調整の行（輸出免税は選べない）は変えない。
@@ -50,7 +226,9 @@
   // 利用者が品名を入力する行の税区分を選んだら、取引を切り替えても、その値は変えない。
   $body.on("change", "select[name$='.TaxCategory']", function () {
     $(this).data("manual", true);
+    syncInclusive($(this).closest("tr"));
   });
+
 
   /**
    * 行の追加・削除で、name・id・検証メッセージの添字を 0 から振り直す。
@@ -92,6 +270,7 @@
     var html = $("#lineTemplate").html().replace(/__index__/g, index);
     $body.append($.parseHTML($.trim(html)));
     defaultFreeTax($body.children("tr").last());
+    syncInclusive($body.children("tr").last());
     reindex();
     reparseValidation();
     $body.children("tr").last().find(".js-lookup-code").trigger("focus");
@@ -248,6 +427,12 @@
       $name.val(free ? $option.data("name") : "");
     }
     if (free) {
+      if ($row.data("productId")) {
+        // 商品の行から品名の行に替えたら、前の商品の税込・税区分の設定を引き継がない（品名の行の基準は、初期値が税抜）。
+        $row.find(".js-tax").data("taxable", false).data("inclusive", false).data("category", 0).text("");
+        $row.removeData("productId").removeData("preExportPrice").removeData("convertedTo");
+        setInclusive($row, false);
+      }
       defaultFreeTax($row);
       var $lookup = $row.find(".js-lookup");
       $lookup.find(".js-lookup-id").val("");
@@ -266,6 +451,7 @@
     }
     applyAdjustment($row);
     syncUnit($row);
+    syncInclusive($row);
     schedulePreview();
   });
 
@@ -305,7 +491,7 @@
     $conversion.val($option.length ? $option.attr("data-conversion") : "")
       .prop("readonly", isBase).toggleClass("bg-body-secondary", isBase);
     if ($option.length) {
-      $row.find("input[name$='.UnitPrice']").val(isSample($row) ? 0 : $option.attr("data-price")).trigger("money:format");
+      writePrice($row, isSample($row) ? 0 : adjustForExport($row, Number($option.attr("data-price"))));
     }
   }
 
@@ -325,13 +511,16 @@
   // 商品を選んだら、単位・税率・標準単価を反映する。
   $body.on("lookup:selected", ".js-lookup", function (event, product) {
     var $row = $(this).closest("tr");
-    $row.find(".js-tax").data("label", product.taxLabel).data("taxable", product.isTaxable === true);
+    $row.find(".js-tax").data("label", product.taxLabel).data("taxable", product.isTaxable === true)
+      .data("inclusive", product.isTaxInclusive === true).data("category", product.taxCategory);
+    $row.data("basisCategory", product.taxCategory);
     showTax($row);
     // 同じ商品を選び直しただけ（変更画面で Enter を押したなど）なら、選んだ単位・換算数量・単価はそのまま。
     if ($row.data("productId") === String(product.id)) {
       return;
     }
     $row.data("productId", String(product.id));
+    setInclusive($row, product.isTaxInclusive === true);
     fillUnits($row, product.units || [{ name: product.unit, conversionQuantity: 1, unitPrice: product.unitPrice }]);
     applyUnit($row);
     schedulePreview();
@@ -340,8 +529,9 @@
   // 商品の選択を解除したら、税率・単位・換算数量を消す。
   $body.on("lookup:cleared", ".js-lookup", function () {
     var $row = $(this).closest("tr");
-    $row.find(".js-tax").data("label", "").data("taxable", false).text("");
-    $row.removeData("productId");
+    $row.find(".js-tax").data("label", "").data("taxable", false).data("inclusive", false).data("category", 0).text("");
+    $row.removeData("productId").removeData("preExportPrice").removeData("convertedTo");
+    setInclusive($row, false);
     fillUnits($row, []);
     $row.find(".js-conversion").val("").addClass("d-none");
     schedulePreview();
@@ -367,7 +557,7 @@
         .done(function (value) {
           // 応答を待つ間に、換算数量がさらに変わっていたら、使わない。
           if (Number($row.find(".js-conversion").val()) === conversion) {
-            $price.val(value);
+            writePrice($row, adjustForExport($row, Number(value)));
             schedulePreview();
           }
         });
@@ -388,6 +578,7 @@
   });
   $body.children("tr").each(function () {
     showTax($(this));
+    syncInclusive($(this));
   });
 
   // 得意先を選んだら、その得意先の「輸出免税の取引」を初期値にする（同じ得意先を選び直しただけなら、変えない）。
@@ -405,14 +596,24 @@
   // 取引を切り替えたら、商品の行の税の表示と、品名を入力する行の税区分の初期値を合わせる。
   $exportTrade.on("change", function () {
     $body.children("tr").each(function () {
-      showTax($(this));
-      defaultFreeTax($(this));
+      var $row = $(this);
+      showTax($row);
+      defaultFreeTax($row);
+      // 税込の単価は、輸出免税の行になると税抜に換算され、免税でなくなると元に戻る（syncInclusive）。入数・単位には触らない。
+      syncInclusive($row);
     });
     schedulePreview();
   });
 
   // 受注日（税率）と得意先（計算単位・丸め方）が変わると、合計も変わる。
-  $form.on("change", ".js-order-date", schedulePreview);
+  $form.on("change", ".js-order-date", function () {
+    $body.children("tr").each(function () {
+      reconvert($(this));
+    });
+    schedulePreview();
+  });
+  // 「税込」を切り替えたら、合計も変わる。
+  $body.on("change", ".js-inclusive", schedulePreview);
   $form.on("lookup:selected lookup:cleared", ".js-customer", schedulePreview);
   $form.on("change", ".js-tax-adjust", schedulePreview);
 
