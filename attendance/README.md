@@ -31,6 +31,8 @@ ATTENDANCE_DEMO_ENABLED=true ./mvnw spring-boot:run          # Git Bash / Mac / 
 $env:ATTENDANCE_DEMO_ENABLED="true"; ./mvnw spring-boot:run  # PowerShell
 ```
 
+VS Code では、`基幹業務システム-勤怠` のようにこのリポジトリのフォルダを開き、F5 で「勤怠管理をデバッグ（Java）」を選ぶと、DB の起動とアプリの起動（デモ有効）を自動で行い、ブラウザーも開きます（Java 拡張機能が必要）。
+
 `http://localhost:8081` を開き、「管理者でログイン」などのボタンで入れます。`/health` で、DB につながっているかと、マイグレーションの版を確認できます。
 
 ※ デモログインはローカルで試す専用です。公開する環境では有効にしないでください（既定は無効）。

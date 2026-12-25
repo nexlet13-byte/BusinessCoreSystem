@@ -18,6 +18,25 @@
         "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
         "webRoot": "${workspaceFolder}/src/BusinessCore.Web/wwwroot"
       }
+    },
+    {
+      // 勤怠管理（Java）。先に勤怠用の PostgreSQL を起動し、デモログインを有効にして動かす。
+      // 起動したらブラウザーで http://localhost:8081 を開く（Java 拡張機能の導入が必要）。
+      "name": "勤怠管理をデバッグ（Java）",
+      "type": "java",
+      "request": "launch",
+      "preLaunchTask": "勤怠の DB を起動",
+      "mainClass": "jp.businesscore.attendance.AttendanceApplication",
+      "projectName": "attendance",
+      "cwd": "${workspaceFolder}/attendance",
+      "env": {
+        "ATTENDANCE_DEMO_ENABLED": "true"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "Tomcat started on port (\\d+)",
+        "uriFormat": "http://localhost:%s"
+      }
     }
   ]
 }

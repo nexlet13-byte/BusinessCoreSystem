@@ -8,6 +8,15 @@
       "args": ["build", "${workspaceFolder}/src/BusinessCore.Web"],
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": "$msCompile"
+    },
+    {
+      // 勤怠管理（Java）用の PostgreSQL を起動し、接続できるようになるまで待つ
+      "label": "勤怠の DB を起動",
+      "type": "process",
+      "command": "docker",
+      "args": ["compose", "up", "-d", "--wait", "attendance-db"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
     }
   ]
 }
