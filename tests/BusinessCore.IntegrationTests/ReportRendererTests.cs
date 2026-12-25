@@ -1,5 +1,6 @@
 using BusinessCore.Application.Reports;
 using BusinessCore.Domain.Billing;
+using BusinessCore.Domain.Tax;
 using BusinessCore.Infrastructure.Reports;
 
 namespace BusinessCore.IntegrationTests;
@@ -57,6 +58,46 @@ public class ReportRendererTests
             [new InvoiceModelSlip("SL-1", new DateOnly(2027, 1, 5), full ? "納入先" : null, Lines())],
             withReceipts ? [new InvoiceModelReceipt(new DateOnly(2027, 1, 20), "振込", 1000)] : [],
             Taxes(), basis, full ? new DeliveryNoteSeals(Png, true, Png) : new DeliveryNoteSeals(null, false, null));
+
+    /// <summary>内税（税込単価）の行と、税込額で出す税率を含む納品書・請求書の内容。</summary>
+    private static (IReadOnlyList<DeliveryNoteLine> Lines, IReadOnlyList<DeliveryNoteTax> Taxes) InclusiveParts()
+        => ([
+            new(1, "P-1", "外税の商品", 1, "個", 1_000, 1_000, false),
+            new(2, "P-2", "内税の軽減の商品", 1, "個", 108, 108, true) { IsTaxInclusive = true },
+            new(3, "P-3", "内税の商品", 1, "個", 116, 116, false) { IsTaxInclusive = true },
+        ],
+        [
+            DeliveryNoteTax.From(TaxCategory.Standard, 0.10m, 1_106, 110, inclusiveAmount: 116),
+            DeliveryNoteTax.From(TaxCategory.Reduced, 0.08m, 100, 8, inclusiveAmount: 108),
+            DeliveryNoteTax.From(TaxCategory.Exempt, 0m, 500, 0),
+        ]);
+
+    [Fact]
+    public void 内税の行を含む納品書と請求書も出力でき_品名に内を併記し_税率の欄は税込額で印字する()
+    {
+        var (lines, taxes) = InclusiveParts();
+
+        var note = new DeliveryNoteModel(
+            "SL-1", "SO-1", new DateOnly(2027, 1, 5), "C1", "得意先", "御中", null, null, null, null, null, null,
+            FullIssuer, null, null, lines, taxes, 1_706, 118, true, new DeliveryNoteSeals(null, false, null));
+        var invoice = new InvoiceModel(
+            "IV-1", new DateOnly(2027, 1, 31), null, new DateOnly(2027, 2, 28), "C1", "得意先", "御中", null, null,
+            FullIssuer, null, null, 0, 0, 0, 1_706, 118, 1_824,
+            [new InvoiceModelSlip("SL-1", new DateOnly(2027, 1, 5), null, lines)], [], taxes, InvoiceTaxBasis.PerSlip,
+            new DeliveryNoteSeals(null, false, null));
+
+        Assert.Equal("%PDF"u8.ToArray(), new DeliveryNoteRenderer().Render(note)[..4]);
+        Assert.Equal("%PDF"u8.ToArray(), new InvoiceRenderer().Render(invoice)[..4]);
+        Assert.True(note.HasInclusiveLines);
+        Assert.True(invoice.HasInclusiveLines);
+        Assert.Equal(["外税の商品", "内税の軽減の商品 ※ 内", "内税の商品 内"], lines.Select(l => l.PrintedName));
+
+        // 内税のある税率は税込額（税抜＋消費税）と、そのうちの消費税額。外税だけの税率・免税は今までどおり。
+        Assert.Equal([1_216m, 108m, 500m], taxes.Select(t => t.PrintedAmount));
+        Assert.Equal(["うち 110", "うち 8", string.Empty], taxes.Select(t => t.PrintedTax));
+        Assert.Contains("（税込）", taxes[0].AmountLabel, StringComparison.Ordinal);
+        Assert.DoesNotContain("税込", taxes[2].AmountLabel, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void 調整の行を含む請求書も出力できる()

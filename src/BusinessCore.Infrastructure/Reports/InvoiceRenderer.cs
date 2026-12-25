@@ -201,7 +201,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                 for (var i = 0; i < slip.Lines.Count; i++)
                 {
                     var line = slip.Lines[i];
-                    var name = line.IsReducedRate ? $"{line.ProductName} ※" : line.ProductName;
+                    var name = line.PrintedName;
                     if (slip.CustomerName is not null && i == 0)
                     {
                         name = $"【{slip.CustomerName}】{name}";
@@ -228,7 +228,7 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
             row.RelativeItem().PaddingRight(12).Column(column =>
             {
                 column.Spacing(3);
-                column.Item().Text("明細の金額は税抜です。");
+                column.Item().Text(model.HasInclusiveLines ? "明細の金額は税抜です。ただし、「内」の明細は税込です。" : "明細の金額は税抜です。");
                 if (model.Migration is not null)
                 {
                     column.Item().Text("移行前の売上は税込で、今回の内訳には含みません。");
@@ -236,6 +236,11 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
                 if (model.Slips.Any(s => s.Lines.Any(l => l.IsReducedRate)))
                 {
                     column.Item().Text("※は軽減税率の対象です。");
+                }
+
+                if (model.Taxes.Any(t => t.IsInclusive))
+                {
+                    column.Item().Text("「税込」の区分は、金額が税込で、消費税は、その金額に含まれる額です。");
                 }
 
                 if (model.TaxBasis == InvoiceTaxBasis.PerSlip)
@@ -259,16 +264,16 @@ public sealed class InvoiceRenderer : IInvoiceRenderer
 
                 static IContainer Cell(IContainer c) => c.Border(0.5f).Padding(3);
                 table.Cell().Element(Cell).Text("今回の内訳").Bold();
-                table.Cell().Element(Cell).AlignRight().Text("税抜金額").Bold();
+                table.Cell().Element(Cell).AlignRight().Text(model.Taxes.Any(t => t.IsInclusive) ? "金額" : "税抜金額").Bold();
                 table.Cell().Element(Cell).AlignRight().Text("消費税").Bold();
                 foreach (var tax in model.Taxes)
                 {
                     table.Cell().Element(Cell).Text(tax.AmountLabel);
-                    table.Cell().Element(Cell).AlignRight().Text(tax.AmountExcludingTax.ToString("N0"));
-                    table.Cell().Element(Cell).AlignRight().Text(tax.IsTaxable ? tax.TaxAmount.ToString("N0") : string.Empty);
+                    table.Cell().Element(Cell).AlignRight().Text(tax.PrintedAmount.ToString("N0"));
+                    table.Cell().Element(Cell).AlignRight().Text(tax.PrintedTax);
                 }
 
-                table.Cell().Element(Cell).Text("合計").Bold();
+                table.Cell().Element(Cell).Text(model.Taxes.Any(t => t.IsInclusive) ? "合計（税抜）" : "合計").Bold();
                 table.Cell().Element(Cell).AlignRight().Text((model.SalesAmount - (model.Migration?.Sales ?? 0)).ToString("N0")).Bold();
                 table.Cell().Element(Cell).AlignRight().Text(model.TaxAmount.ToString("N0")).Bold();
             });

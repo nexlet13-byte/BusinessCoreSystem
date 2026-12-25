@@ -53,7 +53,11 @@ public sealed record InvoiceModel(
     DeliveryNoteIssuer Issuer, string? BankAccount, string? StaffName,
     decimal PreviousAmount, decimal ReceiptAmount, decimal CarriedOver, decimal SalesAmount, decimal TaxAmount, decimal BilledAmount,
     IReadOnlyList<InvoiceModelSlip> Slips, IReadOnlyList<InvoiceModelReceipt> Receipts, IReadOnlyList<DeliveryNoteTax> Taxes,
-    InvoiceTaxBasis TaxBasis, DeliveryNoteSeals Seals, InvoiceModelMigration? Migration = null);
+    InvoiceTaxBasis TaxBasis, DeliveryNoteSeals Seals, InvoiceModelMigration? Migration = null)
+{
+    /// <summary>内税（税込単価）の明細があるか。</summary>
+    public bool HasInclusiveLines => Slips.Any(s => s.Lines.Any(l => l.IsTaxInclusive));
+}
 
 /// <summary>請求書の PDF を作る。</summary>
 public interface IInvoiceRenderer
