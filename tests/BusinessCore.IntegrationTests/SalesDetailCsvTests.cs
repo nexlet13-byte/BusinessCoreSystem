@@ -12,7 +12,7 @@ namespace BusinessCore.IntegrationTests;
 public class SalesDetailCsvTests(BusinessCoreWebFactory factory) : IntegrationTestBase(factory), IClassFixture<BusinessCoreWebFactory>
 {
     private const string ExpectedHeader =
-        "伝票番号,行番号,売上日,得意先コード,得意先名,商品コード,商品名,数量,単位,単価,金額（税抜）,税区分,税率,消費税調整額,赤伝,単価の基準,基準の金額";
+        "伝票番号,行番号,売上日,得意先コード,得意先名,商品コード,商品名,数量,単位,単価,金額（税抜）,税区分,税率,消費税調整額,赤伝,単価の基準,基準の金額,元伝票番号";
 
     private async Task<int> SaleAsync(string customerCode, DateOnly date, decimal quantity, decimal price)
     {
@@ -68,6 +68,7 @@ public class SalesDetailCsvTests(BusinessCoreWebFactory factory) : IntegrationTe
     {
         var id = await SaleAsync("T-SD03", new(2027, 5, 12), 2, 400);
         var rowVersion = await DbAsync(db => db.SalesSlips.Where(s => s.Id == id).Select(s => s.RowVersion).SingleAsync());
+        var originalNumber = await DbAsync(db => db.SalesSlips.Where(s => s.Id == id).Select(s => s.SlipNumber).SingleAsync());
         await WithAsync(sp => sp.GetRequiredService<SalesSlipService>()
             .ReverseAsync(id, new(2027, 5, 13), Convert.ToBase64String(rowVersion)));
         var client = await ClientAsync();
@@ -75,11 +76,44 @@ public class SalesDetailCsvTests(BusinessCoreWebFactory factory) : IntegrationTe
         var rows = (await RowsAsync(client, "from=2027-05-01&to=2027-05-31")).Where(r => r.Contains(",T-SD03,", StringComparison.Ordinal)).ToList();
 
         Assert.Equal(2, rows.Count);
-        var original = Assert.Single(rows, r => r.EndsWith(",0,税抜,800", StringComparison.Ordinal));
-        var red = Assert.Single(rows, r => r.EndsWith(",1,税抜,-800", StringComparison.Ordinal));
+        var original = Assert.Single(rows, r => r.EndsWith(",0,税抜,800,", StringComparison.Ordinal));
+        var red = Assert.Single(rows, r => r.EndsWith($",1,税抜,-800,{originalNumber}", StringComparison.Ordinal));
         Assert.Contains(",2,", original, StringComparison.Ordinal);
         Assert.Contains(",-2,", red, StringComparison.Ordinal);
         Assert.Contains(",400,-800,Standard,", red, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 元伝票番号は_赤伝なら取り消した伝票_調整なら行に指定した伝票で_期間の外の元伝票も出す()
+    {
+        // 元の伝票は4月、赤伝は5月（期間の外の元伝票も、番号が出る）。
+        var april = await SaleAsync("T-SD04", new(2027, 4, 10), 1, 700);
+        var aprilNumber = await DbAsync(db => db.SalesSlips.Where(s => s.Id == april).Select(s => s.SlipNumber).SingleAsync());
+        var rowVersion = await DbAsync(db => db.SalesSlips.Where(s => s.Id == april).Select(s => s.RowVersion).SingleAsync());
+        await WithAsync(sp => sp.GetRequiredService<SalesSlipService>()
+            .ReverseAsync(april, new(2027, 5, 14), Convert.ToBase64String(rowVersion)));
+
+        // 金額調整の行は、行に指定した元の伝票の番号が出る。
+        var sale = await SaleAsync("T-SD05", new(2027, 5, 10), 1, 900);
+        var saleNumber = await DbAsync(db => db.SalesSlips.Where(s => s.Id == sale).Select(s => s.SlipNumber).SingleAsync());
+        var customerId = await DbAsync(db => db.Customers.Where(c => c.Code == "T-SD05").Select(c => c.Id).SingleAsync());
+        var adjustCategory = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.AmountAdjust).Select(c => c.Id).FirstAsync());
+        await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
+        {
+            CustomerId = customerId,
+            SalesDate = new(2027, 5, 11),
+            Lines = [new() { LineCategoryId = adjustCategory, Amount = -50, RelatedSlipNumber = saleNumber, ProductName = "調整" }],
+        }));
+        var client = await ClientAsync();
+
+        var rows = await RowsAsync(client, "from=2027-05-01&to=2027-05-31");
+
+        var red = Assert.Single(rows, r => r.Contains(",T-SD04,", StringComparison.Ordinal));
+        Assert.EndsWith($",1,税抜,-700,{aprilNumber}", red, StringComparison.Ordinal);
+        var adjustment = Assert.Single(rows, r => r.Contains(",T-SD05,", StringComparison.Ordinal) && r.Contains(",調整,", StringComparison.Ordinal));
+        Assert.EndsWith($",{saleNumber}", adjustment, StringComparison.Ordinal);
+        var normal = Assert.Single(rows, r => r.Contains(",T-SD05,", StringComparison.Ordinal) && r.EndsWith(",税抜,900,", StringComparison.Ordinal));
+        Assert.NotEmpty(normal);
     }
 
     [Fact]

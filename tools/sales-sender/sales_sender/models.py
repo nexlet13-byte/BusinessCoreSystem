@@ -32,6 +32,8 @@ class SalesLine:
     is_tax_inclusive: bool = False
     #: 基準の金額（数量×単価。税込の行は税込、税抜の行は税抜）。
     basis_amount: Decimal | None = None
+    #: 元伝票番号。赤伝は取り消した伝票の番号、返品・調整の行は行に指定した元の伝票の番号（なければ空）。
+    original_slip_number: str = ""
 
     @property
     def key(self) -> tuple[str, int]:
@@ -61,4 +63,5 @@ class SalesLine:
             "is_reversal": self.is_reversal,
             "is_tax_inclusive": self.is_tax_inclusive,
             "basis_amount": None if self.basis_amount is None else str(self.basis_amount),
+            "original_slip_number": self.original_slip_number,
         }

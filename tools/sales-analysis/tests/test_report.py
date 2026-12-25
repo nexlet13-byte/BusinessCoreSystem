@@ -31,7 +31,8 @@ def test_HTMLに主要な数値が入る(analysis) -> None:
     html = build_html(analysis)
 
     assert "125,800円" in html  # 売上金額
-    assert "-10,000円（7.4%）" in html  # マイナスの金額と率
+    assert "赤伝と取り消された伝票は除く" in html  # マイナスの金額の見出し（サンプルのマイナスは赤伝だけ）
+    assert "うち赤伝（訂正・取消）の行：件数 / 金額" in html and "1 / -10,000円" in html
     assert "2027-04" in html and "41,933円" in html  # 予測
     assert "サンプル商事" in html and "180個" in html
     assert "data:image/png;base64," in html
