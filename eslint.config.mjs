@@ -19,7 +19,12 @@ export default [
       "src/BusinessCore.Web/wwwroot/js/quantity-toggle.js",
       "src/BusinessCore.Web/wwwroot/js/postal-address.js",
       "src/BusinessCore.Web/wwwroot/js/money-input.js",
-      "src/BusinessCore.Web/wwwroot/js/site.js"
+      "src/BusinessCore.Web/wwwroot/js/site.js",
+      "src/BusinessCore.Web/wwwroot/js/enter-navigation.js",
+      "src/BusinessCore.Web/wwwroot/js/entry-assist.js",
+      "src/BusinessCore.Web/wwwroot/js/opening-balance-import.js",
+      "src/BusinessCore.Web/wwwroot/js/receipt-form.js",
+      "src/BusinessCore.Web/wwwroot/js/sales-slip-form.js"
     ]
   },
   {

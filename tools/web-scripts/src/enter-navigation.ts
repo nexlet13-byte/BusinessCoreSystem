@@ -7,29 +7,29 @@
 (function ($) {
   "use strict";
 
-  var FIELDS = "input:not([type='hidden']):not([type='file']), select, textarea, button[type='submit']";
-  var waiting = false;
+  const FIELDS = "input:not([type='hidden']):not([type='file']), select, textarea, button[type='submit']";
+  let waiting = false;
 
   /**
    * フォームの中で、Enter で移動する対象の項目を画面の順に返す。
-   * @param {jQuery} $form 対象のフォーム。
-   * @returns {jQuery} 表示中で入力できる項目。
+   * @param $form - 対象のフォーム。
+   * @returns 表示中で入力できる項目。
    */
-  function fields($form) {
+  function fields($form: JQuery): JQuery<HTMLElement> {
     return $form.find(FIELDS).filter(":visible:enabled:not([readonly]):not([tabindex='-1'])");
   }
 
   /**
    * 項目にカーソルを移し、入力欄なら内容を全選択する。
-   * @param {HTMLElement|undefined} element 移動先。なければ何もしない。
+   * @param element - 移動先。なければ何もしない。
    */
-  function focus(element) {
+  function focus(element: HTMLElement | undefined): void {
     if (!element) {
       return;
     }
     element.focus();
     // 次の値をそのまま上書きできるように、全選択する。
-    if (element.tagName === "INPUT" && element.type !== "date") {
+    if (element instanceof HTMLInputElement && element.type !== "date") {
       element.select();
     }
   }
@@ -37,13 +37,13 @@
   /**
    * 現在の項目から、前後の項目へ移る。
    * data-enter-skip の欄は、Enter で進むときに飛ばす（Shift+Enter や Tab では移れる）。
-   * @param {jQuery} $form 対象のフォーム。
-   * @param {HTMLElement} element 現在の項目。
-   * @param {number} step 進む数（1 は次、-1 は前）。
+   * @param $form - 対象のフォーム。
+   * @param element - 現在の項目。
+   * @param step - 進む数（1 は次、-1 は前）。
    */
-  function move($form, element, step) {
-    var $all = fields($form);
-    var index = Math.max(0, $all.index(element) + step);
+  function move($form: JQuery, element: HTMLElement, step: number): void {
+    const $all = fields($form);
+    let index = Math.max(0, $all.index(element) + step);
     while (step > 0 && index < $all.length - 1 && $all.eq(index).is("[data-enter-skip]")) {
       index++;
     }
@@ -52,31 +52,31 @@
 
   /**
    * 明細より後ろの最初の項目（消費税の調整欄、登録ボタンなど）へ移る。
-   * @param {jQuery} $form 対象のフォーム。
-   * @param {jQuery} $lines 明細の tbody。
+   * @param $form - 対象のフォーム。
+   * @param $lines - 明細の tbody。
    */
-  function leaveLines($form, $lines) {
-    var table = $lines.closest("table")[0];
-    var next = fields($form).filter(function () {
-      return !$.contains(table, this) && (table.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING);
+  function leaveLines($form: JQuery, $lines: JQuery): void {
+    const table = $lines.closest("table")[0]!;
+    const next = fields($form).filter(function () {
+      return !$.contains(table, this) && (table.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     }).get(0);
     focus(next);
   }
 
   /**
    * Enter で次へ進む。明細の行では、コードの確定・明細の終了・行の追加も行う。
-   * @param {jQuery} $form 対象のフォーム。
-   * @param {HTMLElement} element 現在の項目。
+   * @param $form - 対象のフォーム。
+   * @param element - 現在の項目。
    */
-  function forward($form, element) {
-    var $element = $(element);
-    var $lines = $($form.data("enterLines"));
-    var $row = $element.closest("tr");
-    var inLines = $lines.length > 0 && $.contains($lines[0], element);
-    var isLastRow = inLines && $row.is($lines.children("tr").last());
+  function forward($form: JQuery, element: HTMLElement): void {
+    const $element = $(element);
+    const $lines = $($form.data("enterLines") as string);
+    const $row = $element.closest("tr");
+    const inLines = $lines.length > 0 && $.contains($lines[0]!, element);
+    const isLastRow = inLines && $row.is($lines.children("tr").last());
 
     if ($element.hasClass("js-lookup-code")) {
-      if (!$element.val().trim()) {
+      if (!String($element.val()).trim()) {
         if (isLastRow) {
           leaveLines($form, $lines);
         } else {
@@ -86,7 +86,7 @@
       }
       // コードの取得を待ってから移る。該当がなければその場に残す。
       waiting = true;
-      window.MasterLookup.resolve($element.closest(".js-lookup")).done(function (found) {
+      window.MasterLookup.resolve($element.closest(".js-lookup")).done(function (found: boolean) {
         waiting = false;
         if (found) {
           move($form, element, 1);
@@ -98,16 +98,16 @@
     }
 
     // data-enter-end の欄が最終行で空なら、明細を終える。
-    if (isLastRow && $element.is("[data-enter-end]") && !$element.val().trim()) {
+    if (isLastRow && $element.is("[data-enter-end]") && !String($element.val()).trim()) {
       leaveLines($form, $lines);
       return;
     }
 
     // 行の最後の項目（飛ばす欄は除く）で Enter を押したら、行を追加する。
     if (isLastRow && fields($form).filter(function () {
-      return $.contains($row[0], this) && !$(this).is("[data-enter-skip]");
+      return $.contains($row[0]!, this) && !$(this).is("[data-enter-skip]");
     }).last().is(element)) {
-      var $add = $($form.data("enterAdd"));
+      const $add = $($form.data("enterAdd") as string);
       if ($add.length && !$add.prop("disabled")) {
         $add.trigger("click"); // 追加した行のコードにカーソルが移る
         return;
@@ -123,10 +123,10 @@
       return;
     }
     // 日本語入力の変換を確定する Enter では移動しない。
-    if (event.originalEvent.isComposing || event.keyCode === 229) {
+    if ((event.originalEvent as KeyboardEvent).isComposing || event.keyCode === 229) {
       return;
     }
-    var element = event.target;
+    const element = event.target as HTMLElement;
     // 登録ボタンの上の Enter は送信。その他のボタンやリンクは通常どおり。
     if (element.tagName === "BUTTON" || element.tagName === "A" || element.tagName === "TEXTAREA") {
       return;
@@ -137,7 +137,7 @@
       return;
     }
 
-    var $form = $(this);
+    const $form = $(event.currentTarget as HTMLElement);
     if (event.shiftKey) {
       move($form, element, -1);
     } else {
@@ -146,8 +146,8 @@
   });
 
   // 検索画面で選んだあとは、次の項目へ移る。
-  $(document).on("lookup:chosen", "form[data-enter-nav] .js-lookup", function () {
-    var $form = $(this).closest("form");
-    move($form, $(this).find(".js-lookup-code")[0], 1);
+  $(document).on("lookup:chosen", "form[data-enter-nav] .js-lookup", function (event) {
+    const $lookup = $(event.currentTarget as HTMLElement);
+    move($lookup.closest("form"), $lookup.find(".js-lookup-code")[0]!, 1);
   });
 })(jQuery);

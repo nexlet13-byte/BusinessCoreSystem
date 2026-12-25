@@ -11,6 +11,17 @@ interface MoneyInputApi {
   toNumber(value: string | number | null | undefined): number;
 }
 
+/** マスタの検索欄の補助（master-lookup.js が window に載せる）。 */
+interface MasterLookupApi {
+  /**
+   * 検索欄（.js-lookup）のコードを、サーバーで引いて確定する。
+   * @param $field - 検索欄。
+   * @returns 確定できたら true、該当なし・空なら false になる Promise。
+   */
+  resolve($field: JQuery): JQuery.Promise<boolean>;
+}
+
 interface Window {
   MoneyInput: MoneyInputApi;
+  MasterLookup: MasterLookupApi;
 }

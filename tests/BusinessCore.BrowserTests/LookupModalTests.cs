@@ -202,7 +202,9 @@ public sealed class LookupModalTests(BrowserAppFixture app)
 
         // Shift+Enter で前の項目へ戻る。
         await page.Locator("#OrderDate").PressAsync("Shift+Enter");
-        await page.Locator("#OrderDate").PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#OrderDate")).Not.ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#OrderDate")).ToBeFocusedAsync();
 
         // 最終行：商品コードを入れて、行の最後の項目で Enter を押すと行が増える。
         var first = page.Locator("#orderLines tbody tr").First;
