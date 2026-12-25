@@ -30,6 +30,13 @@ public sealed record DeliveryNoteLine(
 {
     /// <summary>金額調整・消費税調整の行（数量と単価を印字しない）。</summary>
     public bool IsAdjustment { get; init; }
+
+    /// <summary>単価・金額が税込（内税）の行か。帳票では「内」を付ける。</summary>
+    public bool IsTaxInclusive { get; init; }
+
+    /// <summary>帳票に印字する品名。軽減税率の行は「※」、内税の行は「内」を、続けて付ける。</summary>
+    public string PrintedName
+        => string.Join(' ', new[] { ProductName, IsReducedRate ? "※" : null, IsTaxInclusive ? "内" : null }.OfType<string>());
 }
 
 /// <summary>帳票の税率ごとの金額。</summary>
@@ -39,14 +46,32 @@ public sealed record DeliveryNoteLine(
 /// <param name="IsTaxable">消費税額を計算する区分（標準・軽減）か。false なら、帳票の消費税の欄は空欄にする。</param>
 public sealed record DeliveryNoteTax(string AmountLabel, decimal AmountExcludingTax, decimal TaxAmount, bool IsTaxable)
 {
+    /// <summary>この税率に内税（税込単価）の明細があるか。あれば、帳票には税込額と、そのうちの消費税額を印字する。</summary>
+    public bool IsInclusive { get; init; }
+
+    /// <summary>帳票の金額の欄に印字する額。内税のある税率は税込額（税抜金額＋消費税額）、そうでなければ税抜金額。</summary>
+    public decimal PrintedAmount => IsInclusive ? AmountExcludingTax + TaxAmount : AmountExcludingTax;
+
+    /// <summary>帳票の消費税の欄に印字する文字。消費税を計算しない区分は空、内税のある税率は「うち」を付ける（税込額に含まれる額のため）。</summary>
+    public string PrintedTax => !IsTaxable ? string.Empty : IsInclusive ? $"うち {TaxAmount:N0}" : TaxAmount.ToString("N0");
+
     /// <summary>税区分と税率から、帳票の内訳の1行を作る。</summary>
     /// <param name="category">税区分。</param>
     /// <param name="rate">税率（0.10 は10%）。</param>
     /// <param name="amountExcludingTax">税抜金額。</param>
     /// <param name="taxAmount">消費税額。</param>
+    /// <param name="inclusiveAmount">内税（税込単価）の明細の金額の合計（税込）。内税の明細がなければ0。</param>
     /// <returns>帳票の内訳の1行。</returns>
-    public static DeliveryNoteTax From(TaxCategory category, decimal rate, decimal amountExcludingTax, decimal taxAmount)
-        => new(new TaxRate(category, rate).AmountLabel, amountExcludingTax, taxAmount, category.IsTaxable());
+    public static DeliveryNoteTax From(
+        TaxCategory category, decimal rate, decimal amountExcludingTax, decimal taxAmount, decimal inclusiveAmount = 0)
+    {
+        var inclusive = inclusiveAmount != 0;
+        var label = new TaxRate(category, rate).AmountLabel;
+        return new(inclusive ? $"{label}（税込）" : label, amountExcludingTax, taxAmount, category.IsTaxable())
+        {
+            IsInclusive = inclusive,
+        };
+    }
 }
 
 /// <summary>印影欄。<paramref name="StaffBox"/> が true なら担当者印の枠を出す（画像がなければ空欄）。</summary>
@@ -87,6 +112,9 @@ public sealed record DeliveryNoteModel(
 {
     /// <summary>税込の合計。</summary>
     public decimal AmountIncludingTax => AmountExcludingTax + TaxAmount;
+
+    /// <summary>内税（税込単価）の明細があるか。</summary>
+    public bool HasInclusiveLines => Lines.Any(l => l.IsTaxInclusive);
 }
 
 /// <summary>納品書の PDF を作る。描画ライブラリはインフラ側にある。</summary>

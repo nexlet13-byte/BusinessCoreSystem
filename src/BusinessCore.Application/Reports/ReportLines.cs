@@ -31,6 +31,7 @@ public static class ReportLines
             line.TaxCategory == TaxCategory.Reduced)
         {
             IsAdjustment = line.Behavior.IsAdjustment(),
+            IsTaxInclusive = line.IsTaxInclusive && !line.Behavior.IsAdjustment(),
         };
     }
 }

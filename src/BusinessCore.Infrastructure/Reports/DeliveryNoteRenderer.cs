@@ -176,7 +176,7 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
                 foreach (var (title, right) in new[]
                 {
                     ("行", false), ("商品コード", false), ("商品名", false), ("数量", true), ("単位", false),
-                    ("単価", true), ("金額（税抜）", true),
+                    ("単価", true), (model.HasInclusiveLines ? "金額" : "金額（税抜）", true),
                 })
                 {
                     var cell = header.Cell().BorderBottom(1).Background(Colors.Grey.Lighten4).Padding(3);
@@ -189,7 +189,7 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
                 static IContainer Cell(IContainer c) => c.BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3);
                 table.Cell().Element(Cell).Text($"{line.LineNo}");
                 table.Cell().Element(Cell).Text(line.ProductCode);
-                table.Cell().Element(Cell).Text(line.IsReducedRate ? $"{line.ProductName} ※" : line.ProductName);
+                table.Cell().Element(Cell).Text(line.PrintedName);
                 table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.Quantity.ToString("#,##0.#####"));
                 table.Cell().Element(Cell).Text(line.IsAdjustment ? string.Empty : line.Unit);
                 table.Cell().Element(Cell).AlignRight().Text(line.IsAdjustment ? string.Empty : line.UnitPrice.ToString("#,##0.###"));
@@ -210,6 +210,16 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
                 if (model.Lines.Any(l => l.IsReducedRate))
                 {
                     column.Item().Text("※は軽減税率の対象です。");
+                }
+
+                if (model.HasInclusiveLines)
+                {
+                    column.Item().Text("内は、単価・金額が税込の明細です。");
+                }
+
+                if (model.Taxes.Any(t => t.IsInclusive))
+                {
+                    column.Item().Text("「税込」の区分は、金額が税込で、消費税は、その金額に含まれる額です。");
                 }
 
                 if (!model.IsQualifiedInvoice)
@@ -238,16 +248,16 @@ public sealed class DeliveryNoteRenderer : IDeliveryNoteRenderer
 
                 static IContainer Cell(IContainer c) => c.Border(0.5f).Padding(3);
                 table.Cell().Element(Cell).Text("区分").Bold();
-                table.Cell().Element(Cell).AlignRight().Text("税抜金額").Bold();
+                table.Cell().Element(Cell).AlignRight().Text(model.Taxes.Any(t => t.IsInclusive) ? "金額" : "税抜金額").Bold();
                 table.Cell().Element(Cell).AlignRight().Text("消費税").Bold();
                 foreach (var tax in model.Taxes)
                 {
                     table.Cell().Element(Cell).Text(tax.AmountLabel);
-                    table.Cell().Element(Cell).AlignRight().Text(tax.AmountExcludingTax.ToString("N0"));
-                    table.Cell().Element(Cell).AlignRight().Text(tax.IsTaxable ? tax.TaxAmount.ToString("N0") : string.Empty);
+                    table.Cell().Element(Cell).AlignRight().Text(tax.PrintedAmount.ToString("N0"));
+                    table.Cell().Element(Cell).AlignRight().Text(tax.PrintedTax);
                 }
 
-                table.Cell().Element(Cell).Text("合計").Bold();
+                table.Cell().Element(Cell).Text(model.Taxes.Any(t => t.IsInclusive) ? "合計（税抜）" : "合計").Bold();
                 table.Cell().Element(Cell).AlignRight().Text(model.AmountExcludingTax.ToString("N0")).Bold();
                 table.Cell().Element(Cell).AlignRight().Text(model.TaxAmount.ToString("N0")).Bold();
             });
