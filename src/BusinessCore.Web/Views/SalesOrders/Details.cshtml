@@ -95,7 +95,7 @@
                 <th>単位</th>
                 <th class="text-end">単価</th>
                 <th>税区分</th>
-                <th class="text-end">金額（税抜）</th>
+                <th class="text-end">金額</th>
                 <th class="text-end">出荷済</th>
                 <th class="text-end">受注残</th>
                 <th class="text-end">失注</th>
@@ -112,7 +112,7 @@
                         @l.Quantity.ToString("#,##0.##")
                     </td>
                     <td>@l.Unit</td>
-                    <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
+                    <td class="text-end">@l.UnitPrice.ToString("#,##0.###")<partial name="_BasisBadge" model="l.IsTaxInclusive" /></td>
                     <td>@l.TaxCategory.DisplayName()</td>
                     <td class="text-end">@l.Amount.ToString("N0")</td>
                     <td class="text-end"><partial name="_Qty" model="new QtyCell(l.ShippedQuantity, l.ConversionQuantity, l.Unit, l.BaseUnit)" /></td>
@@ -139,6 +139,11 @@
         </tbody>
     </table>
 </div>
+
+@if (Model.Lines.Any(l => l.IsTaxInclusive))
+{
+    <p class="form-text">「税込」の行は、単価と金額が税込です。税抜の金額と消費税は、下の税率ごとの欄で確かめてください。</p>
+}
 
 @if (slips.Count > 0)
 {

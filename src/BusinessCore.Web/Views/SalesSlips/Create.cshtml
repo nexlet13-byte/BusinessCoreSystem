@@ -77,6 +77,10 @@
     {
         <partial name="_QuantityToggle" />
     }
+    @if (source.Lines.Any(l => l.IsTaxInclusive))
+    {
+        <p class="form-text">「税込」の行は、受注の単価が税込です。出荷でも基準は変えられません（合計は、下の税率ごとの欄で確かめてください）。</p>
+    }
     <div class="table-responsive">
         <table class="table table-sm align-middle">
             <thead class="table-light">
@@ -103,7 +107,7 @@
                     <tr>
                         <td>@line.OrderLineNo</td>
                         <td><span class="font-monospace small text-muted">@line.ProductCode</span> @line.ProductName</td>
-                        <td class="text-end">@line.UnitPrice.ToString("#,##0.###")</td>
+                        <td class="text-end">@line.UnitPrice.ToString("#,##0.###")<partial name="_BasisBadge" model="line.IsTaxInclusive" /></td>
                         <td class="text-end">@line.OrderedQuantity.ToString("#,##0.##")</td>
                         <td class="text-end"><partial name="_Qty" model="new QtyCell(line.ShippedQuantity, line.ConversionQuantity, line.Unit, line.BaseUnit)" /></td>
                         <td class="text-end"><partial name="_Qty" model="new QtyCell(line.RemainingQuantity, line.ConversionQuantity, line.Unit, line.BaseUnit)" /></td>

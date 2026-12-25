@@ -177,7 +177,7 @@ public sealed class ShipmentService(
             order.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new ShipSourceLine(
                     l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
-                    l.RemainingQuantity, l.BaseUnit, l.ConversionQuantity, options[l.LineNo]))
+                    l.RemainingQuantity, l.BaseUnit, l.ConversionQuantity, options[l.LineNo], l.IsTaxInclusive))
                 .ToList(),
             customer.Id,
             order.RequestedDeliveryDate);

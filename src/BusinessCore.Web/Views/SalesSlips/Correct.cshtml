@@ -13,6 +13,10 @@
     元の伝票は赤伝で打ち消し、訂正後の伝票を計上日 @(slip.SalesDate?.ToString("yyyy/MM/dd")) で作ります。
     数量を 0 にした行は削除します。金額を空欄にすると数量×単価です。
 </p>
+@if (slip.Lines.Any(l => l.IsTaxInclusive))
+{
+    <p class="form-text">「税込」の行は、単価と金額が税込です（基準は変えられません）。</p>
+}
 <p>@detail.CustomerCode　@detail.CustomerName</p>
 
 <form asp-action="Correct" asp-route-id="@slip.Id" method="post" data-enter-nav>
@@ -27,7 +31,7 @@
                     <th>商品／品名</th>
                     <th style="width: 8rem">数量</th>
                     <th style="width: 4rem">単位</th>
-                    <th style="width: 10rem">単価（税抜）</th>
+                    <th style="width: 10rem">単価</th>
                     <th style="width: 10rem">金額（変更時）</th>
                 </tr>
             </thead>
@@ -44,6 +48,7 @@
                         <td>
                             <span class="font-monospace small text-muted">@detail.ProductCodes.GetValueOrDefault(source.ProductId ?? 0)</span> @source.ProductName
                             <span class="badge text-bg-light border ms-1">@source.CategoryName</span>
+                            <partial name="_BasisBadge" model="source.IsTaxInclusive" />
                         </td>
                         <td><input asp-for="Lines[i].Quantity" type="number" step="any" min="0" asp-format="{0:0.#####}" class="form-control form-control-sm text-end" aria-label="数量" /></td>
                         <td class="small text-muted">@source.Unit</td>

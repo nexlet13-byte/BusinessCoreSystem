@@ -139,7 +139,7 @@
                 <th>単位</th>
                 <th class="text-end">単価</th>
                 <th>税区分</th>
-                <th class="text-end">金額（税抜）</th>
+                <th class="text-end">金額</th>
             </tr>
         </thead>
         <tbody>
@@ -169,7 +169,7 @@
                         }
                     </td>
                     <td>@(l.Behavior.IsAdjustment() ? "" : l.Unit)</td>
-                    <td class="text-end">@(l.Behavior.IsAdjustment() ? "" : l.UnitPrice.ToString("#,##0.###"))</td>
+                    <td class="text-end">@(l.Behavior.IsAdjustment() ? "" : l.UnitPrice.ToString("#,##0.###"))<partial name="_BasisBadge" model="l.IsTaxInclusive" /></td>
                     <td>@l.TaxCategory.DisplayName()</td>
                     <td class="text-end">
                         @if (l.IsAmountOverridden)
@@ -183,6 +183,11 @@
         </tbody>
     </table>
 </div>
+
+@if (slip.Lines.Any(l => l.IsTaxInclusive))
+{
+    <p class="form-text">「税込」の行は、単価と金額が税込です。税抜の金額と消費税は、下の税率ごとの欄で確かめてください。</p>
+}
 
 <div class="row justify-content-end">
     <div class="col-md-7 col-lg-5">

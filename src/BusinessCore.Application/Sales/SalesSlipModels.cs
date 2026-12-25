@@ -117,10 +117,11 @@ public sealed class ShipLineInput
 /// <param name="BaseUnit">基準単位。</param>
 /// <param name="ConversionQuantity">換算数量。</param>
 /// <param name="UnitOptions">出荷で選べる単位。</param>
+/// <param name="IsTaxInclusive">受注の単価が税込か（出荷では変えられない）。</param>
 public sealed record ShipSourceLine(
     int OrderLineNo, string ProductCode, string ProductName, string Unit, decimal UnitPrice,
     decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity,
-    string BaseUnit, decimal ConversionQuantity, IReadOnlyList<UnitOption> UnitOptions);
+    string BaseUnit, decimal ConversionQuantity, IReadOnlyList<UnitOption> UnitOptions, bool IsTaxInclusive);
 
 /// <summary>出荷の画面に表示する受注の内容。</summary>
 /// <param name="OrderId">受注の Id。</param>

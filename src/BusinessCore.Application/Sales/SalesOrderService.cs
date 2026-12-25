@@ -105,7 +105,7 @@ public sealed class SalesOrderService(
             lines.Select(l => new SalesOrderLineDetail(
                 l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.Quantity, l.UnitPrice,
                 l.TaxCategory, l.Amount, l.ShippedQuantity, l.RemainingQuantity, l.CategoryName, l.LostQuantity,
-                l.BaseUnit, l.ConversionQuantity)).ToList(),
+                l.BaseUnit, l.ConversionQuantity, l.IsTaxInclusive)).ToList(),
             totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion))
         {
             IsExportTrade = order.IsExportTrade,
