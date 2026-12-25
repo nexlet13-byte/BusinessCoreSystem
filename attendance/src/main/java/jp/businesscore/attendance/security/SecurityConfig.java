@@ -40,6 +40,8 @@ public class SecurityConfig {
                     auth.requestMatchers("/masters/**").hasRole("ADMIN");
                     // 承認の画面は承認者と管理者だけ（承認できる申請かどうかは、サービスが申請ごとに判定する）
                     auth.requestMatchers("/approvals/**").hasAnyRole("APPROVER", "ADMIN");
+                    // 代理人の登録も、承認者と管理者だけ
+                    auth.requestMatchers("/delegations/**").hasAnyRole("APPROVER", "ADMIN");
                     auth.anyRequest().authenticated();
                 })
                 .formLogin(form -> form

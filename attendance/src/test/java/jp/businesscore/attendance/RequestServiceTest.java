@@ -505,7 +505,8 @@ class RequestServiceTest {
         assertThat(service.get(id, e.getEmployeeNo()).canWithdraw()).isTrue();
         assertThat(service.get(id, boss.getEmployeeNo()).canDecide()).isTrue();
         assertThat(service.get(id, boss.getEmployeeNo()).canWithdraw()).isFalse();
-        assertThat(service.get(id, admin.getEmployeeNo()).canDecide()).isFalse();
+        assertThat(service.get(id, admin.getEmployeeNo()).canDecide()).isTrue();
+        assertThat(service.get(id, admin.getEmployeeNo()).viewerCapacity()).isEqualTo("代行");
         assertThatThrownBy(() -> service.get(id, stranger.getEmployeeNo())).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.get(id, colleague.getEmployeeNo())).isInstanceOf(NotFoundException.class);
 

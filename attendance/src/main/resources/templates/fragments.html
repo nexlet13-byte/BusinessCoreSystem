@@ -23,10 +23,12 @@
         <li class="nav-item"><a class="nav-link" th:href="@{/punch}">打刻</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/requests}">申請</a></li>
         <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/approvals}">承認</a></li>
+        <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/delegations}">代理承認</a></li>
         <li class="nav-item dropdown" sec:authorize="hasRole('ADMIN')">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" th:href="@{/masters/employees}">社員</a></li>
+            <li><a class="dropdown-item" th:href="@{/masters/departments}">部署・承認ルート</a></li>
             <li><a class="dropdown-item" th:href="@{/masters/work-patterns}">勤務区分</a></li>
             <li><a class="dropdown-item" th:href="@{/masters/holidays}">会社の休日</a></li>
           </ul>

@@ -31,7 +31,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
      *
      * @return 社員の一覧
      */
-    @EntityGraph(attributePaths = {"workPattern", "manager"})
+    @EntityGraph(attributePaths = {"workPattern", "manager", "department"})
     List<Employee> findAllByOrderByEmployeeNo();
 
     /**
@@ -41,7 +41,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
      * @return 見つかった社員（なければ空）
      */
     @Override
-    @EntityGraph(attributePaths = {"workPattern", "manager"})
+    @EntityGraph(attributePaths = {"workPattern", "manager", "department"})
     Optional<Employee> findById(Long id);
 
     /**

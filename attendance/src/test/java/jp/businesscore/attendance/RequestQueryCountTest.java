@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDate;
+import jp.businesscore.attendance.delegation.DelegationService;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
@@ -41,6 +42,10 @@ class RequestQueryCountTest {
     /** 動かせる時計。 */
     @Autowired
     private MutableClock clock;
+
+    /** 代理人のサービス。 */
+    @Autowired
+    private DelegationService delegations;
 
     /** Hibernate の統計を取るためのファクトリ。 */
     @Autowired
@@ -91,6 +96,18 @@ class RequestQueryCountTest {
         long mineMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(6));
         long awaiting = statements(() -> assertThat(service.findAwaitingFor(boss.getEmployeeNo()).size())
                 .isGreaterThanOrEqualTo(8));
+
+        // 代理人・管理者（代行）にも、件数によらず少ない回数で読める
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee admin = fx.employee(Role.ADMIN, null);
+        delegations.register(boss.getEmployeeNo(), boss.getId(), deputy.getId(), LocalDate.of(2026, 12, 25),
+                LocalDate.of(2026, 12, 25));
+        long forDeputy = statements(() -> assertThat(service.findAwaitingFor(deputy.getEmployeeNo()).size())
+                .isGreaterThanOrEqualTo(8));
+        long forAdmin = statements(() -> assertThat(service.findAwaitingFor(admin.getEmployeeNo()).size())
+                .isGreaterThanOrEqualTo(8));
+        assertThat(forDeputy).as("代理人の承認待ちの一覧").isLessThanOrEqualTo(8);
+        assertThat(forAdmin).as("管理者の承認待ちの一覧").isLessThanOrEqualTo(8);
 
         assertThat(mineMany).as("自分の申請の一覧").isEqualTo(mineFew);
         assertThat(awaiting).as("承認待ちの一覧（件数によらず少ない回数）").isLessThanOrEqualTo(8);

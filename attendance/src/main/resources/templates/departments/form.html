@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head(${self == null} ? '部署の登録' : '部署の編集')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 640px;">
+  <h1 class="h3 mb-3" th:text="${self == null} ? '部署の登録' : '部署の編集'">部署の登録</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form th:action="${self == null} ? @{/masters/departments} : @{/masters/departments/{id}(id=${self.id})}" method="post">
+        <input type="hidden" name="version" th:value="${form.version}">
+        <div class="mb-3">
+          <label for="code" class="form-label">部署コード</label>
+          <input type="text" class="form-control" id="code" name="code" th:value="${form.code}" maxlength="20"
+                 th:readonly="${self != null}" required>
+          <div class="form-text" th:if="${self == null}">英数字とハイフン、20文字以内。登録後は変えられません。</div>
+        </div>
+        <div class="mb-3">
+          <label for="name" class="form-label">部署名</label>
+          <input type="text" class="form-control" id="name" name="name" th:value="${form.name}" maxlength="50" required>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary" th:text="${self == null} ? '登録' : '更新'">登録</button>
+          <a class="btn btn-outline-secondary" th:href="@{/masters/departments}">戻る</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

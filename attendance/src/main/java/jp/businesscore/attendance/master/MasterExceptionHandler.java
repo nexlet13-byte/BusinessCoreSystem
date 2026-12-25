@@ -16,7 +16,7 @@ import org.springframework.web.servlet.support.RequestContextUtils;
  */
 @ControllerAdvice(basePackages = {"jp.businesscore.attendance.master", "jp.businesscore.attendance.account",
     "jp.businesscore.attendance.punch",
-    "jp.businesscore.attendance.request"})
+    "jp.businesscore.attendance.request", "jp.businesscore.attendance.delegation"})
 public class MasterExceptionHandler {
 
     /**
@@ -43,8 +43,8 @@ public class MasterExceptionHandler {
      * @return 戻り先のパス
      */
     static String sectionOf(String uri) {
-        for (String section : new String[] {"/masters/employees", "/masters/work-patterns", "/masters/holidays",
-            "/account/password", "/punch", "/approvals", "/requests"}) {
+        for (String section : new String[] {"/masters/employees", "/masters/departments", "/masters/work-patterns", "/masters/holidays",
+            "/account/password", "/punch", "/approvals", "/requests", "/delegations"}) {
             if (uri.startsWith(section)) {
                 return section;
             }

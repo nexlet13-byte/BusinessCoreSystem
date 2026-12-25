@@ -308,4 +308,29 @@ class RequestControllerTest {
         mvc.perform(post("/requests/" + other + "/withdraw").with(as(member)).with(csrf()));
         mvc.perform(get("/requests/" + other).with(as(member))).andExpect(content().string(containsString("未処理")));
     }
+
+    /** 管理者の代行は、画面でもコメントが必須で、承認待ちの一覧と詳細に「代行」と出る。代行のあと、履歴にも残る。 */
+    @Test
+    void adminProxyThroughScreens() throws Exception {
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Long id = submitViaScreen(member);
+        long version = service.get(id, member.getEmployeeNo()).version();
+
+        mvc.perform(get("/approvals").with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("代行")));
+        mvc.perform(get("/requests/" + id).with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("代行の理由・必須")));
+
+        mvc.perform(post("/approvals/" + id + "/approve").with(as(admin)).with(csrf())
+                .param("version", String.valueOf(version))).andExpect(redirectedUrl("/requests/" + id))
+                .andExpect(flash().attribute("error", containsString("代行")));
+        assertThat(service.get(id, member.getEmployeeNo()).status()).isEqualTo(RequestStatus.PENDING);
+
+        mvc.perform(post("/approvals/" + id + "/approve").with(as(admin)).with(csrf())
+                .param("version", String.valueOf(version)).param("comment", "上長が不在のため"))
+                .andExpect(redirectedUrl("/approvals"));
+        mvc.perform(get("/requests/" + id).with(as(member))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("上長が不在のため")))
+                .andExpect(content().string(containsString("代行")));
+    }
 }

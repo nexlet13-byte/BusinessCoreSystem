@@ -6,6 +6,8 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
+import jp.businesscore.attendance.department.Department;
+import jp.businesscore.attendance.department.DepartmentRepository;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,6 +43,9 @@ public class EmployeeService {
     /** 勤務区分のリポジトリ。 */
     private final WorkPatternRepository patterns;
 
+    /** 部署のリポジトリ。 */
+    private final DepartmentRepository departments;
+
     /** パスワードのエンコーダー。 */
     private final PasswordEncoder passwordEncoder;
 
@@ -49,12 +54,14 @@ public class EmployeeService {
      *
      * @param employees       社員のリポジトリ
      * @param patterns        勤務区分のリポジトリ
+     * @param departments     部署のリポジトリ
      * @param passwordEncoder パスワードのエンコーダー
      */
     public EmployeeService(EmployeeRepository employees, WorkPatternRepository patterns,
-                           PasswordEncoder passwordEncoder) {
+                           DepartmentRepository departments, PasswordEncoder passwordEncoder) {
         this.employees = employees;
         this.patterns = patterns;
+        this.departments = departments;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -65,8 +72,21 @@ public class EmployeeService {
      * @param role          ロール
      * @param workPatternId 勤務区分の主キー
      * @param managerId     上長の主キー（いなければ null）
+     * @param departmentId  部署の主キー（なければ null）
      */
-    public record Details(String name, Role role, Long workPatternId, Long managerId) {
+    public record Details(String name, Role role, Long workPatternId, Long managerId, Long departmentId) {
+
+        /**
+         * 部署なしの内容を作る。
+         *
+         * @param name          氏名
+         * @param role          ロール
+         * @param workPatternId 勤務区分の主キー
+         * @param managerId     上長の主キー（いなければ null）
+         */
+        public Details(String name, Role role, Long workPatternId, Long managerId) {
+            this(name, role, workPatternId, managerId, null);
+        }
     }
 
     /**
@@ -118,6 +138,7 @@ public class EmployeeService {
         Employee manager = selectableManager(details.managerId(), null);
         Employee e = new Employee(no, name, passwordEncoder.encode(rawPassword), role, pattern);
         e.update(name, role, pattern, manager);
+        e.assignDepartment(selectableDepartment(details.departmentId(), null));
         return employees.save(e);
     }
 
@@ -145,6 +166,7 @@ public class EmployeeService {
         WorkPattern pattern = selectablePattern(details.workPatternId(), e.getWorkPattern());
         Employee manager = selectableManager(details.managerId(), e);
         e.update(name, role, pattern, manager);
+        e.assignDepartment(selectableDepartment(details.departmentId(), e.getDepartment()));
         return employees.saveAndFlush(e);
     }
 
@@ -259,6 +281,26 @@ public class EmployeeService {
      * @param current いま割り当てている勤務区分（新規なら null）
      * @return 勤務区分
      */
+    /**
+     * 選ばれた部署を取り出す。無効な部署は、いまの所属のままのときだけ許す。
+     *
+     * @param id      選ばれた部署の主キー（なければ null）
+     * @param current いまの所属（なければ null）
+     * @return 部署（なければ null）
+     * @throws BusinessRuleException 見つからないとき、無効な部署に変えようとしたとき
+     */
+    private Department selectableDepartment(Long id, Department current) {
+        if (id == null) {
+            return null;
+        }
+        Department d = departments.findById(id).orElseThrow(() -> new BusinessRuleException("部署が見つかりません。"));
+        boolean unchanged = current != null && current.getId().equals(d.getId());
+        if (!d.isActive() && !unchanged) {
+            throw new BusinessRuleException("無効な部署は選べません。");
+        }
+        return d;
+    }
+
     private WorkPattern selectablePattern(Long id, WorkPattern current) {
         if (id == null) {
             throw new BusinessRuleException("勤務区分を選んでください。");
