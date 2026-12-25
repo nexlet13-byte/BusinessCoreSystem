@@ -1,0 +1,24 @@
+{
+  "name": "web-scripts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "基幹システムの画面（ASP.NET Core MVC）で使う JavaScript を、TypeScript で書いて、tsc で wwwroot/js に出力する",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/bootstrap": "^5.2.10",
+    "@types/jquery": "^3.5.34",
+    "@types/jquery.validation": "^1.16.10",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

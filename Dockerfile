@@ -11,6 +11,15 @@ RUN npm ci
 COPY tools/sales-dashboard ./
 RUN npm run build
 
+# ---- 画面の JavaScript（TypeScript）のビルド ----
+# 成果物は、wwwroot/js に出力される（tsconfig.json の outDir）。手書きのままの .js は、ビルドの段で COPY src で入る。
+FROM node:24-slim AS web-scripts
+WORKDIR /repo/tools/web-scripts
+COPY tools/web-scripts/package.json tools/web-scripts/package-lock.json ./
+RUN npm ci
+COPY tools/web-scripts ./
+RUN npm run build
+
 # ---- ビルド ----
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -28,6 +37,7 @@ RUN dotnet restore src/BusinessCore.Web/BusinessCore.Web.csproj
 COPY docs/sql/check-monthly-balances.sql docs/sql/
 COPY src src
 COPY --from=frontend /repo/src/BusinessCore.Web/wwwroot/dashboard src/BusinessCore.Web/wwwroot/dashboard
+COPY --from=web-scripts /repo/src/BusinessCore.Web/wwwroot/js src/BusinessCore.Web/wwwroot/js
 RUN dotnet publish src/BusinessCore.Web/BusinessCore.Web.csproj -c Release --no-restore -o /app
 
 # ---- 実行 ----

@@ -2,17 +2,17 @@
 (function ($) {
   "use strict";
 
-  var $all = $(".js-close-all");
+  const $all = $<HTMLInputElement>(".js-close-all");
   // 締められない行（disabled）は、数えないし、全選択の対象にもしない。
-  var $targets = $(".js-close-target:enabled");
+  const $targets = $<HTMLInputElement>(".js-close-target:enabled");
 
   /**
    * 選択の状態に合わせて、件数と合計、見出しのチェック、締めるボタンを更新する。
    */
-  function update() {
-    var $checked = $targets.filter(":checked");
-    var total = $checked.toArray().reduce(function (sum, input) {
-      return sum + Number(input.dataset.amount);
+  function update(): void {
+    const $checked = $targets.filter(":checked");
+    const total = $checked.toArray().reduce(function (sum, input) {
+      return sum + Number(input.dataset["amount"]);
     }, 0);
     $("#closeSummary").text("選択：" + $checked.length + " 件　今回請求額の合計：" + total.toLocaleString("ja-JP") + " 円");
     $all.prop("checked", $targets.length > 0 && $checked.length === $targets.length);

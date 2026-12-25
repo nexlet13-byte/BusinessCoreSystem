@@ -6,9 +6,9 @@
   /**
    * 締め方と入金予定の決め方の選択に合わせて、入力欄の表示を切り替える。
    */
-  function update() {
-    var perTransaction = $(".js-closing-type").val() === "2";
-    var daysAfter = $(".js-payment-term").val() === "2";
+  function update(): void {
+    const perTransaction = $(".js-closing-type").val() === "2";
+    const daysAfter = $(".js-payment-term").val() === "2";
     $(".js-closing-days").toggleClass("d-none", perTransaction);
     $(".js-payment-month").toggleClass("d-none", daysAfter);
     $(".js-payment-days").toggleClass("d-none", !daysAfter);
@@ -17,9 +17,11 @@
   /**
    * 請求先が保存されている値と違う場合だけ、警告を表示する。
    */
-  function updateBillingWarning() {
-    var $warning = $(".js-billing-warning");
-    var changed = String($warning.data("original") || "") !== $(".js-billing .js-lookup-id").val();
+  function updateBillingWarning(): void {
+    const $warning = $(".js-billing-warning");
+    // data() は数値らしい文字列を数値にする。元の判定（空・0 は空文字扱い）のまま || で扱う。
+    const original = $warning.data("original") as string | number | undefined;
+    const changed = String(original || "") !== $(".js-billing .js-lookup-id").val();
     $warning.toggleClass("d-none", !changed);
   }
 
