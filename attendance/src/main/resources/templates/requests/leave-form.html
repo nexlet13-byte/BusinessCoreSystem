@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('休暇の申請')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 640px;">
+  <h1 class="h3 mb-3">休暇を申請</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <p class="text-muted">全日の休暇は、開始日と終了日で期間を申請できます（休日は日数に数えません）。午前休・午後休は1日だけ申請できます。承認されると確定します。</p>
+      <form th:action="@{/requests/leave}" method="post">
+        <div class="mb-3">
+          <label for="kind" class="form-label">種類</label>
+          <select class="form-select" id="kind" name="kind" required>
+            <option value="">選んでください</option>
+            <option th:each="k : ${kinds}" th:value="${k.name()}" th:text="${k.label}" th:selected="${k.name() == kind}">年次有給休暇</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="unit" class="form-label">単位</label>
+          <select class="form-select" id="unit" name="unit" required>
+            <option th:each="u : ${units}" th:value="${u.name()}" th:text="${u.label}" th:selected="${u.name() == unit}">全日</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="col-sm-6 mb-3">
+            <label for="start" class="form-label">開始日</label>
+            <input type="date" class="form-control" id="start" name="start" th:value="${start}" required>
+          </div>
+          <div class="col-sm-6 mb-3">
+            <label for="end" class="form-label">終了日（半日・1日だけのときは空でも可）</label>
+            <input type="date" class="form-control" id="end" name="end" th:value="${end}">
+          </div>
+        </div>
+        <div class="mb-3">
+          <label for="reason" class="form-label">理由（200文字まで）</label>
+          <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="200" required th:text="${reason}"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" data-once>申請する</button>
+        <a class="btn btn-outline-secondary" th:href="@{/requests}">戻る</a>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

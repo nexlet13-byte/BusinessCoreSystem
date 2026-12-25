@@ -9,6 +9,9 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.LeaveKind;
+import jp.businesscore.attendance.request.LeaveService;
+import jp.businesscore.attendance.request.LeaveUnit;
 import jp.businesscore.attendance.request.RequestService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import jp.businesscore.attendance.request.RouteStep;
@@ -48,6 +51,10 @@ class RequestQueryCountTest {
     /** 代理人のサービス。 */
     @Autowired
     private DelegationService delegations;
+
+    /** 休暇のサービス。 */
+    @Autowired
+    private LeaveService leaveService;
 
     /** 切り替えられる承認ルート。 */
     @Autowired
@@ -152,5 +159,63 @@ class RequestQueryCountTest {
         long forAdmin = statements(() -> assertThat(service.findAwaitingFor(admin.getEmployeeNo()).size())
                 .isGreaterThanOrEqualTo(8));
         assertThat(forAdmin).as("指定した社員の段が多い承認待ちの一覧").isLessThanOrEqualTo(8);
+    }
+
+    /** 休暇と取消の申請が増えても、自分の一覧・承認待ちの一覧の問い合わせの回数が増えない。 */
+    @Test
+    void leaveListsDoNotGrowWithRows() {
+        RequestFixtures fx = new RequestFixtures(employeeService, patterns, punch, clock);
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee few = fx.employee(Role.EMPLOYEE, boss);
+        Employee many = fx.employee(Role.EMPLOYEE, boss);
+        submitApprovedLeaves(few, boss, 2);
+        submitApprovedLeaves(many, boss, 6);
+
+        long mineFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(2));
+        long mineMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(6));
+        assertThat(mineMany).as("確定した休暇の一覧").isEqualTo(mineFew);
+
+        // それぞれの休暇に取消を申請する（元の休暇の読み込みが、件数で増えない）
+        cancelAll(few);
+        cancelAll(many);
+        long cancelsFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(4));
+        long cancelsMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(12));
+        assertThat(cancelsMany).as("取消の申請を含む一覧").isEqualTo(cancelsFew);
+        long awaiting = statements(() -> assertThat(service.findAwaitingFor(boss.getEmployeeNo()).size())
+                .isGreaterThanOrEqualTo(8));
+        assertThat(awaiting).as("取消の申請が並ぶ承認待ちの一覧").isLessThanOrEqualTo(8);
+    }
+
+    /**
+     * 確定した休暇を、指定の数だけ作る（別々の月曜日）。
+     *
+     * @param who   申請者
+     * @param boss  承認する上長
+     * @param count 件数
+     */
+    private void submitApprovedLeaves(Employee who, Employee boss, int count) {
+        LocalDate monday = LocalDate.of(2027, 10, 4);
+        for (int i = 0; i < count; i++) {
+            LocalDate d = monday.plusDays(7L * i);
+            Long id = leaveService.submit(who.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, d, d, "私用");
+            for (var v : service.findAwaitingFor(boss.getEmployeeNo())) {
+                if (v.id().equals(id)) {
+                    service.approve(id, v.version(), boss.getEmployeeNo(), null);
+                }
+            }
+        }
+    }
+
+    /**
+     * 申請者の確定した休暇すべてに、取消を申請する。
+     *
+     * @param who 申請者
+     */
+    private void cancelAll(Employee who) {
+        for (var v : service.findMine(who.getEmployeeNo())) {
+            if (v.canCancel()) {
+                leaveService.submitCancel(who.getEmployeeNo(), v.id(), "取消");
+            }
+        }
     }
 }

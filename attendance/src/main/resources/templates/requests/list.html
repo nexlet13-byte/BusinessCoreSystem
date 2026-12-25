@@ -6,11 +6,14 @@
 <main class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">自分の申請</h1>
-    <a class="btn btn-primary" th:href="@{/requests/new}">打刻漏れを申請</a>
+    <div class="d-flex gap-2">
+      <a class="btn btn-primary" th:href="@{/requests/leave/new}">休暇を申請</a>
+      <a class="btn btn-outline-primary" th:href="@{/requests/new}">打刻漏れを申請</a>
+    </div>
   </div>
   <th:block th:replace="~{fragments :: messages}"></th:block>
   <div class="card shadow-sm">
-    <div class="card-body" th:if="${requests.isEmpty()}"><p class="text-muted mb-0">申請はまだありません。打刻の画面の「修正を申請」から、記録の修正を申請できます。</p></div>
+    <div class="card-body" th:if="${requests.isEmpty()}"><p class="text-muted mb-0">申請はまだありません。「休暇を申請」から休暇を、打刻の画面の「修正を申請」から記録の修正を申請できます。</p></div>
     <div class="table-responsive" th:unless="${requests.isEmpty()}">
       <table class="table table-hover align-middle mb-0">
         <thead><tr><th scope="col">申請日時</th><th scope="col">種類</th><th scope="col">内容</th><th scope="col">状態</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>

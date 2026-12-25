@@ -23,12 +23,13 @@ import jp.businesscore.attendance.punch.WorkSession;
 import jp.businesscore.attendance.punch.WorkSessionRepository;
 import jp.businesscore.attendance.punch.WorkSessionRevision;
 import jp.businesscore.attendance.punch.WorkSessionRevisionRepository;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 申請（J3a は打刻の修正）の提出・承認・差戻し・取下げと、一覧・詳細の参照。
+ * 申請（打刻の修正、休暇、休暇の取消）の提出・承認・差戻し・取下げと、一覧・詳細の参照。
  *
  * <p>申請は、承認ルート（{@link RouteProvider}）の段を1つずつ承認されて確定する。確定したとき、
  * 勤務の記録を直し、直す前の値を履歴に残す。承認者の判定は {@link ApproverResolver}。
@@ -142,9 +143,21 @@ public class RequestService {
             throw new BusinessRuleException("申請中の別の修正と、時間が重なっています。");
         }
 
-        AttendanceRequest request = AttendanceRequest.correction(applicant, targetSessionId, in, out, text,
-                clock.instant());
-        List<RouteStep> route = routes.route(applicant, RequestType.PUNCH_CORRECTION);
+        return submitNew(AttendanceRequest.correction(applicant, targetSessionId, in, out, text, clock.instant()),
+                applicant);
+    }
+
+    /**
+     * 作った申請を提出する（種類によらない後半。承認ルートの写し、保存、履歴、最初の段を承認待ちにする）。
+     * 同時の操作で DB の制約が拒否したときは、利用者向けのメッセージに直す。
+     *
+     * @param request   段をまだ持たない、申請中の申請
+     * @param applicant 申請者
+     * @return 申請の主キー
+     * @throws BusinessRuleException 同時の申請と重なったとき、承認者がいないとき
+     */
+    public Long submitNew(AttendanceRequest request, Employee applicant) {
+        List<RouteStep> route = routes.route(applicant, request.getType().routeType());
         if (route.isEmpty()) {
             throw new IllegalStateException("承認ルートに段がありません");
         }
@@ -152,17 +165,38 @@ public class RequestService {
         try {
             requests.saveAndFlush(request);
         } catch (DataIntegrityViolationException e) {
-            if (!DbConstraints.violated(e, DbConstraints.ONE_PENDING_PER_TARGET)) {
-                throw e;
-            }
-            // 確認のあとに、同じ記録への申請が同時に入った（部分一意索引が2つ目を拒否した）
-            throw new BusinessRuleException("この記録には、申請中の修正があります。");
+            // 確認のあとに、同じ申請が同時に入った（DB の制約が2つ目を拒否した）
+            throw conflictOrSame(e);
+        } catch (CannotAcquireLockException e) {
+            // 排他制約の待ち合わせでデッドロックになった（片方が選ばれて失敗する）
+            throw new BusinessRuleException("同じ内容の申請が同時に行われました。画面を開き直してください。");
         }
         record(request, null, EventAction.SUBMITTED, applicant, null);
         if (!activateNext(request, 0, null)) {
             throw new BusinessRuleException("承認者がいません。管理者に連絡してください。");
         }
         return request.getId();
+    }
+
+    /**
+     * DB の制約違反が、申請どうしの競合（同時の操作）によるものなら、利用者向けの例外にして返す。
+     *
+     * @param e 制約違反
+     * @return 投げる例外（知っている制約でなければ、そのまま）
+     */
+    private static RuntimeException conflictOrSame(DataIntegrityViolationException e) {
+        if (DbConstraints.violated(e, DbConstraints.ONE_PENDING_PER_TARGET)) {
+            return new BusinessRuleException("この記録には、申請中の修正があります。");
+        }
+        if (DbConstraints.violated(e, DbConstraints.LEAVE_OVERLAP)) {
+            return new BusinessRuleException("申請中か承認済みの休暇と、期間が重なっています。");
+        }
+        if (DbConstraints.violated(e, DbConstraints.ONE_PENDING_CANCEL)
+                || DbConstraints.violated(e, DbConstraints.ONE_APPROVED_CANCEL)
+                || DbConstraints.violated(e, DbConstraints.ONE_CANCELLED_BY)) {
+            return new BusinessRuleException("この休暇には、すでに取消の申請があります。");
+        }
+        return e;
     }
 
     /**
@@ -230,7 +264,7 @@ public class RequestService {
         if (!activateNext(request, step.getStepNo(), null)) {
             // 先に確定の状態にする（途中で DB へ書き出されても、「申請中なのに承認待ちの段がない」状態を作らない）
             request.markApproved();
-            applyCorrection(request);
+            applyOnApproval(request);
         }
     }
 
@@ -428,6 +462,42 @@ public class RequestService {
     }
 
     /**
+     * 確定した申請を、種類に応じて反映する（打刻の修正は記録を直す。休暇は確定した申請そのものが記録なので、
+     * 何もしない。休暇の取消は、元の休暇を取り消す）。
+     *
+     * @param request 確定した申請
+     * @throws BusinessRuleException 提出のあとに状況が変わり、反映できないとき
+     */
+    private void applyOnApproval(AttendanceRequest request) {
+        switch (request.getType()) {
+            case PUNCH_CORRECTION -> applyCorrection(request);
+            case LEAVE -> { }
+            case LEAVE_CANCEL -> applyLeaveCancel(request);
+            default -> throw new IllegalStateException("未対応の種類: " + request.getType());
+        }
+    }
+
+    /**
+     * 確定した取消の申請で、元の休暇を取り消す（元の休暇に、取消の申請の主キーを入れる）。
+     *
+     * @param request 確定した取消の申請
+     * @throws BusinessRuleException 元の休暇がすでに取り消されているなど、取り消せないとき
+     */
+    private void applyLeaveCancel(AttendanceRequest request) {
+        AttendanceRequest target = requests.findById(request.getTargetRequestId())
+                .orElseThrow(() -> new IllegalStateException("取り消す休暇がありません: " + request.getTargetRequestId()));
+        if (target.getStatus() != RequestStatus.APPROVED || target.getCancelledById() != null) {
+            throw new BusinessRuleException("取り消す休暇が、すでに取り消されています。差戻ししてください。");
+        }
+        target.markCancelledBy(request.getId());
+        try {
+            requests.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw conflictOrSame(e);
+        }
+    }
+
+    /**
      * 確定した修正を、勤務の記録に反映する（直す前の値は履歴に残す）。確定の直前に、検査をもう一度行う。
      *
      * @param request 申請
@@ -557,7 +627,7 @@ public class RequestService {
      * @param label 項目名（メッセージ用）
      * @return 取り除いた文字列
      */
-    private static String requireText(String text, String label) {
+    static String requireText(String text, String label) {
         String t = normalize(text);
         if (t.isEmpty() || t.length() > MAX_TEXT_LENGTH) {
             throw new BusinessRuleException(label + "は1〜" + MAX_TEXT_LENGTH + "文字で入力してください。");
@@ -664,9 +734,22 @@ public class RequestService {
         if (!approvedIds.isEmpty()) {
             revisions.findByRequestIdIn(approvedIds).forEach(v -> revisionByRequest.put(v.getRequestId(), v));
         }
+        // 休暇の取消の申請が指す元の休暇と、取消を申請できる休暇（自分の確定した休暇で、申請中の取消がないもの）
+        Set<Long> cancelTargetIds = rs.stream().map(AttendanceRequest::getTargetRequestId).filter(t -> t != null)
+                .collect(Collectors.toSet());
+        Map<Long, AttendanceRequest> cancelTargets = new HashMap<>();
+        if (!cancelTargetIds.isEmpty()) {
+            requests.findAllById(cancelTargetIds).forEach(t -> cancelTargets.put(t.getId(), t));
+        }
+        Set<Long> cancellableIds = rs.stream().filter(r -> isCancellable(r, actor)).map(AttendanceRequest::getId)
+                .collect(Collectors.toSet());
+        Set<Long> pendingCancel = cancellableIds.isEmpty() ? Set.of()
+                : requests.findPendingCancelTargetIds(cancellableIds);
         List<RequestView> result = new ArrayList<>();
         for (AttendanceRequest r : rs) {
-            result.add(toView(r, actor, ctx, withEvents, decisions, targets, revisionByRequest));
+            boolean canCancel = cancellableIds.contains(r.getId()) && !pendingCancel.contains(r.getId());
+            result.add(toView(r, actor, ctx, withEvents, decisions, targets, revisionByRequest, cancelTargets,
+                    canCancel));
         }
         return result;
     }
@@ -681,11 +764,14 @@ public class RequestService {
      * @param decisions         承認・差戻しできるかを判定するか
      * @param targets           先に読んだ、修正の対象の記録
      * @param revisionByRequest 先に読んだ、確定した申請の修正の履歴
+     * @param cancelTargets     先に読んだ、休暇の取消の申請が指す元の休暇
+     * @param canCancel         見ている人が、この休暇の取消を申請できるか
      * @return 表示
      */
     private RequestView toView(AttendanceRequest r, Employee actor, ApproverResolver.Context ctx, boolean withEvents,
                                boolean decisions, Map<Long, WorkSession> targets,
-                               Map<Long, WorkSessionRevision> revisionByRequest) {
+                               Map<Long, WorkSessionRevision> revisionByRequest,
+                               Map<Long, AttendanceRequest> cancelTargets, boolean canCancel) {
         boolean pending = r.getStatus() == RequestStatus.PENDING;
         ApproverResolver.Candidate viewer = decisions && pending
                 ? approvers.qualificationOf(actor, r, r.currentStepEntity(), ctx).orElse(null) : null;
@@ -705,8 +791,25 @@ public class RequestService {
                 currentRecord = t == null ? "（記録が見つかりません）" : range(t.getClockIn(), t.getClockOut());
             }
         }
-        String proposed = range(r.getProposedClockIn(), r.getProposedClockOut());
-        String summary = (r.getTargetSessionId() == null ? "打刻漏れの追加：" : "記録の修正：") + proposed;
+        String proposed;
+        String summary;
+        String targetSummary = null;
+        switch (r.getType()) {
+            case LEAVE -> {
+                proposed = leaveText(r);
+                summary = proposed;
+            }
+            case LEAVE_CANCEL -> {
+                AttendanceRequest target = cancelTargets.get(r.getTargetRequestId());
+                targetSummary = target == null ? "（休暇が見つかりません）" : leaveText(target);
+                proposed = targetSummary;
+                summary = "休暇の取消：" + targetSummary;
+            }
+            default -> {
+                proposed = range(r.getProposedClockIn(), r.getProposedClockOut());
+                summary = (r.getTargetSessionId() == null ? "打刻漏れの追加：" : "記録の修正：") + proposed;
+            }
+        }
         List<RequestView.StepView> steps = r.getSteps().stream()
                 .map(s -> new RequestView.StepView(s.getStepNo(), stepName(s), s.getStatus(), stepLabel(r, s),
                         s.getDecidedBy() == null ? null : s.getDecidedBy().getName(),
@@ -729,7 +832,36 @@ public class RequestService {
         return new RequestView(r.getId(), r.getVersion(), r.getType(), r.getStatus(),
                 r.getEmployee().getEmployeeNo(), r.getEmployee().getName(), r.getReason(), summary, currentRecord,
                 currentRecordLabel, proposed, format(r.getCreatedAt()), r.getCurrentStep(), currentLabel, canDecide,
-                canWithdraw, viewerCapacity, steps, eventViews);
+                canWithdraw, viewerCapacity, r.getTargetRequestId(), targetSummary, r.getCancelledById() != null,
+                canCancel, steps, eventViews);
+    }
+
+    /**
+     * 見ている人が、この申請を（取消の申請の対象として）取り消せる候補か。本人の、確定した、取り消されていない休暇。
+     * 申請中の取消があるかは、別にまとめて調べる。
+     *
+     * @param r     申請
+     * @param actor 見る社員
+     * @return 候補なら true
+     */
+    private static boolean isCancellable(AttendanceRequest r, Employee actor) {
+        return r.getType() == RequestType.LEAVE && r.getStatus() == RequestStatus.APPROVED
+                && r.getCancelledById() == null && r.getEmployee().getId().equals(actor.getId());
+    }
+
+    /**
+     * 休暇の内容の表示（例：「年次有給休暇 2026/12/28〜2026/12/29（2日）」「欠勤 2026/12/28 午前休（0.5日）」）。
+     *
+     * @param r 休暇の申請
+     * @return 表示
+     */
+    static String leaveText(AttendanceRequest r) {
+        DateTimeFormatter day = DateTimeFormatter.ofPattern("yyyy/M/d");
+        String start = r.getLeaveStart().format(day);
+        String period = r.getLeaveStart().equals(r.getLeaveEnd()) ? start : start + "〜" + r.getLeaveEnd().format(day);
+        String unit = r.getLeaveUnit().isHalf() ? " " + r.getLeaveUnit().getLabel() : "";
+        return r.getLeaveKind().getLabel() + " " + period + unit + "（"
+                + r.getLeaveDays().stripTrailingZeros().toPlainString() + "日）";
     }
 
     /**

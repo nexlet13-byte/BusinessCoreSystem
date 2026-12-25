@@ -22,6 +22,10 @@ import java.util.List;
  * @param canDecide      見ている人が、いま承認・差戻しできるか
  * @param canWithdraw    見ている人が、取り下げられるか
  * @param viewerCapacity 見ている人が承認・差戻しできるときの資格の表示（本来の承認者なら null。「代理（○○さんの代わり）」「代行」）
+ * @param targetRequestId 休暇の取消の申請が取り消す、元の休暇の主キー（取消の申請でなければ null）
+ * @param targetSummary  元の休暇の内容（取消の申請でなければ null）
+ * @param cancelled      休暇が取り消されているか
+ * @param canCancel      見ている人が、この休暇の取消を申請できるか
  * @param steps          承認ルートの各段
  * @param events         履歴（一覧では空）
  */
@@ -29,7 +33,8 @@ public record RequestView(Long id, long version, RequestType type, RequestStatus
                           String applicantName, String reason, String summary, String currentRecord,
                           String currentRecordLabel, String proposed,
                           String createdAt, Integer currentStep, String currentStepLabel, boolean canDecide,
-                          boolean canWithdraw, String viewerCapacity, List<StepView> steps,
+                          boolean canWithdraw, String viewerCapacity, Long targetRequestId, String targetSummary,
+                          boolean cancelled, boolean canCancel, List<StepView> steps,
                           List<EventView> events) {
 
     /**

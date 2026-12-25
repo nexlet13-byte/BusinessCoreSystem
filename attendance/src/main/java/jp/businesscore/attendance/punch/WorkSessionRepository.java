@@ -31,6 +31,16 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
             String employeeNo, LocalDate from, LocalDate to);
 
     /**
+     * 本人の記録が、勤務日の範囲にあるかを返す（全日の休暇と、打刻の矛盾を防ぐ検査に使う）。
+     *
+     * @param employeeNo 社員番号
+     * @param from       開始日（含む）
+     * @param to         終了日（含む）
+     * @return あれば true
+     */
+    boolean existsByEmployee_EmployeeNoAndWorkDateBetween(String employeeNo, LocalDate from, LocalDate to);
+
+    /**
      * 本人の記録を、主キーで探す（他人の記録は見つからない）。
      *
      * @param id         記録の主キー
