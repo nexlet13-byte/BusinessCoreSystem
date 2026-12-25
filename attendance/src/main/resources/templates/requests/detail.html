@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('申請の詳細')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">申請の詳細</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <dl class="row mb-0">
+        <dt class="col-sm-3">状態</dt>
+        <dd class="col-sm-9">
+          <span class="badge" th:classappend="${view.status.name() == 'PENDING'} ? 'text-bg-warning' : (${view.status.name() == 'APPROVED'} ? 'text-bg-success' : 'text-bg-secondary')" th:text="${view.status.label}">申請中</span>
+          <span class="text-muted" th:if="${view.currentStepLabel != null}" th:text="${view.currentStepLabel} + ' の承認待ち'">1次：直属の上長 の承認待ち</span>
+        </dd>
+        <dt class="col-sm-3">申請者</dt>
+        <dd class="col-sm-9"><span th:text="${view.applicantName}">氏名</span>（<span th:text="${view.applicantNo}">E1</span>）</dd>
+        <dt class="col-sm-3">種類</dt>
+        <dd class="col-sm-9" th:text="${view.type.label}">打刻の修正</dd>
+        <dt class="col-sm-3" th:if="${view.currentRecord != null}">いまの記録</dt>
+        <dd class="col-sm-9" th:if="${view.currentRecord != null}" th:text="${view.currentRecord}">2026-12-25 09:00 〜 18:00</dd>
+        <dt class="col-sm-3">希望の内容</dt>
+        <dd class="col-sm-9" th:text="${view.proposed}">2026-12-25 09:00 〜 2026-12-25 18:00</dd>
+        <dt class="col-sm-3">理由</dt>
+        <dd class="col-sm-9" th:text="${view.reason}">理由</dd>
+        <dt class="col-sm-3">申請日時</dt>
+        <dd class="col-sm-9" th:text="${view.createdAt}">2026-12-25 10:00</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h5">承認ルート</h2>
+      <table class="table mb-0">
+        <thead><tr><th scope="col">段</th><th scope="col">状態</th><th scope="col">承認・差戻し</th><th scope="col">コメント</th></tr></thead>
+        <tbody>
+          <tr th:each="s : ${view.steps}">
+            <td th:text="${s.resolver}">1次：直属の上長</td>
+            <td th:text="${s.status.label}">承認待ち</td>
+            <td><span th:if="${s.decidedBy != null}" th:text="${s.decidedBy} + '（' + ${s.decidedAt} + '）'"></span></td>
+            <td th:text="${s.comment}"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4" th:if="${view.canDecide}">
+    <div class="card-body">
+      <h2 class="h5">承認・差戻し</h2>
+      <form method="post" th:action="@{/approvals/{id}/approve(id=${view.id})}" class="mb-3">
+        <input type="hidden" name="version" th:value="${view.version}">
+        <div class="mb-2"><label for="commentA" class="form-label">コメント（任意）</label>
+          <input type="text" class="form-control" id="commentA" name="comment" maxlength="200"></div>
+        <button type="submit" class="btn btn-success" data-once>承認する</button>
+      </form>
+      <form method="post" th:action="@{/approvals/{id}/reject(id=${view.id})}">
+        <input type="hidden" name="version" th:value="${view.version}">
+        <div class="mb-2"><label for="commentR" class="form-label">差戻しの理由（必須）</label>
+          <input type="text" class="form-control" id="commentR" name="comment" maxlength="200" required></div>
+        <button type="submit" class="btn btn-outline-danger" data-once>差戻す</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="mb-4" th:if="${view.canWithdraw}">
+    <form method="post" th:action="@{/requests/{id}/withdraw(id=${view.id})}" onsubmit="return confirm('この申請を取り下げますか？');">
+      <button type="submit" class="btn btn-outline-secondary">取り下げる</button>
+    </form>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h2 class="h5">履歴</h2>
+      <table class="table mb-0">
+        <thead><tr><th scope="col">日時</th><th scope="col">操作</th><th scope="col">段</th><th scope="col">操作した人</th><th scope="col">コメント</th></tr></thead>
+        <tbody>
+          <tr th:each="e : ${view.events}">
+            <td th:text="${e.at}">2026-12-25 10:00</td>
+            <td th:text="${e.action}">提出</td>
+            <td th:text="${e.stepNo != null} ? ${e.stepNo} + '次' : ''"></td>
+            <td th:text="${e.actor}">氏名</td>
+            <td th:text="${e.comment}"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="mt-3"><a th:href="@{/requests}">&laquo; 自分の申請の一覧</a></p>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+  // 二重押し防止：押したボタンは、送信が始まったら無効にする
+  document.querySelectorAll('form button[data-once]').forEach(function (b) {
+    b.form.addEventListener('submit', function () { setTimeout(function () { b.disabled = true; }, 0); });
+  });
+</script>
+</body>
+</html>

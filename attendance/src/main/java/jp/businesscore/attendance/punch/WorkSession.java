@@ -84,6 +84,23 @@ public class WorkSession {
     }
 
     /**
+     * 出勤・退勤の時刻を直す（承認された修正申請で使う）。勤務日も出勤時刻から付け直す。
+     *
+     * @param newWorkDate 出勤した日（日本時間）
+     * @param newIn       出勤の時刻
+     * @param newOut      退勤の時刻（出勤より後であること）
+     * @throws IllegalArgumentException 退勤が出勤以前のとき
+     */
+    public void correct(LocalDate newWorkDate, Instant newIn, Instant newOut) {
+        if (!newOut.isAfter(newIn)) {
+            throw new IllegalArgumentException("退勤は出勤より後の時刻にしてください");
+        }
+        this.workDate = newWorkDate;
+        this.clockIn = newIn;
+        this.clockOut = newOut;
+    }
+
+    /**
      * 主キーを返す。
      *
      * @return 主キー

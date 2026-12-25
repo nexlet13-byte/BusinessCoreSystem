@@ -1,6 +1,7 @@
 package jp.businesscore.attendance.demo;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
@@ -62,14 +63,28 @@ public class DemoUserInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         List<DemoUser> missing = DEMO_USERS.stream()
                 .filter(d -> !employees.existsByEmployeeNo(d.employeeNo())).toList();
-        if (missing.isEmpty()) {
-            return;
+        if (!missing.isEmpty()) {
+            WorkPattern pattern = defaultPattern();
+            for (DemoUser d : missing) {
+                String randomPassword = UUID.randomUUID().toString();
+                employees.save(new Employee(
+                        d.employeeNo(), d.name(), passwordEncoder.encode(randomPassword), d.role(), pattern));
+            }
         }
-        WorkPattern pattern = defaultPattern();
-        for (DemoUser d : missing) {
-            String randomPassword = UUID.randomUUID().toString();
-            employees.save(new Employee(
-                    d.employeeNo(), d.name(), passwordEncoder.encode(randomPassword), d.role(), pattern));
+        linkDemoManager();
+    }
+
+    /**
+     * デモの社員（DEMO-1）の上長を、デモの承認者（DEMO-2）にする（上長が未設定のときだけ。申請・承認を試せるように）。
+     * 上長がなくても、デモの管理者（DEMO-3）が承認できる。
+     */
+    private void linkDemoManager() {
+        Optional<Employee> member = employees.findByEmployeeNo(EmployeeService.DEMO_PREFIX + "1");
+        Optional<Employee> approver = employees.findByEmployeeNo(EmployeeService.DEMO_PREFIX + "2");
+        if (member.isPresent() && approver.isPresent() && member.get().getManager() == null) {
+            Employee e = member.get();
+            e.update(e.getName(), e.getRole(), e.getWorkPattern(), approver.get());
+            employees.save(e);
         }
     }
 

@@ -272,7 +272,7 @@ public class EmployeeService {
     }
 
     /**
-     * 選べる上長を返す（有効な社員で、本人以外）。
+     * 選べる上長を返す（有効な承認者か管理者で、本人以外）。
      *
      * @param managerId 上長の主キー（いなければ null）
      * @param self      本人（新規なら null）
@@ -289,6 +289,9 @@ public class EmployeeService {
         boolean unchanged = self != null && self.getManager() != null && self.getManager().getId().equals(m.getId());
         if (!m.isActive() && !unchanged) {
             throw new BusinessRuleException("無効な社員は上長に選べません。");
+        }
+        if (m.getRole() == Role.EMPLOYEE && !unchanged) {
+            throw new BusinessRuleException("上長に選べるのは、ロールが承認者か管理者の社員だけです。");
         }
         return m;
     }

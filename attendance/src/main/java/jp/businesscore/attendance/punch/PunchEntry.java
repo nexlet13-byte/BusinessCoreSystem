@@ -8,11 +8,12 @@ import java.time.format.DateTimeFormatter;
 /**
  * 画面に出す1組の出勤・退勤（日本時間に直してある）。
  *
+ * @param sessionId 記録の主キー（修正の申請で対象を指す）
  * @param workDate 出勤した日
  * @param in       出勤の日時
  * @param out      退勤の日時（勤務中なら null）
  */
-public record PunchEntry(LocalDate workDate, LocalDateTime in, LocalDateTime out) {
+public record PunchEntry(Long sessionId, LocalDate workDate, LocalDateTime in, LocalDateTime out) {
 
     /** 時刻の書式。 */
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");

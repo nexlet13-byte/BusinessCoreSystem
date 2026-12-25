@@ -141,7 +141,7 @@ public class PunchService {
      * @return 画面用の1組
      */
     private PunchEntry toEntry(WorkSession s) {
-        return new PunchEntry(s.getWorkDate(), LocalDateTime.ofInstant(s.getClockIn(), clock.getZone()),
+        return new PunchEntry(s.getId(), s.getWorkDate(), LocalDateTime.ofInstant(s.getClockIn(), clock.getZone()),
                 s.getClockOut() == null ? null : LocalDateTime.ofInstant(s.getClockOut(), clock.getZone()));
     }
 
