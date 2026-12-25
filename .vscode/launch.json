@@ -22,12 +22,12 @@
     {
       // 勤怠管理（Java）。先に勤怠用の PostgreSQL を起動し、デモログインを有効にして動かす。
       // 起動したらブラウザーで http://localhost:8081 を開く（Java 拡張機能の導入が必要）。
+      // projectName は書かない（拡張機能が付ける名前は「jp.businesscore-attendance」で、メインクラスから自動で見つかる）。
       "name": "勤怠管理をデバッグ（Java）",
       "type": "java",
       "request": "launch",
       "preLaunchTask": "勤怠の DB を起動",
       "mainClass": "jp.businesscore.attendance.AttendanceApplication",
-      "projectName": "attendance",
       "cwd": "${workspaceFolder}/attendance",
       "env": {
         "ATTENDANCE_DEMO_ENABLED": "true"
