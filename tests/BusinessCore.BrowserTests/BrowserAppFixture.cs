@@ -148,9 +148,14 @@ public sealed class BrowserAppFixture : IAsyncLifetime
 
     /// <summary>単価が税込（1,100円、標準税率）の商品を1件登録して、そのコードを返す（商品を選ぶと「税込」チェックが入る確認に使う）。</summary>
     /// <returns>商品コード。</returns>
-    public async Task<string> InclusiveProductCodeAsync()
+    public Task<string> InclusiveProductCodeAsync() => EnsureInclusiveProductAsync("BX-INCL", BusinessCore.Domain.Tax.TaxCategory.Standard, 1_100);
+
+    /// <summary>単価が税込（1,080円、軽減税率）の商品を1件登録して、そのコードを返す。</summary>
+    /// <returns>商品コード。</returns>
+    public Task<string> InclusiveReducedProductCodeAsync() => EnsureInclusiveProductAsync("BX-INCL8", BusinessCore.Domain.Tax.TaxCategory.Reduced, 1_080);
+
+    private async Task<string> EnsureInclusiveProductAsync(string code, BusinessCore.Domain.Tax.TaxCategory category, decimal price)
     {
-        const string code = "BX-INCL";
         await using var scope = _factory!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BusinessCore.Infrastructure.Persistence.BusinessCoreDbContext>();
         if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Products, p => p.Code == code))
@@ -159,7 +164,7 @@ public sealed class BrowserAppFixture : IAsyncLifetime
                 System.Linq.Queryable.Select(db.Units, u => u.Id));
             db.Products.Add(new BusinessCore.Domain.Masters.Product
             {
-                Code = code, Name = "税込の商品", UnitId = unitId, UnitPrice = 1_100, IsPriceTaxInclusive = true,
+                Code = code, Name = "税込の商品", UnitId = unitId, UnitPrice = price, TaxCategory = category, IsPriceTaxInclusive = true,
             });
             await db.SaveChangesAsync();
         }

@@ -37,7 +37,7 @@ public enum SalesOrderStatus
 /// <param name="ProductName">品名。</param>
 /// <param name="Unit">受注した単位。</param>
 /// <param name="Quantity">数量。</param>
-/// <param name="UnitPrice">単価（税抜）。</param>
+/// <param name="UnitPrice">単価（税込か税抜かは明細の単価の基準）。</param>
 /// <param name="TaxCategory">税区分。</param>
 /// <param name="Behavior">区分の扱い。</param>
 /// <param name="CategoryName">区分の名称。</param>

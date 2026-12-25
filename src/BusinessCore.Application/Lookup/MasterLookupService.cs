@@ -83,8 +83,8 @@ public sealed record LookupItem(int Id, string Code, string Name, string? Unit =
     /// <summary>商品の単価が税込か（商品）。受注・売上の明細の「単価の基準」の初期値になる。</summary>
     public bool? IsTaxInclusive { get; init; }
 
-    /// <summary>商品の税率（商品。標準・軽減だけ。0.1 など）。税込単価の商品を輸出免税の行に入れるとき、税抜に換算するのに使う。</summary>
-    public decimal? TaxRate { get; init; }
+    /// <summary>商品の税区分の値（商品。<see cref="TaxCategory"/> の数値）。税込単価の商品を輸出免税の行に入れるとき、受注日の税率で税抜に換算するのに使う（税率は日付で変わるので、率ではなく区分を返す）。</summary>
+    public int? TaxCategory { get; init; }
 }
 
 /// <summary>
@@ -422,7 +422,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         {
             IsTaxable = p.TaxCategory.IsTaxable(),
             IsTaxInclusive = p.IsPriceTaxInclusive,
-            TaxRate = p.TaxCategory.IsTaxable() ? TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Rate : null,
+            TaxCategory = (int)p.TaxCategory,
             Units = extra.Where(u => u.ProductId == p.Id)
                 .Select(u => new UnitOption(names[u.UnitId], u.ConversionQuantity, u.PriceFor(p.UnitPrice)))
                 .Prepend(new UnitOption(names[p.UnitId], 1, p.UnitPrice))

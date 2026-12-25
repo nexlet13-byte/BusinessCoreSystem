@@ -2006,7 +2006,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsPriceTaxInclusive")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
+                        .HasComment("単価（標準単価と販売単位ごとの単価）が税込か。標準・軽減の商品だけ true にできる");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2030,7 +2031,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)")
-                        .HasComment("標準販売単価（税抜）");
+                        .HasComment("標準販売単価（IsPriceTaxInclusive が true なら税込）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -2092,7 +2093,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("UnitPrice")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)")
-                        .HasComment("この単位の単価（税抜）。空なら基準単価×換算数量");
+                        .HasComment("この単位の単価（商品の IsPriceTaxInclusive と同じ基準）。空なら基準単価×換算数量");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");

@@ -2,8 +2,10 @@ using System.Net;
 using System.Text.RegularExpressions;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.Products;
+using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -65,10 +67,10 @@ public class TaxInclusiveInputTests(BusinessCoreWebFactory factory) : Integratio
 
         var s = await Find("T-TIN01");
         Assert.True(s.IsTaxInclusive);
-        Assert.Equal(0.1m, s.TaxRate);
+        Assert.Equal((int)TaxCategory.Standard, s.TaxCategory);
         var r = await Find("T-TIN02");
         Assert.True(r.IsTaxInclusive);
-        Assert.Equal(0.08m, r.TaxRate);
+        Assert.Equal((int)TaxCategory.Reduced, r.TaxCategory);
         var p = await Find("T-TIN03");
         Assert.False(p.IsTaxInclusive);
         Assert.NotEqual(0, plain);
@@ -137,5 +139,139 @@ public class TaxInclusiveInputTests(BusinessCoreWebFactory factory) : Integratio
         var (edit, _) = await client.GetFormAsync($"/SalesOrders/Edit/{orderId}");
         var boxes = Regex.Matches(edit, "<input[^>]*js-inclusive[^>]*>").Select(m => m.Value).Take(2).ToList();
         Assert.Equal([true, false], boxes.Select(b => b.Contains("checked", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ブラウザと同じ二重の値_true_と_false_でも_チェックありは内税で保存される()
+    {
+        var customerId = await CustomerAsync("T-TIN07");
+        var productId = await ProductAsync("T-TIN07-S", TaxCategory.Standard, true);
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+
+        // チェックがあるとき、ブラウザは「true」のあとに隠しの「false」を送る。
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("__RequestVerificationToken", token), new("CustomerId", $"{customerId}"), new("OrderDate", "2034-06-11"),
+            new("Lines[0].ProductId", $"{productId}"), new("Lines[0].Quantity", "1"), new("Lines[0].UnitPrice", "1100"),
+            new("Lines[0].IsTaxInclusive", "true"), new("Lines[0].IsTaxInclusive", "false"),
+        };
+        var response = await client.PostAsync(new Uri("/SalesOrders/Create", UriKind.Relative), new FormUrlEncodedContent(fields));
+
+        var orderId = IdFrom(response);
+        var line = Assert.Single((await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == orderId))).Lines);
+        Assert.True(line.IsTaxInclusive);
+        Assert.Equal(1_000m, line.NetAmount);
+    }
+
+    [Fact]
+    public async Task 直接売上の画面も税込チェックを保存する()
+    {
+        var customerId = await CustomerAsync("T-TIN08");
+        var productId = await ProductAsync("T-TIN08-S", TaxCategory.Standard, true);
+        var category = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Sales && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        var client = await ClientAsync();
+        var (html, token) = await client.GetFormAsync("/SalesSlips/Direct");
+        Assert.Contains("id=\"taxRates\"", html, StringComparison.Ordinal);
+
+        var response = await client.PostFormAsync("/SalesSlips/Direct", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customerId}", ["SalesDate"] = "2034-06-12",
+            ["Lines[0].LineCategoryId"] = $"{category}", ["Lines[0].ProductId"] = $"{productId}",
+            ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "1100", ["Lines[0].IsTaxInclusive"] = "true",
+        });
+
+        var slipId = IdFrom(response);
+        var line = Assert.Single((await DbAsync(db => db.SalesSlips.AsNoTracking().Include(x => x.Lines).SingleAsync(x => x.Id == slipId))).Lines);
+        Assert.True(line.IsTaxInclusive);
+        Assert.Equal(1_100m, line.Amount);
+        Assert.Equal(1_000m, line.NetAmount);
+    }
+
+    [Fact]
+    public async Task 輸出免税の取引の受注は_無効のチェック_falseだけ_のまま登録でき_税抜単価の免税の行になる()
+    {
+        var exporter = new Customer { Code = "T-TIN09", Name = "税込入力の海外会社", ClosingDayValues = [20], IsExportTrade = true };
+        await DbAsync(async db =>
+        {
+            db.Add(exporter);
+            return await db.SaveChangesAsync();
+        });
+        var productId = await ProductAsync("T-TIN09-S", TaxCategory.Standard, true);
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/SalesOrders/Create");
+
+        var orderId = IdFrom(await client.PostFormAsync("/SalesOrders/Create", token, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{exporter.Id}", ["IsExportTrade"] = "true", ["OrderDate"] = "2034-06-13",
+            ["Lines[0].ProductId"] = $"{productId}", ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "1000",
+            ["Lines[0].IsTaxInclusive"] = "false",
+        }));
+
+        var line = Assert.Single((await DbAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.Id == orderId))).Lines);
+        Assert.False(line.IsTaxInclusive);
+        Assert.Equal(TaxCategory.ExportExempt, line.TaxCategory);
+        Assert.Equal(1_000m, line.NetAmount);
+    }
+
+    [Fact]
+    public async Task 商品の画面は税込を保存し_非課税の商品の税込は画面のエラーにする()
+    {
+        var unitId = await DbAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
+        var client = await ClientAsync();
+        var (_, token) = await client.GetFormAsync("/Products/Create");
+
+        // 非課税の商品を税込にすると、画面にエラーが出て、登録されない。
+        var rejected = await client.PostFormAsync("/Products/Create", token, new Dictionary<string, string>
+        {
+            ["Code"] = "T-TIN10", ["Name"] = "税込の画面", ["UnitId"] = $"{unitId}", ["UnitPrice"] = "1100",
+            ["TaxCategory"] = "Exempt", ["IsPriceTaxInclusive"] = "true",
+        });
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Contains("標準・軽減", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+        Assert.False(await DbAsync(db => db.Products.AnyAsync(p => p.Code == "T-TIN10")));
+
+        // 標準なら登録でき、編集画面にチェックが戻る。
+        var created = await client.PostFormAsync("/Products/Create", token, new Dictionary<string, string>
+        {
+            ["Code"] = "T-TIN10", ["Name"] = "税込の画面", ["UnitId"] = $"{unitId}", ["UnitPrice"] = "1100",
+            ["TaxCategory"] = "Standard", ["IsPriceTaxInclusive"] = "true",
+        });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        var id = await DbAsync(db => db.Products.Where(p => p.Code == "T-TIN10").Select(p => p.Id).SingleAsync());
+        var (edit, _) = await client.GetFormAsync($"/Products/Edit/{id}");
+        var box = Regex.Matches(edit, "<input[^>]*>").Select(m => m.Value).First(t => t.Contains("name=\"IsPriceTaxInclusive\"", StringComparison.Ordinal) && t.Contains("type=\"checkbox\"", StringComparison.Ordinal));
+        Assert.Contains("checked", box, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 変更画面は_保存した内税の行を_商品が後から非課税になっても課税の行として描く()
+    {
+        var customerId = await CustomerAsync("T-TIN11");
+        var productId = await ProductAsync("T-TIN11-S", TaxCategory.Standard, true);
+        var category = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.SalesOrder && c.Behavior == LineBehavior.Normal).Select(c => c.Id).FirstAsync());
+        var orderId = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = new DateOnly(2034, 6, 14),
+            Lines = [new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 1_100, IsTaxInclusive = true }],
+        }));
+        var unitId = await DbAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
+        await WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<ProductService>().UpdateAsync(productId, new ProductInput
+            {
+                Code = "T-TIN11-S", Name = "税込確認T-TIN11-S", UnitId = unitId, UnitPrice = 1_100, TaxCategory = TaxCategory.Exempt, IsPriceTaxInclusive = false,
+            });
+            return 0;
+        });
+
+        var client = await ClientAsync();
+        var (edit, _) = await client.GetFormAsync($"/SalesOrders/Edit/{orderId}");
+
+        var first = Regex.Match(edit, "<span class=\"js-tax[^>]*>").Value;
+        Assert.Contains("data-taxable=\"true\"", first, StringComparison.Ordinal);
+        var box = Regex.Match(edit, "<input[^>]*js-inclusive[^>]*>").Value;
+        Assert.Contains("checked", box, StringComparison.Ordinal);
     }
 }

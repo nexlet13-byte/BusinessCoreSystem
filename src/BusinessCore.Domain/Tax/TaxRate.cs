@@ -21,6 +21,12 @@ public sealed record TaxRate(TaxCategory Category, decimal Rate)
     public string AmountLabel => Category.IsTaxable() ? $"{Label} 対象" : $"{Label} 金額";
 }
 
+/// <summary>税率表の1期間分。</summary>
+/// <param name="From">適用開始日。</param>
+/// <param name="Standard">標準税率。</param>
+/// <param name="Reduced">軽減税率（適用前は null）。</param>
+public sealed record TaxRateEntry(DateOnly From, decimal Standard, decimal? Reduced);
+
 /// <summary>
 /// 税率表。税率は法令で決まる値なので、マスタではなく履歴つきでコードに持つ。
 /// 2019年10月1日から 標準10%・軽減8%。
@@ -33,6 +39,9 @@ public static class TaxRateTable
         (new DateOnly(2014, 4, 1), 0.08m, null),
         (new DateOnly(2019, 10, 1), 0.10m, 0.08m),
     ];
+
+    /// <summary>税率表の全期間（適用開始日の順）。画面が、受注日の税率を引くために読む。</summary>
+    public static IReadOnlyList<TaxRateEntry> Entries { get; } = History.Select(h => new TaxRateEntry(h.From, h.Standard, h.Reduced)).ToList();
 
     /// <summary>指定した日に適用される税率を返す。</summary>
     /// <param name="category">税区分。</param>

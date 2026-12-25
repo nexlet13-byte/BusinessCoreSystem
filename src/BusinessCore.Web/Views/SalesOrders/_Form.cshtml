@@ -95,6 +95,8 @@
 </div>
 <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addLine">＋ 行を追加</button>
 
+<partial name="_TaxRates" />
+
 <template id="lineTemplate">
     <partial name="_LineRow" model="new BusinessCore.Application.Sales.SalesOrderLineInput()" view-data="LineViewData(templatePrefix)" />
 </template>
