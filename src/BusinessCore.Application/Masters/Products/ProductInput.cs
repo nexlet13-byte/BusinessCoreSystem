@@ -27,8 +27,8 @@ public sealed class ProductInput
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? UnitId { get; set; }
 
-    /// <summary>標準単価（税抜）。</summary>
-    [Display(Name = "標準単価（税抜）")]
+    /// <summary>標準単価。<see cref="IsPriceTaxInclusive"/> が true なら税込、そうでなければ税抜。</summary>
+    [Display(Name = "標準単価")]
     [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     [MaxDecimalPlaces(3)]
     public decimal UnitPrice { get; set; }
@@ -37,6 +37,10 @@ public sealed class ProductInput
     [Display(Name = "税区分")]
     [ProductTaxCategory]
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
+
+    /// <summary>単価（標準単価と、販売単位ごとの単価）が税込か。標準・軽減の商品だけ指定できる。</summary>
+    [Display(Name = "単価は税込")]
+    public bool IsPriceTaxInclusive { get; set; }
 
     /// <summary>基準単位のほかに登録する単位。画面は空欄の行も送るので、空の行は保存しない。</summary>
     public List<ProductUnitInput> Units { get; set; } = [];
@@ -55,7 +59,16 @@ public sealed class ProductInput
         product.TaxCategory = TaxCategoryRules.ForProduct.Contains(TaxCategory)
             ? TaxCategory
             : throw new DomainException(ProductTaxCategoryAttribute.Message(TaxCategory));
+        if (IsPriceTaxInclusive && !product.TaxCategory.IsTaxable())
+        {
+            throw new DomainException(PriceTaxInclusiveMessage);
+        }
+
+        product.IsPriceTaxInclusive = IsPriceTaxInclusive;
     }
+
+    /// <summary>消費税額が出ない区分の商品を「単価は税込」にしたときの、エラーメッセージ。</summary>
+    internal const string PriceTaxInclusiveMessage = "単価を税込にできるのは、税区分が標準・軽減の商品だけです。";
 
     /// <summary>商品から入力内容を作る。</summary>
     /// <param name="p">商品。</param>
@@ -67,6 +80,7 @@ public sealed class ProductInput
         UnitId = p.UnitId,
         UnitPrice = p.UnitPrice,
         TaxCategory = p.TaxCategory,
+        IsPriceTaxInclusive = p.IsPriceTaxInclusive,
         RowVersion = Convert.ToBase64String(p.RowVersion),
     };
 }

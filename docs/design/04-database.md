@@ -341,7 +341,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Id | int |  | PK | 主キー |
 | Code | nvarchar(20) |  |  | 商品コード |
 | Name | nvarchar(100) |  |  | 商品名 |
-| UnitPrice | decimal(18,3) |  |  | 標準販売単価（税抜） |
+| UnitPrice | decimal(18,3) |  |  | 標準販売単価（`IsPriceTaxInclusive` が true なら税込） |
+| IsPriceTaxInclusive | bit |  |  | 単価（標準単価と販売単位ごとの単価）が税込か（既定 false。標準・軽減の商品だけ true にできる。明細の「単価の基準」の初期値） |
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
 | IsActive | bit |  |  | 有効（false は新規に選べない） |
 | UnitId | int |  | FK → Units | 単位 |

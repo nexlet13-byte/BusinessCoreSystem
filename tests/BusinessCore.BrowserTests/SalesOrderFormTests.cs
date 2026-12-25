@@ -55,6 +55,87 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 税込単価の商品を選ぶと税込チェックが入り_輸出免税の取引では無効になり単価が税抜に換算される()
+    {
+        var product = await app.InclusiveProductCodeAsync();
+        var exportCode = await app.ExportCustomerCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        await Customer(page).FillAsync("c0001");
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).ToContainTextAsync("みなと食品");
+        var row = Row(page, 0);
+        var box = row.Locator(".js-inclusive");
+        var price = row.Locator("input[name$='.UnitPrice']");
+
+        // 商品を選ぶ前は、チェックできない。選ぶと、商品の設定（税込）が入り、単価は商品のまま。合計は税込から税を引いた額になる。
+        await Assertions.Expect(box).ToBeDisabledAsync();
+        await row.Locator(".js-lookup-code").FillAsync(product);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await row.Locator("input[name$='.Quantity']").FillAsync("1");
+        await Assertions.Expect(box).ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,100");
+        await Assertions.Expect(page.Locator("#totals")).ToContainTextAsync("1,000 円");
+
+        // 輸出免税の得意先に替える：チェックは外れて無効になり、単価は税抜（1,100 ÷ 1.1 ＝ 1,000）に換算される。
+        await Customer(page).FillAsync(exportCode);
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-export-trade")).ToBeCheckedAsync();
+        await Assertions.Expect(box).ToBeDisabledAsync();
+        await Assertions.Expect(box).Not.ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,000");
+
+        // 国内の得意先に戻すと、チェックと単価が元に戻る。
+        await Customer(page).FillAsync("c0001");
+        await Customer(page).PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-export-trade")).Not.ToBeCheckedAsync();
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await Assertions.Expect(box).ToBeCheckedAsync();
+        await Assertions.Expect(price).ToHaveValueAsync("1,100");
+
+        // チェックを外すと税抜の単価として扱い、合計は 1,100 円になる。
+        await box.UncheckAsync();
+        await Assertions.Expect(page.Locator("#totals")).ToContainTextAsync("1,100 円");
+    }
+
+    [Fact]
+    public async Task 品名を入力する行は税区分が標準か軽減のときだけ税込にでき_消費税調整の行はできない()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+        await page.Locator("#addLine").ClickAsync();
+        var free = Row(page, 1);
+        await free.Locator(".js-category-code").FillAsync("02");
+        await free.Locator(".js-category-code").PressAsync("Tab");
+        var box = free.Locator(".js-inclusive");
+
+        // 税区分が標準：税込にできる。非課税を選ぶとチェックが外れて無効になり、標準に戻すと元の値に戻る。
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await box.CheckAsync();
+        await free.Locator("select[name$='.TaxCategory']").SelectOptionAsync("9");
+        await Assertions.Expect(box).ToBeDisabledAsync();
+        await Assertions.Expect(box).Not.ToBeCheckedAsync();
+        await free.Locator("select[name$='.TaxCategory']").SelectOptionAsync("1");
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await Assertions.Expect(box).ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task 消費税調整の行は税込にできない()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesSlips/Direct");
+        var row = Row(page, 0);
+        var box = row.Locator(".js-inclusive");
+        await row.Locator(".js-category-code").FillAsync("08");
+        await row.Locator(".js-category-code").PressAsync("Tab");
+        await Assertions.Expect(box).ToBeEnabledAsync();
+        await row.Locator(".js-category-code").FillAsync("09");
+        await row.Locator(".js-category-code").PressAsync("Tab");
+        await Assertions.Expect(box).ToBeDisabledAsync();
+    }
+
+    [Fact]
     public async Task 取引を切り替えても利用者が選んだ税区分と消費税調整の行は変わらない()
     {
         var code = await app.ExportCustomerCodeAsync();

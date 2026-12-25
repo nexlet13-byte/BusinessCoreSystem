@@ -12,10 +12,12 @@ namespace BusinessCore.Application.Masters.Products;
 /// <param name="Code">商品コード。</param>
 /// <param name="Name">商品名。</param>
 /// <param name="Unit">単位名。</param>
-/// <param name="UnitPrice">標準単価。</param>
+/// <param name="UnitPrice">標準単価（税込か税抜かは <paramref name="IsPriceTaxInclusive"/>）。</param>
 /// <param name="TaxCategory">税区分。</param>
 /// <param name="IsActive">有効か。</param>
-public sealed record ProductListItem(int Id, string Code, string Name, string Unit, decimal UnitPrice, TaxCategory TaxCategory, bool IsActive);
+/// <param name="IsPriceTaxInclusive">単価が税込か。</param>
+public sealed record ProductListItem(
+    int Id, string Code, string Name, string Unit, decimal UnitPrice, TaxCategory TaxCategory, bool IsActive, bool IsPriceTaxInclusive);
 
 /// <summary>商品の検索条件。</summary>
 /// <param name="Keyword">コードか名称の一部。</param>
@@ -51,7 +53,7 @@ public sealed class ProductService(IAppDbContext db)
             from p in query
             join u in db.Units on p.UnitId equals u.Id
             orderby p.Code
-            select new ProductListItem(p.Id, p.Code, p.Name, u.Name, p.UnitPrice, p.TaxCategory, p.IsActive))
+            select new ProductListItem(p.Id, p.Code, p.Name, u.Name, p.UnitPrice, p.TaxCategory, p.IsActive, p.IsPriceTaxInclusive))
             .ToPagedResultAsync(search.Page, cancellationToken: ct);
     }
 

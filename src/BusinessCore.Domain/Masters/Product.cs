@@ -15,8 +15,11 @@ public class Product : AuditableEntity, IActivatable
     /// <summary>単位マスタ（<see cref="UnitOfMeasure"/>）の Id。</summary>
     public int UnitId { get; set; }
 
-    /// <summary>標準販売単価（税抜）。</summary>
+    /// <summary>標準販売単価。<see cref="IsPriceTaxInclusive"/> が true なら税込、そうでなければ税抜。</summary>
     public decimal UnitPrice { get; set; }
+
+    /// <summary>単価（標準単価と、販売単位ごとの単価）が税込か。受注・売上の明細の「単価の基準」の初期値になる。標準・軽減の商品だけ true にできる。</summary>
+    public bool IsPriceTaxInclusive { get; set; }
 
     /// <summary>消費税の税区分。</summary>
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;

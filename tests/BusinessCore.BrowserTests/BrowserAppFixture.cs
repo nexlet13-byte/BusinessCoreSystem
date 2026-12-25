@@ -146,6 +146,27 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         return code;
     }
 
+    /// <summary>単価が税込（1,100円、標準税率）の商品を1件登録して、そのコードを返す（商品を選ぶと「税込」チェックが入る確認に使う）。</summary>
+    /// <returns>商品コード。</returns>
+    public async Task<string> InclusiveProductCodeAsync()
+    {
+        const string code = "BX-INCL";
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCore.Infrastructure.Persistence.BusinessCoreDbContext>();
+        if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Products, p => p.Code == code))
+        {
+            var unitId = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstAsync(
+                System.Linq.Queryable.Select(db.Units, u => u.Id));
+            db.Products.Add(new BusinessCore.Domain.Masters.Product
+            {
+                Code = code, Name = "税込の商品", UnitId = unitId, UnitPrice = 1_100, IsPriceTaxInclusive = true,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        return code;
+    }
+
     private readonly SemaphoreSlim _orderLock = new(1, 1);
     private int _multiUnitOrderId;
 

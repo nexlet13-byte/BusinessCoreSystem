@@ -67,6 +67,12 @@
     <td>
         <input asp-for="UnitPrice" type="text" inputmode="decimal" asp-format="{0:0.###}" class="form-control form-control-sm text-end js-amount js-money" aria-label="単価" />
         <span asp-validation-for="UnitPrice" class="text-danger small"></span>
+        @* 単価の基準。チェックすると単価は税込（内税）。商品を選ぶと商品の設定が入る。無効の行は、隠しの false が送られる（sales-order-form.js） *@
+        <label class="form-check small mb-0 mt-1 text-nowrap" title="チェックすると、単価は税込（内税）として扱います">
+            <input type="checkbox" class="form-check-input js-inclusive" name="@Html.NameFor(m => m.IsTaxInclusive)" value="true" checked="@(Model.IsTaxInclusive == true)" data-enter-skip />
+            税込
+        </label>
+        <input type="hidden" name="@Html.NameFor(m => m.IsTaxInclusive)" value="false" />
     </td>
     <td>
         @* 空欄なら数量×単価。Enter では飛ばす。 *@
