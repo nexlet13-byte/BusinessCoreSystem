@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head(${self == null} ? '社員の登録' : '社員の編集')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 720px;">
+  <h1 class="h3 mb-3" th:text="${self == null} ? '社員の登録' : '社員の編集'">社員の登録</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <form th:action="${self == null} ? @{/masters/employees} : @{/masters/employees/{id}(id=${self.id})}" method="post">
+        <input type="hidden" name="version" th:value="${form.version}">
+        <div class="mb-3">
+          <label for="employeeNo" class="form-label">社員番号</label>
+          <input type="text" class="form-control" id="employeeNo" name="employeeNo" th:value="${form.employeeNo}"
+                 maxlength="20" th:readonly="${self != null}" required>
+          <div class="form-text" th:if="${self == null}">英数字とハイフン、20文字以内。登録後は変えられません。</div>
+        </div>
+        <div class="mb-3">
+          <label for="name" class="form-label">氏名</label>
+          <input type="text" class="form-control" id="name" name="name" th:value="${form.name}" maxlength="100" required>
+        </div>
+        <div class="mb-3">
+          <label for="role" class="form-label">ロール</label>
+          <select class="form-select" id="role" name="role">
+            <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label}" th:selected="${r == form.role}">社員</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="workPatternId" class="form-label">勤務区分</label>
+          <select class="form-select" id="workPatternId" name="workPatternId" required>
+            <option th:each="p : ${patterns}" th:value="${p.id}"
+                    th:text="${p.name} + (${p.active} ? '' : '（無効）')"
+                    th:selected="${p.id == form.workPatternId}"
+                    th:disabled="${!p.active and p.id != form.workPatternId}">標準</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="managerId" class="form-label">上長（承認者）</label>
+          <select class="form-select" id="managerId" name="managerId">
+            <option value="">（なし）</option>
+            <th:block th:each="m : ${managers}">
+              <option th:unless="${self != null and m.id == self.id}" th:value="${m.id}"
+                      th:text="${m.employeeNo} + ' ' + ${m.name} + (${m.active} ? '' : '（無効）')"
+                      th:selected="${m.id == form.managerId}"
+                      th:disabled="${!m.active and m.id != form.managerId}">1001 氏名</option>
+            </th:block>
+          </select>
+        </div>
+        <div class="mb-3" th:if="${self == null}">
+          <label for="password" class="form-label">初期パスワード</label>
+          <input type="password" class="form-control" id="password" name="password" minlength="8" maxlength="64"
+                 autocomplete="new-password" required>
+          <div class="form-text">8〜64文字（日本語は24文字まで）。本人がログイン後に、パスワード変更で変えられます。</div>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary" th:text="${self == null} ? '登録' : '更新'">登録</button>
+          <a class="btn btn-outline-secondary" th:href="@{/masters/employees}">戻る</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm" th:if="${self != null}">
+    <div class="card-body">
+      <h2 class="h5">パスワードの再設定</h2>
+      <p class="text-muted small">本人がパスワードを忘れたときに、新しい初期パスワードを決め直します。</p>
+      <form class="row g-2" th:action="@{/masters/employees/{id}/password(id=${self.id})}" method="post">
+        <div class="col-sm-8">
+          <label for="resetPassword" class="visually-hidden">新しいパスワード</label>
+          <input type="password" class="form-control" id="resetPassword" name="password" minlength="8" maxlength="64"
+                 autocomplete="new-password" placeholder="新しいパスワード（8〜64文字）" required>
+        </div>
+        <div class="col-sm-4">
+          <button type="submit" class="btn btn-outline-danger w-100"
+                  onclick="return confirm('パスワードを再設定します。よろしいですか？')">再設定</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

@@ -4,15 +4,20 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import jp.businesscore.attendance.workpattern.WorkPattern;
 
 /**
- * 社員。J1 ではログインに必要な最小の項目だけを持つ（勤務区分・上長などは J2 で足す）。
+ * 社員。ログインの情報に加えて、勤務区分・上長・有効かどうかを持つ。
  *
- * <p>社員番号は、基幹システムの社員コードと同じにできる（突き合わせ用）。
+ * <p>社員番号は、基幹システムの社員コードと同じにできる（突き合わせ用）。退職などは削除せず無効にする。
  */
 @Entity
 @Table(name = "employees")
@@ -23,7 +28,7 @@ public class Employee {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** 社員番号（ログインの ID。重複しない）。 */
+    /** 社員番号（ログインの ID。重複しない。登録後は変えない）。 */
     @Column(name = "employee_no", nullable = false, unique = true, length = 20)
     private String employeeNo;
 
@@ -40,23 +45,76 @@ public class Employee {
     @Column(nullable = false, length = 20)
     private Role role;
 
+    /** 勤務区分。 */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "work_pattern_id", nullable = false)
+    private WorkPattern workPattern;
+
+    /** 上長（承認者）。いなければ null。 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private Employee manager;
+
+    /** 有効か（無効な社員はログインできない）。 */
+    @Column(nullable = false)
+    private boolean active = true;
+
+    /** 同時編集の検出に使う版（楽観ロック）。 */
+    @Version
+    private long version;
+
     /** JPA が使う引数なしのコンストラクタ。 */
     protected Employee() {
     }
 
     /**
-     * 社員を作る。
+     * 社員を作る（上長なし）。
      *
      * @param employeeNo   社員番号
      * @param name         氏名
      * @param passwordHash パスワードのハッシュ（BCrypt）
      * @param role         ロール
+     * @param workPattern  勤務区分
      */
-    public Employee(String employeeNo, String name, String passwordHash, Role role) {
+    public Employee(String employeeNo, String name, String passwordHash, Role role, WorkPattern workPattern) {
         this.employeeNo = employeeNo;
         this.name = name;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.workPattern = workPattern;
+    }
+
+    /**
+     * 氏名・ロール・勤務区分・上長を書き換える（社員番号は変えない）。
+     *
+     * @param name        氏名
+     * @param role        ロール
+     * @param workPattern 勤務区分
+     * @param manager     上長（いなければ null）
+     */
+    public void update(String name, Role role, WorkPattern workPattern, Employee manager) {
+        this.name = name;
+        this.role = role;
+        this.workPattern = workPattern;
+        this.manager = manager;
+    }
+
+    /**
+     * パスワードのハッシュを入れ替える。
+     *
+     * @param newPasswordHash 新しいハッシュ（BCrypt）
+     */
+    public void changePasswordHash(String newPasswordHash) {
+        this.passwordHash = newPasswordHash;
+    }
+
+    /**
+     * 有効・無効を切り替える。
+     *
+     * @param active 有効にするなら true
+     */
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     /**
@@ -102,5 +160,41 @@ public class Employee {
      */
     public Role getRole() {
         return role;
+    }
+
+    /**
+     * 勤務区分を返す。
+     *
+     * @return 勤務区分
+     */
+    public WorkPattern getWorkPattern() {
+        return workPattern;
+    }
+
+    /**
+     * 上長を返す。
+     *
+     * @return 上長（いなければ null）
+     */
+    public Employee getManager() {
+        return manager;
+    }
+
+    /**
+     * 有効かを返す。
+     *
+     * @return 有効なら true
+     */
+    public boolean isActive() {
+        return active;
+    }
+
+    /**
+     * 版を返す。
+     *
+     * @return 版
+     */
+    public long getVersion() {
+        return version;
     }
 }

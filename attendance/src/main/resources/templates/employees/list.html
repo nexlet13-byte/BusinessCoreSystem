@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('社員マスタ')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">社員マスタ</h1>
+    <a class="btn btn-primary" th:href="@{/masters/employees/new}">社員を登録</a>
+  </div>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">社員番号</th><th scope="col">氏名</th><th scope="col">ロール</th><th scope="col">勤務区分</th><th scope="col">上長</th><th scope="col">状態</th><th scope="col"><span class="visually-hidden">操作</span></th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="e : ${employees}" th:classappend="${!e.active} ? 'text-muted'">
+            <td th:text="${e.employeeNo}">1001</td>
+            <td th:text="${e.name}">氏名</td>
+            <td th:text="${e.role.label}">社員</td>
+            <td th:text="${e.workPattern.name}">標準</td>
+            <td th:text="${e.manager != null} ? ${e.manager.name} : '―'">―</td>
+            <td><span class="badge text-bg-success" th:if="${e.active}">有効</span><span class="badge text-bg-secondary" th:unless="${e.active}">無効</span></td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-outline-primary" th:href="@{/masters/employees/{id}/edit(id=${e.id})}"
+                 th:aria-label="${e.employeeNo} + ' ' + ${e.name} + ' を編集'">編集</a>
+              <form class="d-inline" th:action="@{/masters/employees/{id}/active(id=${e.id})}" method="post">
+                <input type="hidden" name="active" th:value="${!e.active}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary" th:if="${e.active}"
+                        th:aria-label="${e.employeeNo} + ' を無効にする'"
+                        onclick="return confirm('この社員を無効にします。ログインできなくなります。よろしいですか？')">無効にする</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" th:unless="${e.active}"
+                        th:aria-label="${e.employeeNo} + ' を有効にする'">有効にする</button>
+              </form>
+            </td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(employees)}"><td colspan="7" class="text-center text-muted">社員がいません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

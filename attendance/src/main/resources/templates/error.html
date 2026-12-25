@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<!-- エラー画面（403・404・500 など）。Spring Boot が、エラーのときにこのテンプレートを使う -->
+<head th:replace="~{fragments :: head('エラー')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-5" style="max-width: 640px;">
+  <div class="card shadow-sm">
+    <div class="card-body text-center p-5">
+      <p class="display-5 text-muted mb-2" th:text="${status}">404</p>
+      <h1 class="h4 mb-3" th:switch="${status}">
+        <span th:case="403">この画面を開く権限がありません</span>
+        <span th:case="404">ページが見つかりません</span>
+        <span th:case="400">リクエストが正しくありません</span>
+        <span th:case="*">エラーが発生しました</span>
+      </h1>
+      <a class="btn btn-primary" th:href="@{/}">ホームへ戻る</a>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

@@ -16,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.workpattern.WorkPattern;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,11 +45,16 @@ class SecurityConfigTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    /** 勤務区分のリポジトリ。 */
+    @Autowired
+    private WorkPatternRepository patterns;
+
     /** 試験用の社員（S001、社員ロール）がいなければ作る。 */
     @BeforeEach
     void setUp() {
         if (!employees.existsByEmployeeNo("S001")) {
-            employees.save(new Employee("S001", "試験 花子", passwordEncoder.encode("secret-pass"), Role.EMPLOYEE));
+            employees.save(new Employee("S001", "試験 花子", passwordEncoder.encode("secret-pass"), Role.EMPLOYEE,
+                    patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow()));
         }
     }
 
@@ -69,6 +76,14 @@ class SecurityConfigTest {
     void loginPageIsPublicWithoutDemoButtons() throws Exception {
         mvc.perform(get("/login")).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("demo-login"))));
+    }
+
+    /** Bootstrap の CSS と JavaScript は、ログインしていなくても取得できる（ログイン画面の表示に必要）。 */
+    @Test
+    void bootstrapAssetsArePublic() throws Exception {
+        mvc.perform(get("/webjars/bootstrap/css/bootstrap.min.css")).andExpect(status().isOk());
+        mvc.perform(get("/webjars/bootstrap/js/bootstrap.bundle.min.js")).andExpect(status().isOk());
+        mvc.perform(get("/css/app.css")).andExpect(status().isOk());
     }
 
     /** 正しい社員番号とパスワードでログインでき、社員のロールが権限になる。 */

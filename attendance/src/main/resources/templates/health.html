@@ -1,17 +1,24 @@
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head th:replace="~{fragments :: head('動作確認')}"></head>
-<body>
-<header th:replace="~{fragments :: header}"></header>
-<main>
-  <h1>動作確認</h1>
-  <table class="kv">
-    <tr><th>データベース</th>
-      <td><span class="ok" th:if="${dbOk}">接続できています</span><span class="ng" th:unless="${dbOk}">接続できません</span></td></tr>
-    <tr><th>マイグレーションの版</th><td th:text="${migrationVersion} ?: '（なし）'">1</td></tr>
-    <tr><th>ログイン中</th><td sec:authentication="name">社員番号</td></tr>
-    <tr><th>ロール</th><td sec:authentication="principal.authorities">ROLE_EMPLOYEE</td></tr>
-  </table>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">動作確認</h1>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <table class="table mb-0">
+        <tbody>
+          <tr><th scope="row" class="w-25">データベース</th>
+            <td><span class="badge text-bg-success" th:if="${dbOk}">接続できています</span><span class="badge text-bg-danger" th:unless="${dbOk}">接続できません</span></td></tr>
+          <tr><th scope="row">マイグレーションの版</th><td th:text="${migrationVersion} ?: '（なし）'">1</td></tr>
+          <tr><th scope="row">ログイン中</th><td sec:authentication="name">社員番号</td></tr>
+          <tr><th scope="row">ロール</th><td sec:authentication="principal.authorities">ROLE_EMPLOYEE</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
 </body>
 </html>

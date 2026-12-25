@@ -1,15 +1,2 @@
-/* 勤怠管理システムの共通スタイル（最小限） */
-body { font-family: "Meiryo", "Yu Gothic", sans-serif; margin: 0; color: #222; background: #f5f6f8; }
-header.app { background: #1f4e79; color: #fff; padding: 0.6rem 1.2rem; display: flex; justify-content: space-between; align-items: center; }
-header.app a { color: #fff; margin-right: 1rem; }
-header.app form { display: inline; }
-main { max-width: 760px; margin: 1.5rem auto; background: #fff; padding: 1.5rem; border-radius: 6px; }
-button { padding: 0.4rem 1rem; cursor: pointer; }
-label { display: block; margin: 0.6rem 0 0.2rem; }
-input[type=text], input[type=password] { padding: 0.4rem; width: 16rem; }
-.error { color: #b00020; }
-.ok { color: #1b7f3b; font-weight: bold; }
-.ng { color: #b00020; font-weight: bold; }
-.demo { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #ddd; }
-.demo form { display: inline; }
-table.kv th { text-align: left; padding-right: 1.5rem; }
+/* 勤怠管理システムの追加スタイル。デザインの土台は Bootstrap（/webjars/bootstrap）。 */
+body { font-family: "Meiryo", "Yu Gothic", "Hiragino Sans", sans-serif; }

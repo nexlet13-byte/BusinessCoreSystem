@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.workpattern.WorkPattern;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -24,9 +26,22 @@ class EmployeeRepositoryTest {
     @Autowired
     private EmployeeRepository employees;
 
+    /** 勤務区分のリポジトリ。 */
+    @Autowired
+    private WorkPatternRepository patterns;
+
     /** データベースへの直接の問い合わせ。 */
     @Autowired
     private JdbcTemplate jdbc;
+
+    /**
+     * 既定の勤務区分「標準」を返す。
+     *
+     * @return 勤務区分
+     */
+    private WorkPattern standard() {
+        return patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow();
+    }
 
     /** マイグレーションが1つ以上適用され、失敗したものがない（JPA の validate も起動時に通っている）。 */
     @Test
@@ -42,7 +57,7 @@ class EmployeeRepositoryTest {
     /** 保存した社員を、社員番号で探せる。 */
     @Test
     void savesAndFindsByEmployeeNo() {
-        employees.saveAndFlush(new Employee("T100", "試験 太郎", "hash", Role.APPROVER));
+        employees.saveAndFlush(new Employee("T100", "試験 太郎", "hash", Role.APPROVER, standard()));
 
         Employee found = employees.findByEmployeeNo("T100").orElseThrow();
 
@@ -56,9 +71,9 @@ class EmployeeRepositoryTest {
     /** 同じ社員番号は登録できない（一意制約）。 */
     @Test
     void rejectsDuplicateEmployeeNo() {
-        employees.saveAndFlush(new Employee("T200", "一人目", "hash", Role.EMPLOYEE));
+        employees.saveAndFlush(new Employee("T200", "一人目", "hash", Role.EMPLOYEE, standard()));
 
-        assertThatThrownBy(() -> employees.saveAndFlush(new Employee("T200", "二人目", "hash", Role.EMPLOYEE)))
+        assertThatThrownBy(() -> employees.saveAndFlush(new Employee("T200", "二人目", "hash", Role.EMPLOYEE, standard())))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

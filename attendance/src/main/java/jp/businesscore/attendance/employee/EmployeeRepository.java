@@ -1,7 +1,11 @@
 package jp.businesscore.attendance.employee;
 
+import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** 社員のリポジトリ。 */
 public interface EmployeeRepository extends JpaRepository<Employee, Long> {
@@ -21,4 +25,31 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
      * @return いれば true
      */
     boolean existsByEmployeeNo(String employeeNo);
+
+    /**
+     * 全社員を、社員番号の順で返す（勤務区分と上長も、1回の問い合わせで一緒に読む）。
+     *
+     * @return 社員の一覧
+     */
+    @EntityGraph(attributePaths = {"workPattern", "manager"})
+    List<Employee> findAllByOrderByEmployeeNo();
+
+    /**
+     * 主キーで社員を探す（勤務区分と上長も一緒に読む。画面で使うので、トランザクションの外でも参照できる）。
+     *
+     * @param id 主キー
+     * @return 見つかった社員（なければ空）
+     */
+    @Override
+    @EntityGraph(attributePaths = {"workPattern", "manager"})
+    Optional<Employee> findById(Long id);
+
+    /**
+     * 指定の接頭辞で始まらない社員番号の社員がいるかを返す（本物の社員がいるかの判定に使う）。
+     *
+     * @param prefix 接頭辞
+     * @return いれば true
+     */
+    @Query("select count(e) > 0 from Employee e where upper(e.employeeNo) not like concat(upper(:prefix), '%')")
+    boolean existsByEmployeeNoNotStartingWith(@Param("prefix") String prefix);
 }

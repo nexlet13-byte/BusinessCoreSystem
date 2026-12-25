@@ -4,7 +4,10 @@ import java.util.List;
 import java.util.UUID;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
+import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.workpattern.WorkPattern;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -21,17 +24,17 @@ import org.springframework.stereotype.Component;
 @ConditionalOnBooleanProperty("attendance.demo.enabled")
 public class DemoUserInitializer implements ApplicationRunner {
 
-    /** デモ社員の社員番号の接頭辞。本物の社員の社員番号には、この接頭辞を使わない。 */
-    public static final String DEMO_PREFIX = "DEMO-";
-
     /** デモ社員の定義。ロールごとに1人。 */
     public static final List<DemoUser> DEMO_USERS = List.of(
-            new DemoUser(DEMO_PREFIX + "1", "デモ 社員", Role.EMPLOYEE),
-            new DemoUser(DEMO_PREFIX + "2", "デモ 承認者", Role.APPROVER),
-            new DemoUser(DEMO_PREFIX + "3", "デモ 管理者", Role.ADMIN));
+            new DemoUser(EmployeeService.DEMO_PREFIX + "1", "デモ 社員", Role.EMPLOYEE),
+            new DemoUser(EmployeeService.DEMO_PREFIX + "2", "デモ 承認者", Role.APPROVER),
+            new DemoUser(EmployeeService.DEMO_PREFIX + "3", "デモ 管理者", Role.ADMIN));
 
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
+
+    /** 勤務区分のリポジトリ（デモ社員に既定の勤務区分を結びつける）。 */
+    private final WorkPatternRepository patterns;
 
     /** パスワードのエンコーダー（BCrypt）。 */
     private final PasswordEncoder passwordEncoder;
@@ -40,10 +43,13 @@ public class DemoUserInitializer implements ApplicationRunner {
      * 初期化処理を作る。
      *
      * @param employees       社員のリポジトリ
+     * @param patterns        勤務区分のリポジトリ
      * @param passwordEncoder パスワードのエンコーダー
      */
-    public DemoUserInitializer(EmployeeRepository employees, PasswordEncoder passwordEncoder) {
+    public DemoUserInitializer(EmployeeRepository employees, WorkPatternRepository patterns,
+                               PasswordEncoder passwordEncoder) {
         this.employees = employees;
+        this.patterns = patterns;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -54,13 +60,29 @@ public class DemoUserInitializer implements ApplicationRunner {
      */
     @Override
     public void run(ApplicationArguments args) {
-        for (DemoUser d : DEMO_USERS) {
-            if (!employees.existsByEmployeeNo(d.employeeNo())) {
-                String randomPassword = UUID.randomUUID().toString();
-                employees.save(new Employee(
-                        d.employeeNo(), d.name(), passwordEncoder.encode(randomPassword), d.role()));
-            }
+        List<DemoUser> missing = DEMO_USERS.stream()
+                .filter(d -> !employees.existsByEmployeeNo(d.employeeNo())).toList();
+        if (missing.isEmpty()) {
+            return;
         }
+        WorkPattern pattern = defaultPattern();
+        for (DemoUser d : missing) {
+            String randomPassword = UUID.randomUUID().toString();
+            employees.save(new Employee(
+                    d.employeeNo(), d.name(), passwordEncoder.encode(randomPassword), d.role(), pattern));
+        }
+    }
+
+    /**
+     * デモ社員に結びつける勤務区分を返す。既定の「標準」を優先し、改名・削除されていれば、有効な先頭の勤務区分を使う。
+     *
+     * @return 勤務区分
+     * @throws IllegalStateException 勤務区分が1つもないとき
+     */
+    private WorkPattern defaultPattern() {
+        return patterns.findByName(WorkPattern.DEFAULT_NAME)
+                .or(() -> patterns.findAllByOrderByName().stream().filter(WorkPattern::isActive).findFirst())
+                .orElseThrow(() -> new IllegalStateException("デモ社員に結びつける勤務区分がありません"));
     }
 
     /**
