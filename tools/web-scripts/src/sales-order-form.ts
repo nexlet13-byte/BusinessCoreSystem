@@ -4,6 +4,12 @@
 (function ($) {
   "use strict";
 
+  // 画面に渡る区分の値。C# の列挙型の値と同じにする（変えるときは両方を直す）。
+  /** 区分の動き（C# の LineBehavior。data-behavior で渡る）。 */
+  const LineBehavior = { Sample: "3", Return: "6", AmountAdjust: "8", TaxAdjust: "9" } as const;
+  /** 税区分（C# の TaxCategory。税区分の select の value）。 */
+  const TaxCategory = { Standard: "1", Reduced: "2", ExportExempt: "3" } as const;
+
   /** 税率表の1件（適用開始日と、その日からの税率）。 */
   interface TaxRateEntry {
     from: string;
@@ -113,7 +119,7 @@
    */
   function isExportRow($row: JQuery): boolean {
     if (isFreeRow($row)) {
-      return $row.find("select[name$='.TaxCategory']").val() === "3";
+      return $row.find("select[name$='.TaxCategory']").val() === TaxCategory.ExportExempt;
     }
     return isExportTrade() && String($row.find(".js-tax").data("taxable")) === "true";
   }
@@ -123,12 +129,12 @@
    * @returns 単価を税込（内税）にできる行か。消費税調整の行、輸出免税の取引の商品の行、税区分が標準・軽減でない品名の行は、できない。
    */
   function canBeInclusive($row: JQuery): boolean {
-    if (String($row.find(".js-category option:selected").data("behavior")) === "9") {
+    if (String($row.find(".js-category option:selected").data("behavior")) === LineBehavior.TaxAdjust) {
       return false;
     }
     if (isFreeRow($row)) {
       const category = $row.find("select[name$='.TaxCategory']").val();
-      return category === "1" || category === "2";
+      return category === TaxCategory.Standard || category === TaxCategory.Reduced;
     }
     return String($row.find(".js-tax").data("taxable")) === "true" && !isExportTrade();
   }
@@ -252,11 +258,11 @@
     if ($select.data("manual") === true) {
       return;
     }
-    const taxAdjust = String($row.find(".js-category option:selected").data("behavior")) === "9";
-    if (isExportTrade() && !taxAdjust && ($select.val() === "1" || $select.val() === "2")) {
-      $select.data("before", $select.val() as string).val("3");
-    } else if ((!isExportTrade() || taxAdjust) && $select.val() === "3") {
-      $select.val(($select.data("before") as string | undefined) || "1").removeData("before");
+    const taxAdjust = String($row.find(".js-category option:selected").data("behavior")) === LineBehavior.TaxAdjust;
+    if (isExportTrade() && !taxAdjust && ($select.val() === TaxCategory.Standard || $select.val() === TaxCategory.Reduced)) {
+      $select.data("before", $select.val() as string).val(TaxCategory.ExportExempt);
+    } else if ((!isExportTrade() || taxAdjust) && $select.val() === TaxCategory.ExportExempt) {
+      $select.val(($select.data("before") as string | undefined) || TaxCategory.Standard).removeData("before");
     }
   }
 
@@ -430,7 +436,7 @@
    */
   function applyAdjustment($row: JQuery): void {
     const behavior = String($row.find(".js-category option:selected").data("behavior"));
-    const adjustment = behavior === "8" || behavior === "9";
+    const adjustment = behavior === LineBehavior.AmountAdjust || behavior === LineBehavior.TaxAdjust;
     const $fixed = $row.find("input[name$='.Quantity'], input[name$='.UnitPrice']");
     const $amount = $row.find("input[name$='.Amount']");
     const wasAdjustment = $row.data("adjustment") === true;
@@ -439,7 +445,7 @@
     $fixed.prop("readonly", adjustment).toggleClass("bg-body-secondary", adjustment).attr("data-enter-skip", adjustment ? "" : null);
     $row.find("input[name$='.Unit']").prop("readonly", adjustment).toggleClass("bg-body-secondary", adjustment);
     $amount.attr("data-enter-skip", adjustment ? null : "")
-      .attr("placeholder", behavior === "9" ? "±消費税" : adjustment ? "±金額" : "自動");
+      .attr("placeholder", behavior === LineBehavior.TaxAdjust ? "±消費税" : adjustment ? "±金額" : "自動");
     if (adjustment) {
       $row.find("input[name$='.Quantity']").val(1);
       $row.find("input[name$='.UnitPrice']").val(0);
@@ -458,7 +464,7 @@
     $row.find(".js-product-part").toggleClass("d-none", free);
     $row.find(".js-free-part").toggleClass("d-none", !free);
     // 返品の行は、販売をやめた（無効な）商品も検索できる。
-    $row.find(".js-lookup.js-product-part").attr("data-include-inactive", String($option.data("behavior")) === "6" ? "" : null);
+    $row.find(".js-lookup.js-product-part").attr("data-include-inactive", String($option.data("behavior")) === LineBehavior.Return ? "" : null);
     // 品名の初期値は区分名。打ち直した品名は残す。
     const $name = $row.find("input[name$='.ProductName']");
     const isDefault = !$name.val() || $category.find("option").filter(function () { return $(this).data("name") === $name.val(); }).length > 0;
@@ -485,7 +491,7 @@
       }
     }
     // サンプルは無償。
-    if (String($option.data("behavior")) === "3") {
+    if (String($option.data("behavior")) === LineBehavior.Sample) {
       $row.find("input[name$='.UnitPrice']").val(0);
     }
     applyAdjustment($row);
@@ -513,7 +519,7 @@
    * @returns サンプル（無償）の区分なら true。
    */
   function isSample($row: JQuery): boolean {
-    return String($row.find(".js-category option:selected").data("behavior")) === "3";
+    return String($row.find(".js-category option:selected").data("behavior")) === LineBehavior.Sample;
   }
 
   /**
