@@ -18,7 +18,7 @@
         <dd class="col-sm-9"><span th:text="${view.applicantName}">氏名</span>（<span th:text="${view.applicantNo}">E1</span>）</dd>
         <dt class="col-sm-3">種類</dt>
         <dd class="col-sm-9" th:text="${view.type.label}">打刻の修正</dd>
-        <dt class="col-sm-3" th:if="${view.currentRecord != null}">いまの記録</dt>
+        <dt class="col-sm-3" th:if="${view.currentRecord != null}" th:text="${view.currentRecordLabel}">いまの記録</dt>
         <dd class="col-sm-9" th:if="${view.currentRecord != null}" th:text="${view.currentRecord}">2026-12-25 09:00 〜 18:00</dd>
         <dt class="col-sm-3">希望の内容</dt>
         <dd class="col-sm-9" th:text="${view.proposed}">2026-12-25 09:00 〜 2026-12-25 18:00</dd>
@@ -38,7 +38,7 @@
         <tbody>
           <tr th:each="s : ${view.steps}">
             <td th:text="${s.resolver}">1次：直属の上長</td>
-            <td th:text="${s.status.label}">承認待ち</td>
+            <td th:text="${s.statusLabel}">承認待ち</td>
             <td><span th:if="${s.decidedBy != null}" th:text="${s.decidedBy} + '（' + ${s.decidedAt} + '）'"></span></td>
             <td th:text="${s.comment}"></td>
           </tr>
@@ -91,11 +91,6 @@
   <p class="mt-3"><a th:href="@{/requests}">&laquo; 自分の申請の一覧</a></p>
 </main>
 <th:block th:replace="~{fragments :: scripts}"></th:block>
-<script>
-  // 二重押し防止：押したボタンは、送信が始まったら無効にする
-  document.querySelectorAll('form button[data-once]').forEach(function (b) {
-    b.form.addEventListener('submit', function () { setTimeout(function () { b.disabled = true; }, 0); });
-  });
-</script>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
 </body>
 </html>

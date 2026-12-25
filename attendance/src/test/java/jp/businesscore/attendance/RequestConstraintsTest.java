@@ -67,7 +67,7 @@ class RequestConstraintsTest {
     /** 試験ごとに、申請中の申請を1つ作る。 */
     @BeforeEach
     void setUp() {
-        fx = new RequestFixtures(employeeService, employees, patterns, punch, clock);
+        fx = new RequestFixtures(employeeService, patterns, punch, clock);
         Employee boss = fx.employee(Role.APPROVER, null);
         applicant = fx.employee(Role.EMPLOYEE, boss);
         LocalDate day = LocalDate.of(2026, 12, 24);
@@ -137,5 +137,55 @@ class RequestConstraintsTest {
         assertThatThrownBy(() -> jdbc.update("insert into request_steps (request_id, step_no, resolver, status, "
                 + "applicant_id) values (?, 1, 'ADMIN', 'WAITING', ?)", requestId, applicant.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /**
+     * 試験の社員の、勤務の記録を直接足す（時刻は試験の日の日本時間）。
+     *
+     * @param inH  出勤の時
+     * @param outH 退勤の時（null なら勤務中）
+     */
+    private void insertSession(int inH, Integer outH) {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        java.sql.Timestamp in = java.sql.Timestamp.from(RequestFixtures.jst(day.atTime(inH, 0)));
+        java.sql.Timestamp out = outH == null ? null : java.sql.Timestamp.from(RequestFixtures.jst(day.atTime(outH, 0)));
+        jdbc.update("insert into work_sessions (employee_id, work_date, clock_in, clock_out) values (?, ?, ?, ?)",
+                applicant.getId(), day, in, out);
+    }
+
+    /** 同じ社員の勤務の記録は、時間帯が重ならない（DB の排他制約）。接するだけ（退勤＝次の出勤）はよい。他の社員とは重なってよい。 */
+    @Test
+    void workSessionsCannotOverlap() {
+        // setUp で 12/24 09:00〜18:00 がある
+        assertThatThrownBy(() -> insertSession(17, 19)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertSession(10, 11)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertSession(8, 10)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertSession(12, null)).as("勤務中は先がずっと続く").isInstanceOf(
+                DataIntegrityViolationException.class);
+        insertSession(18, 19);
+        insertSession(7, 9);
+        Employee other = fx.employee(Role.EMPLOYEE, null);
+        jdbc.update("insert into work_sessions (employee_id, work_date, clock_in, clock_out) values (?, ?, ?, ?)",
+                other.getId(), LocalDate.of(2026, 12, 24),
+                java.sql.Timestamp.from(RequestFixtures.jst(LocalDate.of(2026, 12, 24).atTime(10, 0))),
+                java.sql.Timestamp.from(RequestFixtures.jst(LocalDate.of(2026, 12, 24).atTime(11, 0))));
+    }
+
+    /** 同じ人が、同じ申請の2つの段を承認した記録は作れない。決裁していない段が、承認者だけ持つのも不可。 */
+    @Test
+    void samePersonCannotApproveTwoSteps() {
+        Long approver = jdbc.queryForObject("select id from employees where employee_no = ?", Long.class,
+                applicant.getEmployeeNo()) ;
+        Long boss = jdbc.queryForObject("select manager_id from employees where id = ?", Long.class, approver);
+        jdbc.update("insert into request_steps (request_id, step_no, resolver, status, applicant_id) "
+                + "values (?, 2, 'ADMIN', 'WAITING', ?)", requestId, approver);
+        jdbc.update("update request_steps set status = 'APPROVED', decided_by = ?, decided_at = now() "
+                + "where request_id = ? and step_no = 1", boss, requestId);
+
+        assertThatThrownBy(() -> jdbc.update("update request_steps set status = 'APPROVED', decided_by = ?, "
+                + "decided_at = now() where request_id = ? and step_no = 2", boss, requestId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("update request_steps set decided_by = ? where request_id = ? "
+                + "and step_no = 2", boss, requestId)).isInstanceOf(DataIntegrityViolationException.class);
     }
 }

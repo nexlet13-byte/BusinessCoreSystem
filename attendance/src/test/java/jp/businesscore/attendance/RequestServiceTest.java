@@ -76,13 +76,17 @@ class RequestServiceTest {
     @Autowired
     private TestRoutes routes;
 
+    /** SQL を直接流すためのもの。 */
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     /** 補助。 */
     private RequestFixtures fx;
 
     /** 試験ごとに、時計を決まった日の昼にし、ルートを既定（直属の上長の1段）に戻す。 */
     @BeforeEach
     void setUp() {
-        fx = new RequestFixtures(employeeService, employees, patterns, punch, clock);
+        fx = new RequestFixtures(employeeService, patterns, punch, clock);
         routes.reset();
         clock.set(2026, 12, 25, 12, 0);
     }
@@ -213,10 +217,11 @@ class RequestServiceTest {
         Long id = submit(e, null, 9, 10);
         long version = view(id, e).version();
 
+        // 見てよくない人には、権限がないとは答えず、見つからない（404）にする
         assertThatThrownBy(() -> service.approve(id, version, stranger.getEmployeeNo(), null))
-                .isInstanceOf(BusinessRuleException.class);
+                .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.approve(id, version, colleague.getEmployeeNo(), null))
-                .isInstanceOf(BusinessRuleException.class);
+                .isInstanceOf(NotFoundException.class);
         assertThat(view(id, e).status()).isEqualTo(RequestStatus.PENDING);
     }
 
@@ -228,7 +233,7 @@ class RequestServiceTest {
         Employee noManager = fx.employee(Role.EMPLOYEE, null);
         Long id1 = submit(noManager, null, 9, 10);
         assertThatThrownBy(() -> service.approve(id1, view(id1, noManager).version(), otherApprover.getEmployeeNo(),
-                null)).isInstanceOf(BusinessRuleException.class);
+                null)).isInstanceOf(NotFoundException.class);
         service.approve(id1, view(id1, noManager).version(), admin.getEmployeeNo(), null);
         assertThat(view(id1, noManager).status()).isEqualTo(RequestStatus.APPROVED);
 
@@ -237,7 +242,7 @@ class RequestServiceTest {
         Long id2 = submit(e, null, 11, 12);
         employeeService.setActive(boss.getId(), false, "ADM");
         assertThatThrownBy(() -> service.approve(id2, view(id2, e).version(), boss.getEmployeeNo(), null))
-                .isInstanceOf(BusinessRuleException.class);
+                .isInstanceOf(NotFoundException.class);
         service.approve(id2, view(id2, e).version(), admin.getEmployeeNo(), null);
         assertThat(view(id2, e).status()).isEqualTo(RequestStatus.APPROVED);
     }
@@ -281,7 +286,7 @@ class RequestServiceTest {
         assertThat(view(id, e).status()).isEqualTo(RequestStatus.WITHDRAWN);
         assertThatThrownBy(() -> service.withdraw(id, e.getEmployeeNo())).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> service.approve(id, view(id, e).version(), boss.getEmployeeNo(), null))
-                .isInstanceOf(BusinessRuleException.class);
+                .as("取り下げられた申請は、担当だった人にも見えない").isInstanceOf(NotFoundException.class);
 
         Long again = submit(e, sessionId, 8, 20);
         assertThat(view(again, e).status()).isEqualTo(RequestStatus.PENDING);
@@ -330,7 +335,7 @@ class RequestServiceTest {
         Long id = submit(e, null, 9, 10);
 
         assertThatThrownBy(() -> service.approve(id, view(id, e).version(), director.getEmployeeNo(), null))
-                .as("2次の承認者は、1次を承認できない").isInstanceOf(BusinessRuleException.class);
+                .as("2次の承認者は、1次を承認できない（見えない）").isInstanceOf(NotFoundException.class);
         service.approve(id, view(id, e).version(), manager.getEmployeeNo(), "1次OK");
 
         RequestView afterFirst = view(id, e);
@@ -450,7 +455,7 @@ class RequestServiceTest {
         Long id = submit(e, null, 9, 10);
 
         assertThatThrownBy(() -> service.approve(id, view(id, e).version(), boss.getEmployeeNo(), null))
-                .isInstanceOf(BusinessRuleException.class);
+                .isInstanceOf(NotFoundException.class);
         service.approve(id, view(id, e).version(), admin.getEmployeeNo(), null);
         assertThat(view(id, e).status()).isEqualTo(RequestStatus.APPROVED);
     }
@@ -528,5 +533,223 @@ class RequestServiceTest {
         assertThat(service.findAwaitingFor(e.getEmployeeNo())).isEmpty();
         assertThat(service.findMine(e.getEmployeeNo())).extracting(RequestView::id).containsExactly(second, first);
         assertThat(requests.count()).isGreaterThanOrEqualTo(3);
+    }
+
+    /** 入力欄は分までなので、触っていない側の時刻は、秒を含む元の時刻のまま残る。変えていない修正は断る。 */
+    @Test
+    void keepsSecondsOfUntouchedTimes() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        clock.set(2026, 12, 24, 9, 0);
+        clock.advance(java.time.Duration.ofSeconds(45));
+        punch.clockIn(e.getEmployeeNo());
+        clock.set(2026, 12, 24, 18, 0);
+        clock.advance(java.time.Duration.ofSeconds(30));
+        punch.clockOut(e.getEmployeeNo());
+        Long sessionId = day(e).entries().get(0).sessionId();
+        clock.set(2026, 12, 25, 12, 0);
+
+        assertThatThrownBy(() -> submit(e, sessionId, 9, 18)).hasMessageContaining("同じ内容");
+        Long id = submit(e, sessionId, 9, 19);
+        service.approve(id, view(id, e).version(), boss.getEmployeeNo(), null);
+
+        assertThat(day(e).entries().get(0).in().getSecond()).as("触っていない出勤の秒").isEqualTo(45);
+        assertThat(day(e).entries().get(0).outLabel()).isEqualTo("19:00");
+    }
+
+    /** 日をまたぐ時刻に直すと、既存の記録の勤務日も、出勤時刻の日付に付け直される。 */
+    @Test
+    void correctionMovesWorkDate() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Long sessionId = fx.closedSession(e.getEmployeeNo(), at(9, 0), at(12, 0));
+        clock.set(2026, 12, 25, 12, 0);
+
+        Long id = service.submitCorrection(e.getEmployeeNo(), sessionId,
+                RequestFixtures.jst(DAY.minusDays(1).atTime(23, 0)), RequestFixtures.jst(at(7, 0)), "夜勤だった");
+        service.approve(id, view(id, e).version(), boss.getEmployeeNo(), null);
+
+        List<PunchDay> days = punch.month(e.getEmployeeNo(), YearMonth.from(DAY));
+        assertThat(days).extracting(PunchDay::date).containsExactly(DAY.minusDays(1));
+    }
+
+    /** 申請中の別の修正と時間が重なる申請は、断る（同じ内容の二重の申請も）。 */
+    @Test
+    void refusesOverlapWithPendingRequest() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        submit(e, null, 9, 12);
+
+        assertThatThrownBy(() -> submit(e, null, 9, 12)).hasMessageContaining("申請中の別の修正");
+        assertThatThrownBy(() -> submit(e, null, 11, 13)).hasMessageContaining("申請中の別の修正");
+        submit(e, null, 12, 13);
+    }
+
+    /** 勤務の長さ・過去の範囲・使えない文字の検査。改行は1文字に数える。 */
+    @Test
+    void limitsAndTextRules() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        String no = e.getEmployeeNo();
+
+        assertThatThrownBy(() -> service.submitCorrection(no, null, RequestFixtures.jst(DAY.minusDays(1).atTime(9, 0)),
+                RequestFixtures.jst(DAY.atTime(10, 0)), "x")).hasMessageContaining("24時間以内");
+        assertThatThrownBy(() -> service.submitCorrection(no, null,
+                RequestFixtures.jst(LocalDateTime.of(2025, 1, 1, 9, 0)), RequestFixtures.jst(
+                LocalDateTime.of(2025, 1, 1, 18, 0)), "x")).hasMessageContaining("日より前");
+        assertThatThrownBy(() -> service.submitCorrection(no, null, RequestFixtures.jst(at(9, 0)),
+                RequestFixtures.jst(at(10, 0)), "a\u0000b")).hasMessageContaining("使えない文字");
+
+        String reason = "あ".repeat(99) + "\r\n" + "い".repeat(100);
+        Long id = service.submitCorrection(no, null, RequestFixtures.jst(at(9, 0)), RequestFixtures.jst(at(10, 0)),
+                reason);
+        assertThat(view(id, e).reason()).hasSize(200).contains("\n").doesNotContain("\r");
+        assertThatThrownBy(() -> service.submitCorrection(no, null, RequestFixtures.jst(at(11, 0)),
+                RequestFixtures.jst(at(12, 0)), "あ".repeat(201))).hasMessageContaining("200文字");
+    }
+
+    /** 見てよくない人は、承認・差戻し・取下げのどれでも「見つからない」。権限・状態・版の違いを答えない。 */
+    @Test
+    void invisibleUsersCannotProbeRequests() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee stranger = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Long id = submit(e, null, 9, 10);
+
+        assertThatThrownBy(() -> service.approve(id, 999, stranger.getEmployeeNo(), null))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.reject(id, 999, stranger.getEmployeeNo(), "x"))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.withdraw(id, stranger.getEmployeeNo())).isInstanceOf(NotFoundException.class);
+        assertThat(service.canView(id, stranger.getEmployeeNo())).isFalse();
+        assertThat(service.canView(id, boss.getEmployeeNo())).isTrue();
+        assertThat(service.canView(id + 1000, boss.getEmployeeNo())).isFalse();
+    }
+
+    /** 承認待ちになったあとで、承認者がいなくなっても（上長の上長が無効になるなど）、申請は管理者に回って詰まらない。 */
+    @Test
+    void pendingStepFallsBackToAdminWhenApproverDisappears() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.MANAGER_OF_MANAGER));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee director = fx.employee(Role.APPROVER, null);
+        Employee manager = fx.employee(Role.APPROVER, director);
+        Employee e = fx.employee(Role.EMPLOYEE, manager);
+        Long id = submit(e, null, 9, 10);
+        service.approve(id, view(id, e).version(), manager.getEmployeeNo(), null);
+        employeeService.setActive(director.getId(), false, "ADM");
+
+        assertThat(service.findAwaitingFor(admin.getEmployeeNo())).extracting(RequestView::id).contains(id);
+        service.approve(id, view(id, e).version(), admin.getEmployeeNo(), "代わりに承認");
+        assertThat(view(id, e).status()).isEqualTo(RequestStatus.APPROVED);
+    }
+
+    /** 上長の上長がいるのに使えない（無効）ときは、省略せず管理者に回す。そもそもいないときは省略する。 */
+    @Test
+    void unusableManagerOfManagerGoesToAdmin() {
+        routes.set(RouteStep.of(StepResolver.MANAGER_OF_MANAGER));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee director = fx.employee(Role.APPROVER, null);
+        Employee manager = fx.employee(Role.APPROVER, director);
+        Employee e = fx.employee(Role.EMPLOYEE, manager);
+        employeeService.setActive(director.getId(), false, "ADM");
+
+        Long id = submit(e, null, 9, 10);
+
+        assertThat(view(id, e).currentStep()).isEqualTo(1);
+        service.approve(id, view(id, e).version(), admin.getEmployeeNo(), null);
+        assertThat(view(id, e).status()).isEqualTo(RequestStatus.APPROVED);
+    }
+
+    /** 「指定した社員」が申請者本人のときは、省略せず管理者に回す。 */
+    @Test
+    void designatedEmployeeIsApplicantGoesToAdmin() {
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee hr = fx.employee(Role.APPROVER, null);
+        routes.set(new RouteStep(StepResolver.EMPLOYEE, hr.getId()));
+
+        Long id = submit(hr, null, 9, 10);
+
+        assertThatThrownBy(() -> service.approve(id, view(id, hr).version(), hr.getEmployeeNo(), null))
+                .isInstanceOf(BusinessRuleException.class);
+        service.approve(id, view(id, hr).version(), admin.getEmployeeNo(), null);
+        assertThat(view(id, hr).status()).isEqualTo(RequestStatus.APPROVED);
+    }
+
+    /** 確定したあとの詳細は、直す前の記録を履歴から出す。取下げ後の未処理の段は「未処理」と出す。 */
+    @Test
+    void viewsShowBeforeValuesAndClosedSteps() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Long sessionId = fx.closedSession(e.getEmployeeNo(), at(9, 0), at(18, 0));
+        clock.set(2026, 12, 25, 12, 0);
+        Long id = submit(e, sessionId, 8, 19);
+        assertThat(view(id, e).currentRecordLabel()).isEqualTo("いまの記録");
+        service.approve(id, view(id, e).version(), boss.getEmployeeNo(), null);
+
+        RequestView done = view(id, e);
+        assertThat(done.currentRecordLabel()).isEqualTo("直す前の記録");
+        assertThat(done.currentRecord()).contains("09:00").contains("18:00");
+
+        Long withdrawn = submit(e, null, 20, 21);
+        service.withdraw(withdrawn, e.getEmployeeNo());
+        assertThat(view(withdrawn, e).steps().get(0).statusLabel()).isEqualTo("未処理");
+    }
+
+    /** 画面を開いたあとに、重なる記録ができても、対象ありの修正の確定は断られる（申請中のまま）。 */
+    @Test
+    void approvalRechecksOverlapForCorrection() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Long first = fx.closedSession(e.getEmployeeNo(), at(9, 0), at(12, 0));
+        clock.set(2026, 12, 25, 12, 0);
+        Long id = submit(e, first, 9, 13);
+        long version = view(id, e).version();
+        fx.closedSession(e.getEmployeeNo(), at(12, 30), at(13, 30));
+        clock.set(2026, 12, 25, 12, 0);
+
+        assertThatThrownBy(() -> service.approve(id, version, boss.getEmployeeNo(), null))
+                .hasMessageContaining("重なって");
+        assertThat(view(id, e).status()).isEqualTo(RequestStatus.PENDING);
+    }
+
+    /** 重なる2つの追加が申請中でも（提出後に細工された場合など）、同時に承認して、確定するのは1つだけ。DB の制約が重複を防ぐ。 */
+    @Test
+    void concurrentApprovalOfOverlappingAdditionsSucceedsOnce() throws Exception {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Long a = submit(e, null, 9, 12);
+        Long b = submit(e, null, 13, 15);
+        jdbc.update("update requests set proposed_clock_in = ?, proposed_clock_out = ? where id = ?",
+                java.sql.Timestamp.from(RequestFixtures.jst(at(10, 0))),
+                java.sql.Timestamp.from(RequestFixtures.jst(at(14, 0))), b);
+        long versionA = view(a, e).version();
+        long versionB = view(b, e).version();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
+        for (Object[] t : new Object[][] {{a, versionA}, {b, versionB}}) {
+            results.add(pool.submit(() -> {
+                go.await();
+                try {
+                    service.approve((Long) t[0], (Long) t[1], boss.getEmployeeNo(), null);
+                    return true;
+                } catch (BusinessRuleException ex) {
+                    return false;
+                }
+            }));
+        }
+        go.countDown();
+        int success = 0;
+        for (java.util.concurrent.Future<Boolean> f : results) {
+            if (f.get()) {
+                success++;
+            }
+        }
+        pool.shutdown();
+
+        assertThat(success).isEqualTo(1);
+        assertThat(punch.month(e.getEmployeeNo(), YearMonth.from(DAY))).hasSize(1);
+        assertThat(punch.month(e.getEmployeeNo(), YearMonth.from(DAY)).get(0).entries()).hasSize(1);
     }
 }

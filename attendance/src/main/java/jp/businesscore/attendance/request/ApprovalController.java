@@ -2,6 +2,7 @@ package jp.businesscore.attendance.request;
 
 import java.security.Principal;
 import jp.businesscore.attendance.common.BusinessRuleException;
+import jp.businesscore.attendance.common.NotFoundException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 @RequestMapping("/approvals")
 public class ApprovalController {
+
+    /** 申請が存在しない、または見てはいけないときの、共通のメッセージ。 */
+    private static final String NOT_AVAILABLE = "この申請は見つからないか、すでに処理されています。";
 
     /** 申請のサービス。 */
     private final RequestService service;
@@ -61,7 +65,11 @@ public class ApprovalController {
             return "redirect:/approvals";
         } catch (BusinessRuleException e) {
             redirect.addFlashAttribute("error", e.getMessage());
-            return "redirect:/requests/" + id;
+            return failureTarget(id, principal);
+        } catch (NotFoundException e) {
+            // 存在しない申請と、見てはいけない申請は、同じ応答にする（存在を知らせない）
+            redirect.addFlashAttribute("error", NOT_AVAILABLE);
+            return "redirect:/approvals";
         }
     }
 
@@ -85,7 +93,23 @@ public class ApprovalController {
             return "redirect:/approvals";
         } catch (BusinessRuleException e) {
             redirect.addFlashAttribute("error", e.getMessage());
-            return "redirect:/requests/" + id;
+            return failureTarget(id, principal);
+        } catch (NotFoundException e) {
+            // 存在しない申請と、見てはいけない申請は、同じ応答にする（存在を知らせない）
+            redirect.addFlashAttribute("error", NOT_AVAILABLE);
+            return "redirect:/approvals";
         }
+    }
+
+    /**
+     * 操作に失敗したときの戻り先を決める。申請を見られるなら詳細（最新の状態を見せる）、見られない
+     * （取り下げられて、担当でなくなったなど）なら、承認待ちの一覧に戻す。
+     *
+     * @param id        申請の主キー
+     * @param principal ログイン中の社員
+     * @return リダイレクト先
+     */
+    private String failureTarget(Long id, Principal principal) {
+        return service.canView(id, principal.getName()) ? "redirect:/requests/" + id : "redirect:/approvals";
     }
 }

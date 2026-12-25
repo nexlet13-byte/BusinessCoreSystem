@@ -1,0 +1,98 @@
+package jp.businesscore.attendance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.persistence.EntityManagerFactory;
+import java.time.LocalDate;
+import jp.businesscore.attendance.employee.Employee;
+import jp.businesscore.attendance.employee.EmployeeService;
+import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.RequestService;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+
+/** 申請の一覧が、件数が増えても問い合わせの回数が増えない（N+1 にならない）ことを確かめる。 */
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@Import({PostgresTestConfig.class, MutableClock.Config.class, TestRoutes.Config.class})
+class RequestQueryCountTest {
+
+    /** 申請のサービス。 */
+    @Autowired
+    private RequestService service;
+
+    /** 打刻のサービス。 */
+    @Autowired
+    private PunchService punch;
+
+    /** 社員のサービス。 */
+    @Autowired
+    private EmployeeService employeeService;
+
+    /** 勤務区分のリポジトリ。 */
+    @Autowired
+    private WorkPatternRepository patterns;
+
+    /** 動かせる時計。 */
+    @Autowired
+    private MutableClock clock;
+
+    /** Hibernate の統計を取るためのファクトリ。 */
+    @Autowired
+    private EntityManagerFactory emf;
+
+    /**
+     * 修正の申請（対象の記録つき）を、指定の数だけ出す。
+     *
+     * @param fx        補助
+     * @param applicant 申請者
+     * @param count     件数
+     */
+    private void submitMany(RequestFixtures fx, Employee applicant, int count) {
+        LocalDate day = LocalDate.of(2026, 12, 1);
+        for (int i = 0; i < count; i++) {
+            LocalDate d = day.plusDays(i);
+            Long sessionId = fx.closedSession(applicant.getEmployeeNo(), d.atTime(9, 0), d.atTime(12, 0));
+            clock.set(2026, 12, 25, 12, 0);
+            service.submitCorrection(applicant.getEmployeeNo(), sessionId, RequestFixtures.jst(d.atTime(9, 0)),
+                    RequestFixtures.jst(d.atTime(13, 0)), "修正");
+        }
+    }
+
+    /**
+     * 一覧の読み込みに使った問い合わせの回数を数える。
+     *
+     * @param action 一覧を読む処理
+     * @return 問い合わせの回数
+     */
+    private long statements(Runnable action) {
+        Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
+        stats.clear();
+        action.run();
+        return stats.getPrepareStatementCount();
+    }
+
+    /** 自分の申請の一覧・承認待ちの一覧は、件数を3倍にしても、問い合わせの回数が変わらない。 */
+    @Test
+    void listQueriesDoNotGrowWithRows() {
+        RequestFixtures fx = new RequestFixtures(employeeService, patterns, punch, clock);
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee few = fx.employee(Role.EMPLOYEE, boss);
+        Employee many = fx.employee(Role.EMPLOYEE, boss);
+        submitMany(fx, few, 2);
+        submitMany(fx, many, 6);
+
+        long mineFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(2));
+        long mineMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(6));
+        long awaiting = statements(() -> assertThat(service.findAwaitingFor(boss.getEmployeeNo()).size())
+                .isGreaterThanOrEqualTo(8));
+
+        assertThat(mineMany).as("自分の申請の一覧").isEqualTo(mineFew);
+        assertThat(awaiting).as("承認待ちの一覧（件数によらず少ない回数）").isLessThanOrEqualTo(8);
+    }
+}

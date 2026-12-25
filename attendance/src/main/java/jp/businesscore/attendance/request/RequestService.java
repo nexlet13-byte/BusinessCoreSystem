@@ -4,10 +4,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import jp.businesscore.attendance.common.BusinessRuleException;
+import jp.businesscore.attendance.common.DbConstraints;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
@@ -36,6 +43,12 @@ public class RequestService {
 
     /** 日時の表示の書式。 */
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    /** 1組の勤務の長さの上限（時間）。年・日付の打ち間違いを、承認者の目視だけに頼らず止める。 */
+    public static final int MAX_SESSION_HOURS = 24;
+
+    /** 何日前まで申請できるか（日数）。 */
+    public static final int MAX_PAST_DAYS = 366;
 
     /** 主キーを指定しない（除外なし）ことを表す値。 */
     private static final long NO_EXCLUDE = -1L;
@@ -105,20 +118,31 @@ public class RequestService {
         Employee applicant = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
         String text = requireText(reason, "理由");
-        validateTimes(clockIn, clockOut);
+        Instant in = clockIn;
+        Instant out = clockOut;
         if (targetSessionId != null) {
             WorkSession target = sessions.findByIdAndEmployee_EmployeeNo(targetSessionId, employeeNo)
                     .orElseThrow(() -> new BusinessRuleException("修正する打刻が見つかりません。"));
             if (target.getClockOut() == null) {
                 throw new BusinessRuleException("勤務中の記録は、先に退勤してから修正を申請してください。");
             }
+            // 入力欄は分までなので、分が元の記録と同じ側は、秒を含む元の時刻のままにする（触っていない時刻を変えない）
+            in = keepIfSameMinute(in, target.getClockIn());
+            out = keepIfSameMinute(out, target.getClockOut());
+            if (in != null && out != null && in.equals(target.getClockIn()) && out.equals(target.getClockOut())) {
+                throw new BusinessRuleException("いまの記録と同じ内容です。修正する日時を変えてください。");
+            }
             if (requests.existsByTargetSessionIdAndStatus(targetSessionId, RequestStatus.PENDING)) {
                 throw new BusinessRuleException("この記録には、申請中の修正があります。");
             }
         }
-        requireNoOverlap(employeeNo, targetSessionId, clockIn, clockOut);
+        validateTimes(in, out);
+        requireNoOverlap(employeeNo, targetSessionId, in, out);
+        if (requests.existsPendingOverlapping(employeeNo, in, out)) {
+            throw new BusinessRuleException("申請中の別の修正と、時間が重なっています。");
+        }
 
-        AttendanceRequest request = AttendanceRequest.correction(applicant, targetSessionId, clockIn, clockOut, text,
+        AttendanceRequest request = AttendanceRequest.correction(applicant, targetSessionId, in, out, text,
                 clock.instant());
         List<RouteStep> route = routes.route(applicant, RequestType.PUNCH_CORRECTION);
         if (route.isEmpty()) {
@@ -128,6 +152,9 @@ public class RequestService {
         try {
             requests.saveAndFlush(request);
         } catch (DataIntegrityViolationException e) {
+            if (!DbConstraints.violated(e, DbConstraints.ONE_PENDING_PER_TARGET)) {
+                throw e;
+            }
             // 確認のあとに、同じ記録への申請が同時に入った（部分一意索引が2つ目を拒否した）
             throw new BusinessRuleException("この記録には、申請中の修正があります。");
         }
@@ -136,6 +163,20 @@ public class RequestService {
             throw new BusinessRuleException("承認者がいません。管理者に連絡してください。");
         }
         return request.getId();
+    }
+
+    /**
+     * 入力の時刻が、元の時刻と「分」まで同じなら、元の時刻（秒を含む）を返す。
+     *
+     * @param input    入力の時刻（null 可）
+     * @param original 元の時刻
+     * @return 同じ分なら元の時刻、そうでなければ入力のまま
+     */
+    private static Instant keepIfSameMinute(Instant input, Instant original) {
+        if (input != null && input.truncatedTo(ChronoUnit.MINUTES).equals(original.truncatedTo(ChronoUnit.MINUTES))) {
+            return original;
+        }
+        return input;
     }
 
     /**
@@ -177,8 +218,8 @@ public class RequestService {
      * @throws BusinessRuleException 承認できないとき（申請中でない、版が違う、権限がない、確定時の検査に反する）
      */
     public void approve(Long id, long expectedVersion, String actorNo, String comment) {
-        AttendanceRequest request = load(id);
         Employee actor = actor(actorNo);
+        AttendanceRequest request = loadVisible(id, actor);
         RequestStep step = currentStepFor(request, expectedVersion, actor);
         step.approve(actor, clock.instant(), optionalText(comment));
         record(request, step.getStepNo(), EventAction.APPROVED, actor, step.getComment());
@@ -199,10 +240,10 @@ public class RequestService {
      * @throws BusinessRuleException 差戻せないとき、コメントがないとき
      */
     public void reject(Long id, long expectedVersion, String actorNo, String comment) {
-        String text = requireText(comment, "差戻しのコメント");
-        AttendanceRequest request = load(id);
         Employee actor = actor(actorNo);
+        AttendanceRequest request = loadVisible(id, actor);
         RequestStep step = currentStepFor(request, expectedVersion, actor);
+        String text = requireText(comment, "差戻しのコメント");
         step.reject(actor, clock.instant(), text);
         request.markRejected();
         record(request, step.getStepNo(), EventAction.REJECTED, actor, text);
@@ -216,14 +257,27 @@ public class RequestService {
      * @throws BusinessRuleException 本人でないとき、申請中でないとき
      */
     public void withdraw(Long id, String actorNo) {
-        AttendanceRequest request = load(id);
         Employee actor = actor(actorNo);
+        AttendanceRequest request = loadVisible(id, actor);
         if (!request.getEmployee().getId().equals(actor.getId())) {
             throw new BusinessRuleException("取り下げられるのは、申請した本人だけです。");
         }
         requirePending(request);
         request.markWithdrawn();
         record(request, null, EventAction.WITHDRAWN, actor, null);
+    }
+
+    /**
+     * 社員が、申請を見られるかを返す（操作に失敗したあとの、戻り先の決定に使う）。
+     *
+     * @param id      申請の主キー
+     * @param actorNo 社員番号
+     * @return 見られれば true
+     */
+    @Transactional(readOnly = true)
+    public boolean canView(Long id, String actorNo) {
+        Employee actor = actor(actorNo);
+        return requests.findWithStepsById(id).map(r -> mayView(r, actor)).orElse(false);
     }
 
     /**
@@ -235,12 +289,8 @@ public class RequestService {
     @Transactional(readOnly = true)
     public List<RequestView> findMine(String employeeNo) {
         Employee actor = actor(employeeNo);
-        List<Employee> admins = null;
-        List<RequestView> result = new ArrayList<>();
-        for (AttendanceRequest r : requests.findByEmployee_EmployeeNoOrderByCreatedAtDescIdDesc(employeeNo)) {
-            result.add(toView(r, actor, admins, false));
-        }
-        return result;
+        return toViews(requests.findTop100ByEmployee_EmployeeNoOrderByCreatedAtDescIdDesc(employeeNo), actor, null,
+                false, false);
     }
 
     /**
@@ -256,13 +306,9 @@ public class RequestService {
             return List.of();
         }
         List<Employee> admins = approvers.admins();
-        List<RequestView> result = new ArrayList<>();
-        for (AttendanceRequest r : requests.findByStatusOrderByCreatedAtAscIdAsc(RequestStatus.PENDING)) {
-            if (approvers.canApprove(actor, r, r.currentStepEntity(), admins)) {
-                result.add(toView(r, actor, admins, false));
-            }
-        }
-        return result;
+        List<AttendanceRequest> mine = requests.findByStatusOrderByCreatedAtAscIdAsc(RequestStatus.PENDING).stream()
+                .filter(r -> approvers.canApprove(actor, r, r.currentStepEntity(), admins)).toList();
+        return toViews(mine, actor, admins, false, true);
     }
 
     /**
@@ -275,24 +321,26 @@ public class RequestService {
      */
     @Transactional(readOnly = true)
     public RequestView get(Long id, String actorNo) {
-        AttendanceRequest r = requests.findWithStepsById(id)
-                .orElseThrow(() -> new NotFoundException("申請が見つかりません: " + id));
         Employee actor = actor(actorNo);
-        if (!mayView(r, actor)) {
-            throw new NotFoundException("申請が見つかりません: " + id);
-        }
-        return toView(r, actor, null, true);
+        AttendanceRequest r = loadVisible(id, actor);
+        return toViews(List.of(r), actor, null, true, true).get(0);
     }
 
     /**
-     * 申請を、各段と一緒に読む。
+     * 申請を、各段と一緒に読む。見てはいけない人には、存在しないのと同じ応答（見つからない）にする。
      *
-     * @param id 主キー
+     * @param id    主キー
+     * @param actor 操作・閲覧する社員
      * @return 申請
+     * @throws NotFoundException 見つからない、または見てはいけないとき
      */
-    private AttendanceRequest load(Long id) {
-        return requests.findWithStepsById(id)
+    private AttendanceRequest loadVisible(Long id, Employee actor) {
+        AttendanceRequest r = requests.findWithStepsById(id)
                 .orElseThrow(() -> new NotFoundException("申請が見つかりません: " + id));
+        if (!mayView(r, actor)) {
+            throw new NotFoundException("申請が見つかりません: " + id);
+        }
+        return r;
     }
 
     /**
@@ -316,12 +364,12 @@ public class RequestService {
      */
     private RequestStep currentStepFor(AttendanceRequest request, long expectedVersion, Employee actor) {
         requirePending(request);
-        if (request.getVersion() != expectedVersion) {
-            throw new BusinessRuleException("他の人が先に更新しました。開き直してから、やり直してください。");
-        }
         RequestStep step = request.currentStepEntity();
         if (!approvers.canApprove(actor, request, step, null)) {
             throw new BusinessRuleException("この申請を承認・差戻しする権限がありません。");
+        }
+        if (request.getVersion() != expectedVersion) {
+            throw new BusinessRuleException("他の人が先に更新しました。開き直してから、やり直してください。");
         }
         return step;
     }
@@ -387,14 +435,31 @@ public class RequestService {
             Instant beforeIn = s.getClockIn();
             Instant beforeOut = s.getClockOut();
             s.correct(workDate(in), in, out);
-            sessions.flush();
+            flushSessions();
             revisions.save(new WorkSessionRevision(s.getId(), request.getId(), beforeIn, beforeOut, in, out, now));
         } else {
             // 退勤の時刻を入れてから保存する（勤務中の行が一時的にできると、部分一意索引に当たりうる）
             WorkSession s = new WorkSession(applicant, workDate(in), in);
             s.clockOut(out);
-            sessions.saveAndFlush(s);
+            sessions.save(s);
+            flushSessions();
             revisions.save(new WorkSessionRevision(s.getId(), request.getId(), null, null, in, out, now));
+        }
+    }
+
+    /**
+     * 勤務の記録を DB に書き出す。同時の承認で時間帯が重なったときは、DB の排他制約が拒否するので、利用者向けの例外にする。
+     *
+     * @throws BusinessRuleException 他の記録と時間が重なったとき
+     */
+    private void flushSessions() {
+        try {
+            sessions.flush();
+        } catch (DataIntegrityViolationException e) {
+            if (DbConstraints.violated(e, DbConstraints.SESSION_OVERLAP)) {
+                throw new BusinessRuleException("他の勤務の記録と時間が重なっています。差戻ししてください。");
+            }
+            throw e;
         }
     }
 
@@ -421,8 +486,15 @@ public class RequestService {
         if (!out.isAfter(in)) {
             throw new BusinessRuleException("退勤は出勤より後の日時にしてください。");
         }
-        if (out.isAfter(clock.instant())) {
+        Instant now = clock.instant();
+        if (out.isAfter(now)) {
             throw new BusinessRuleException("未来の日時は申請できません。");
+        }
+        if (Duration.between(in, out).compareTo(Duration.ofHours(MAX_SESSION_HOURS)) > 0) {
+            throw new BusinessRuleException("1組の勤務は" + MAX_SESSION_HOURS + "時間以内にしてください。日付を確かめてください。");
+        }
+        if (in.isBefore(now.minus(Duration.ofDays(MAX_PAST_DAYS)))) {
+            throw new BusinessRuleException(MAX_PAST_DAYS + "日より前の分は申請できません。日付を確かめてください。");
         }
     }
 
@@ -449,7 +521,7 @@ public class RequestService {
      * @return 取り除いた文字列
      */
     private static String requireText(String text, String label) {
-        String t = text == null ? "" : text.strip();
+        String t = normalize(text);
         if (t.isEmpty() || t.length() > MAX_TEXT_LENGTH) {
             throw new BusinessRuleException(label + "は1〜" + MAX_TEXT_LENGTH + "文字で入力してください。");
         }
@@ -463,11 +535,25 @@ public class RequestService {
      * @return 取り除いた文字列（空なら null）
      */
     private static String optionalText(String text) {
-        String t = text == null ? "" : text.strip();
+        String t = normalize(text);
         if (t.length() > MAX_TEXT_LENGTH) {
             throw new BusinessRuleException("コメントは" + MAX_TEXT_LENGTH + "文字以内で入力してください。");
         }
         return t.isEmpty() ? null : t;
+    }
+
+    /**
+     * 入力の文章を整える（前後の空白を取り、改行は1文字にそろえる）。制御文字（改行・タブ以外）は断る。
+     *
+     * @param text 入力（null 可）
+     * @return 整えた文字列
+     */
+    private static String normalize(String text) {
+        String t = text == null ? "" : text.replace("\r\n", "\n").strip();
+        if (t.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t')) {
+            throw new BusinessRuleException("使えない文字が含まれています。");
+        }
+        return t;
     }
 
     /**
@@ -502,27 +588,70 @@ public class RequestService {
     }
 
     /**
-     * 画面用の表示に変える。
+     * 画面用の表示に変える。対象の記録・修正の履歴は、まとめて読む（1件ずつ読まない）。
      *
-     * @param r           申請
-     * @param actor       見る社員
-     * @param admins      先に読んだ管理者（なければ null）
-     * @param withEvents  履歴も読むか
+     * @param rs         申請
+     * @param actor      見る社員
+     * @param admins     先に読んだ管理者（なければ null）
+     * @param withEvents 履歴も読むか
+     * @param decisions  「承認・差戻しできるか」を判定するか（自分の申請の一覧では不要）
      * @return 表示
      */
-    private RequestView toView(AttendanceRequest r, Employee actor, List<Employee> admins, boolean withEvents) {
+    private List<RequestView> toViews(List<AttendanceRequest> rs, Employee actor, List<Employee> admins,
+                                      boolean withEvents, boolean decisions) {
+        Set<Long> targetIds = rs.stream().map(AttendanceRequest::getTargetSessionId).filter(t -> t != null)
+                .collect(Collectors.toSet());
+        Map<Long, WorkSession> targets = new HashMap<>();
+        sessions.findAllById(targetIds).forEach(t -> targets.put(t.getId(), t));
+        Set<Long> approvedIds = rs.stream().filter(r -> r.getStatus() == RequestStatus.APPROVED)
+                .map(AttendanceRequest::getId).collect(Collectors.toSet());
+        Map<Long, WorkSessionRevision> revisionByRequest = new HashMap<>();
+        if (!approvedIds.isEmpty()) {
+            revisions.findByRequestIdIn(approvedIds).forEach(v -> revisionByRequest.put(v.getRequestId(), v));
+        }
+        List<RequestView> result = new ArrayList<>();
+        for (AttendanceRequest r : rs) {
+            result.add(toView(r, actor, admins, withEvents, decisions, targets, revisionByRequest));
+        }
+        return result;
+    }
+
+    /**
+     * 申請1件の表示を作る。
+     *
+     * @param r                 申請
+     * @param actor             見る社員
+     * @param admins            先に読んだ管理者（なければ null）
+     * @param withEvents        履歴も読むか
+     * @param decisions         承認・差戻しできるかを判定するか
+     * @param targets           先に読んだ、修正の対象の記録
+     * @param revisionByRequest 先に読んだ、確定した申請の修正の履歴
+     * @return 表示
+     */
+    private RequestView toView(AttendanceRequest r, Employee actor, List<Employee> admins, boolean withEvents,
+                               boolean decisions, Map<Long, WorkSession> targets,
+                               Map<Long, WorkSessionRevision> revisionByRequest) {
         boolean pending = r.getStatus() == RequestStatus.PENDING;
-        boolean canDecide = pending && approvers.canApprove(actor, r, r.currentStepEntity(), admins);
+        boolean canDecide = decisions && pending
+                && approvers.canApprove(actor, r, r.currentStepEntity(), admins);
         boolean canWithdraw = pending && r.getEmployee().getId().equals(actor.getId());
         String currentRecord = null;
+        String currentRecordLabel = "いまの記録";
         if (r.getTargetSessionId() != null) {
-            currentRecord = sessions.findById(r.getTargetSessionId())
-                    .map(s -> range(s.getClockIn(), s.getClockOut())).orElse("（記録が見つかりません）");
+            WorkSessionRevision rev = revisionByRequest.get(r.getId());
+            if (rev != null) {
+                // 確定したあとは、記録はすでに直っているので、直す前の値を履歴から出す
+                currentRecordLabel = "直す前の記録";
+                currentRecord = range(rev.getBeforeClockIn(), rev.getBeforeClockOut());
+            } else {
+                WorkSession t = targets.get(r.getTargetSessionId());
+                currentRecord = t == null ? "（記録が見つかりません）" : range(t.getClockIn(), t.getClockOut());
+            }
         }
         String proposed = range(r.getProposedClockIn(), r.getProposedClockOut());
         String summary = (r.getTargetSessionId() == null ? "打刻漏れの追加：" : "記録の修正：") + proposed;
         List<RequestView.StepView> steps = r.getSteps().stream()
-                .map(s -> new RequestView.StepView(s.getStepNo(), stepName(s), s.getStatus(),
+                .map(s -> new RequestView.StepView(s.getStepNo(), stepName(s), s.getStatus(), stepLabel(r, s),
                         s.getDecidedBy() == null ? null : s.getDecidedBy().getName(),
                         s.getDecidedAt() == null ? null : format(s.getDecidedAt()), s.getComment()))
                 .toList();
@@ -541,8 +670,20 @@ public class RequestService {
         }
         return new RequestView(r.getId(), r.getVersion(), r.getType(), r.getStatus(),
                 r.getEmployee().getEmployeeNo(), r.getEmployee().getName(), r.getReason(), summary, currentRecord,
-                proposed, format(r.getCreatedAt()), r.getCurrentStep(), currentLabel, canDecide, canWithdraw, steps,
-                eventViews);
+                currentRecordLabel, proposed, format(r.getCreatedAt()), r.getCurrentStep(), currentLabel, canDecide,
+                canWithdraw, steps, eventViews);
+    }
+
+    /**
+     * 段の状態の表示。申請が終わっているのに、承認待ち・待機中のままの段は、「未処理」と表示する。
+     *
+     * @param r 申請
+     * @param s 段
+     * @return 表示
+     */
+    private static String stepLabel(AttendanceRequest r, RequestStep s) {
+        boolean open = s.getStatus() == StepStatus.WAITING || s.getStatus() == StepStatus.PENDING;
+        return open && r.getStatus() != RequestStatus.PENDING ? "未処理" : s.getStatus().getLabel();
     }
 
     /**

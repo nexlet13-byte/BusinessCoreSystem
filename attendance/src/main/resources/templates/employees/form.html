@@ -43,7 +43,7 @@
               <option th:unless="${self != null and m.id == self.id}" th:value="${m.id}"
                       th:text="${m.employeeNo} + ' ' + ${m.name} + (${m.active} ? '' : '（無効）')"
                       th:selected="${m.id == form.managerId}"
-                      th:disabled="${!m.active and m.id != form.managerId}">1001 氏名</option>
+                      th:disabled="${(!m.active or m.role.name() == 'EMPLOYEE') and m.id != form.managerId}">1001 氏名</option>
             </th:block>
           </select>
         </div>

@@ -90,4 +90,27 @@ class DemoUserInitializerTest {
         assertThatThrownBy(() -> initializer.run(new DefaultApplicationArguments()))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    /** デモの社員（DEMO-1）の上長が未設定なら、デモの承認者（DEMO-2）にする。設定済みなら変えない。 */
+    @Test
+    void linksDemoManagerOnlyWhenUnset() {
+        when(employees.existsByEmployeeNo(anyString())).thenReturn(true);
+        Employee member = new Employee("DEMO-1", "デモ 社員", "h", jp.businesscore.attendance.employee.Role.EMPLOYEE,
+                pattern("標準"));
+        Employee approver = new Employee("DEMO-2", "デモ 承認者", "h",
+                jp.businesscore.attendance.employee.Role.APPROVER, pattern("標準"));
+        when(employees.findByEmployeeNo("DEMO-1")).thenReturn(Optional.of(member));
+        when(employees.findByEmployeeNo("DEMO-2")).thenReturn(Optional.of(approver));
+
+        initializer.run(new DefaultApplicationArguments());
+
+        assertThat(member.getManager()).isSameAs(approver);
+        verify(employees).save(member);
+
+        // すでに上長がいれば、保存し直さない
+        org.mockito.Mockito.clearInvocations(employees);
+        when(employees.existsByEmployeeNo(anyString())).thenReturn(true);
+        initializer.run(new DefaultApplicationArguments());
+        verify(employees, never()).save(org.mockito.ArgumentMatchers.any());
+    }
 }

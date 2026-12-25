@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import jp.businesscore.attendance.employee.Employee;
-import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchDay;
@@ -18,9 +17,6 @@ final class RequestFixtures {
 
     /** 社員のサービス。 */
     private final EmployeeService employeeService;
-
-    /** 社員のリポジトリ。 */
-    private final EmployeeRepository employees;
 
     /** 勤務区分のリポジトリ。 */
     private final WorkPatternRepository patterns;
@@ -35,15 +31,13 @@ final class RequestFixtures {
      * 補助を作る。
      *
      * @param employeeService 社員のサービス
-     * @param employees       社員のリポジトリ
      * @param patterns        勤務区分のリポジトリ
      * @param punch           打刻のサービス
      * @param clock           動かせる時計
      */
-    RequestFixtures(EmployeeService employeeService, EmployeeRepository employees, WorkPatternRepository patterns,
+    RequestFixtures(EmployeeService employeeService, WorkPatternRepository patterns,
                     PunchService punch, MutableClock clock) {
         this.employeeService = employeeService;
-        this.employees = employees;
         this.patterns = patterns;
         this.punch = punch;
         this.clock = clock;
@@ -98,15 +92,5 @@ final class RequestFixtures {
      */
     static Instant jst(LocalDateTime t) {
         return t.atZone(MutableClock.TOKYO).toInstant();
-    }
-
-    /**
-     * 社員を、いまの状態で読み直す。
-     *
-     * @param e 社員
-     * @return 読み直した社員
-     */
-    Employee reload(Employee e) {
-        return employees.findById(e.getId()).orElseThrow();
     }
 }

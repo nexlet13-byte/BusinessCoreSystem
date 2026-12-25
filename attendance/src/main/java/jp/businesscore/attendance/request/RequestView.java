@@ -13,7 +13,8 @@ import java.util.List;
  * @param applicantName  申請者の氏名
  * @param reason         理由
  * @param summary        内容の要約（一覧用）
- * @param currentRecord  いまの記録（修正の対象。追加なら null）
+ * @param currentRecord  いまの記録（修正の対象。追加なら null。確定したあとは、直す前の記録）
+ * @param currentRecordLabel 上の記録の見出し（「いまの記録」または「直す前の記録」）
  * @param proposed       希望の内容
  * @param createdAt      申請した日時
  * @param currentStep    承認待ちの段の番号（申請中でなければ null）
@@ -24,7 +25,8 @@ import java.util.List;
  * @param events         履歴（一覧では空）
  */
 public record RequestView(Long id, long version, RequestType type, RequestStatus status, String applicantNo,
-                          String applicantName, String reason, String summary, String currentRecord, String proposed,
+                          String applicantName, String reason, String summary, String currentRecord,
+                          String currentRecordLabel, String proposed,
                           String createdAt, Integer currentStep, String currentStepLabel, boolean canDecide,
                           boolean canWithdraw, List<StepView> steps, List<EventView> events) {
 
@@ -34,12 +36,13 @@ public record RequestView(Long id, long version, RequestType type, RequestStatus
      * @param stepNo     段の番号
      * @param resolver   承認者の決め方の名前
      * @param status     状態
+     * @param statusLabel 状態の表示（終わった申請の未処理の段は「未処理」）
      * @param decidedBy  承認・差戻しした人の氏名（まだなら null）
      * @param decidedAt  日時（まだなら null）
      * @param comment    コメント（なければ null）
      */
-    public record StepView(int stepNo, String resolver, StepStatus status, String decidedBy, String decidedAt,
-                           String comment) {
+    public record StepView(int stepNo, String resolver, StepStatus status, String statusLabel, String decidedBy,
+                           String decidedAt, String comment) {
     }
 
     /**

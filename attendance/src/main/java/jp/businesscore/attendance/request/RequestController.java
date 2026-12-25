@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
+import jp.businesscore.attendance.common.NotFoundException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -133,6 +134,10 @@ public class RequestController {
             redirect.addFlashAttribute("message", "取り下げました。");
         } catch (BusinessRuleException e) {
             redirect.addFlashAttribute("error", e.getMessage());
+        } catch (NotFoundException e) {
+            // 存在しない申請と、見てはいけない申請は、同じ応答にする（存在を知らせない）
+            redirect.addFlashAttribute("error", "この申請は見つかりません。");
+            return "redirect:/requests";
         }
         return "redirect:/requests/" + id;
     }

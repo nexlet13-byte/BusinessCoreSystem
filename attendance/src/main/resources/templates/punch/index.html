@@ -70,11 +70,6 @@
   </div>
 </main>
 <th:block th:replace="~{fragments :: scripts}"></th:block>
-<script>
-  // 二重押し防止：押したボタンは、送信が始まったら無効にする
-  document.querySelectorAll('form button[data-once]').forEach(function (b) {
-    b.form.addEventListener('submit', function () { setTimeout(function () { b.disabled = true; }, 0); });
-  });
-</script>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
 </body>
 </html>

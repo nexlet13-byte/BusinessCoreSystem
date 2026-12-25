@@ -86,7 +86,7 @@ class RequestControllerTest {
     /** 試験ごとに、上長と部下を作り、時計を決める。 */
     @BeforeEach
     void setUp() {
-        fx = new RequestFixtures(employeeService, employees, patterns, punch, clock);
+        fx = new RequestFixtures(employeeService, patterns, punch, clock);
         routes.reset();
         boss = fx.employee(Role.APPROVER, null);
         member = fx.employee(Role.EMPLOYEE, boss);
@@ -117,8 +117,22 @@ class RequestControllerTest {
      * @throws Exception 呼び出しに失敗したとき
      */
     private Long submitViaScreen(Employee applicant) throws Exception {
+        return submitViaScreen(applicant, 9, 18);
+    }
+
+    /**
+     * 打刻漏れの申請を、指定の時刻で画面から出し、申請の主キーを返す。
+     *
+     * @param applicant 申請者
+     * @param inH       出勤の時
+     * @param outH      退勤の時
+     * @return 申請の主キー
+     * @throws Exception 呼び出しに失敗したとき
+     */
+    private Long submitViaScreen(Employee applicant, int inH, int outH) throws Exception {
         MvcResult r = mvc.perform(post("/requests").with(as(applicant)).with(csrf())
-                .param("clockIn", DAY + "T09:00").param("clockOut", DAY + "T18:00").param("reason", "し忘れ"))
+                .param("clockIn", DAY + String.format("T%02d:00", inH)).param("clockOut", DAY
+                        + String.format("T%02d:00", outH)).param("reason", "し忘れ"))
                 .andExpect(redirectedUrlPattern("/requests/*")).andReturn();
         String url = r.getResponse().getRedirectedUrl();
         return Long.valueOf(url.substring(url.lastIndexOf('/') + 1));
@@ -248,5 +262,50 @@ class RequestControllerTest {
         mvc.perform(get("/requests/new").with(as(other)).param("sessionId", String.valueOf(sessionId)))
                 .andExpect(content().string(containsString("見つかりません")))
                 .andExpect(content().string(containsString("打刻漏れを申請")));
+    }
+
+    /**
+     * 見てよくない人・存在しない申請への POST は、どれも同じ応答（メッセージ付きで一覧へ）で、存在を知らせない。
+     * 取り下げられた申請を承認しようとした元の担当者も、承認の一覧に戻される。
+     */
+    @Test
+    void failureRedirectsAndHiddenRequests() throws Exception {
+        Long id = submitViaScreen(member);
+        Employee stranger = fx.employee(Role.APPROVER, null);
+        long version = service.get(id, member.getEmployeeNo()).version();
+
+        mvc.perform(post("/approvals/" + id + "/approve").with(as(stranger)).with(csrf())
+                .param("version", String.valueOf(version))).andExpect(redirectedUrl("/approvals"))
+                .andExpect(flash().attribute("error", containsString("見つからない")));
+        mvc.perform(post("/approvals/" + (id + 100000) + "/approve").with(as(stranger)).with(csrf())
+                .param("version", "0")).andExpect(redirectedUrl("/approvals"))
+                .andExpect(flash().attribute("error", containsString("見つからない")));
+        mvc.perform(post("/approvals/" + id + "/reject").with(as(stranger)).with(csrf())
+                .param("version", String.valueOf(version)).param("comment", "x"))
+                .andExpect(redirectedUrl("/approvals"));
+        mvc.perform(post("/requests/" + id + "/withdraw").with(as(stranger)).with(csrf()))
+                .andExpect(redirectedUrl("/requests")).andExpect(flash().attributeExists("error"));
+        assertThat(service.get(id, member.getEmployeeNo()).status()).isEqualTo(RequestStatus.PENDING);
+
+        mvc.perform(post("/requests/" + id + "/withdraw").with(as(member)).with(csrf()));
+        mvc.perform(post("/approvals/" + id + "/approve").with(as(boss)).with(csrf())
+                .param("version", String.valueOf(version)))
+                .andExpect(redirectedUrl("/approvals")).andExpect(flash().attributeExists("error"));
+    }
+
+    /** 確定したあとの詳細は、直す前の記録の見出しを出し、取り下げた申請の段は「未処理」と出る。 */
+    @Test
+    void detailShowsBeforeRecordAndClosedSteps() throws Exception {
+        Long sessionId = fx.closedSession(member.getEmployeeNo(), DAY.atTime(9, 0), DAY.atTime(18, 0));
+        clock.set(2026, 12, 25, 12, 0);
+        Long id = service.submitCorrection(member.getEmployeeNo(), sessionId,
+                RequestFixtures.jst(DAY.atTime(8, 0)), RequestFixtures.jst(DAY.atTime(19, 0)), "早く着いた");
+        service.approve(id, service.get(id, member.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+
+        mvc.perform(get("/requests/" + id).with(as(member))).andExpect(content().string(containsString("直す前の記録")));
+
+        Long other = submitViaScreen(member, 20, 21);
+        mvc.perform(post("/requests/" + other + "/withdraw").with(as(member)).with(csrf()));
+        mvc.perform(get("/requests/" + other).with(as(member))).andExpect(content().string(containsString("未処理")));
     }
 }

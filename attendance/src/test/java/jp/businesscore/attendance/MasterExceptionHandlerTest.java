@@ -48,6 +48,9 @@ class MasterExceptionHandlerTest {
             {"/masters/work-patterns/3", "redirect:/masters/work-patterns"},
             {"/masters/holidays/delete", "redirect:/masters/holidays"},
             {"/account/password", "redirect:/account/password"},
+            {"/approvals/4/approve", "redirect:/approvals"},
+            {"/requests/4/withdraw", "redirect:/requests"},
+            {"/punch/in", "redirect:/punch"},
             {"/somewhere-else", "redirect:/"},
         };
         for (String[] c : cases) {
