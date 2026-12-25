@@ -643,6 +643,26 @@ class RequestServiceTest {
         assertThat(view(id, e).status()).isEqualTo(RequestStatus.APPROVED);
     }
 
+    /** 承認待ちの段の承認者が、先の段で承認した人だけになったとき（上長の付け替え）も、管理者に回って詰まらない。 */
+    @Test
+    void pendingStepOnlyForEarlierApproverGoesToAdmin() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.MANAGER_OF_MANAGER));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee director = fx.employee(Role.APPROVER, null);
+        Employee manager = fx.employee(Role.APPROVER, director);
+        Employee e = fx.employee(Role.EMPLOYEE, manager);
+        Employee other = fx.employee(Role.APPROVER, manager);
+        Long id = submit(e, null, 9, 10);
+        service.approve(id, view(id, e).version(), manager.getEmployeeNo(), null);
+        // 上長を other に付け替える。上長の上長は manager になり、manager は1次で承認済みなので除かれる
+        Employee fresh = employeeService.get(e.getId());
+        employeeService.update(e.getId(), fresh.getVersion(), new EmployeeService.Details(fresh.getName(),
+                fresh.getRole(), fresh.getWorkPattern().getId(), other.getId()), "ADM");
+
+        assertThat(service.findAwaitingFor(manager.getEmployeeNo())).extracting(RequestView::id).doesNotContain(id);
+        assertThat(service.findAwaitingFor(admin.getEmployeeNo())).extracting(RequestView::id).contains(id);
+    }
+
     /** 上長の上長がいるのに使えない（無効）ときは、省略せず管理者に回す。そもそもいないときは省略する。 */
     @Test
     void unusableManagerOfManagerGoesToAdmin() {
