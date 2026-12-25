@@ -42,9 +42,41 @@ def test_月別の金額と件数(small: pd.DataFrame) -> None:
 def test_マイナスの金額の率は月ごとに出る(small: pd.DataFrame) -> None:
     monthly = monthly_summary(small)
 
-    assert monthly["negative_amount"].tolist() == [0, 0, -10000]
-    assert monthly["negative_rate"].tolist()[2] == 0.5  # 10,000 ÷ プラスの 20,000
-    assert monthly["negative_rate"].tolist()[0] == 0
+    # サンプルの 3 月の -10,000 円は赤伝（元伝票番号なし）なので、返品・値引きには数えない。
+    assert monthly["negative_amount"].tolist() == [0, 0, 0]
+    assert monthly["negative_rate"].tolist() == [0, 0, 0]
+
+
+def test_返品の率は_赤伝とその元の伝票を除いて月ごとに出る(make_sales) -> None:
+    rows = [
+        sale("S1", "2027-01-10", "C1", 10000),
+        sale("S2", "2027-01-20", "C1", 4000),  # 次の月に赤伝で取り消した伝票（元の伝票）
+        ("R1", 1, "2027-02-05", "C1", "P1", "-1", "個", -4000, 1, "S2"),  # 赤伝
+        sale("S3", "2027-02-10", "C1", 6000),
+        sale("RT", "2027-02-15", "C1", -1500),  # 返品
+    ]
+    monthly = monthly_summary(make_sales(rows))
+
+    # 取り消した伝票（4,000）と赤伝（-4,000）は、月をまたいでいても、どちらの月の率にも入れない。
+    assert monthly["gross_amount"].tolist() == [10000, 6000]
+    assert monthly["negative_amount"].tolist() == [0, -1500]
+    assert monthly["negative_rate"].tolist() == [0, 0.25]
+    summary = summarize(make_sales(rows))
+    assert (summary.gross_amount, summary.negative_amount) == (16000, -1500)
+    assert summary.negative_rate == pytest.approx(1500 / 16000)
+    assert (summary.reversal_lines, summary.reversal_amount) == (1, -4000)
+    assert summary.net_amount == 16000 - 1500
+
+
+def test_元伝票番号のない赤伝は_その行だけを率から除く(make_sales) -> None:
+    rows = [
+        sale("S1", "2027-01-10", "C1", 5000),
+        ("R1", 1, "2027-01-12", "C1", "P1", "-1", "個", -2000, 1),
+    ]
+
+    summary = summarize(make_sales(rows))
+
+    assert (summary.gross_amount, summary.negative_amount) == (5000, 0)
 
 
 def test_3か月移動平均は3か月そろってから出る(small: pd.DataFrame) -> None:
@@ -105,9 +137,10 @@ def test_予測は直近3か月の平均で月が足りなければ出さない(
 def test_期間全体の概要(small: pd.DataFrame) -> None:
     summary = summarize(small)
 
-    assert (summary.net_amount, summary.gross_amount, summary.negative_amount) == (125800, 135800, -10000)
+    assert (summary.net_amount, summary.gross_amount, summary.negative_amount) == (125800, 135800, 0)
     assert (summary.slips, summary.lines, summary.customers, summary.products) == (5, 8, 3, 2)
-    assert summary.negative_rate == pytest.approx(10000 / 135800)
+    assert summary.negative_rate == 0
+    assert (summary.reversal_lines, summary.reversal_amount) == (1, -10000)
     assert (str(summary.first_month), str(summary.last_month)) == ("2027-01", "2027-03")
 
 

@@ -11,17 +11,22 @@ from sales_analysis.loader import EXPECTED_HEADER, load_files
 HEADER = ",".join(EXPECTED_HEADER)
 
 #: 1行分の指定（伝票番号, 行番号, 売上日, 得意先コード, 商品コード, 数量, 単位, 金額, 赤伝）。
-Row = tuple[str, int, str, str, str, str, str, int, int]
+#: 末尾に元伝票番号を足してもよい（なければ空）。
+Row = (
+    tuple[str, int, str, str, str, str, str, int, int]
+    | tuple[str, int, str, str, str, str, str, int, int, str]
+)
 
 
 def csv_text(rows: Sequence[Row]) -> str:
     """指定から、基幹の売上明細 CSV の文字列を作る（名称は「会社＋コード」「商品＋コード」にする）。"""
     lines = [HEADER]
-    for slip, line_no, day, customer, product, quantity, unit, amount, reversal in rows:
+    for slip, line_no, day, customer, product, quantity, unit, amount, reversal, *rest in rows:
+        original = rest[0] if rest else ""
         product_name = f"商品{product}" if product else ""
         lines.append(
             f"{slip},{line_no},{day},{customer},会社{customer},{product},{product_name},{quantity},{unit},"
-            f"100,{amount},Standard,0.1,0,{reversal},税抜,{amount}"
+            f"100,{amount},Standard,0.1,0,{reversal},税抜,{amount},{original}"
         )
     return "\r\n".join(lines) + "\r\n"
 

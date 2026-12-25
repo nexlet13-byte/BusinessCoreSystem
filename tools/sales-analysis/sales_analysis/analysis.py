@@ -30,8 +30,8 @@ class Summary:
         first_month: 最初の月。
         last_month: 最後の月。
         net_amount: 売上金額（マイナスの行を引いた後）。
-        gross_amount: プラスの金額の合計。
-        negative_amount: マイナスの金額の合計（返品・値引き・赤伝。マイナスの値）。
+        gross_amount: プラスの金額の合計（赤伝と、赤伝が取り消した元の伝票は除く）。
+        negative_amount: マイナスの金額の合計（返品・値引き。赤伝と、赤伝が取り消した元の伝票は除く。マイナスの値）。
         slips: 伝票の数（基幹の売上集計と同じく、赤伝は 1 件を引く）。
         lines: 明細の数。
         customers: 得意先の数。
@@ -58,8 +58,8 @@ class Summary:
     def negative_rate(self) -> float | None:
         """マイナスの金額の率（プラスの金額に対する割合。プラスの金額がなければ None）。
 
-        返品・値引きのほかに、赤伝（訂正・取消）のマイナスの行も含む。赤伝は元の伝票の分と打ち消し合うので、
-        訂正や取消が多いと、返品がなくても率が上がる（赤伝の分は reversal_lines と reversal_amount で分かる）。
+        赤伝（訂正・取消）と、赤伝が取り消した元の伝票は、打ち消し合うので、率の計算から除く（元伝票番号で見つける）。
+        訂正や取消が多くても、返品・値引きだけの率になる（赤伝の分は reversal_lines と reversal_amount で分かる）。
         """
         return -self.negative_amount / self.gross_amount if self.gross_amount > 0 else None
 
@@ -150,6 +150,13 @@ def _slip_count(sales: pd.DataFrame) -> int:
     return int(sales.loc[~reversal, "slip_number"].nunique() - sales.loc[reversal, "slip_number"].nunique())
 
 
+def _without_reversals(sales: pd.DataFrame) -> pd.DataFrame:
+    """赤伝の行と、赤伝が取り消した元の伝票の行を除く。訂正・取消は、元の伝票と赤伝で打ち消し合うので、返品と数えない。"""
+    reversal = sales["is_reversal"]
+    cancelled = sales.loc[reversal & (sales["original_slip_number"] != ""), "original_slip_number"]
+    return sales[~reversal & ~sales["slip_number"].isin(cancelled)]
+
+
 def _is_month_end(day: date) -> bool:
     """その日が月の最後の日か。"""
     return (pd.Timestamp(day) + pd.Timedelta(days=1)).day == 1
@@ -160,12 +167,13 @@ def summarize(sales: pd.DataFrame) -> Summary:
     amount = sales["amount"]
     months = sales["sales_date"].dt.to_period("M")
     reversal = amount[sales["is_reversal"]]
+    genuine = _without_reversals(sales)["amount"]
     return Summary(
         first_month=months.min(),
         last_month=months.max(),
         net_amount=int(amount.sum()),
-        gross_amount=int(amount[amount > 0].sum()),
-        negative_amount=int(amount[amount < 0].sum()),
+        gross_amount=int(genuine[genuine > 0].sum()),
+        negative_amount=int(genuine[genuine < 0].sum()),
         slips=_slip_count(sales),
         lines=len(sales),
         customers=int(sales["customer_code"].nunique()),
@@ -183,22 +191,23 @@ def monthly_summary(sales: pd.DataFrame) -> pd.DataFrame:
         amount: 売上金額。
         slips: 伝票の数。
         lines: 明細の数。
-        gross_amount: プラスの金額の合計。
-        negative_amount: マイナスの金額の合計（マイナスの値）。
+        gross_amount: プラスの金額の合計（赤伝と、赤伝が取り消した元の伝票は除く）。
+        negative_amount: マイナスの金額の合計（返品・値引き。赤伝と取り消された元の伝票は除く。マイナスの値）。
         negative_rate: マイナスの金額の率（プラスの金額が 0 の月は欠損）。
         previous_year_amount: 前年同月の売上金額（前年同月が期間の外なら欠損）。
         year_over_year: 前年同月比（前年同月が 0 以下なら欠損）。
         moving_average: 直近 3 か月の売上金額の平均（3 か月に満たない月は欠損）。
     """
     data = sales.assign(month=sales["sales_date"].dt.to_period("M"))
+    genuine = _without_reversals(data)
     grouped = data.groupby("month")
     table = pd.DataFrame(
         {
             "amount": grouped["amount"].sum(),
             "slips": data.groupby("month").apply(_slip_count, include_groups=False),
             "lines": grouped.size(),
-            "gross_amount": data[data["amount"] > 0].groupby("month")["amount"].sum(),
-            "negative_amount": data[data["amount"] < 0].groupby("month")["amount"].sum(),
+            "gross_amount": genuine[genuine["amount"] > 0].groupby("month")["amount"].sum(),
+            "negative_amount": genuine[genuine["amount"] < 0].groupby("month")["amount"].sum(),
         }
     )
     months = pd.period_range(table.index.min(), table.index.max(), freq="M", name="month")

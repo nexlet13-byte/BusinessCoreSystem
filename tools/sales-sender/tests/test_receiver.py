@@ -97,6 +97,17 @@ def test_死活確認はAPIキーなしで通る(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
 
 
+def test_元伝票番号つきの送信を記録し_ない送信も受け取る(client: TestClient, data_file: Path) -> None:
+    with_original = payload(slip="SL2")
+    with_original["original_slip_number"] = "SL1"
+
+    response = client.post("/sales", json={"lines": [with_original, payload(slip="SL3")]}, headers=HEADERS)
+
+    assert response.json() == {"accepted": 2, "duplicates": 0}
+    saved = [json.loads(x) for x in data_file.read_text(encoding="utf-8").splitlines()]
+    assert [x["original_slip_number"] for x in saved] == ["SL1", ""]
+
+
 def test_基準の項目のない古い送信も受け取る(client: TestClient) -> None:
     line = payload()
     del line["is_tax_inclusive"], line["basis_amount"]

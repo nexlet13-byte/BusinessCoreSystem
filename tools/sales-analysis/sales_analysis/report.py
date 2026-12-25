@@ -159,7 +159,7 @@ def _build_html(analysis: Analysis) -> str:
         "<table class='kv'>",
         _row("売上金額", _yen(summary.net_amount)),
         _row("プラスの金額", _yen(summary.gross_amount)),
-        _row("マイナスの金額（返品・値引き・赤伝）", negative),
+        _row("マイナスの金額（返品・値引き。赤伝と取り消された伝票は除く）", negative),
         _row(
             "うち赤伝（訂正・取消）の行：件数 / 金額",
             f"{summary.reversal_lines:,} / {_yen(summary.reversal_amount)}",
@@ -168,8 +168,8 @@ def _build_html(analysis: Analysis) -> str:
         _row("得意先数 / 商品数", f"{summary.customers:,} / {summary.products:,}"),
         "</table>",
         (
-            "<p class='note'>マイナスの率には赤伝（訂正・取消）の行も含みます。赤伝は元の伝票の分と打ち消し合うので、"
-            "訂正や取消が多いと、返品がなくても率が上がります。</p>"
+            "<p class='note'>プラスの金額とマイナスの率の計算からは、赤伝（訂正・取消）と、赤伝が取り消した元の伝票を除いています。"
+            "赤伝は元の伝票の分と打ち消し合うので、訂正や取消は返品に数えません（元伝票番号で見つけます）。</p>"
         ),
         "<h2>月別の推移</h2>",
         _image(monthly_chart(analysis)),

@@ -17,14 +17,14 @@ import pandas as pd
 #: 列の見出し（この順番で並んでいること）。
 EXPECTED_HEADER: list[str] = [
     "伝票番号", "行番号", "売上日", "得意先コード", "得意先名", "商品コード", "商品名",
-    "数量", "単位", "単価", "金額（税抜）", "税区分", "税率", "消費税調整額", "赤伝", "単価の基準", "基準の金額",
+    "数量", "単位", "単価", "金額（税抜）", "税区分", "税率", "消費税調整額", "赤伝", "単価の基準", "基準の金額", "元伝票番号",
 ]  # fmt: skip
 
 #: 読み込んだ表の列の名前（この順番）。
 COLUMNS: list[str] = [
     "slip_number", "line_no", "sales_date", "customer_code", "customer_name", "product_code", "product_name",
     "quantity", "unit", "unit_price", "amount", "tax_category", "tax_rate", "tax_adjustment", "is_reversal",
-    "is_tax_inclusive", "basis_amount",
+    "is_tax_inclusive", "basis_amount", "original_slip_number",
 ]  # fmt: skip
 
 #: 金額（円）の絶対値の上限（1兆円）。これを超える値は、打ち間違いか桁ずれとして断る。
@@ -165,6 +165,7 @@ def _parse_row(row: list[str]) -> dict[str, object]:
         "is_reversal": _flag(cell, "赤伝"),
         "is_tax_inclusive": _basis(cell, "単価の基準"),
         "basis_amount": _convert(cell, "基準の金額", _yen),
+        "original_slip_number": _text(cell["元伝票番号"]),
     }
 
 

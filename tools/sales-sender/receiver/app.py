@@ -44,6 +44,7 @@ class SalesLineIn(BaseModel):
     is_reversal: bool
     is_tax_inclusive: bool = False
     basis_amount: Decimal | None = None
+    original_slip_number: str = ""
 
 
 class SalesBatch(BaseModel):

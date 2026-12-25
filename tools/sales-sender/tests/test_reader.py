@@ -17,7 +17,7 @@ def csv_of(*rows: str) -> str:
     return "\r\n".join([HEADER, *rows]) + "\r\n"
 
 
-GOOD_ROW = "SL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0,税抜,100"
+GOOD_ROW = "SL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0,税抜,100,"
 
 
 def test_基幹の出力を読める() -> None:
@@ -110,7 +110,7 @@ def test_必須の列が空だと誤りにする() -> None:
 
 
 def test_単価が税込の行は_基準と基準の金額を読む() -> None:
-    inclusive = GOOD_ROW.replace(",100,100,Standard", ",116,106,Standard").replace(",税抜,100", ",税込,116")
+    inclusive = GOOD_ROW.replace(",100,100,Standard", ",116,106,Standard").replace(",税抜,100,", ",税込,116,")
 
     line = parse(csv_of(GOOD_ROW, inclusive.replace("SL1", "SL2")))
 
@@ -119,6 +119,19 @@ def test_単価が税込の行は_基準と基準の金額を読む() -> None:
     assert line[1].basis_amount == Decimal(116)
     assert line[1].to_payload()["is_tax_inclusive"] is True
     assert line[1].to_payload()["basis_amount"] == "116"
+
+
+def test_元伝票番号を読み_送る内容にも入れる() -> None:
+    red = (
+        GOOD_ROW.replace("SL1", "SL2")
+        .replace(",0,税抜,100,", ",1,税抜,100,SL1")
+        .replace(",100,100,", ",-100,-100,")
+    )
+
+    line = parse(csv_of(GOOD_ROW, red))
+
+    assert [x.original_slip_number for x in line] == ["", "SL1"]
+    assert line[1].to_payload()["original_slip_number"] == "SL1"
 
 
 def test_単価の基準は税込か税抜だけ() -> None:

@@ -10,7 +10,7 @@ from sales_analysis.loader import COLUMNS, CsvFormatError, decode, load_files
 from tests.conftest import HEADER, write_csv
 
 DATA = Path(__file__).parent / "data" / "sales_small.csv"
-GOOD = "SL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0,税抜,100"
+GOOD = "SL1,1,2027-05-10,C1,会社,P1,商品,1,個,100,100,Standard,0.1,0,0,税抜,100,"
 
 
 def write_text(path: Path, *rows: str, encoding: str = "utf-8-sig") -> Path:
@@ -181,7 +181,7 @@ def test_全部の列が空の行は飛ばす(tmp_path: Path) -> None:
 
 
 def test_単価が税込の行は_基準と基準の金額も読む(tmp_path: Path) -> None:
-    inclusive = GOOD.replace(",100,100,Standard", ",116,106,Standard").replace(",税抜,100", ",税込,116")
+    inclusive = GOOD.replace(",100,100,Standard", ",116,106,Standard").replace(",税抜,100,", ",税込,116,")
     path = write_text(tmp_path / "a.csv", inclusive)
 
     sales = load_files([path])
@@ -189,6 +189,15 @@ def test_単価が税込の行は_基準と基準の金額も読む(tmp_path: Pa
     assert sales["is_tax_inclusive"].tolist() == [True]
     assert sales["amount"].tolist() == [106]
     assert sales["basis_amount"].tolist() == [116]
+
+
+def test_元伝票番号を読む(tmp_path: Path) -> None:
+    red = GOOD.replace("SL1", "SL2").replace(",0,税抜,100,", ",1,税抜,100,SL1")
+    path = write_text(tmp_path / "a.csv", GOOD, red)
+
+    sales = load_files([path])
+
+    assert sales["original_slip_number"].tolist() == ["", "SL1"]
 
 
 def test_単価の基準が税込でも税抜でもないと誤りにする(tmp_path: Path) -> None:

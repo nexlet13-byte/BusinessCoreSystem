@@ -456,8 +456,8 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
         var toolCsv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<SalesDetailCsvService>().CreateAsync(date, date))).TrimStart('\uFEFF');
         var toolRows = toolCsv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Where(r => r.Contains("T-TI52", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, toolRows.Count);
-        Assert.Single(toolRows, r => r.EndsWith(",税込,116", StringComparison.Ordinal) && r.Contains(",106,", StringComparison.Ordinal));
-        Assert.Single(toolRows, r => r.EndsWith(",税抜,200", StringComparison.Ordinal));
+        Assert.Single(toolRows, r => r.EndsWith(",税込,116,", StringComparison.Ordinal) && r.Contains(",106,", StringComparison.Ordinal));
+        Assert.Single(toolRows, r => r.EndsWith(",税抜,200,", StringComparison.Ordinal));
     }
 
     [Fact]
