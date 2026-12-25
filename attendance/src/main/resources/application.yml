@@ -17,8 +17,6 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
-  thymeleaf:
-    cache: false
 
 attendance:
   demo:

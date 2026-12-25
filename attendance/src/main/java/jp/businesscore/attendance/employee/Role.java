@@ -9,8 +9,14 @@ public enum Role {
     /** 管理者（人事・給与）。マスタ・月次の締め・給与を扱える。 */
     ADMIN("管理者");
 
+    /** 画面に表示する日本語の名前。 */
     private final String label;
 
+    /**
+     * ロールを作る。
+     *
+     * @param label 画面に表示する日本語の名前
+     */
     Role(String label) {
         this.label = label;
     }

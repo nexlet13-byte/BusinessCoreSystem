@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class EmployeeUserDetailsService implements UserDetailsService {
 
+    /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
     /**

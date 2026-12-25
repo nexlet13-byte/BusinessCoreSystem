@@ -98,9 +98,9 @@
           <!-- 警告もエラー扱いにする（基幹の TreatWarningsAsErrors に合わせる） -->
           <showWarnings>true</showWarnings>
           <compilerArgs>
+            <!-- 警告はすべて出し、エラー扱いにする（注釈処理の警告 processing だけ除く） -->
             <arg>-Xlint:all,-processing</arg>
             <arg>-Werror</arg>
-            <arg>-parameters</arg>
           </compilerArgs>
         </configuration>
       </plugin>

@@ -12,7 +12,7 @@
 ## 作業のしかた
 - 別の worktree で作業する。大きな作業はプランモードで計画してから。
 - コメントは必須：Java は日本語の Javadoc（クラス・メソッド・フィールド、`@param`・`@return`）。SQL・設定ファイルも必要に応じて。
-- コンパイルの警告はエラー扱い（`-Xlint:all -Werror`）。テストは JUnit 5、DB は Testcontainers、規則（勤務時間）は境界値の単体テスト。
+- コンパイルの警告はエラー扱い（`-Xlint:all,-processing -Werror`。注釈処理の警告だけ除く）。テストは JUnit 5、DB は Testcontainers、規則（勤務時間）は境界値の単体テスト。
 - コミットの最後に `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`。
 - push の前に、必ず利用者に聞く。PR は利用者が作成・マージする（タイトルと説明は日本語のコードブロックで渡す）。
 - 大きめの PR は、push の前に Opus でレビュー → 指摘を示して承認を待つ → 修正 → 全テスト再実行 → ミューテーションテスト。

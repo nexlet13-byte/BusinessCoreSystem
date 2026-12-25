@@ -7,7 +7,7 @@ import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.Role;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -18,16 +18,22 @@ import org.springframework.stereotype.Component;
  * 画面の「デモユーザーでログイン」からだけ入れる。ローカルで試す専用で、公開する環境では有効にしない。
  */
 @Component
-@ConditionalOnProperty(name = "attendance.demo.enabled", havingValue = "true")
+@ConditionalOnBooleanProperty("attendance.demo.enabled")
 public class DemoUserInitializer implements ApplicationRunner {
 
-    /** デモ社員の社員番号。ロールごとに1人。 */
-    public static final List<DemoUser> DEMO_USERS = List.of(
-            new DemoUser("D001", "デモ 社員", Role.EMPLOYEE),
-            new DemoUser("D002", "デモ 承認者", Role.APPROVER),
-            new DemoUser("D003", "デモ 管理者", Role.ADMIN));
+    /** デモ社員の社員番号の接頭辞。本物の社員の社員番号には、この接頭辞を使わない。 */
+    public static final String DEMO_PREFIX = "DEMO-";
 
+    /** デモ社員の定義。ロールごとに1人。 */
+    public static final List<DemoUser> DEMO_USERS = List.of(
+            new DemoUser(DEMO_PREFIX + "1", "デモ 社員", Role.EMPLOYEE),
+            new DemoUser(DEMO_PREFIX + "2", "デモ 承認者", Role.APPROVER),
+            new DemoUser(DEMO_PREFIX + "3", "デモ 管理者", Role.ADMIN));
+
+    /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
+
+    /** パスワードのエンコーダー（BCrypt）。 */
     private final PasswordEncoder passwordEncoder;
 
     /**

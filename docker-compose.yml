@@ -59,6 +59,8 @@ services:
   #   docker compose up -d attendance-db
   # アプリは attendance/ で ./mvnw spring-boot:run（詳しくは attendance/README.md）。
   attendance-db:
+    # 名前を指定して起動したときだけ動く（素の docker compose up では起動しない）
+    profiles: [attendance]
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: attendance
@@ -66,7 +68,7 @@ services:
       POSTGRES_PASSWORD: attendance_local_dev
       TZ: Asia/Tokyo
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - attendance-data:/var/lib/postgresql/data
     healthcheck:

@@ -1,9 +1,12 @@
 package jp.businesscore.attendance;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.logout;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -16,34 +19,33 @@ import jp.businesscore.attendance.employee.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 
 /** ログインの設定（未ログインの扱い、ログイン・ログアウト、デモログインが無効のとき）を確かめる。 */
 @SpringBootTest
-@WebAppConfiguration
+@AutoConfigureMockMvc
 @Import(PostgresTestConfig.class)
 class SecurityConfigTest {
 
+    /** 画面の呼び出しに使う MockMvc。 */
     @Autowired
-    private WebApplicationContext context;
+    private MockMvc mvc;
 
+    /** 社員のリポジトリ。 */
     @Autowired
     private EmployeeRepository employees;
 
+    /** パスワードのエンコーダー。 */
     @Autowired
     private PasswordEncoder passwordEncoder;
 
-    private MockMvc mvc;
-
+    /** 試験用の社員（S001、社員ロール）がいなければ作る。 */
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         if (!employees.existsByEmployeeNo("S001")) {
             employees.save(new Employee("S001", "試験 花子", passwordEncoder.encode("secret-pass"), Role.EMPLOYEE));
         }
@@ -66,21 +68,23 @@ class SecurityConfigTest {
     @Test
     void loginPageIsPublicWithoutDemoButtons() throws Exception {
         mvc.perform(get("/login")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("demo-login"))));
+                .andExpect(content().string(not(containsString("demo-login"))));
     }
 
-    /** 正しい社員番号とパスワードでログインできる。 */
+    /** 正しい社員番号とパスワードでログインでき、社員のロールが権限になる。 */
     @Test
     void loginSucceedsWithCorrectPassword() throws Exception {
         mvc.perform(formLogin("/login").user("employeeNo", "S001").password("secret-pass"))
-                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/"));
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/"))
+                .andExpect(authenticated().withUsername("S001").withRoles("EMPLOYEE"));
     }
 
     /** パスワードが違うとログインできない。 */
     @Test
     void loginFailsWithWrongPassword() throws Exception {
         mvc.perform(formLogin("/login").user("employeeNo", "S001").password("wrong"))
-                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?error"));
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?error"))
+                .andExpect(unauthenticated());
     }
 
     /** 存在しない社員番号ではログインできない。 */
@@ -90,16 +94,18 @@ class SecurityConfigTest {
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?error"));
     }
 
-    /** ログアウトすると、ログイン画面へ移る。 */
+    /** ログアウトすると、ログイン画面へ移り、認証が外れる。 */
     @Test
     void logoutRedirectsToLogin() throws Exception {
-        mvc.perform(logout()).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?logout"));
+        mvc.perform(logout()).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?logout"))
+                .andExpect(unauthenticated());
     }
 
-    /** デモが無効のとき、デモログインは存在しない（404）。 */
+    /** デモが無効のとき、デモログインはログイン必須の扱いで、入れない（ログイン画面へ移る）。 */
     @Test
     void demoLoginIsNotAvailableWhenDisabled() throws Exception {
-        mvc.perform(post("/demo-login").param("employeeNo", "D001").with(csrf()))
-                .andExpect(status().isNotFound());
+        mvc.perform(post("/demo-login").param("employeeNo", "DEMO-3").with(csrf()))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("http://localhost/login"))
+                .andExpect(unauthenticated());
     }
 }

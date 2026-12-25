@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class LoginController {
 
+    /** デモログインを有効にするか。 */
     private final boolean demoEnabled;
 
     /**

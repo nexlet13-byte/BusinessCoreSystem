@@ -20,3 +20,4 @@ docs/sql/*
 .github/
 TestResults/
 CoverageReport/
+attendance/

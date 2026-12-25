@@ -170,6 +170,7 @@ jobs:
   java-attendance:
     name: 勤怠管理（Java）のビルドとテスト
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: attendance

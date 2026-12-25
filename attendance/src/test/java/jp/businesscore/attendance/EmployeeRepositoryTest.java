@@ -20,19 +20,23 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Import(PostgresTestConfig.class)
 class EmployeeRepositoryTest {
 
+    /** 社員のリポジトリ。 */
     @Autowired
     private EmployeeRepository employees;
 
+    /** データベースへの直接の問い合わせ。 */
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** V1 のマイグレーションが適用されている（JPA の validate も起動時に通っている）。 */
+    /** マイグレーションが1つ以上適用され、失敗したものがない（JPA の validate も起動時に通っている）。 */
     @Test
-    void flywayAppliedV1() {
-        String version = jdbc.queryForObject(
-                "select version from flyway_schema_history where success order by installed_rank desc limit 1",
-                String.class);
-        assertThat(version).isEqualTo("1");
+    void flywayMigrationsAllSucceeded() {
+        Integer applied = jdbc.queryForObject(
+                "select count(*) from flyway_schema_history where success", Integer.class);
+        Integer failed = jdbc.queryForObject(
+                "select count(*) from flyway_schema_history where not success", Integer.class);
+        assertThat(applied).isPositive();
+        assertThat(failed).isZero();
     }
 
     /** 保存した社員を、社員番号で探せる。 */
