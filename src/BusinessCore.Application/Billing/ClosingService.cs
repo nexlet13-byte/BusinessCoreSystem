@@ -155,88 +155,120 @@ public sealed class ClosingService(
         var created = new List<Invoice>();
         foreach (var customer in customers)
         {
-            var target = await TargetAsync(db.SalesSlips, db.Receipts, customer.Id, closingDate, ct);
-            var last = await LastInvoiceAsync(customer.Id, ct, tracking: true);
-            if (last is not null)
-            {
-                // 前回の請求書を保存の条件に入れる（同時に前回の締めが取り消されたら、繰越が狂うので保存させない）。
-                db.MarkModified(last);
-            }
-
-            var opening = await OpeningAsync(customer.Id, last, ct, tracking: true);
-            if (opening is not null)
-            {
-                // 開始残高も保存の条件に入れる（同時に取り消されたら保存させない）。
-                db.MarkModified(opening);
-            }
-
-            var previous = last?.BilledAmount ?? opening?.BillingBalance ?? 0;
-            var migration = opening?.Migration;
-            var perTransaction = customer.ClosingType == ClosingType.PerTransaction;
-
-            if (!perTransaction && last?.ClosingDate >= closingDate)
-            {
-                throw new DomainException($"{customer.Name}は {last.ClosingDate:yyyy/MM/dd} まで締め済みです。");
-            }
-
-            if (closingDate <= opening?.CutoverDate)
-            {
-                throw new DomainException($"{customer.Name}は、{CutoverMessage(opening.CutoverDate)}");
-            }
-
-            if (target.Slips.Count == 0 && target.Receipts.Count == 0 && migration is null && (previous == 0 || perTransaction))
-            {
-                throw new DomainException($"{customer.Name}には締める売上・入金・残高がありません。");
-            }
-
-            // 都度締めは伝票ごとに請求書を作る（入金は最初の請求書に載せる）。日付締めは1枚にまとめる。
-            var groups = perTransaction && target.Slips.Count > 0
-                ? target.Slips.Select(s => (Date: s.BillingDate!.Value, Slips: new List<SalesSlip> { s })).ToList()
-                : [(Date: closingDate, Slips: target.Slips)];
-            var receipts = target.Receipts;
-            var lastDate = last?.ClosingDate;
-
-            foreach (var (date, slips) in groups)
-            {
-                // 後から登録した伝票でも、締日は前回の締日より前に戻さない。
-                var invoiceDate = perTransaction
-                    ? new[] { date, lastDate ?? date, receipts.Select(r => r.ReceiptDate).DefaultIfEmpty(date).Max() }.Max()
-                    : date;
-                var summary = ClosingSummary.Calculate(previous, slips, receipts, context.Rounding(customer), migration);
-                var journalNumber = (summary.TaxAdjustment != 0 || summary.IncludedTaxAdjustment != 0) ? await numbers.NextAsync(DocumentType.Journal, ct) : string.Empty;
-                var invoiceNumber = await numbers.NextAsync(DocumentType.Invoice, ct);
-
-                var invoice = Invoice.Close(
-                    invoiceNumber, customer.Id, invoiceDate,
-                    perTransaction ? date : lastDate?.AddDays(1) ?? opening?.ClosingDate.AddDays(1), context.DueDate(customer, invoiceDate),
-                    perTransaction, summary, slips, receipts,
-                    (included, other) => JournalEntry.Create(
-                        JournalSourceType.ClosingAdjustment,
-                        journalNumber, invoiceDate, $"消費税の調整 {invoiceNumber}",
-                        [
-                            // 内税の明細に含まれる消費税の差は、売上（税抜）と仮受消費税の間で動かす（売掛金は動かない）。
-                            JournalLine.OfDebit(accounts[SystemAccountCodes.Sales], included),
-                            JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], included),
-                            // 残りの差は、請求額（売掛金）が動く。
-                            JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], other, customer.Id),
-                            JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], other),
-                        ]));
-
-                // 締めた時点の会社と得意先の内容を残す（再発行しても変わらないように）。
-                var print = await prints.ForInvoiceAsync(customer.Id, currentUser.UserName, slips, ct);
-                invoice.RecordPrintSnapshot(print?.ToJson());
-
-                db.Invoices.Add(invoice);
-                created.Add(invoice);
-                previous = invoice.BilledAmount;
-                lastDate = invoiceDate;
-                receipts = [];
-                migration = null;
-            }
+            created.AddRange(await CloseCustomerAsync(customer, closingDate, context, accounts, ct));
         }
 
         await SaveAsync(ct);
         return created.Select(i => i.Id).ToList();
+    }
+
+    /// <summary>1つの請求先を締め、請求書（都度締めは伝票ごと、日付締めは1枚）を作って保存の対象にする。</summary>
+    /// <param name="customer">締める請求先。</param>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="context">会社の設定と営業日の暦。</param>
+    /// <param name="accounts">締めの仕訳に使う勘定科目の Id（科目コードで引く）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>作った請求書（まだ保存していない）。</returns>
+    private async Task<List<Invoice>> CloseCustomerAsync(
+        Customer customer, DateOnly closingDate, Context context, Dictionary<string, int> accounts, CancellationToken ct)
+    {
+        var created = new List<Invoice>();
+        var target = await TargetAsync(db.SalesSlips, db.Receipts, customer.Id, closingDate, ct);
+        var last = await LastInvoiceAsync(customer.Id, ct, tracking: true);
+        if (last is not null)
+        {
+            // 前回の請求書を保存の条件に入れる（同時に前回の締めが取り消されたら、繰越が狂うので保存させない）。
+            db.MarkModified(last);
+        }
+
+        var opening = await OpeningAsync(customer.Id, last, ct, tracking: true);
+        if (opening is not null)
+        {
+            // 開始残高も保存の条件に入れる（同時に取り消されたら保存させない）。
+            db.MarkModified(opening);
+        }
+
+        var previous = last?.BilledAmount ?? opening?.BillingBalance ?? 0;
+        var migration = opening?.Migration;
+        var perTransaction = customer.ClosingType == ClosingType.PerTransaction;
+
+        EnsureClosable(customer, closingDate, last, opening, target, previous);
+
+        // 都度締めは伝票ごとに請求書を作る（入金は最初の請求書に載せる）。日付締めは1枚にまとめる。
+        var groups = perTransaction && target.Slips.Count > 0
+            ? target.Slips.Select(s => (Date: s.BillingDate!.Value, Slips: new List<SalesSlip> { s })).ToList()
+            : [(Date: closingDate, Slips: target.Slips)];
+        var receipts = target.Receipts;
+        var lastDate = last?.ClosingDate;
+
+        foreach (var (date, slips) in groups)
+        {
+            // 後から登録した伝票でも、締日は前回の締日より前に戻さない。
+            var invoiceDate = perTransaction
+                ? new[] { date, lastDate ?? date, receipts.Select(r => r.ReceiptDate).DefaultIfEmpty(date).Max() }.Max()
+                : date;
+            var summary = ClosingSummary.Calculate(previous, slips, receipts, context.Rounding(customer), migration);
+            var journalNumber = (summary.TaxAdjustment != 0 || summary.IncludedTaxAdjustment != 0) ? await numbers.NextAsync(DocumentType.Journal, ct) : string.Empty;
+            var invoiceNumber = await numbers.NextAsync(DocumentType.Invoice, ct);
+
+            var invoice = Invoice.Close(
+                invoiceNumber, customer.Id, invoiceDate,
+                perTransaction ? date : lastDate?.AddDays(1) ?? opening?.ClosingDate.AddDays(1), context.DueDate(customer, invoiceDate),
+                perTransaction, summary, slips, receipts,
+                (included, other) => JournalEntry.Create(
+                    JournalSourceType.ClosingAdjustment,
+                    journalNumber, invoiceDate, $"消費税の調整 {invoiceNumber}",
+                    [
+                        // 内税の明細に含まれる消費税の差は、売上（税抜）と仮受消費税の間で動かす（売掛金は動かない）。
+                        JournalLine.OfDebit(accounts[SystemAccountCodes.Sales], included),
+                        JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], included),
+                        // 残りの差は、請求額（売掛金）が動く。
+                        JournalLine.OfDebit(accounts[SystemAccountCodes.AccountsReceivable], other, customer.Id),
+                        JournalLine.OfCredit(accounts[SystemAccountCodes.ProvisionalTaxReceived], other),
+                    ]));
+
+            // 締めた時点の会社と得意先の内容を残す（再発行しても変わらないように）。
+            var print = await prints.ForInvoiceAsync(customer.Id, currentUser.UserName, slips, ct);
+            invoice.RecordPrintSnapshot(print?.ToJson());
+
+            db.Invoices.Add(invoice);
+            created.Add(invoice);
+            previous = invoice.BilledAmount;
+            lastDate = invoiceDate;
+            receipts = [];
+            migration = null;
+        }
+
+        return created;
+    }
+
+    /// <summary>請求先を締められる状態かを確かめる。締められなければ、理由を DomainException で伝える。</summary>
+    /// <param name="customer">締める請求先。</param>
+    /// <param name="closingDate">締日。</param>
+    /// <param name="last">前回の請求書。なければ null。</param>
+    /// <param name="opening">開始残高。なければ null。</param>
+    /// <param name="target">締める対象の売上と入金。</param>
+    /// <param name="previous">前回の請求額（なければ開始残高の請求残高、それもなければ 0）。</param>
+    private static void EnsureClosable(
+        Customer customer, DateOnly closingDate, Invoice? last, OpeningBalance? opening,
+        (List<SalesSlip> Slips, List<Receipt> Receipts) target, decimal previous)
+    {
+        var perTransaction = customer.ClosingType == ClosingType.PerTransaction;
+        var migration = opening?.Migration;
+        if (!perTransaction && last?.ClosingDate >= closingDate)
+        {
+            throw new DomainException($"{customer.Name}は {last.ClosingDate:yyyy/MM/dd} まで締め済みです。");
+        }
+
+        if (closingDate <= opening?.CutoverDate)
+        {
+            throw new DomainException($"{customer.Name}は、{CutoverMessage(opening.CutoverDate)}");
+        }
+
+        if (target.Slips.Count == 0 && target.Receipts.Count == 0 && migration is null && (previous == 0 || perTransaction))
+        {
+            throw new DomainException($"{customer.Name}には締める売上・入金・残高がありません。");
+        }
     }
 
     /// <summary>締めを取り消す。取り消せるのは、その請求先の一番新しい請求書だけ。</summary>
