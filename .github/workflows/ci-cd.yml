@@ -28,6 +28,20 @@ jobs:
       - name: 復元
         run: dotnet restore
 
+      # 画面の JavaScript（TypeScript、tools/web-scripts）を wwwroot/js に出力する。
+      # Release のビルドでは自動で作られないので、dotnet build の前に作る（ブラウザテストが使う）
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/web-scripts/package-lock.json
+
+      - name: 画面の JavaScript のビルド（tsc）
+        working-directory: tools/web-scripts
+        run: |
+          npm ci
+          npm run build
+
       - name: ビルド（警告もエラー扱い）
         run: dotnet build --no-restore --configuration Release
 
@@ -141,6 +155,19 @@ jobs:
 
       - name: ビルド
         run: npm run build
+
+      # 画面の JavaScript（TypeScript、tools/web-scripts）の静的解析と型検査。ビルド（tsc）は build-test で行う
+      - name: 画面のスクリプト：ライブラリの導入
+        working-directory: tools/web-scripts
+        run: npm ci
+
+      - name: 画面のスクリプト：静的解析（ESLint）
+        working-directory: tools/web-scripts
+        run: npm run lint
+
+      - name: 画面のスクリプト：型検査（tsc）
+        working-directory: tools/web-scripts
+        run: npm run typecheck
 
   # 入金明細の照合ツール（Go）の書式・検査・テスト。.NET のジョブとは独立に動く
   go-tools:

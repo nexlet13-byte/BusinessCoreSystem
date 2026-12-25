@@ -51,4 +51,33 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    画面の JavaScript（TypeScript、tools/web-scripts）を、Debug のビルドのときに wwwroot/js へ出力する（F5 だけで動くように）。
+    作り方はダッシュボードと同じ（ソースが変わっていなければ作り直さない。Release は CI・Docker の手順で作る）。
+    ただし、これが作れないと画面の JavaScript が動かないので、Node.js がないときの案内は強めにしてある。
+    止めたいときは、ビルドに -p:SkipScriptsBuild=true を付ける。
+  -->
+  <PropertyGroup>
+    <WebScriptsDir>$(MSBuildThisFileDirectory)..\..\tools\web-scripts\</WebScriptsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <WebScriptsInput Include="$(WebScriptsDir)src\**;$(WebScriptsDir)package-lock.json;$(WebScriptsDir)tsconfig.json" />
+  </ItemGroup>
+  <Target Name="BuildWebScripts" BeforeTargets="BeforeBuild" Inputs="@(WebScriptsInput)" Outputs="$(MSBuildProjectDirectory)\obj\web-scripts.stamp" Condition="'$(SkipScriptsBuild)' != 'true' and '$(Configuration)' == 'Debug' and Exists('$(WebScriptsDir)package.json')">
+    <Exec Command="npm ci" WorkingDirectory="$(WebScriptsDir)" Condition="!Exists('$(WebScriptsDir)node_modules')" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" />
+    <Exec Command="npm run build" WorkingDirectory="$(WebScriptsDir)" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="WebScriptsExitCode" />
+    </Exec>
+    <Touch Files="$(MSBuildProjectDirectory)\obj\web-scripts.stamp" AlwaysCreate="true" Condition="'$(WebScriptsExitCode)' == '0'" />
+    <Message Importance="high" Condition="'$(WebScriptsExitCode)' != '0'" Text="画面の JavaScript（tools/web-scripts）を作れませんでした（Node.js 22.12 以上が必要です）。作らないと、画面の入力補助などが動きません。tools/web-scripts/README.md を見てください。" />
+  </Target>
+
+  <!-- 作ったばかりのファイルは、ビルドの最初に拾った一覧には入っていない。静的ファイルの一覧に入れ直す。 -->
+  <Target Name="AddWebScriptsAssets" AfterTargets="BuildWebScripts" BeforeTargets="BeforeBuild" Condition="'$(SkipScriptsBuild)' != 'true' and '$(Configuration)' == 'Debug'">
+    <ItemGroup>
+      <Content Remove="wwwroot\js\**" />
+      <Content Include="wwwroot\js\**" />
+    </ItemGroup>
+  </Target>
+
 </Project>

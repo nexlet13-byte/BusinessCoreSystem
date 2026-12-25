@@ -10,6 +10,19 @@ const asWarnings = (rules) => Object.fromEntries(
 
 export default [
   {
+    // TypeScript にしたもの（tools/web-scripts でビルドした成果物）は、そちらの ESLint と tsc で検査する。TypeScript にした順に足す。
+    ignores: [
+      "src/BusinessCore.Web/wwwroot/js/closing.js",
+      "src/BusinessCore.Web/wwwroot/js/customer-form.js",
+      "src/BusinessCore.Web/wwwroot/js/journal-popup.js",
+      "src/BusinessCore.Web/wwwroot/js/report-switch.js",
+      "src/BusinessCore.Web/wwwroot/js/quantity-toggle.js",
+      "src/BusinessCore.Web/wwwroot/js/postal-address.js",
+      "src/BusinessCore.Web/wwwroot/js/money-input.js",
+      "src/BusinessCore.Web/wwwroot/js/site.js"
+    ]
+  },
+  {
     files: ["src/BusinessCore.Web/wwwroot/js/**/*.js"],
     languageOptions: {
       sourceType: "script",
