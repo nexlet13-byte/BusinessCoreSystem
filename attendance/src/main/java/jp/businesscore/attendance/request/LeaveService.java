@@ -110,10 +110,8 @@ public class LeaveService {
         validatePeriod(start, last);
         Set<LocalDate> workDays = workDays(applicant, start, last);
         if (workDays.isEmpty()) {
+            // 半日は1日だけなので、その日が休日のときもここで断る
             throw new BusinessRuleException("期間に勤務日がありません（休日だけの期間は申請できません）。");
-        }
-        if (unit.isHalf() && !workDays.contains(start)) {
-            throw new BusinessRuleException("その日は休日なので、半日の休暇は申請できません。");
         }
         requireNoOverlap(applicant, unit, start, last);
         if (unit == LeaveUnit.FULL && sessions.existsByEmployee_EmployeeNoAndWorkDateBetween(employeeNo, start, last)) {
