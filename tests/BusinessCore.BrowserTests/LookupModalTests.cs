@@ -40,8 +40,10 @@ public sealed class LookupModalTests(BrowserAppFixture app)
         await Assertions.Expect(page.Locator("#lookupResults tr[data-index]").First).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("#lookupKeyword")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowDown");
+        await Assertions.Expect(page.Locator("#lookupResults tr.table-primary")).ToHaveAttributeAsync("data-index", "1");
         await page.Keyboard.PressAsync("ArrowDown");
         await page.Keyboard.PressAsync("ArrowUp");
+        await Assertions.Expect(page.Locator("#lookupResults tr.table-primary")).ToHaveAttributeAsync("data-index", "1");
         await page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(Modal(page)).ToBeHiddenAsync();
         await Assertions.Expect(page.Locator(".js-customer .js-lookup-name")).Not.ToBeEmptyAsync();

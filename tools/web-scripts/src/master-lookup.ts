@@ -8,26 +8,22 @@
 //   data-code-header / data-name-header … 検索画面の列見出し
 //   data-parent           … 親の Id を持つ要素のセレクター（納入先は得意先で絞る）
 //   data-value="name"     … 自由入力の欄で、コードではなく名称を入れる
-/**
- * 検索画面の1件分のデータ（種類によって、追加の項目がある）。
- * @typedef {{id: number, code: string, name: string}} LookupItem
- */
 window.MasterLookup = (function ($) {
   "use strict";
 
-  var $modal = $("#lookupModal");
-  var $keyword = $("#lookupKeyword");
-  var $results = $("#lookupResults");
-  var current = null; // 検索画面を開いた欄
-  var page = 1;
-  var items = [];
-  var cursor = 0;
-  var request = null;
-  var timer = null;
-  var shownKeyword = null; // 表示中の一覧を検索したキーワード
-  var chooseWhenShown = false;
-  var shown = false; // 検索画面が開ききっているか
-  var choosing = false; // 項目を決定して、閉じている途中か
+  const $modal = $("#lookupModal");
+  const $keyword = $("#lookupKeyword");
+  const $results = $("#lookupResults");
+  let current: JQuery | null = null; // 検索画面を開いた欄
+  let page = 1;
+  let items: LookupItem[] = [];
+  let cursor = 0;
+  let request: JQuery.jqXHR | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let shownKeyword: string | null = null; // 表示中の一覧を検索したキーワード
+  let chooseWhenShown = false;
+  let shown = false; // 検索画面が開ききっているか
+  let choosing = false; // 項目を決定して、閉じている途中か
 
   // hidden の Id も入力チェックの対象にする（jQuery Validation は既定で hidden を無視する）。
   if ($.validator) {
@@ -35,64 +31,64 @@ window.MasterLookup = (function ($) {
   }
 
   /**
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @returns {boolean} 無効なマスタも対象にするなら true。
+   * @param $field - 検索欄（.js-lookup）。
+   * @returns 無効なマスタも対象にするなら true。
    */
-  function includeInactive($field) {
+  function includeInactive($field: JQuery): boolean {
     return $field.is("[data-include-inactive]");
   }
 
   /**
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @returns {string} 無効な得意先を絞り込む画面の種類。指定がなければ空文字。
+   * @param $field - 検索欄（.js-lookup）。
+   * @returns 無効な得意先を絞り込む画面の種類。指定がなければ空文字。
    */
-  function outstanding($field) {
-    return $field.data("outstanding") || "";
+  function outstanding($field: JQuery): string {
+    return ($field.data("outstanding") as string | undefined) || "";
   }
 
   /**
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @returns {boolean} 自由入力の欄なら true。
+   * @param $field - 検索欄（.js-lookup）。
+   * @returns 自由入力の欄なら true。
    */
-  function isFree($field) {
+  function isFree($field: JQuery): boolean {
     return $field.is("[data-free]");
   }
 
   /**
    * 親（納入先の場合の得意先）の Id を返す。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @returns {string} 親の Id。親がなければ空文字。
+   * @param $field - 検索欄（.js-lookup）。
+   * @returns 親の Id。親がなければ空文字。
    */
-  function parentId($field) {
-    var selector = $field.data("parent");
-    return selector ? $(selector).val() : "";
+  function parentId($field: JQuery): string {
+    const selector = $field.data("parent") as string | undefined;
+    return selector ? String($(selector).val() ?? "") : "";
   }
 
   /**
    * コードを比較用に整える（全角を半角に、前後の空白を除き、大文字にする）。
-   * @param {string} code 入力されたコード。
-   * @returns {string} 整えたコード。
+   * @param code - 入力されたコード。
+   * @returns 整えたコード。
    */
-  function normalize(code) {
+  function normalize(code: string | undefined): string {
     return (code || "").normalize("NFKC").trim().toUpperCase();
   }
 
   /**
    * 欄の下のメッセージを表示する。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @param {string} text 文言。空なら非表示にする。
+   * @param $field - 検索欄（.js-lookup）。
+   * @param text - 文言。空なら非表示にする。
    */
-  function message($field, text) {
+  function message($field: JQuery, text: string): void {
     $field.find(".js-lookup-message").text(text || "").toggleClass("d-none", !text);
   }
 
   /**
    * 入力チェックのエラーが出ている欄は、値を選んだ時点でチェックし直す。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
+   * @param $field - 検索欄（.js-lookup）。
    */
-  function revalidate($field) {
-    var $id = $field.find(".js-lookup-id");
-    var $form = $id.closest("form");
+  function revalidate($field: JQuery): void {
+    const $id = $field.find(".js-lookup-id");
+    const $form = $id.closest("form");
     if ($form.data("validator") && $form.find("[data-valmsg-for='" + $id.attr("name") + "']").hasClass("field-validation-error")) {
       $form.validate().element($id);
     }
@@ -100,10 +96,10 @@ window.MasterLookup = (function ($) {
 
   /**
    * 選択中の Id と名称を消す。消した場合は lookup:cleared を発生させる。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
+   * @param $field - 検索欄（.js-lookup）。
    */
-  function clear($field) {
-    var had = $field.find(".js-lookup-id").val() !== "";
+  function clear($field: JQuery): void {
+    const had = $field.find(".js-lookup-id").val() !== "";
     $field.find(".js-lookup-id").val("");
     $field.find(".js-lookup-name").text("").removeAttr("title");
     if (had) {
@@ -113,12 +109,12 @@ window.MasterLookup = (function ($) {
 
   /**
    * 選んだマスタを欄に反映して、lookup:selected を発生させる。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @param {LookupItem} item 選んだマスタ。
+   * @param $field - 検索欄（.js-lookup）。
+   * @param item - 選んだマスタ。
    */
-  function select($field, item) {
+  function select($field: JQuery, item: LookupItem): void {
     $field.find(".js-lookup-id").val(item.id);
-    var value = $field.data("value") === "name" ? item.name : item.code;
+    const value = $field.data("value") === "name" ? item.name : item.code;
     $field.find(".js-lookup-code").val(value).data("resolved", item.code);
     $field.find(".js-lookup-name").text(item.name).attr("title", item.name);
     message($field, "");
@@ -128,13 +124,13 @@ window.MasterLookup = (function ($) {
 
   /**
    * 入力されたコードのマスタを取得する。完了を待てるように Promise を返す。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
-   * @returns {Promise<boolean>} 該当するマスタを選べたら true。
+   * @param $field - 検索欄（.js-lookup）。
+   * @returns 該当するマスタを選べたら true。
    */
-  function resolve($field) {
-    var $code = $field.find(".js-lookup-code");
-    var code = normalize($code.val());
-    var pending = $field.data("pending");
+  function resolve($field: JQuery): JQuery.Promise<boolean> {
+    const $code = $field.find(".js-lookup-code");
+    const code = normalize($code.val() as string);
+    const pending = $field.data("pending") as { code: string; promise: JQuery.Promise<boolean> } | undefined;
     if (pending && pending.code === code) {
       return pending.promise;
     }
@@ -142,20 +138,20 @@ window.MasterLookup = (function ($) {
       $code.val("").removeData("resolved");
       message($field, "");
       clear($field);
-      return $.Deferred().resolve(false).promise();
+      return $.Deferred<boolean>().resolve(false).promise();
     }
     if ($code.data("resolved") === code && $field.find(".js-lookup-id").val()) {
       $code.val(code);
-      return $.Deferred().resolve(true).promise();
+      return $.Deferred<boolean>().resolve(true).promise();
     }
 
-    var deferred = $.Deferred();
+    const deferred = $.Deferred<boolean>();
     $field.data("pending", { code: code, promise: deferred.promise() });
-    var request = { type: $field.data("type"), code: code, includeInactive: includeInactive($field), parentId: parentId($field), outstanding: outstanding($field) };
-    $.getJSON($modal.data("codeUrl"), request)
-      .done(function (item) {
+    const lookupRequest = { type: $field.data("type") as string, code: code, includeInactive: includeInactive($field), parentId: parentId($field), outstanding: outstanding($field) };
+    $.getJSON($modal.data("codeUrl") as string, lookupRequest)
+      .done(function (item: LookupItem) {
         // 応答を待つ間に入力が変わっていたら、古い応答は捨てる。
-        if (normalize($code.val()) === code) {
+        if (normalize($code.val() as string) === code) {
           select($field, item);
           deferred.resolve(true);
         } else {
@@ -163,7 +159,7 @@ window.MasterLookup = (function ($) {
         }
       })
       .fail(function (xhr) {
-        if (normalize($code.val()) === code) {
+        if (normalize($code.val() as string) === code) {
           clear($field);
           message($field, xhr.status === 404 ? "該当するコードがありません。" : "取得できませんでした。");
         }
@@ -178,7 +174,7 @@ window.MasterLookup = (function ($) {
   /**
    * 検索結果の一覧を、選択位置を反映して描き直す。
    */
-  function render() {
+  function render(): void {
     $results.empty();
     items.forEach(function (item, index) {
       $("<tr>", { "class": index === cursor ? "table-primary" : "", "data-index": index, role: "button" })
@@ -194,18 +190,18 @@ window.MasterLookup = (function ($) {
   /**
    * 今のキーワードとページで検索し、一覧を表示する。前の検索は中止する。
    */
-  function search() {
+  function search(): void {
     if (request) {
       request.abort();
     }
     clearTimeout(timer);
-    var keyword = $keyword.val();
-    var query = {
-      type: current.data("type"), keyword: keyword, page: page,
-      includeInactive: includeInactive(current), parentId: parentId(current), outstanding: outstanding(current)
+    const keyword = $keyword.val() as string;
+    const query = {
+      type: current!.data("type") as string, keyword: keyword, page: page,
+      includeInactive: includeInactive(current!), parentId: parentId(current!), outstanding: outstanding(current!)
     };
-    request = $.getJSON($modal.data("searchUrl"), query)
-      .done(function (result) {
+    request = $.getJSON($modal.data("searchUrl") as string, query)
+      .done(function (result: SearchResult) {
         items = result.items;
         shownKeyword = keyword;
         cursor = 0;
@@ -223,9 +219,9 @@ window.MasterLookup = (function ($) {
 
   /**
    * 検索画面を開く。
-   * @param {jQuery} $field 検索欄（.js-lookup）。
+   * @param $field - 検索欄（.js-lookup）。
    */
-  function open($field) {
+  function open($field: JQuery): void {
     // 親（得意先）が決まっていない納入先は検索しない。
     if ($field.data("parent") && !parentId($field)) {
       message($field, "先に得意先を選んでください。");
@@ -238,27 +234,27 @@ window.MasterLookup = (function ($) {
     chooseWhenShown = false;
     $results.empty();
     $keyword.val("");
-    $("#lookupModalTitle").text($field.find(".js-lookup-open").attr("aria-label").replace("を検索", "の検索"));
-    var codeHeader = $field.data("codeHeader") || "コード";
-    var nameHeader = $field.data("nameHeader") || "名称";
+    $("#lookupModalTitle").text(($field.find(".js-lookup-open").attr("aria-label") ?? "").replace("を検索", "の検索"));
+    const codeHeader = ($field.data("codeHeader") as string | undefined) || "コード";
+    const nameHeader = ($field.data("nameHeader") as string | undefined) || "名称";
     $("#lookupCodeHeader").text(codeHeader);
     $("#lookupNameHeader").text(nameHeader);
     $keyword.attr("placeholder", codeHeader + "・" + nameHeader + "で検索");
-    bootstrap.Modal.getOrCreateInstance($modal[0]).show();
+    bootstrap.Modal.getOrCreateInstance($modal[0]!).show();
     search();
   }
 
   /**
    * 一覧の項目を決定して、検索画面を閉じる。
-   * @param {number} index 一覧の何件目か（0 始まり）。
+   * @param index - 一覧の何件目か（0 始まり）。
    */
-  function choose(index) {
-    var item = items[index];
+  function choose(index: number): void {
+    const item = items[index];
     if (!item || choosing) {
       return;
     }
     choosing = true;
-    var $field = current;
+    const $field = current!;
     $modal.one("hidden.bs.modal", function () {
       choosing = false;
       select($field, item);
@@ -275,8 +271,8 @@ window.MasterLookup = (function ($) {
   /**
    * 検索画面を閉じる。
    */
-  function hide() {
-    bootstrap.Modal.getOrCreateInstance($modal[0]).hide();
+  function hide(): void {
+    bootstrap.Modal.getOrCreateInstance($modal[0]!).hide();
   }
 
   // 検索画面が開いたら、キーワード欄にカーソルを置く。
@@ -308,7 +304,7 @@ window.MasterLookup = (function ($) {
 
   // 上下キーで候補を移動し、Enter で決定する。
   $keyword.on("keydown", function (event) {
-    if (event.originalEvent.isComposing || event.keyCode === 229) {
+    if ((event.originalEvent as KeyboardEvent).isComposing || event.keyCode === 229) {
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -329,60 +325,61 @@ window.MasterLookup = (function ($) {
   });
 
   // 一覧の行を押したら決定する。
-  $results.on("click", "tr[data-index]", function () {
-    choose(Number(this.dataset.index));
+  $results.on("click", "tr[data-index]", function (event) {
+    choose(Number((event.currentTarget as HTMLElement).dataset["index"]));
   });
   // 前のページ・次のページ。
   $("#lookupPrev").on("click", function () { page--; search(); });
   $("#lookupNext").on("click", function () { page++; search(); });
 
   // 明細の追加行でも動くように、イベントは document に委譲する。
-  $(document).on("click", ".js-lookup-open", function () {
-    open($(this).closest(".js-lookup"));
+  $(document).on("click", ".js-lookup-open", function (event) {
+    open($(event.currentTarget as HTMLElement).closest(".js-lookup"));
   });
 
   // コード欄の F2 でも検索画面を開く。
   $(document).on("keydown", ".js-lookup-code", function (event) {
     if (event.key === "F2") {
       event.preventDefault();
-      open($(this).closest(".js-lookup"));
+      open($(event.currentTarget as HTMLElement).closest(".js-lookup"));
     }
   });
 
   // Enter で項目を移動しない登録フォーム（得意先など）では、コード欄の Enter で送信せず、マスタを取得する。
   // 送信すると、コードから Id を取得する前に、未選択のまま保存されてしまう。
   $(document).on("keydown", ".js-lookup-code", function (event) {
-    var $form = $(this).closest("form");
+    const $form = $(event.currentTarget as HTMLElement).closest("form");
     if (event.key !== "Enter" || $form.attr("method") !== "post" || $form.is("[data-enter-nav]")) {
       return;
     }
     // 日本語入力の変換を確定する Enter では、取得も送信もしない。
-    if (event.originalEvent.isComposing || event.keyCode === 229) {
+    if ((event.originalEvent as KeyboardEvent).isComposing || event.keyCode === 229) {
       return;
     }
     event.preventDefault();
-    var $field = $(this).closest(".js-lookup");
+    const $field = $(event.currentTarget as HTMLElement).closest(".js-lookup");
     if (!isFree($field)) {
       resolve($field);
     }
   });
 
   // 打ち直し中は、前に選んだ Id が残ったまま送信されないようにする。
-  $(document).on("input", ".js-lookup-code", function () {
-    var $field = $(this).closest(".js-lookup");
+  $(document).on("input", ".js-lookup-code", function (event) {
+    const $code = $(event.currentTarget as HTMLElement);
+    const $field = $code.closest(".js-lookup");
     if (isFree($field)) {
       // 打ち直したら、前に選んだ名称は消す。
       $field.find(".js-lookup-name").text("").removeAttr("title");
       return;
     }
-    $(this).removeData("resolved");
+    $code.removeData("resolved");
     message($field, "");
     clear($field);
   });
 
   // コード欄の入力が確定したら、マスタを取得する。
-  $(document).on("change", ".js-lookup-code", function () {
-    var $field = $(this).closest(".js-lookup");
+  $(document).on("change", ".js-lookup-code", function (event) {
+    const $field = $(event.currentTarget as HTMLElement).closest(".js-lookup");
     if (!isFree($field)) {
       resolve($field);
     }
@@ -390,14 +387,14 @@ window.MasterLookup = (function ($) {
 
   // コードを打ってすぐ登録ボタンを押した場合は、取得の完了を待ってから送信する。
   $(document).on("click", "form [type='submit']", function (event) {
-    var button = this;
-    var waiting = $(button.form).find(".js-lookup").map(function () {
-      var pending = $(this).data("pending");
+    const button = event.currentTarget as HTMLButtonElement;
+    const waiting = $(button.form!).find(".js-lookup").map(function () {
+      const pending = $(this).data("pending") as { promise: JQuery.Promise<boolean> } | undefined;
       return pending ? pending.promise : null;
     }).get();
     if (waiting.length) {
       event.preventDefault();
-      $.when.apply($, waiting).always(function () { button.click(); });
+      $.when(...waiting).always(function () { button.click(); });
     }
   });
 

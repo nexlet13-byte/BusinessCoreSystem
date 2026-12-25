@@ -484,20 +484,8 @@ $RECYCLE.BIN/
 # 売上ダッシュボード（TypeScript）のビルド成果物（CI と Docker で作る。tools/sales-dashboard を参照）
 src/BusinessCore.Web/wwwroot/dashboard/
 
-# 画面の JavaScript（TypeScript）のビルド成果物（tools/web-scripts を参照）。TypeScript にした順に足す
-src/BusinessCore.Web/wwwroot/js/closing.js
-src/BusinessCore.Web/wwwroot/js/customer-form.js
-src/BusinessCore.Web/wwwroot/js/journal-popup.js
-src/BusinessCore.Web/wwwroot/js/report-switch.js
-src/BusinessCore.Web/wwwroot/js/quantity-toggle.js
-src/BusinessCore.Web/wwwroot/js/postal-address.js
-src/BusinessCore.Web/wwwroot/js/money-input.js
-src/BusinessCore.Web/wwwroot/js/site.js
-src/BusinessCore.Web/wwwroot/js/enter-navigation.js
-src/BusinessCore.Web/wwwroot/js/entry-assist.js
-src/BusinessCore.Web/wwwroot/js/opening-balance-import.js
-src/BusinessCore.Web/wwwroot/js/receipt-form.js
-src/BusinessCore.Web/wwwroot/js/sales-slip-form.js
+# 画面の JavaScript（TypeScript）のビルド成果物（CI と Docker で作る。tools/web-scripts を参照）
+src/BusinessCore.Web/wwwroot/js/
 
 # 勤怠管理（Java）のビルド成果物
 attendance/target/

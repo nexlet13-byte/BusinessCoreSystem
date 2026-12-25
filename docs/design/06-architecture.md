@@ -187,7 +187,7 @@ Go の入金消込バッチのような外部のプログラムが、本体の A
 
 - 税や金額の計算式は JavaScript に持たず、サーバーの計算結果を表示する。
 - 画面固有の処理は `wwwroot/js` にまとめ、HTML にスクリプトを直接書かない。
-- 画面のスクリプトは、TypeScript（`tools/web-scripts/src`）で書き、`tsc` で `wwwroot/js` に出力する（移行の途中で、未移行のものは手書きの .js のまま）。バンドラーは使わず、1ファイルが1つの classic script なので、画面の `<script src>` は変えない。出力した .js はコミットせず、Debug のビルド・CI・Docker で作る（Release は自動では作られないので、`dotnet build` の前に作る）。jQuery は外さず、型だけ付ける。
+- 画面のスクリプトは、TypeScript（`tools/web-scripts/src`）で書き、`tsc` で `wwwroot/js` に出力する（`wwwroot/js` の `.js` は、すべてこれから作られる）。バンドラーは使わず、1ファイルが1つの classic script なので、画面の `<script src>` は変えない。出力した .js はコミットせず、Debug のビルド・CI・Docker で作る（Release は自動では作られないので、`dotnet build` の前に作る）。jQuery は外さず、型だけ付ける。
 
 | ファイル | 役割 |
 |---|---|
