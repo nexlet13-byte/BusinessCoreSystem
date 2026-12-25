@@ -64,6 +64,16 @@ public class RequestStep {
     @Column(name = "decision_comment", length = 200)
     private String comment;
 
+    /** 承認・差戻しをした人の資格。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "acted_as", nullable = false, length = 10)
+    private ApprovalMode actedAs = ApprovalMode.SELF;
+
+    /** 代理のとき、代わった相手の本来の承認者。 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "acted_for_id")
+    private Employee actedFor;
+
     /** JPA が使う。 */
     protected RequestStep() {
     }
@@ -99,39 +109,48 @@ public class RequestStep {
     /**
      * 承認する。
      *
-     * @param by      承認した社員
-     * @param at      時刻
-     * @param comment コメント（なくてもよい）
+     * @param by        承認した社員
+     * @param at        時刻
+     * @param comment   コメント（本来の承認者・代理では、なくてもよい。代行では必須）
+     * @param mode      承認した人の資格
+     * @param actingFor 代理のとき、代わった相手（それ以外は null）
      */
-    void approve(Employee by, Instant at, String comment) {
-        decide(StepStatus.APPROVED, by, at, comment);
+    void approve(Employee by, Instant at, String comment, ApprovalMode mode, Employee actingFor) {
+        decide(StepStatus.APPROVED, by, at, comment, mode, actingFor);
     }
 
     /**
      * 差戻す。
      *
-     * @param by      差戻した社員
-     * @param at      時刻
-     * @param comment コメント
+     * @param by        差戻した社員
+     * @param at        時刻
+     * @param comment   コメント
+     * @param mode      差戻した人の資格
+     * @param actingFor 代理のとき、代わった相手（それ以外は null）
      */
-    void reject(Employee by, Instant at, String comment) {
-        decide(StepStatus.REJECTED, by, at, comment);
+    void reject(Employee by, Instant at, String comment, ApprovalMode mode, Employee actingFor) {
+        decide(StepStatus.REJECTED, by, at, comment, mode, actingFor);
     }
 
     /**
      * 承認・差戻しを記録する。
      *
-     * @param result 結果の状態
-     * @param by     操作した社員
-     * @param at     時刻
-     * @param note   コメント
+     * @param result    結果の状態
+     * @param by        操作した社員
+     * @param at        時刻
+     * @param note      コメント
+     * @param mode      操作した人の資格
+     * @param actingFor 代理のとき、代わった相手（それ以外は null）
      */
-    private void decide(StepStatus result, Employee by, Instant at, String note) {
+    private void decide(StepStatus result, Employee by, Instant at, String note, ApprovalMode mode,
+                        Employee actingFor) {
         requireStatus(StepStatus.PENDING);
         this.status = result;
         this.decidedBy = by;
         this.decidedAt = at;
         this.comment = note;
+        this.actedAs = mode;
+        this.actedFor = mode == ApprovalMode.DELEGATE ? actingFor : null;
     }
 
     /**
@@ -207,6 +226,24 @@ public class RequestStep {
      */
     public Instant getDecidedAt() {
         return decidedAt;
+    }
+
+    /**
+     * 承認・差戻しした人の資格を返す。
+     *
+     * @return 資格（まだなら本来の承認者）
+     */
+    public ApprovalMode getActedAs() {
+        return actedAs;
+    }
+
+    /**
+     * 代わった相手の本来の承認者を返す。
+     *
+     * @return 承認者（代理でなければ null）
+     */
+    public Employee getActedFor() {
+        return actedFor;
     }
 
     /**

@@ -21,6 +21,9 @@ public class EmployeeForm {
     /** 上長の主キー（いなければ null）。 */
     private Long managerId;
 
+    /** 部署の主キー（なければ null）。 */
+    private Long departmentId;
+
     /** 初期パスワード（登録のときだけ入力）。 */
     private String password;
 
@@ -40,6 +43,7 @@ public class EmployeeForm {
         f.role = e.getRole();
         f.workPatternId = e.getWorkPattern().getId();
         f.managerId = e.getManager() == null ? null : e.getManager().getId();
+        f.departmentId = e.getDepartment() == null ? null : e.getDepartment().getId();
         f.version = e.getVersion();
         return f;
     }
@@ -132,6 +136,24 @@ public class EmployeeForm {
      */
     public void setManagerId(Long managerId) {
         this.managerId = managerId;
+    }
+
+    /**
+     * 部署の主キーを返す。
+     *
+     * @return 主キー（なければ null）
+     */
+    public Long getDepartmentId() {
+        return departmentId;
+    }
+
+    /**
+     * 部署の主キーを設定する。
+     *
+     * @param departmentId 主キー（なければ null）
+     */
+    public void setDepartmentId(Long departmentId) {
+        this.departmentId = departmentId;
     }
 
     /**

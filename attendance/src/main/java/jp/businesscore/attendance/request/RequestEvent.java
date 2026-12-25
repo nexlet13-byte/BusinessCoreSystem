@@ -46,6 +46,16 @@ public class RequestEvent {
     @Column(nullable = false)
     private Instant at;
 
+    /** 操作した人の資格。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "acted_as", nullable = false, length = 10)
+    private ApprovalMode actedAs = ApprovalMode.SELF;
+
+    /** 代理のとき、代わった相手の本来の承認者。 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "acted_for_id")
+    private Employee actedFor;
+
     /** コメント。 */
     @Column(name = "event_comment", length = 200)
     private String comment;
@@ -72,6 +82,43 @@ public class RequestEvent {
         this.actor = actor;
         this.at = at;
         this.comment = comment;
+    }
+
+    /**
+     * 資格つきの履歴を作る（承認・差戻し）。
+     *
+     * @param requestId 申請の主キー
+     * @param stepNo    段の番号
+     * @param action    操作
+     * @param actor     操作した社員
+     * @param at        時刻
+     * @param comment   コメント
+     * @param actedAs   操作した人の資格
+     * @param actedFor  代理のとき、代わった相手（それ以外は null）
+     */
+    public RequestEvent(Long requestId, Integer stepNo, EventAction action, Employee actor, Instant at,
+                        String comment, ApprovalMode actedAs, Employee actedFor) {
+        this(requestId, stepNo, action, actor, at, comment);
+        this.actedAs = actedAs;
+        this.actedFor = actedAs == ApprovalMode.DELEGATE ? actedFor : null;
+    }
+
+    /**
+     * 操作した人の資格を返す。
+     *
+     * @return 資格
+     */
+    public ApprovalMode getActedAs() {
+        return actedAs;
+    }
+
+    /**
+     * 代わった相手の本来の承認者を返す。
+     *
+     * @return 承認者（代理でなければ null）
+     */
+    public Employee getActedFor() {
+        return actedFor;
     }
 
     /**

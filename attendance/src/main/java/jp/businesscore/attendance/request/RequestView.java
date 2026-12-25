@@ -21,6 +21,7 @@ import java.util.List;
  * @param currentStepLabel 承認待ちの段の説明（例：「1次：直属の上長」）
  * @param canDecide      見ている人が、いま承認・差戻しできるか
  * @param canWithdraw    見ている人が、取り下げられるか
+ * @param viewerCapacity 見ている人が承認・差戻しできるときの資格の表示（本来の承認者なら null。「代理（○○さんの代わり）」「代行」）
  * @param steps          承認ルートの各段
  * @param events         履歴（一覧では空）
  */
@@ -28,7 +29,8 @@ public record RequestView(Long id, long version, RequestType type, RequestStatus
                           String applicantName, String reason, String summary, String currentRecord,
                           String currentRecordLabel, String proposed,
                           String createdAt, Integer currentStep, String currentStepLabel, boolean canDecide,
-                          boolean canWithdraw, List<StepView> steps, List<EventView> events) {
+                          boolean canWithdraw, String viewerCapacity, List<StepView> steps,
+                          List<EventView> events) {
 
     /**
      * 承認ルートの1段の表示。
@@ -40,9 +42,10 @@ public record RequestView(Long id, long version, RequestType type, RequestStatus
      * @param decidedBy  承認・差戻しした人の氏名（まだなら null）
      * @param decidedAt  日時（まだなら null）
      * @param comment    コメント（なければ null）
+     * @param capacity   承認・差戻しした人の資格の表示（本来の承認者なら null）
      */
     public record StepView(int stepNo, String resolver, StepStatus status, String statusLabel, String decidedBy,
-                           String decidedAt, String comment) {
+                           String decidedAt, String comment, String capacity) {
     }
 
     /**
@@ -53,7 +56,8 @@ public record RequestView(Long id, long version, RequestType type, RequestStatus
      * @param actor   操作した人の氏名（システムなら「システム」）
      * @param at      日時
      * @param comment コメント（なければ null）
+     * @param capacity 操作した人の資格の表示（本来の承認者・資格のない操作なら null）
      */
-    public record EventView(String action, Integer stepNo, String actor, String at, String comment) {
+    public record EventView(String action, Integer stepNo, String actor, String at, String comment, String capacity) {
     }
 }

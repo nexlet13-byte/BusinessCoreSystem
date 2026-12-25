@@ -36,6 +36,17 @@
           </select>
         </div>
         <div class="mb-3">
+          <label for="departmentId" class="form-label">部署</label>
+          <select class="form-select" id="departmentId" name="departmentId">
+            <option value="">（なし）</option>
+            <option th:each="d : ${departments}" th:value="${d.id}"
+                    th:text="${d.name} + (${d.active} ? '' : '（無効）')"
+                    th:selected="${d.id == form.departmentId}"
+                    th:disabled="${!d.active and d.id != form.departmentId}">部署</option>
+          </select>
+          <div class="form-text">承認ルートは、部署ごとに設定します。部署がなければ、既定のルート（直属の上長の1段）です。</div>
+        </div>
+        <div class="mb-3">
           <label for="managerId" class="form-label">上長（承認者）</label>
           <select class="form-select" id="managerId" name="managerId">
             <option value="">（なし）</option>
@@ -58,6 +69,14 @@
           <a class="btn btn-outline-secondary" th:href="@{/masters/employees}">戻る</a>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4" th:if="${self != null}">
+    <div class="card-body">
+      <h2 class="h5">承認ルートの例外</h2>
+      <p class="text-muted small mb-2">この社員だけ、部署のルートと違う承認ルートにしたいときに設定します。</p>
+      <a class="btn btn-outline-primary btn-sm" th:href="@{/masters/employees/{id}/route(id=${self.id})}">承認ルートを確認・設定</a>
     </div>
   </div>
 

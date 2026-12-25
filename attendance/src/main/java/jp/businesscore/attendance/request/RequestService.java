@@ -159,7 +159,7 @@ public class RequestService {
             throw new BusinessRuleException("この記録には、申請中の修正があります。");
         }
         record(request, null, EventAction.SUBMITTED, applicant, null);
-        if (!activateNext(request, 0)) {
+        if (!activateNext(request, 0, null)) {
             throw new BusinessRuleException("承認者がいません。管理者に連絡してください。");
         }
         return request.getId();
@@ -214,16 +214,20 @@ public class RequestService {
      * @param id              申請の主キー
      * @param expectedVersion 画面を開いたときの版（違えば、他の人が先に更新している）
      * @param actorNo         操作する社員の社員番号
-     * @param comment         コメント（なくてもよい）
-     * @throws BusinessRuleException 承認できないとき（申請中でない、版が違う、権限がない、確定時の検査に反する）
+     * @param comment         コメント（なくてもよい。管理者の代行のときは必須）
+     * @throws BusinessRuleException 承認できないとき（申請中でない、版が違う、権限がない、確定時の検査に反する、
+     *                               管理者の代行でコメントがない）
      */
     public void approve(Long id, long expectedVersion, String actorNo, String comment) {
         Employee actor = actor(actorNo);
         AttendanceRequest request = loadVisible(id, actor);
-        RequestStep step = currentStepFor(request, expectedVersion, actor);
-        step.approve(actor, clock.instant(), optionalText(comment));
-        record(request, step.getStepNo(), EventAction.APPROVED, actor, step.getComment());
-        if (!activateNext(request, step.getStepNo())) {
+        Acting acting = currentStepFor(request, expectedVersion, actor);
+        RequestStep step = acting.step();
+        String text = acting.who().mode() == ApprovalMode.PROXY ? requireText(comment, "代行の理由のコメント")
+                : optionalText(comment);
+        step.approve(actor, clock.instant(), text, acting.who().mode(), acting.who().actingFor());
+        record(request, step.getStepNo(), EventAction.APPROVED, actor, text, acting.who());
+        if (!activateNext(request, step.getStepNo(), null)) {
             // 先に確定の状態にする（途中で DB へ書き出されても、「申請中なのに承認待ちの段がない」状態を作らない）
             request.markApproved();
             applyCorrection(request);
@@ -242,11 +246,12 @@ public class RequestService {
     public void reject(Long id, long expectedVersion, String actorNo, String comment) {
         Employee actor = actor(actorNo);
         AttendanceRequest request = loadVisible(id, actor);
-        RequestStep step = currentStepFor(request, expectedVersion, actor);
+        Acting acting = currentStepFor(request, expectedVersion, actor);
+        RequestStep step = acting.step();
         String text = requireText(comment, "差戻しのコメント");
-        step.reject(actor, clock.instant(), text);
+        step.reject(actor, clock.instant(), text, acting.who().mode(), acting.who().actingFor());
         request.markRejected();
-        record(request, step.getStepNo(), EventAction.REJECTED, actor, text);
+        record(request, step.getStepNo(), EventAction.REJECTED, actor, text, acting.who());
     }
 
     /**
@@ -305,10 +310,10 @@ public class RequestService {
         if (!ApproverResolver.isApprover(actor)) {
             return List.of();
         }
-        List<Employee> admins = approvers.admins();
+        ApproverResolver.Context ctx = approvers.context();
         List<AttendanceRequest> mine = requests.findByStatusOrderByCreatedAtAscIdAsc(RequestStatus.PENDING).stream()
-                .filter(r -> approvers.canApprove(actor, r, r.currentStepEntity(), admins)).toList();
-        return toViews(mine, actor, admins, false, true);
+                .filter(r -> approvers.canApprove(actor, r, r.currentStepEntity(), ctx)).toList();
+        return toViews(mine, actor, ctx, false, true);
     }
 
     /**
@@ -360,18 +365,26 @@ public class RequestService {
      * @param request         申請
      * @param expectedVersion 画面の版
      * @param actor           操作する社員
-     * @return 現在の段
+     * @return 現在の段と、操作する人の資格
      */
-    private RequestStep currentStepFor(AttendanceRequest request, long expectedVersion, Employee actor) {
+    private Acting currentStepFor(AttendanceRequest request, long expectedVersion, Employee actor) {
         requirePending(request);
         RequestStep step = request.currentStepEntity();
-        if (!approvers.canApprove(actor, request, step, null)) {
-            throw new BusinessRuleException("この申請を承認・差戻しする権限がありません。");
-        }
+        ApproverResolver.Candidate who = approvers.qualificationOf(actor, request, step, null)
+                .orElseThrow(() -> new BusinessRuleException("この申請を承認・差戻しする権限がありません。"));
         if (request.getVersion() != expectedVersion) {
             throw new BusinessRuleException("他の人が先に更新しました。開き直してから、やり直してください。");
         }
-        return step;
+        return new Acting(step, who);
+    }
+
+    /**
+     * 操作の対象の段と、操作する人の資格。
+     *
+     * @param step 現在の段
+     * @param who  操作する人と資格
+     */
+    private record Acting(RequestStep step, ApproverResolver.Candidate who) {
     }
 
     /**
@@ -390,18 +403,19 @@ public class RequestService {
      *
      * @param request  申請
      * @param fromStep この番号より後の段から探す
+     * @param context  先に読んだ判定の情報（なければ null）
      * @return 承認待ちになった段があれば true。最後まで飛ばした（残りの段がない）なら false
      */
-    private boolean activateNext(AttendanceRequest request, int fromStep) {
-        List<Employee> admins = null;
+    private boolean activateNext(AttendanceRequest request, int fromStep, ApproverResolver.Context context) {
+        ApproverResolver.Context ctx = context;
         for (RequestStep s : request.getSteps()) {
             if (s.getStepNo() <= fromStep || s.getStatus() != StepStatus.WAITING) {
                 continue;
             }
-            if (admins == null) {
-                admins = approvers.admins();
+            if (ctx == null) {
+                ctx = approvers.context();
             }
-            if (approvers.candidates(request, s, admins).isEmpty()) {
+            if (approvers.candidates(request, s, ctx).isEmpty()) {
                 s.skip();
                 record(request, s.getStepNo(), EventAction.SKIPPED, null, "承認できる人がいないため省略");
                 continue;
@@ -441,8 +455,7 @@ public class RequestService {
             // 退勤の時刻を入れてから保存する（勤務中の行が一時的にできると、部分一意索引に当たりうる）
             WorkSession s = new WorkSession(applicant, workDate(in), in);
             s.clockOut(out);
-            sessions.save(s);
-            flushSessions();
+            saveSession(s);
             revisions.save(new WorkSessionRevision(s.getId(), request.getId(), null, null, in, out, now));
         }
     }
@@ -456,11 +469,35 @@ public class RequestService {
         try {
             sessions.flush();
         } catch (DataIntegrityViolationException e) {
-            if (DbConstraints.violated(e, DbConstraints.SESSION_OVERLAP)) {
-                throw new BusinessRuleException("他の勤務の記録と時間が重なっています。差戻ししてください。");
-            }
-            throw e;
+            throw overlapOrSame(e);
         }
+    }
+
+    /**
+     * 新しい勤務の記録を保存して、DB に書き出す。主キーの採番で INSERT がすぐに実行されるので、重なりの拒否もここで起きる。
+     *
+     * @param s 新しい記録
+     * @throws BusinessRuleException 他の記録と時間が重なったとき
+     */
+    private void saveSession(WorkSession s) {
+        try {
+            sessions.saveAndFlush(s);
+        } catch (DataIntegrityViolationException e) {
+            throw overlapOrSame(e);
+        }
+    }
+
+    /**
+     * 記録の重なりの制約違反なら利用者向けの例外に、それ以外ならそのまま返す。
+     *
+     * @param e 制約違反
+     * @return 投げる例外
+     */
+    private static RuntimeException overlapOrSame(DataIntegrityViolationException e) {
+        if (DbConstraints.violated(e, DbConstraints.SESSION_OVERLAP)) {
+            return new BusinessRuleException("他の勤務の記録と時間が重なっています。差戻ししてください。");
+        }
+        return e;
     }
 
     /**
@@ -571,6 +608,22 @@ public class RequestService {
     }
 
     /**
+     * 承認・差戻しの履歴を、操作した人の資格つきで1行残す。
+     *
+     * @param request 申請
+     * @param stepNo  段の番号
+     * @param action  操作
+     * @param actor   操作した社員
+     * @param comment コメント
+     * @param who     操作した人の資格
+     */
+    private void record(AttendanceRequest request, Integer stepNo, EventAction action, Employee actor,
+                        String comment, ApproverResolver.Candidate who) {
+        events.save(new RequestEvent(request.getId(), stepNo, action, actor, clock.instant(), comment, who.mode(),
+                who.actingFor()));
+    }
+
+    /**
      * 申請を見てよいかを返す。
      *
      * @param r     申請
@@ -583,7 +636,9 @@ public class RequestService {
         }
         boolean decided = r.getSteps().stream()
                 .anyMatch(s -> s.getDecidedBy() != null && s.getDecidedBy().getId().equals(actor.getId()));
-        return decided || (r.getStatus() == RequestStatus.PENDING
+        boolean actedFor = r.getSteps().stream()
+                .anyMatch(s -> s.getActedFor() != null && s.getActedFor().getId().equals(actor.getId()));
+        return decided || actedFor || (r.getStatus() == RequestStatus.PENDING
                 && approvers.canApprove(actor, r, r.currentStepEntity(), null));
     }
 
@@ -592,12 +647,12 @@ public class RequestService {
      *
      * @param rs         申請
      * @param actor      見る社員
-     * @param admins     先に読んだ管理者（なければ null）
+     * @param ctx        先に読んだ判定の情報（なければ null）
      * @param withEvents 履歴も読むか
      * @param decisions  「承認・差戻しできるか」を判定するか（自分の申請の一覧では不要）
      * @return 表示
      */
-    private List<RequestView> toViews(List<AttendanceRequest> rs, Employee actor, List<Employee> admins,
+    private List<RequestView> toViews(List<AttendanceRequest> rs, Employee actor, ApproverResolver.Context ctx,
                                       boolean withEvents, boolean decisions) {
         Set<Long> targetIds = rs.stream().map(AttendanceRequest::getTargetSessionId).filter(t -> t != null)
                 .collect(Collectors.toSet());
@@ -611,7 +666,7 @@ public class RequestService {
         }
         List<RequestView> result = new ArrayList<>();
         for (AttendanceRequest r : rs) {
-            result.add(toView(r, actor, admins, withEvents, decisions, targets, revisionByRequest));
+            result.add(toView(r, actor, ctx, withEvents, decisions, targets, revisionByRequest));
         }
         return result;
     }
@@ -621,19 +676,21 @@ public class RequestService {
      *
      * @param r                 申請
      * @param actor             見る社員
-     * @param admins            先に読んだ管理者（なければ null）
+     * @param ctx               先に読んだ判定の情報（なければ null）
      * @param withEvents        履歴も読むか
      * @param decisions         承認・差戻しできるかを判定するか
      * @param targets           先に読んだ、修正の対象の記録
      * @param revisionByRequest 先に読んだ、確定した申請の修正の履歴
      * @return 表示
      */
-    private RequestView toView(AttendanceRequest r, Employee actor, List<Employee> admins, boolean withEvents,
+    private RequestView toView(AttendanceRequest r, Employee actor, ApproverResolver.Context ctx, boolean withEvents,
                                boolean decisions, Map<Long, WorkSession> targets,
                                Map<Long, WorkSessionRevision> revisionByRequest) {
         boolean pending = r.getStatus() == RequestStatus.PENDING;
-        boolean canDecide = decisions && pending
-                && approvers.canApprove(actor, r, r.currentStepEntity(), admins);
+        ApproverResolver.Candidate viewer = decisions && pending
+                ? approvers.qualificationOf(actor, r, r.currentStepEntity(), ctx).orElse(null) : null;
+        boolean canDecide = viewer != null;
+        String viewerCapacity = viewer == null ? null : capacity(viewer.mode(), viewer.actingFor());
         boolean canWithdraw = pending && r.getEmployee().getId().equals(actor.getId());
         String currentRecord = null;
         String currentRecordLabel = "いまの記録";
@@ -653,7 +710,8 @@ public class RequestService {
         List<RequestView.StepView> steps = r.getSteps().stream()
                 .map(s -> new RequestView.StepView(s.getStepNo(), stepName(s), s.getStatus(), stepLabel(r, s),
                         s.getDecidedBy() == null ? null : s.getDecidedBy().getName(),
-                        s.getDecidedAt() == null ? null : format(s.getDecidedAt()), s.getComment()))
+                        s.getDecidedAt() == null ? null : format(s.getDecidedAt()), s.getComment(),
+                        capacity(s.getActedAs(), s.getActedFor())))
                 .toList();
         String currentLabel = null;
         if (pending) {
@@ -665,13 +723,28 @@ public class RequestService {
             eventViews = events.findByRequestIdOrderById(r.getId()).stream()
                     .map(e -> new RequestView.EventView(e.getAction().getLabel(), e.getStepNo(),
                             e.getActor() == null ? "システム" : e.getActor().getName(), format(e.getAt()),
-                            e.getComment()))
+                            e.getComment(), capacity(e.getActedAs(), e.getActedFor())))
                     .toList();
         }
         return new RequestView(r.getId(), r.getVersion(), r.getType(), r.getStatus(),
                 r.getEmployee().getEmployeeNo(), r.getEmployee().getName(), r.getReason(), summary, currentRecord,
                 currentRecordLabel, proposed, format(r.getCreatedAt()), r.getCurrentStep(), currentLabel, canDecide,
-                canWithdraw, steps, eventViews);
+                canWithdraw, viewerCapacity, steps, eventViews);
+    }
+
+    /**
+     * 操作した人の資格の表示を返す。本来の承認者は、表示しない（null）。
+     *
+     * @param mode      資格
+     * @param actingFor 代理のとき、代わった相手
+     * @return 「代理（○○さんの代わり）」「代行」。本来の承認者なら null
+     */
+    private static String capacity(ApprovalMode mode, Employee actingFor) {
+        return switch (mode) {
+            case SELF -> null;
+            case DELEGATE -> "代理（" + (actingFor == null ? "" : actingFor.getName() + "さんの代わり") + "）";
+            case PROXY -> "代行";
+        };
     }
 
     /**

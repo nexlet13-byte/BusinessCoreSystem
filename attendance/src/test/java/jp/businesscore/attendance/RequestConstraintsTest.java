@@ -188,4 +188,68 @@ class RequestConstraintsTest {
         assertThatThrownBy(() -> jdbc.update("update request_steps set decided_by = ? where request_id = ? "
                 + "and step_no = 2", boss, requestId)).isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    /** 代理で承認した段には、代わった相手が要る。代理でないときは、相手を持たない（DB の整合）。 */
+    @Test
+    void actedForMatchesDelegateMode() {
+        assertThatThrownBy(() -> jdbc.update("update request_steps set acted_as = 'DELEGATE' where request_id = ?",
+                requestId)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("update request_steps set acted_for_id = ? where request_id = ?",
+                applicant.getId(), requestId)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("update request_steps set acted_as = 'BOSS' where request_id = ?",
+                requestId)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("insert into request_events (request_id, action, at, acted_as) "
+                + "values (?, 'APPROVED', now(), 'DELEGATE')", requestId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** 管理者の代行で承認・差戻しした段には、理由のコメントが要る（DB でも防ぐ）。 */
+    @Test
+    void proxyDecisionNeedsComment() {
+        Employee admin = fx.employee(Role.ADMIN, null);
+        assertThatThrownBy(() -> jdbc.update("update request_steps set status = 'APPROVED', decided_by = ?, "
+                + "decided_at = now(), acted_as = 'PROXY' where request_id = ?", admin.getId(), requestId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        jdbc.update("update request_steps set status = 'REJECTED', decided_by = ?, decided_at = now(), "
+                + "acted_as = 'PROXY', decision_comment = '理由' where request_id = ?", admin.getId(), requestId);
+        // 他の試験の一覧を壊さないよう、元に戻す
+        jdbc.update("update request_steps set status = 'PENDING', decided_by = null, decided_at = null, "
+                + "acted_as = 'SELF', decision_comment = null where request_id = ?", requestId);
+    }
+
+    /** 代理人の登録：本人は代理人にできない、期間は開始≦終了、重なりは排他制約。 */
+    @Test
+    void delegationRules() {
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        assertThatThrownBy(() -> jdbc.update("insert into approval_delegations (delegator_id, delegate_id, "
+                + "start_date, end_date, created_by, created_at) values (?, ?, current_date, current_date, ?, now())",
+                deputy.getId(), deputy.getId(), deputy.getId())).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("insert into approval_delegations (delegator_id, delegate_id, "
+                + "start_date, end_date, created_by, created_at) values (?, ?, current_date + 1, current_date, ?, now())",
+                applicant.getId(), deputy.getId(), deputy.getId())).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** 承認ルートの表：指定した社員の段には社員の指定が要り、それ以外の段には指定がない。段の番号は1〜5で一意。 */
+    @Test
+    void routeTableRules() {
+        Long dept = jdbc.queryForObject("insert into departments (code, name) values (?, ?) returning id", Long.class,
+                TestSupport.uniqueEmployeeNo(), TestSupport.uniqueEmployeeNo());
+        assertThatThrownBy(() -> jdbc.update("insert into department_routes (department_id, request_type, step_no, "
+                + "resolver) values (?, 'PUNCH_CORRECTION', 1, 'EMPLOYEE')", dept))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("insert into department_routes (department_id, request_type, step_no, "
+                + "resolver, resolver_employee_id) values (?, 'PUNCH_CORRECTION', 1, 'MANAGER', ?)", dept,
+                applicant.getId())).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("insert into department_routes (department_id, request_type, step_no, "
+                + "resolver) values (?, 'PUNCH_CORRECTION', 6, 'MANAGER')", dept))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        jdbc.update("insert into department_routes (department_id, request_type, step_no, resolver) "
+                + "values (?, 'PUNCH_CORRECTION', 1, 'MANAGER')", dept);
+        assertThatThrownBy(() -> jdbc.update("insert into department_routes (department_id, request_type, step_no, "
+                + "resolver) values (?, 'PUNCH_CORRECTION', 1, 'ADMIN')", dept))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("insert into employee_routes (employee_id, request_type, step_no, "
+                + "resolver) values (?, 'PUNCH_CORRECTION', 1, 'EMPLOYEE')", applicant.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
 }

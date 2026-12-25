@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('承認ルート')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 760px;">
+  <h1 class="h3 mb-3" th:text="${title}">承認ルート</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+
+  <div class="card shadow-sm mb-4" th:if="${subject != null}">
+    <div class="card-body">
+      <h2 class="h5">いま適用されるルート</h2>
+      <p class="mb-1">出どころ：<strong th:text="${applied.source.label}">部署のルート</strong></p>
+      <ol class="mb-0">
+        <li th:each="s : ${applied.steps}"
+            th:text="${s.resolver.label} + (${s.employeeId != null} ? '（社員を指定）' : '')">直属の上長</li>
+      </ol>
+      <p class="text-muted small mt-2 mb-0">優先順は、社員ごとの例外 → 部署のルート → 既定（直属の上長の1段）です。</p>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h2 class="h5">打刻の修正の承認ルート</h2>
+      <p class="text-muted small">1次から順に承認します。使わない欄は「（使わない）」にしてください。
+        <span th:if="${subject != null}">すべて「（使わない）」で保存すると、例外を消して部署のルートに従います。</span>
+        <span th:if="${subject == null}">すべて「（使わない）」で保存すると、設定を消して既定のルートになります。</span>
+        上長・指定した社員がいない、使えないときは管理者が承認します。同じ人が2つの段を承認することはできません。</p>
+      <form th:action="@{${action}}" method="post">
+        <input type="hidden" name="version" th:value="${form.version}">
+        <div class="row g-2 mb-2 align-items-end" th:each="i : ${#numbers.sequence(0, slots - 1)}">
+          <div class="col-sm-5">
+            <label class="form-label" th:for="'resolver' + ${i}" th:text="${i + 1} + '次の承認者'">1次の承認者</label>
+            <select class="form-select" name="resolver" th:id="'resolver' + ${i}">
+              <option value="">（使わない）</option>
+              <option th:each="r : ${resolvers}" th:value="${r}" th:text="${r.label}"
+                      th:selected="${form.resolver.size() > i and form.resolver.get(i) == r}">直属の上長</option>
+            </select>
+          </div>
+          <div class="col-sm-7">
+            <label class="form-label" th:for="'employee' + ${i}">指定した社員（「指定した社員」のとき）</label>
+            <select class="form-select" name="employeeId" th:id="'employee' + ${i}">
+              <option value="">（なし）</option>
+              <option th:each="a : ${approvers}" th:value="${a.id}" th:text="${a.employeeNo} + ' ' + ${a.name}"
+                      th:selected="${form.employeeId.size() > i and form.employeeId.get(i) != null and form.employeeId.get(i) == a.id}">1001 氏名</option>
+            </select>
+          </div>
+        </div>
+        <div class="d-flex gap-2 mt-3">
+          <button type="submit" class="btn btn-primary">保存</button>
+          <a class="btn btn-outline-secondary" th:href="@{${back}}">戻る</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

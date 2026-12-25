@@ -39,7 +39,8 @@
           <tr th:each="s : ${view.steps}">
             <td th:text="${s.resolver}">1次：直属の上長</td>
             <td th:text="${s.statusLabel}">承認待ち</td>
-            <td><span th:if="${s.decidedBy != null}" th:text="${s.decidedBy} + '（' + ${s.decidedAt} + '）'"></span></td>
+            <td><span th:if="${s.decidedBy != null}" th:text="${s.decidedBy} + '（' + ${s.decidedAt} + '）'"></span>
+              <span class="badge text-bg-warning ms-1" th:if="${s.capacity != null}" th:text="${s.capacity}">代理</span></td>
             <td th:text="${s.comment}"></td>
           </tr>
         </tbody>
@@ -50,10 +51,17 @@
   <div class="card shadow-sm mb-4" th:if="${view.canDecide}">
     <div class="card-body">
       <h2 class="h5">承認・差戻し</h2>
+      <p class="mb-3" th:if="${view.viewerCapacity != null}">
+        <span class="badge text-bg-warning" th:text="${view.viewerCapacity}">代行</span>
+        <span class="small text-muted" th:if="${view.viewerCapacity == '代行'}">管理者の代行です。理由のコメントが必須で、履歴に「代行」と残ります。</span>
+        <span class="small text-muted" th:unless="${view.viewerCapacity == '代行'}">登録された代理人として承認します。履歴に「代理」と残ります。</span>
+      </p>
       <form method="post" th:action="@{/approvals/{id}/approve(id=${view.id})}" class="mb-3">
         <input type="hidden" name="version" th:value="${view.version}">
-        <div class="mb-2"><label for="commentA" class="form-label">コメント（任意）</label>
-          <input type="text" class="form-control" id="commentA" name="comment" maxlength="200"></div>
+        <div class="mb-2"><label for="commentA" class="form-label"
+                                 th:text="${view.viewerCapacity == '代行'} ? 'コメント（代行の理由・必須）' : 'コメント（任意）'">コメント（任意）</label>
+          <input type="text" class="form-control" id="commentA" name="comment" maxlength="200"
+                 th:required="${view.viewerCapacity == '代行'}"></div>
         <button type="submit" class="btn btn-success" data-once>承認する</button>
       </form>
       <form method="post" th:action="@{/approvals/{id}/reject(id=${view.id})}">
@@ -81,7 +89,8 @@
             <td th:text="${e.at}">2026-12-25 10:00</td>
             <td th:text="${e.action}">提出</td>
             <td th:text="${e.stepNo != null} ? ${e.stepNo} + '次' : ''"></td>
-            <td th:text="${e.actor}">氏名</td>
+            <td><span th:text="${e.actor}">氏名</span>
+              <span class="badge text-bg-warning ms-1" th:if="${e.capacity != null}" th:text="${e.capacity}">代理</span></td>
             <td th:text="${e.comment}"></td>
           </tr>
         </tbody>

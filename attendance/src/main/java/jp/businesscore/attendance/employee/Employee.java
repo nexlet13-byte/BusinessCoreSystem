@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import jp.businesscore.attendance.department.Department;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 
 /**
@@ -55,6 +56,11 @@ public class Employee {
     @JoinColumn(name = "manager_id")
     private Employee manager;
 
+    /** 所属の部署（なければ null。承認ルートの設定に使う）。 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private Department department;
+
     /** 有効か（無効な社員はログインできない）。 */
     @Column(nullable = false)
     private boolean active = true;
@@ -97,6 +103,15 @@ public class Employee {
         this.role = role;
         this.workPattern = workPattern;
         this.manager = manager;
+    }
+
+    /**
+     * 所属の部署を変える。
+     *
+     * @param department 部署（なければ null）
+     */
+    public void assignDepartment(Department department) {
+        this.department = department;
     }
 
     /**
@@ -169,6 +184,15 @@ public class Employee {
      */
     public WorkPattern getWorkPattern() {
         return workPattern;
+    }
+
+    /**
+     * 所属の部署を返す。
+     *
+     * @return 部署（なければ null）
+     */
+    public Department getDepartment() {
+        return department;
     }
 
     /**

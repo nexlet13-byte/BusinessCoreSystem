@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('代理承認')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">代理承認</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h5">代理人を登録する</h2>
+      <p class="text-muted small">休暇などで承認できない期間に、代わりに承認する人を決めます。期間は両端を含み、1回の登録は
+        <span th:text="${maxDays}">90</span>日までです。代理人は、あなたが承認者になっている申請を承認・差戻しできます（履歴に「代理」と残ります）。
+        <span th:if="${admin}">管理者は、他の承認者の代理人も登録できます。</span></p>
+      <form class="row g-2 align-items-end" th:action="@{/delegations}" method="post">
+        <div class="col-md-3">
+          <label for="delegatorId" class="form-label">承認者（代わってもらう人）</label>
+          <select class="form-select" id="delegatorId" name="delegatorId" required>
+            <option th:each="d : ${delegators}" th:value="${d.id}" th:text="${d.employeeNo} + ' ' + ${d.name}"
+                    th:selected="${d.id == me.id}">1001 氏名</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="delegateId" class="form-label">代理人</label>
+          <select class="form-select" id="delegateId" name="delegateId" required>
+            <option value="">選んでください</option>
+            <option th:each="d : ${delegates}" th:value="${d.id}" th:text="${d.employeeNo} + ' ' + ${d.name}">1002 氏名</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label for="start" class="form-label">開始日</label>
+          <input type="date" class="form-control" id="start" name="start" th:value="${today}" required>
+        </div>
+        <div class="col-md-2">
+          <label for="end" class="form-label">終了日</label>
+          <input type="date" class="form-control" id="end" name="end" th:value="${today}" required>
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary w-100">登録</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body" th:if="${delegations.isEmpty()}"><p class="text-muted mb-0">登録されている代理人はありません。</p></div>
+    <div class="table-responsive" th:unless="${delegations.isEmpty()}">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">承認者</th><th scope="col">代理人</th><th scope="col">期間</th><th scope="col">登録者</th><th scope="col"><span class="visually-hidden">操作</span></th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="d : ${delegations}">
+            <td th:text="${d.delegator.name}">氏名</td>
+            <td th:text="${d.delegate.name}">氏名</td>
+            <td><span th:text="${d.startDate} + ' 〜 ' + ${d.endDate}">2026-12-25 〜 2026-12-28</span>
+              <span class="badge text-bg-success ms-1" th:if="${d.isEffectiveOn(today)}">代理中</span>
+              <span class="badge text-bg-secondary ms-1" th:unless="${d.isEffectiveOn(today)}">開始前</span></td>
+            <td th:text="${d.createdBy.name}">氏名</td>
+            <td class="text-end">
+              <form class="d-inline" th:action="@{/delegations/{id}/revoke(id=${d.id})}" method="post"
+                    th:if="${admin or d.delegator.id == me.id}">
+                <button type="submit" class="btn btn-sm btn-outline-danger"
+                        th:aria-label="${d.delegator.name} + ' の代理人 ' + ${d.delegate.name} + ' の登録を取り消す'"
+                        onclick="return confirm('この代理人の登録を取り消します。よろしいですか？')">取り消す</button>
+              </form>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

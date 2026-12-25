@@ -12,6 +12,9 @@ public final class DbConstraints {
     /** 勤務中の記録を社員ごとに1つに限る索引の名前。 */
     public static final String ONE_OPEN_SESSION = "work_sessions_one_open_per_employee";
 
+    /** 代理人の登録で、同じ組み合わせの期間が重なることを禁じる排他制約の名前。 */
+    public static final String DELEGATION_OVERLAP = "approval_delegations_no_overlap";
+
     /** 同じ記録への申請中の修正を1つに限る索引の名前。 */
     public static final String ONE_PENDING_PER_TARGET = "requests_one_pending_per_target";
 

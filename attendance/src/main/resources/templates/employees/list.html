@@ -13,13 +13,14 @@
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
-          <tr><th scope="col">社員番号</th><th scope="col">氏名</th><th scope="col">ロール</th><th scope="col">勤務区分</th><th scope="col">上長</th><th scope="col">状態</th><th scope="col"><span class="visually-hidden">操作</span></th></tr>
+          <tr><th scope="col">社員番号</th><th scope="col">氏名</th><th scope="col">ロール</th><th scope="col">部署</th><th scope="col">勤務区分</th><th scope="col">上長</th><th scope="col">状態</th><th scope="col"><span class="visually-hidden">操作</span></th></tr>
         </thead>
         <tbody>
           <tr th:each="e : ${employees}" th:classappend="${!e.active} ? 'text-muted'">
             <td th:text="${e.employeeNo}">1001</td>
             <td th:text="${e.name}">氏名</td>
             <td th:text="${e.role.label}">社員</td>
+            <td th:text="${e.department != null} ? ${e.department.name} : '―'">―</td>
             <td th:text="${e.workPattern.name}">標準</td>
             <td th:text="${e.manager != null} ? ${e.manager.name} : '―'">―</td>
             <td><span class="badge text-bg-success" th:if="${e.active}">有効</span><span class="badge text-bg-secondary" th:unless="${e.active}">無効</span></td>
@@ -36,7 +37,7 @@
               </form>
             </td>
           </tr>
-          <tr th:if="${#lists.isEmpty(employees)}"><td colspan="7" class="text-center text-muted">社員がいません。</td></tr>
+          <tr th:if="${#lists.isEmpty(employees)}"><td colspan="8" class="text-center text-muted">社員がいません。</td></tr>
         </tbody>
       </table>
     </div>

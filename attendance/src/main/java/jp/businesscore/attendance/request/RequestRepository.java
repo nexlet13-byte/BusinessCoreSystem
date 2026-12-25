@@ -18,7 +18,7 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
      * @return 申請（なければ空）
      */
     @EntityGraph(attributePaths = {"employee", "employee.manager", "employee.manager.manager", "steps",
-        "steps.decidedBy"})
+        "steps.decidedBy", "steps.actedFor"})
     Optional<AttendanceRequest> findWithStepsById(Long id);
 
     /**
@@ -27,7 +27,7 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
      * @param employeeNo 社員番号
      * @return 申請の一覧
      */
-    @EntityGraph(attributePaths = {"employee", "steps", "steps.decidedBy"})
+    @EntityGraph(attributePaths = {"employee", "steps", "steps.decidedBy", "steps.actedFor"})
     List<AttendanceRequest> findTop100ByEmployee_EmployeeNoOrderByCreatedAtDescIdDesc(String employeeNo);
 
     /**
@@ -37,7 +37,7 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
      * @return 申請の一覧
      */
     @EntityGraph(attributePaths = {"employee", "employee.manager", "employee.manager.manager", "steps",
-        "steps.decidedBy"})
+        "steps.decidedBy", "steps.actedFor"})
     List<AttendanceRequest> findByStatusOrderByCreatedAtAscIdAsc(RequestStatus status);
 
     /**

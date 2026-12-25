@@ -2,6 +2,7 @@ package jp.businesscore.attendance.master;
 
 import java.security.Principal;
 import jp.businesscore.attendance.common.BusinessRuleException;
+import jp.businesscore.attendance.department.DepartmentService;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
@@ -31,15 +32,21 @@ public class EmployeeMasterController {
     /** 勤務区分のサービス（選択肢）。 */
     private final WorkPatternService patterns;
 
+    /** 部署のサービス。 */
+    private final DepartmentService departments;
+
     /**
      * コントローラーを作る。
      *
      * @param employees 社員のサービス
      * @param patterns  勤務区分のサービス
+     * @param departments 部署のサービス
      */
-    public EmployeeMasterController(EmployeeService employees, WorkPatternService patterns) {
+    public EmployeeMasterController(EmployeeService employees, WorkPatternService patterns,
+                                    DepartmentService departments) {
         this.employees = employees;
         this.patterns = patterns;
+        this.departments = departments;
     }
 
     /**
@@ -187,7 +194,7 @@ public class EmployeeMasterController {
      */
     private static EmployeeService.Details details(EmployeeForm form) {
         return new EmployeeService.Details(form.getName(), form.getRole(), form.getWorkPatternId(),
-                form.getManagerId());
+                form.getManagerId(), form.getDepartmentId());
     }
 
     /**
@@ -201,6 +208,7 @@ public class EmployeeMasterController {
         model.addAttribute("self", self);
         model.addAttribute("roles", Role.values());
         model.addAttribute("patterns", patterns.findAll());
+        model.addAttribute("departments", departments.findAll());
         model.addAttribute("managers", employees.findAll());
         return "employees/form";
     }
