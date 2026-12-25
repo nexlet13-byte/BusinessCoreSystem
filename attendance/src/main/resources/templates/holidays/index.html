@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('会社の休日')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">会社の休日</h1>
+    <div class="btn-group">
+      <a class="btn btn-outline-secondary" th:href="@{/masters/holidays(year=${year - 1})}">&laquo; 前の年</a>
+      <span class="btn btn-light disabled" th:text="${year} + '年'">2026年</span>
+      <a class="btn btn-outline-secondary" th:href="@{/masters/holidays(year=${year + 1})}">次の年 &raquo;</a>
+    </div>
+  </div>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h5">休日を追加</h2>
+      <form class="row g-2 align-items-end" th:action="@{/masters/holidays}" method="post">
+        <div class="col-sm-3">
+          <label for="date" class="form-label">日付</label>
+          <input type="date" class="form-control" id="date" name="date" required>
+        </div>
+        <div class="col-sm-4">
+          <label for="name" class="form-label">名前</label>
+          <input type="text" class="form-control" id="name" name="name" maxlength="50" placeholder="例：元日" required>
+        </div>
+        <div class="col-sm-3">
+          <label for="kind" class="form-label">種類</label>
+          <select class="form-select" id="kind" name="kind">
+            <option th:each="k : ${kinds}" th:value="${k}" th:text="${k.label}">所定休日</option>
+          </select>
+        </div>
+        <div class="col-sm-2"><button type="submit" class="btn btn-primary w-100">追加</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>日付</th><th>名前</th><th>種類</th><th></th></tr></thead>
+        <tbody>
+          <tr th:each="h : ${holidays}">
+            <td th:text="${#temporals.format(h.holidayDate, 'yyyy-MM-dd (E)')}">2026-01-01</td>
+            <td th:text="${h.name}">元日</td>
+            <td th:text="${h.kind.label}">所定休日</td>
+            <td class="text-end">
+              <form class="d-inline" th:action="@{/masters/holidays/delete}" method="post">
+                <input type="hidden" name="date" th:value="${h.holidayDate}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">削除</button>
+              </form>
+            </td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(holidays)}"><td colspan="4" class="text-center text-muted">この年の休日は登録されていません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

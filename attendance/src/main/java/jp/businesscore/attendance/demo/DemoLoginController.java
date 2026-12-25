@@ -64,6 +64,9 @@ public class DemoLoginController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "デモ社員ではありません");
         }
         UserDetails user = userDetailsService.loadUserByUsername(employeeNo);
+        if (!user.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "無効な社員です");
+        }
         // セッション固定化の対策：ログイン前のセッションがあれば、ID を変える（通常のログインと同じ）
         if (request.getSession(false) != null) {
             request.changeSessionId();

@@ -13,6 +13,8 @@ import jp.businesscore.attendance.demo.DemoUserInitializer;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.workpattern.WorkPattern;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -37,6 +39,10 @@ class DemoLoginTest {
     @Autowired
     private EmployeeRepository employees;
 
+    /** 勤務区分のリポジトリ。 */
+    @Autowired
+    private WorkPatternRepository patterns;
+
     /** データベースへの直接の更新（本物の社員に置き換わった状態を作る）。 */
     @Autowired
     private JdbcTemplate jdbc;
@@ -44,6 +50,16 @@ class DemoLoginTest {
     /** デモ社員の初期化処理。 */
     @Autowired
     private DemoUserInitializer initializer;
+
+    /**
+     * 適用済みの最新のマイグレーションの版を、DB から求める。
+     *
+     * @return 版（例 3）
+     */
+    private String latestMigrationVersion() {
+        return jdbc.queryForObject("select version from flyway_schema_history where success and version is not null "
+                + "order by installed_rank desc limit 1", String.class);
+    }
 
     /** 起動時に、社員・承認者・管理者のデモ社員が1人ずつできる。 */
     @Test
@@ -85,7 +101,7 @@ class DemoLoginTest {
                 .andExpect(content().string(containsString("DEMO-3")));
         mvc.perform(get("/health").session(session)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("接続できています")))
-                .andExpect(content().string(containsString("<td>1</td>")))
+                .andExpect(content().string(containsString("<td>" + latestMigrationVersion() + "</td>")))
                 .andExpect(content().string(containsString("ROLE_ADMIN")));
     }
 
@@ -93,7 +109,8 @@ class DemoLoginTest {
     @Test
     void demoLoginRejectsNonDemoEmployee() throws Exception {
         if (!employees.existsByEmployeeNo("R001")) {
-            employees.save(new Employee("R001", "一般社員", "hash", Role.ADMIN));
+            employees.save(new Employee("R001", "一般社員", "hash", Role.ADMIN,
+                    patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow()));
         }
 
         mvc.perform(post("/demo-login").param("employeeNo", "R001").with(csrf()))

@@ -5,6 +5,8 @@ import java.util.UUID;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.workpattern.WorkPattern;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -33,6 +35,9 @@ public class DemoUserInitializer implements ApplicationRunner {
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
+    /** 勤務区分のリポジトリ（デモ社員に既定の勤務区分を結びつける）。 */
+    private final WorkPatternRepository patterns;
+
     /** パスワードのエンコーダー（BCrypt）。 */
     private final PasswordEncoder passwordEncoder;
 
@@ -40,10 +45,13 @@ public class DemoUserInitializer implements ApplicationRunner {
      * 初期化処理を作る。
      *
      * @param employees       社員のリポジトリ
+     * @param patterns        勤務区分のリポジトリ
      * @param passwordEncoder パスワードのエンコーダー
      */
-    public DemoUserInitializer(EmployeeRepository employees, PasswordEncoder passwordEncoder) {
+    public DemoUserInitializer(EmployeeRepository employees, WorkPatternRepository patterns,
+                               PasswordEncoder passwordEncoder) {
         this.employees = employees;
+        this.patterns = patterns;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -54,11 +62,12 @@ public class DemoUserInitializer implements ApplicationRunner {
      */
     @Override
     public void run(ApplicationArguments args) {
+        WorkPattern defaultPattern = patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow();
         for (DemoUser d : DEMO_USERS) {
             if (!employees.existsByEmployeeNo(d.employeeNo())) {
                 String randomPassword = UUID.randomUUID().toString();
                 employees.save(new Employee(
-                        d.employeeNo(), d.name(), passwordEncoder.encode(randomPassword), d.role()));
+                        d.employeeNo(), d.name(), passwordEncoder.encode(randomPassword), d.role(), defaultPattern));
             }
         }
     }

@@ -1,0 +1,234 @@
+package jp.businesscore.attendance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.util.Set;
+import jp.businesscore.attendance.common.BusinessRuleException;
+import jp.businesscore.attendance.employee.Employee;
+import jp.businesscore.attendance.employee.EmployeeService;
+import jp.businesscore.attendance.employee.EmployeeUserDetailsService;
+import jp.businesscore.attendance.employee.Role;
+import jp.businesscore.attendance.workpattern.WorkPattern;
+import jp.businesscore.attendance.workpattern.WorkPatternRepository;
+import jp.businesscore.attendance.workpattern.WorkPatternService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+/** 社員の登録・更新・パスワードの再設定・有効無効の規則を確かめる。 */
+@SpringBootTest
+@Import(PostgresTestConfig.class)
+class EmployeeServiceTest {
+
+    /** 社員のサービス。 */
+    @Autowired
+    private EmployeeService service;
+
+    /** 勤務区分のサービス。 */
+    @Autowired
+    private WorkPatternService patternService;
+
+    /** 勤務区分のリポジトリ。 */
+    @Autowired
+    private WorkPatternRepository patterns;
+
+    /** ログイン用のユーザー読み込み。 */
+    @Autowired
+    private EmployeeUserDetailsService userDetails;
+
+    /** パスワードのエンコーダー。 */
+    @Autowired
+    private PasswordEncoder encoder;
+
+    /**
+     * 既定の勤務区分の主キーを返す。
+     *
+     * @return 「標準」の主キー
+     */
+    private Long standardId() {
+        return patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow().getId();
+    }
+
+    /**
+     * 氏名・ロール・「標準」の勤務区分・上長なしの内容を作る。
+     *
+     * @param role ロール
+     * @return 内容
+     */
+    private EmployeeService.Details details(Role role) {
+        return new EmployeeService.Details("試験 太郎", role, standardId(), null);
+    }
+
+    /** 登録できる。パスワードは BCrypt のハッシュで保存され、前後の空白は社員番号から除かれる。 */
+    @Test
+    void registersEmployee() {
+        String no = TestSupport.uniqueEmployeeNo();
+
+        Employee e = service.register(" " + no + " ", details(Role.APPROVER), "password-1");
+
+        assertThat(e.getEmployeeNo()).isEqualTo(no);
+        assertThat(e.getRole()).isEqualTo(Role.APPROVER);
+        assertThat(e.isActive()).isTrue();
+        assertThat(e.getWorkPattern().getName()).isEqualTo("標準");
+        assertThat(e.getPasswordHash()).isNotEqualTo("password-1");
+        assertThat(encoder.matches("password-1", e.getPasswordHash())).isTrue();
+    }
+
+    /** 同じ社員番号は登録できない。 */
+    @Test
+    void rejectsDuplicateEmployeeNo() {
+        String no = TestSupport.uniqueEmployeeNo();
+        service.register(no, details(Role.EMPLOYEE), "password-1");
+
+        assertThatThrownBy(() -> service.register(no, details(Role.EMPLOYEE), "password-1"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("登録済み");
+    }
+
+    /** 社員番号の形が違うと登録できない（空、記号、21文字）。 */
+    @Test
+    void rejectsInvalidEmployeeNoFormat() {
+        for (String bad : new String[] {"", "  ", "A B", "A_1", "日本語", "A".repeat(21)}) {
+            assertThatThrownBy(() -> service.register(bad, details(Role.EMPLOYEE), "password-1"))
+                    .as("社員番号 [%s]", bad).isInstanceOf(BusinessRuleException.class);
+        }
+        assertThat(service.register("A".repeat(20), details(Role.EMPLOYEE), "password-1")).isNotNull();
+    }
+
+    /** デモ社員の番号（DEMO- で始まる。大文字小文字を問わない）は登録できない。 */
+    @Test
+    void rejectsDemoPrefix() {
+        for (String no : new String[] {"DEMO-9", "demo-9", "Demo-x"}) {
+            assertThatThrownBy(() -> service.register(no, details(Role.ADMIN), "password-1"))
+                    .as("社員番号 %s", no).isInstanceOf(BusinessRuleException.class).hasMessageContaining("デモ用");
+        }
+    }
+
+    /** パスワードは8文字以上64文字以下。 */
+    @Test
+    void validatesPasswordLength() {
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "1234567"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), null))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "x".repeat(65)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "12345678")).isNotNull();
+        assertThat(service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "x".repeat(64))).isNotNull();
+    }
+
+    /** 氏名・ロール・勤務区分は必須。 */
+    @Test
+    void requiresNameRoleAndPattern() {
+        String no = TestSupport.uniqueEmployeeNo();
+        assertThatThrownBy(() -> service.register(no, new EmployeeService.Details(" ", Role.EMPLOYEE, standardId(), null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.register(no, new EmployeeService.Details("氏名", null, standardId(), null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.register(no, new EmployeeService.Details("氏名", Role.EMPLOYEE, null, null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.register(no, new EmployeeService.Details("氏名", Role.EMPLOYEE, -5L, null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    /** 無効な勤務区分は新しく選べない。 */
+    @Test
+    void rejectsInactiveWorkPattern() {
+        WorkPattern p = patternService.create(TestSupport.uniqueName("無効"), LocalTime.of(9, 0), LocalTime.of(17, 0),
+                45, Set.of(DayOfWeek.SUNDAY), DayOfWeek.SUNDAY);
+        patternService.setActive(p.getId(), false);
+
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("氏名", Role.EMPLOYEE, p.getId(), null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("無効な勤務区分");
+    }
+
+    /** 上長は、有効な社員から選べる。自分自身・無効な社員は選べない。 */
+    @Test
+    void validatesManager() {
+        Employee boss = service.register(TestSupport.uniqueEmployeeNo(), details(Role.APPROVER), "password-1");
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("部下", Role.EMPLOYEE, standardId(), boss.getId()), "password-1");
+        assertThat(e.getManager().getId()).isEqualTo(boss.getId());
+
+        assertThatThrownBy(() -> service.update(e.getId(), e.getVersion(),
+                new EmployeeService.Details("部下", Role.EMPLOYEE, standardId(), e.getId()), "ADM"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("自分自身を上長");
+
+        Employee retired = service.register(TestSupport.uniqueEmployeeNo(), details(Role.APPROVER), "password-1");
+        service.setActive(retired.getId(), false, "ADM");
+        Employee other = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+        assertThatThrownBy(() -> service.update(other.getId(), other.getVersion(),
+                new EmployeeService.Details("氏名", Role.EMPLOYEE, standardId(), retired.getId()), "ADM"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("無効な社員");
+    }
+
+    /** 更新できる（社員番号は変わらない）。 */
+    @Test
+    void updatesEmployee() {
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+
+        Employee updated = service.update(e.getId(), e.getVersion(),
+                new EmployeeService.Details("改名後", Role.APPROVER, standardId(), null), "ADM");
+
+        assertThat(updated.getName()).isEqualTo("改名後");
+        assertThat(updated.getRole()).isEqualTo(Role.APPROVER);
+        assertThat(updated.getEmployeeNo()).isEqualTo(e.getEmployeeNo());
+    }
+
+    /** 他の人が先に更新していたら（版が違えば）更新できない。 */
+    @Test
+    void detectsConcurrentUpdate() {
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+        long staleVersion = e.getVersion();
+        service.update(e.getId(), staleVersion, new EmployeeService.Details("一人目", Role.EMPLOYEE, standardId(), null), "ADM");
+
+        assertThatThrownBy(() -> service.update(e.getId(), staleVersion,
+                new EmployeeService.Details("二人目", Role.EMPLOYEE, standardId(), null), "ADM"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("他の人が先に更新");
+    }
+
+    /** 自分自身のロールは、管理者から変えられない。他の人の管理者は変えられる。 */
+    @Test
+    void adminCannotDemoteSelf() {
+        Employee admin = service.register(TestSupport.uniqueEmployeeNo(), details(Role.ADMIN), "password-1");
+
+        assertThatThrownBy(() -> service.update(admin.getId(), admin.getVersion(), details(Role.EMPLOYEE),
+                admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("自分自身のロール");
+        assertThat(service.update(admin.getId(), admin.getVersion(), details(Role.EMPLOYEE), "OTHER-ADMIN").getRole())
+                .isEqualTo(Role.EMPLOYEE);
+    }
+
+    /** 自分自身は無効にできない。無効にすると、そのユーザーはログインできない（disabled）。有効に戻せる。 */
+    @Test
+    void deactivationRules() {
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+
+        assertThatThrownBy(() -> service.setActive(e.getId(), false, e.getEmployeeNo()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("自分自身");
+        assertThat(userDetails.loadUserByUsername(e.getEmployeeNo()).isEnabled()).isTrue();
+
+        service.setActive(e.getId(), false, "ADM");
+        assertThat(userDetails.loadUserByUsername(e.getEmployeeNo()).isEnabled()).isFalse();
+
+        service.setActive(e.getId(), true, "ADM");
+        assertThat(userDetails.loadUserByUsername(e.getEmployeeNo()).isEnabled()).isTrue();
+    }
+
+    /** パスワードを再設定できる（新しいパスワードで照合でき、規則に反すると失敗）。 */
+    @Test
+    void resetsPassword() {
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+
+        service.resetPassword(e.getId(), "brand-new-pass");
+
+        Employee reloaded = service.get(e.getId());
+        assertThat(encoder.matches("brand-new-pass", reloaded.getPasswordHash())).isTrue();
+        assertThat(encoder.matches("password-1", reloaded.getPasswordHash())).isFalse();
+        assertThatThrownBy(() -> service.resetPassword(e.getId(), "short")).isInstanceOf(BusinessRuleException.class);
+    }
+}

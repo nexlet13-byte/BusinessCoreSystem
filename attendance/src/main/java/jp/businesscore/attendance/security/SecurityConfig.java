@@ -33,6 +33,8 @@ public class SecurityConfig {
                     if (demoEnabled) {
                         auth.requestMatchers("/demo-login").permitAll();
                     }
+                    // マスタの画面は管理者だけ（URL の段階で止める）
+                    auth.requestMatchers("/masters/**").hasRole("ADMIN");
                     auth.anyRequest().authenticated();
                 })
                 .formLogin(form -> form

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head(${self == null} ? '勤務区分の登録' : '勤務区分の編集')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 720px;">
+  <h1 class="h3 mb-3" th:text="${self == null} ? '勤務区分の登録' : '勤務区分の編集'">勤務区分の登録</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form th:action="${self == null} ? @{/masters/work-patterns} : @{/masters/work-patterns/{id}(id=${self.id})}" method="post">
+        <input type="hidden" name="version" th:value="${form.version}">
+        <div class="mb-3">
+          <label for="name" class="form-label">名前</label>
+          <input type="text" class="form-control" id="name" name="name" th:value="${form.name}" maxlength="50" required>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-sm-4">
+            <label for="startTime" class="form-label">始業</label>
+            <input type="time" class="form-control" id="startTime" name="startTime"
+                   th:value="${#temporals.format(form.startTime, 'HH:mm')}" required>
+          </div>
+          <div class="col-sm-4">
+            <label for="endTime" class="form-label">終業</label>
+            <input type="time" class="form-control" id="endTime" name="endTime"
+                   th:value="${#temporals.format(form.endTime, 'HH:mm')}" required>
+          </div>
+          <div class="col-sm-4">
+            <label for="breakMinutes" class="form-label">休憩（分）</label>
+            <input type="number" class="form-control" id="breakMinutes" name="breakMinutes" min="0"
+                   th:value="${form.breakMinutes}" required>
+          </div>
+        </div>
+        <div class="mb-3">
+          <span class="form-label d-block">所定休日の曜日</span>
+          <!-- 1つもチェックしないとき、「なし」として扱うための印（Spring のチェックボックスの決まり） -->
+          <input type="hidden" name="_scheduledOffDays" value="on">
+          <div class="form-check form-check-inline" th:each="d : ${days}">
+            <input class="form-check-input" type="checkbox" name="scheduledOffDays" th:id="'off-' + ${d.value}"
+                   th:value="${d.value}" th:checked="${form.scheduledOffDays.contains(d.value)}">
+            <label class="form-check-label" th:for="'off-' + ${d.value}" th:text="${d.label}">月曜日</label>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label for="legalHolidayDay" class="form-label">法定休日の曜日</label>
+          <select class="form-select" id="legalHolidayDay" name="legalHolidayDay">
+            <option th:each="d : ${days}" th:value="${d.value}" th:text="${d.label}"
+                    th:selected="${d.value == form.legalHolidayDay}">日曜日</option>
+          </select>
+          <div class="form-text">この曜日の労働は、休日労働（割増の対象）として数えます。</div>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary" th:text="${self == null} ? '登録' : '更新'">登録</button>
+          <a class="btn btn-outline-secondary" th:href="@{/masters/work-patterns}">戻る</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

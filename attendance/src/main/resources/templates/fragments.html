@@ -20,10 +20,19 @@
     <div class="collapse navbar-collapse" id="mainNav">
       <ul class="navbar-nav me-auto" sec:authorize="isAuthenticated()">
         <li class="nav-item"><a class="nav-link" th:href="@{/}">ホーム</a></li>
+        <li class="nav-item dropdown" sec:authorize="hasRole('ADMIN')">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" th:href="@{/masters/employees}">社員</a></li>
+            <li><a class="dropdown-item" th:href="@{/masters/work-patterns}">勤務区分</a></li>
+            <li><a class="dropdown-item" th:href="@{/masters/holidays}">会社の休日</a></li>
+          </ul>
+        </li>
         <li class="nav-item"><a class="nav-link" th:href="@{/health}">動作確認</a></li>
       </ul>
       <div class="d-flex align-items-center text-white" sec:authorize="isAuthenticated()">
-        <span class="me-3"><i>ログイン中：</i><span sec:authentication="name">社員番号</span></span>
+        <span class="me-3">ログイン中：<span sec:authentication="name">社員番号</span></span>
+        <a class="btn btn-outline-light btn-sm me-2" th:href="@{/account/password}">パスワード変更</a>
         <form th:action="@{/logout}" method="post" class="m-0">
           <button type="submit" class="btn btn-outline-light btn-sm">ログアウト</button>
         </form>
@@ -31,6 +40,11 @@
     </div>
   </div>
 </nav>
+<!-- 完了メッセージ（message）とエラー（error）の表示 -->
+<th:block th:fragment="messages">
+  <div class="alert alert-success" role="alert" th:if="${message}" th:text="${message}">完了しました。</div>
+  <div class="alert alert-danger" role="alert" th:if="${error}" th:text="${error}">エラー</div>
+</th:block>
 <!-- 画面の最後に置く、Bootstrap の JavaScript（ナビゲーションバーの開閉に使う） -->
 <th:block th:fragment="scripts">
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
