@@ -5,6 +5,10 @@ server:
 spring:
   application:
     name: attendance
+  web:
+    locale: ja
+    # ブラウザーの言語にかかわらず、日本語で固定する（曜日の表示など）
+    locale-resolver: fixed
   datasource:
     # docker compose の attendance-db（ポート 5433）に合わせた、ローカル開発用の既定値
     url: ${ATTENDANCE_DB_URL:jdbc:postgresql://localhost:5433/attendance}
@@ -19,6 +23,9 @@ spring:
     enabled: true
 
 attendance:
+  # 最初の管理者を作るには、環境変数 ATTENDANCE_BOOTSTRAP_ADMIN_PASSWORD（必須）、
+  # ATTENDANCE_BOOTSTRAP_ADMIN_EMPLOYEE_NO（既定 admin）、ATTENDANCE_BOOTSTRAP_ADMIN_NAME（既定 管理者）を指定する
+  # （デモ社員以外の社員が1人もいないときだけ作る）。ここには書かない（空の値でも「指定あり」になってしまうため）。
   demo:
     # デモ社員の作成と「デモユーザーでログイン」。ローカルで試す専用（公開する環境では true にしない）
     enabled: ${ATTENDANCE_DEMO_ENABLED:false}

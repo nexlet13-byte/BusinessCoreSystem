@@ -46,12 +46,12 @@ public class Employee {
     private Role role;
 
     /** 勤務区分。 */
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "work_pattern_id", nullable = false)
     private WorkPattern workPattern;
 
     /** 上長（承認者）。いなければ null。 */
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "manager_id")
     private Employee manager;
 

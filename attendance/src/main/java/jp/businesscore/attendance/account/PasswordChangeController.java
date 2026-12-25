@@ -3,11 +3,11 @@ package jp.businesscore.attendance.account;
 import java.security.Principal;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.ui.Model;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /** 自分のパスワードの変更画面（ログインしていれば誰でも）。 */

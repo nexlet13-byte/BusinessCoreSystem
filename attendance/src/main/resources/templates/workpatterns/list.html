@@ -13,7 +13,7 @@
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
-          <tr><th>名前</th><th>始業</th><th>終業</th><th>休憩</th><th>所定休日</th><th>法定休日</th><th>状態</th><th></th></tr>
+          <tr><th scope="col">名前</th><th scope="col">始業</th><th scope="col">終業</th><th scope="col">休憩</th><th scope="col">所定休日</th><th scope="col">法定休日</th><th scope="col">状態</th><th scope="col"><span class="visually-hidden">操作</span></th></tr>
         </thead>
         <tbody>
           <tr th:each="p : ${patterns}" th:classappend="${!p.active} ? 'text-muted'">
@@ -25,10 +25,15 @@
             <td th:text="${p.legalHolidayDayLabel}">日曜日</td>
             <td><span class="badge text-bg-success" th:if="${p.active}">有効</span><span class="badge text-bg-secondary" th:unless="${p.active}">無効</span></td>
             <td class="text-end text-nowrap">
-              <a class="btn btn-sm btn-outline-primary" th:href="@{/masters/work-patterns/{id}/edit(id=${p.id})}">編集</a>
+              <a class="btn btn-sm btn-outline-primary" th:href="@{/masters/work-patterns/{id}/edit(id=${p.id})}"
+                 th:aria-label="${p.name} + ' を編集'">編集</a>
               <form class="d-inline" th:action="@{/masters/work-patterns/{id}/active(id=${p.id})}" method="post">
                 <input type="hidden" name="active" th:value="${!p.active}">
-                <button type="submit" class="btn btn-sm btn-outline-secondary" th:text="${p.active} ? '無効にする' : '有効にする'">無効にする</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" th:if="${p.active}"
+                        th:aria-label="${p.name} + ' を無効にする'"
+                        onclick="return confirm('この勤務区分を無効にします（新しい社員には選べなくなります）。よろしいですか？')">無効にする</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" th:unless="${p.active}"
+                        th:aria-label="${p.name} + ' を有効にする'">有効にする</button>
               </form>
             </td>
           </tr>

@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.util.Set;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.employee.Employee;
+import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.EmployeeUserDetailsService;
 import jp.businesscore.attendance.employee.Role;
@@ -36,6 +37,10 @@ class EmployeeServiceTest {
     /** 勤務区分のリポジトリ。 */
     @Autowired
     private WorkPatternRepository patterns;
+
+    /** 社員のリポジトリ（デモ社員を直接作るのに使う）。 */
+    @Autowired
+    private EmployeeRepository employees;
 
     /** ログイン用のユーザー読み込み。 */
     @Autowired
@@ -224,11 +229,83 @@ class EmployeeServiceTest {
     void resetsPassword() {
         Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
 
-        service.resetPassword(e.getId(), "brand-new-pass");
+        service.resetPassword(e.getId(), "brand-new-pass", "ADM");
 
         Employee reloaded = service.get(e.getId());
         assertThat(encoder.matches("brand-new-pass", reloaded.getPasswordHash())).isTrue();
         assertThat(encoder.matches("password-1", reloaded.getPasswordHash())).isFalse();
-        assertThatThrownBy(() -> service.resetPassword(e.getId(), "short")).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.resetPassword(e.getId(), "short", "ADM")).isInstanceOf(BusinessRuleException.class);
+    }
+
+    /** パスワードは文字数だけでなく UTF-8 で72バイト以内（日本語は24文字まで可、25文字で不可）。登録・再設定のどちらも。 */
+    @Test
+    void rejectsPasswordOver72Bytes() {
+        String ok = "あ".repeat(24);
+        String tooLong = "あ".repeat(25);
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), ok);
+        assertThat(encoder.matches(ok, e.getPasswordHash())).isTrue();
+
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), tooLong))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("72バイト");
+        assertThatThrownBy(() -> service.resetPassword(e.getId(), tooLong, "ADM"))
+                .isInstanceOf(BusinessRuleException.class);
+        service.resetPassword(e.getId(), "い".repeat(24), "ADM");
+    }
+
+    /** 自分自身のパスワードは、管理者の再設定では変えられない（現在のパスワードの確認が要る変更画面を使う）。 */
+    @Test
+    void cannotResetOwnPassword() {
+        Employee admin = service.register(TestSupport.uniqueEmployeeNo(), details(Role.ADMIN), "password-1");
+
+        assertThatThrownBy(() -> service.resetPassword(admin.getId(), "another-pass-9", admin.getEmployeeNo()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("パスワード変更");
+        assertThat(encoder.matches("password-1", service.get(admin.getId()).getPasswordHash())).isTrue();
+    }
+
+    /** デモ社員（DEMO-）は、更新・パスワード再設定・無効化ができない（デモログインが壊れるため）。 */
+    @Test
+    void demoEmployeesCannotBeModified() {
+        Employee demo = employees.findByEmployeeNo("DEMO-T1").orElseGet(() -> employees.save(new Employee(
+                "DEMO-T1", "デモ試験", "hash", Role.EMPLOYEE, patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow())));
+
+        assertThatThrownBy(() -> service.update(demo.getId(), demo.getVersion(), details(Role.ADMIN), "ADM"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("デモ社員");
+        assertThatThrownBy(() -> service.resetPassword(demo.getId(), "password-1", "ADM"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.setActive(demo.getId(), false, "ADM"))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    /** 全角スペースだけの氏名は登録できない。氏名は100文字ちょうどまで。 */
+    @Test
+    void validatesNameStripAndLength() {
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("\u3000\u3000", Role.EMPLOYEE, standardId(), null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("あ".repeat(100), Role.EMPLOYEE, standardId(), null), "password-1"))
+                .isNotNull();
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("あ".repeat(101), Role.EMPLOYEE, standardId(), null), "password-1"))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    /** すでに割り当てた勤務区分・上長が、あとで無効になっても、そのまま保ったまま他の項目を更新できる。 */
+    @Test
+    void keepsInactivePatternAndManagerOnUpdate() {
+        WorkPattern p = patternService.create(TestSupport.uniqueName("旧"), LocalTime.of(9, 0), LocalTime.of(17, 0),
+                45, Set.of(DayOfWeek.SUNDAY), DayOfWeek.SUNDAY);
+        Employee boss = service.register(TestSupport.uniqueEmployeeNo(), details(Role.APPROVER), "password-1");
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("部下", Role.EMPLOYEE, p.getId(), boss.getId()), "password-1");
+        patternService.setActive(p.getId(), false);
+        service.setActive(boss.getId(), false, "ADM");
+
+        Employee updated = service.update(e.getId(), service.get(e.getId()).getVersion(),
+                new EmployeeService.Details("改名", Role.EMPLOYEE, p.getId(), boss.getId()), "ADM");
+
+        assertThat(updated.getName()).isEqualTo("改名");
+        assertThat(updated.getWorkPattern().getId()).isEqualTo(p.getId());
+        assertThat(updated.getManager().getId()).isEqualTo(boss.getId());
     }
 }

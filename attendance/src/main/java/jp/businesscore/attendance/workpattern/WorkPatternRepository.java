@@ -23,13 +23,6 @@ public interface WorkPatternRepository extends JpaRepository<WorkPattern, Long> 
     List<WorkPattern> findAllByOrderByName();
 
     /**
-     * 有効な勤務区分を、名前の順で返す。
-     *
-     * @return 有効な勤務区分の一覧
-     */
-    List<WorkPattern> findByActiveTrueOrderByName();
-
-    /**
      * 同じ名前の、別の勤務区分があるかを返す。
      *
      * @param name 名前

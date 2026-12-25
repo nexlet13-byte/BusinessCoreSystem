@@ -146,4 +146,18 @@ class DemoLoginTest {
     void demoLoginRequiresCsrfToken() throws Exception {
         mvc.perform(post("/demo-login").param("employeeNo", "DEMO-1")).andExpect(status().isForbidden());
     }
+
+    /** 無効にされたデモ社員では、デモログインできない（有効に戻せば入れる）。 */
+    @Test
+    void demoLoginRejectsInactiveDemoEmployee() throws Exception {
+        jdbc.update("update employees set active = false where employee_no = 'DEMO-2'");
+        try {
+            mvc.perform(post("/demo-login").param("employeeNo", "DEMO-2").with(csrf()))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            jdbc.update("update employees set active = true where employee_no = 'DEMO-2'");
+        }
+        mvc.perform(post("/demo-login").param("employeeNo", "DEMO-2").with(csrf()))
+                .andExpect(status().is3xxRedirection());
+    }
 }

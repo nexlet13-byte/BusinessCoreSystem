@@ -119,16 +119,24 @@ class WorkPatternServiceTest {
                 .hasMessageContaining("他の人が先に更新");
     }
 
-    /** 有効・無効を切り替えられ、有効な一覧には無効なものが出ない。 */
+    /** 有効・無効を切り替えられる。 */
     @Test
     void togglesActive() {
         WorkPattern p = create(TestSupport.uniqueName("切替"));
         service.setActive(p.getId(), false);
-
-        assertThat(service.findActive()).extracting(WorkPattern::getId).doesNotContain(p.getId());
-        assertThat(service.findAll()).extracting(WorkPattern::getId).contains(p.getId());
+        assertThat(service.get(p.getId()).isActive()).isFalse();
 
         service.setActive(p.getId(), true);
-        assertThat(service.findActive()).extracting(WorkPattern::getId).contains(p.getId());
+        assertThat(service.get(p.getId()).isActive()).isTrue();
+        assertThat(service.findAll()).extracting(WorkPattern::getId).contains(p.getId());
+    }
+
+    /** 名前は50文字ちょうどまで、全角スペースだけの名前は不可、終業が空も不可。 */
+    @Test
+    void validatesNameBoundaryAndNulls() {
+        assertThat(create("あ".repeat(50))).isNotNull();
+        assertThatThrownBy(() -> create("\u3000\u3000")).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.create(TestSupport.uniqueName("終"), LocalTime.of(9, 0), null, 0, Set.of(),
+                DayOfWeek.SUNDAY)).isInstanceOf(BusinessRuleException.class);
     }
 }

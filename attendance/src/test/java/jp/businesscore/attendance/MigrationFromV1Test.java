@@ -1,0 +1,87 @@
+package jp.businesscore.attendance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+/** J1（V1 だけ適用済み）の DB に、あとのマイグレーションを適用しても、既存の社員が壊れないことを確かめる。 */
+class MigrationFromV1Test {
+
+    /**
+     * 空の別データベースを作り、接続の URL を返す。
+     *
+     * @param name データベース名
+     * @return JDBC の URL
+     * @throws SQLException 作成に失敗したとき
+     */
+    private static String createDatabase(String name) throws SQLException {
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("create database " + name);
+        }
+        return pg.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + name + "$1");
+    }
+
+    /**
+     * 指定の版まで、マイグレーションを適用する。
+     *
+     * @param url    JDBC の URL
+     * @param target 適用する最後の版（latest なら最新まで）
+     */
+    private static void migrate(String url, String target) {
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        Flyway.configure().dataSource(url, pg.getUsername(), pg.getPassword()).target(target).load().migrate();
+    }
+
+    /** V1 で入っていた社員が、V2 のあとも残り、勤務区分「標準」と有効な状態になる。 */
+    @Test
+    void existingEmployeesGetDefaultPatternWhenUpgradingFromV1() throws Exception {
+        String url = createDatabase("migration_from_v1");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "1");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role) "
+                    + "values ('OLD-1', '旧社員', 'hash', 'ADMIN')");
+
+            migrate(url, "latest");
+
+            try (ResultSet rs = s.executeQuery("select e.active, e.version, e.manager_id, p.name "
+                    + "from employees e join work_patterns p on p.id = e.work_pattern_id where e.employee_no = 'OLD-1'")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean("active")).isTrue();
+                assertThat(rs.getLong("version")).isZero();
+                assertThat(rs.getObject("manager_id")).isNull();
+                assertThat(rs.getString("name")).isEqualTo("標準");
+            }
+        }
+    }
+
+    /** V4 の制約で、不正な曜日の値は DB に入らない。 */
+    @Test
+    void dayColumnsRejectInvalidValues() throws Exception {
+        String url = createDatabase("migration_checks");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "latest");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            assertThatThrownBy(() -> s.execute("insert into work_patterns (name, start_time, end_time, legal_holiday_day) "
+                    + "values ('x', '09:00', '18:00', 'FUNDAY')")).isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("insert into work_patterns (name, start_time, end_time, scheduled_off_days) "
+                    + "values ('y', '09:00', '18:00', 'SATURDAY,SUNDA')")).isInstanceOf(SQLException.class);
+            s.execute("insert into work_patterns (name, start_time, end_time, scheduled_off_days) "
+                    + "values ('z', '09:00', '18:00', 'SATURDAY,SUNDAY')");
+            s.execute("insert into work_patterns (name, start_time, end_time, scheduled_off_days) "
+                    + "values ('w', '09:00', '18:00', '')");
+        }
+    }
+}

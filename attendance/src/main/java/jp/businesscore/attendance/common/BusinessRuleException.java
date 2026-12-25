@@ -7,6 +7,7 @@ package jp.businesscore.attendance.common;
  */
 public class BusinessRuleException extends RuntimeException {
 
+    /** シリアライズの版（例外クラスの決まり）。 */
     private static final long serialVersionUID = 1L;
 
     /**

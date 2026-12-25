@@ -51,7 +51,7 @@
           <label for="password" class="form-label">初期パスワード</label>
           <input type="password" class="form-control" id="password" name="password" minlength="8" maxlength="64"
                  autocomplete="new-password" required>
-          <div class="form-text">8〜64文字。本人がログイン後に、パスワード変更で変えられます。</div>
+          <div class="form-text">8〜64文字（日本語は24文字まで）。本人がログイン後に、パスワード変更で変えられます。</div>
         </div>
         <div class="d-flex gap-2">
           <button type="submit" class="btn btn-primary" th:text="${self == null} ? '登録' : '更新'">登録</button>
@@ -67,11 +67,13 @@
       <p class="text-muted small">本人がパスワードを忘れたときに、新しい初期パスワードを決め直します。</p>
       <form class="row g-2" th:action="@{/masters/employees/{id}/password(id=${self.id})}" method="post">
         <div class="col-sm-8">
-          <input type="password" class="form-control" name="password" minlength="8" maxlength="64"
+          <label for="resetPassword" class="visually-hidden">新しいパスワード</label>
+          <input type="password" class="form-control" id="resetPassword" name="password" minlength="8" maxlength="64"
                  autocomplete="new-password" placeholder="新しいパスワード（8〜64文字）" required>
         </div>
         <div class="col-sm-4">
-          <button type="submit" class="btn btn-outline-danger w-100">再設定</button>
+          <button type="submit" class="btn btn-outline-danger w-100"
+                  onclick="return confirm('パスワードを再設定します。よろしいですか？')">再設定</button>
         </div>
       </form>
     </div>

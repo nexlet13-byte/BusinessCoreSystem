@@ -140,15 +140,17 @@ public class EmployeeMasterController {
     /**
      * パスワードを再設定する。
      *
-     * @param id       社員の主キー
-     * @param password 新しいパスワード
-     * @param ra       リダイレクト先へ渡すメッセージ
+     * @param id        社員の主キー
+     * @param password  新しいパスワード
+     * @param principal 操作している管理者
+     * @param ra        リダイレクト先へ渡すメッセージ
      * @return 編集画面へのリダイレクト
      */
     @PostMapping("/{id}/password")
-    public String resetPassword(@PathVariable Long id, @RequestParam String password, RedirectAttributes ra) {
+    public String resetPassword(@PathVariable Long id, @RequestParam String password, Principal principal,
+                                RedirectAttributes ra) {
         try {
-            employees.resetPassword(id, password);
+            employees.resetPassword(id, password, principal.getName());
             ra.addFlashAttribute("message", "パスワードを再設定しました。");
         } catch (BusinessRuleException e) {
             ra.addFlashAttribute("error", e.getMessage());

@@ -1,11 +1,11 @@
 package jp.businesscore.attendance.employee;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
-import jp.businesscore.attendance.demo.DemoUserInitializer;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,8 +20,14 @@ public class EmployeeService {
     /** パスワードの最小の長さ。 */
     public static final int MIN_PASSWORD_LENGTH = 8;
 
-    /** パスワードの最大の長さ（BCrypt は 72 バイトまで）。 */
+    /** パスワードの最大の長さ（文字数）。 */
     public static final int MAX_PASSWORD_LENGTH = 64;
+
+    /** パスワードの最大のバイト数（BCrypt は UTF-8 で 72 バイトまで。日本語は1文字3バイト）。 */
+    public static final int MAX_PASSWORD_BYTES = 72;
+
+    /** デモ社員の社員番号の接頭辞。本物の社員には使わせず、デモ社員は画面から変更できない。 */
+    public static final String DEMO_PREFIX = "DEMO-";
 
     /** 社員番号の形（英数字とハイフン、20文字以内）。 */
     private static final Pattern EMPLOYEE_NO = Pattern.compile("^[A-Za-z0-9-]{1,20}$");
@@ -74,16 +80,6 @@ public class EmployeeService {
     }
 
     /**
-     * 有効な社員を、社員番号の順で返す（上長の選択肢）。
-     *
-     * @return 有効な社員の一覧
-     */
-    @Transactional(readOnly = true)
-    public List<Employee> findActive() {
-        return employees.findByActiveTrueOrderByEmployeeNo();
-    }
-
-    /**
      * 社員を1件取得する。
      *
      * @param id 主キー
@@ -105,13 +101,12 @@ public class EmployeeService {
      * @throws BusinessRuleException 規則に反するとき
      */
     public Employee register(String employeeNo, Details details, String rawPassword) {
-        String no = employeeNo == null ? "" : employeeNo.trim();
+        String no = employeeNo == null ? "" : employeeNo.strip();
         if (!EMPLOYEE_NO.matcher(no).matches()) {
             throw new BusinessRuleException("社員番号は、英数字とハイフンで20文字以内にしてください。");
         }
-        if (no.toUpperCase(Locale.ROOT).startsWith(DemoUserInitializer.DEMO_PREFIX)) {
-            throw new BusinessRuleException("「" + DemoUserInitializer.DEMO_PREFIX
-                    + "」で始まる社員番号は、デモ用なので使えません。");
+        if (isDemoNo(no)) {
+            throw new BusinessRuleException("「" + DEMO_PREFIX + "」で始まる社員番号は、デモ用なので使えません。");
         }
         if (employees.existsByEmployeeNo(no)) {
             throw new BusinessRuleException("この社員番号は登録済みです。");
@@ -138,6 +133,7 @@ public class EmployeeService {
      */
     public Employee update(Long id, long expectedVersion, Details details, String actingEmployeeNo) {
         Employee e = get(id);
+        requireNotDemo(e);
         if (e.getVersion() != expectedVersion) {
             throw new BusinessRuleException("他の人が先に更新しました。開き直してからやり直してください。");
         }
@@ -153,15 +149,23 @@ public class EmployeeService {
     }
 
     /**
-     * パスワードを再設定する（管理者が、初期パスワードを決め直す）。
+     * パスワードを再設定する（管理者が、他の社員の初期パスワードを決め直す）。
      *
-     * @param id          主キー
-     * @param rawPassword 新しいパスワード（平文）
-     * @throws BusinessRuleException パスワードが規則に反するとき
+     * <p>自分自身のパスワードは、現在のパスワードの確認が要る「パスワード変更」から変える（ここでは断る）。
+     *
+     * @param id               主キー
+     * @param rawPassword      新しいパスワード（平文）
+     * @param actingEmployeeNo 操作している管理者の社員番号
+     * @throws BusinessRuleException パスワードが規則に反するとき、自分自身が対象のとき、デモ社員のとき
      */
-    public void resetPassword(Long id, String rawPassword) {
+    public void resetPassword(Long id, String rawPassword, String actingEmployeeNo) {
+        Employee e = get(id);
+        requireNotDemo(e);
+        if (e.getEmployeeNo().equals(actingEmployeeNo)) {
+            throw new BusinessRuleException("自分のパスワードは、画面右上の「パスワード変更」から変えてください。");
+        }
         validatePassword(rawPassword);
-        get(id).changePasswordHash(passwordEncoder.encode(rawPassword));
+        e.changePasswordHash(passwordEncoder.encode(rawPassword));
     }
 
     /**
@@ -174,6 +178,7 @@ public class EmployeeService {
      */
     public void setActive(Long id, boolean active, String actingEmployeeNo) {
         Employee e = get(id);
+        requireNotDemo(e);
         if (!active && e.getEmployeeNo().equals(actingEmployeeNo)) {
             throw new BusinessRuleException("自分自身は無効にできません。");
         }
@@ -184,13 +189,39 @@ public class EmployeeService {
      * パスワードの長さを検査する。
      *
      * @param rawPassword パスワード（平文）
-     * @throws BusinessRuleException 長さが規則に合わないとき
+     * @throws BusinessRuleException 長さ（文字数・バイト数）が規則に合わないとき
      */
     public static void validatePassword(String rawPassword) {
         if (rawPassword == null || rawPassword.length() < MIN_PASSWORD_LENGTH
                 || rawPassword.length() > MAX_PASSWORD_LENGTH) {
             throw new BusinessRuleException("パスワードは" + MIN_PASSWORD_LENGTH + "〜" + MAX_PASSWORD_LENGTH
                     + "文字にしてください。");
+        }
+        if (rawPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new BusinessRuleException("パスワードが長すぎます（UTF-8 で" + MAX_PASSWORD_BYTES
+                    + "バイト以内。日本語は1文字3バイトなので、24文字までです）。");
+        }
+    }
+
+    /**
+     * 社員番号がデモ社員のものか（{@code DEMO-} で始まるか）を返す。
+     *
+     * @param employeeNo 社員番号
+     * @return デモ社員の番号なら true
+     */
+    public static boolean isDemoNo(String employeeNo) {
+        return employeeNo != null && employeeNo.toUpperCase(Locale.ROOT).startsWith(DEMO_PREFIX);
+    }
+
+    /**
+     * デモ社員でないことを確かめる（デモ社員は画面から変更できない。変更するとデモログインが壊れるため）。
+     *
+     * @param e 社員
+     * @throws BusinessRuleException デモ社員のとき
+     */
+    private static void requireNotDemo(Employee e) {
+        if (isDemoNo(e.getEmployeeNo())) {
+            throw new BusinessRuleException("デモ社員は変更できません。");
         }
     }
 
@@ -201,7 +232,7 @@ public class EmployeeService {
      * @return 空白を除いた氏名
      */
     private static String validateName(String name) {
-        String trimmed = name == null ? "" : name.trim();
+        String trimmed = name == null ? "" : name.strip();
         if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
             throw new BusinessRuleException("氏名は1〜" + MAX_NAME_LENGTH + "文字で入力してください。");
         }

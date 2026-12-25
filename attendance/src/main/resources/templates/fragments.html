@@ -42,7 +42,7 @@
 </nav>
 <!-- 完了メッセージ（message）とエラー（error）の表示 -->
 <th:block th:fragment="messages">
-  <div class="alert alert-success" role="alert" th:if="${message}" th:text="${message}">完了しました。</div>
+  <div class="alert alert-success" role="status" th:if="${message}" th:text="${message}">完了しました。</div>
   <div class="alert alert-danger" role="alert" th:if="${error}" th:text="${error}">エラー</div>
 </th:block>
 <!-- 画面の最後に置く、Bootstrap の JavaScript（ナビゲーションバーの開閉に使う） -->

@@ -5,6 +5,7 @@ import java.util.UUID;
 /** テストで使う小さな補助。テスト全体で DB を共有するので、社員番号などが重ならないようにする。 */
 final class TestSupport {
 
+    /** 補助クラスなので、インスタンスは作らない。 */
     private TestSupport() {
     }
 

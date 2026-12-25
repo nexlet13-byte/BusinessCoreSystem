@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @ResponseStatus(HttpStatus.NOT_FOUND)
 public class NotFoundException extends RuntimeException {
 
+    /** シリアライズの版（例外クラスの決まり）。 */
     private static final long serialVersionUID = 1L;
 
     /**

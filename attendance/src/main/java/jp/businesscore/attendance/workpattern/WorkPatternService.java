@@ -41,16 +41,6 @@ public class WorkPatternService {
     }
 
     /**
-     * 有効な勤務区分を返す（社員の登録・編集の選択肢）。
-     *
-     * @return 名前の順の一覧
-     */
-    @Transactional(readOnly = true)
-    public List<WorkPattern> findActive() {
-        return patterns.findByActiveTrueOrderByName();
-    }
-
-    /**
      * 勤務区分を1件取得する。
      *
      * @param id 主キー
@@ -130,7 +120,7 @@ public class WorkPatternService {
      */
     private String validate(Long id, String name, LocalTime startTime, LocalTime endTime, int breakMinutes,
                             DayOfWeek legalHolidayDay) {
-        String trimmed = name == null ? "" : name.trim();
+        String trimmed = name == null ? "" : name.strip();
         if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
             throw new BusinessRuleException("名前は1〜" + MAX_NAME_LENGTH + "文字で入力してください。");
         }

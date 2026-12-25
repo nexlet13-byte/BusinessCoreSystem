@@ -35,7 +35,7 @@ VS Code では、`基幹業務システム-勤怠` のようにこのリポジ�
 
 `http://localhost:8081` を開き、「管理者でログイン」などのボタンで入れます。「管理者でログイン」すると、上のメニュー「マスタ」から社員・勤務区分・会社の休日を登録できます。右上の「パスワード変更」で自分のパスワードを変えられます。`/health` で、DB につながっているかと、マイグレーションの版を確認できます。
 
-※ デモログインはローカルで試す専用です。公開する環境では有効にしないでください（既定は無効）。
+※ デモログインはローカルで試す専用です。公開する環境では有効にしないでください（既定は無効）。デモを無効にした環境では、`ATTENDANCE_BOOTSTRAP_ADMIN_PASSWORD` を指定して起動すると、最初の管理者（既定の社員番号 `admin`）ができます。ログインしたら、右上の「パスワード変更」で変えてください。
 
 ## 設定（環境変数）
 
@@ -45,6 +45,8 @@ VS Code では、`基幹業務システム-勤怠` のようにこのリポジ�
 | `ATTENDANCE_DB_URL` | `jdbc:postgresql://localhost:5433/attendance` | 接続先 |
 | `ATTENDANCE_DB_USER` / `ATTENDANCE_DB_PASSWORD` | `attendance` / `attendance_local_dev` | 接続のユーザー（ローカル用の値） |
 | `ATTENDANCE_DEMO_ENABLED` | `false` | デモ社員の作成とデモログイン |
+| `ATTENDANCE_BOOTSTRAP_ADMIN_PASSWORD` | なし | 指定すると、最初の管理者を1人作る（デモ社員以外の社員が1人もいないときだけ。8〜64文字、UTF-8 で72バイト以内） |
+| `ATTENDANCE_BOOTSTRAP_ADMIN_EMPLOYEE_NO` / `..._NAME` | `admin` / `管理者` | 最初の管理者の社員番号と氏名 |
 
 ## ビルドとテスト
 

@@ -31,8 +31,8 @@
                    th:value="${form.breakMinutes}" required>
           </div>
         </div>
-        <div class="mb-3">
-          <span class="form-label d-block">所定休日の曜日</span>
+        <fieldset class="mb-3">
+          <legend class="form-label fs-6">所定休日の曜日</legend>
           <!-- 1つもチェックしないとき、「なし」として扱うための印（Spring のチェックボックスの決まり） -->
           <input type="hidden" name="_scheduledOffDays" value="on">
           <div class="form-check form-check-inline" th:each="d : ${days}">
@@ -40,7 +40,7 @@
                    th:value="${d.value}" th:checked="${form.scheduledOffDays.contains(d.value)}">
             <label class="form-check-label" th:for="'off-' + ${d.value}" th:text="${d.label}">月曜日</label>
           </div>
-        </div>
+        </fieldset>
         <div class="mb-3">
           <label for="legalHolidayDay" class="form-label">法定休日の曜日</label>
           <select class="form-select" id="legalHolidayDay" name="legalHolidayDay">

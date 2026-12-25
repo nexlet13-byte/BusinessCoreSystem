@@ -38,7 +38,7 @@
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>日付</th><th>名前</th><th>種類</th><th></th></tr></thead>
+        <thead class="table-light"><tr><th scope="col">日付</th><th scope="col">名前</th><th scope="col">種類</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>
         <tbody>
           <tr th:each="h : ${holidays}">
             <td th:text="${#temporals.format(h.holidayDate, 'yyyy-MM-dd (E)')}">2026-01-01</td>
@@ -47,7 +47,8 @@
             <td class="text-end">
               <form class="d-inline" th:action="@{/masters/holidays/delete}" method="post">
                 <input type="hidden" name="date" th:value="${h.holidayDate}">
-                <button type="submit" class="btn btn-sm btn-outline-danger">削除</button>
+                <button type="submit" class="btn btn-sm btn-outline-danger" th:aria-label="${h.name} + ' を削除'"
+                        onclick="return confirm('この休日を削除します。よろしいですか？')">削除</button>
               </form>
             </td>
           </tr>

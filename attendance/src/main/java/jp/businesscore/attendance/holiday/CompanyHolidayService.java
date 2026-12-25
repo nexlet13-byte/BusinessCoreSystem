@@ -48,7 +48,7 @@ public class CompanyHolidayService {
      * @throws BusinessRuleException 日付・名前・種類が不正なとき、または同じ日付が登録済みのとき
      */
     public CompanyHoliday add(LocalDate date, String name, HolidayKind kind) {
-        String trimmed = name == null ? "" : name.trim();
+        String trimmed = name == null ? "" : name.strip();
         if (date == null) {
             throw new BusinessRuleException("日付を入力してください。");
         }

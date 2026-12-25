@@ -21,6 +21,15 @@ public class PostgresTestConfig {
     }
 
     /**
+     * 共有している PostgreSQL のコンテナを返す（Spring を使わないテストが、別のデータベースを作るのに使う）。
+     *
+     * @return コンテナ
+     */
+    static PostgreSQLContainer<?> container() {
+        return POSTGRES;
+    }
+
+    /**
      * Spring Boot が接続先を自動で設定するコンテナ。
      *
      * @return PostgreSQL のコンテナ
