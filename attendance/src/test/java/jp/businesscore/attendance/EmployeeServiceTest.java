@@ -290,6 +290,20 @@ class EmployeeServiceTest {
                 .isInstanceOf(BusinessRuleException.class);
     }
 
+    /** 上長に選べるのは、承認者か管理者のロールの社員だけ（社員ロールの人は承認できないため）。 */
+    @Test
+    void managerMustBeApproverOrAdmin() {
+        Employee plain = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+        Employee admin = service.register(TestSupport.uniqueEmployeeNo(), details(Role.ADMIN), "password-1");
+
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("部下", Role.EMPLOYEE, standardId(), plain.getId()), "password-1"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("承認者か管理者");
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("部下", Role.EMPLOYEE, standardId(), admin.getId()), "password-1");
+        assertThat(e.getManager().getId()).isEqualTo(admin.getId());
+    }
+
     /** すでに割り当てた勤務区分・上長が、あとで無効になっても、そのまま保ったまま他の項目を更新できる。 */
     @Test
     void keepsInactivePatternAndManagerOnUpdate() {

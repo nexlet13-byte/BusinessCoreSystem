@@ -15,7 +15,8 @@ import org.springframework.web.servlet.support.RequestContextUtils;
  * （楽観ロックの失敗、一意制約の違反）で、500 の画面ではなく、元の一覧に戻してメッセージを出す。
  */
 @ControllerAdvice(basePackages = {"jp.businesscore.attendance.master", "jp.businesscore.attendance.account",
-    "jp.businesscore.attendance.punch"})
+    "jp.businesscore.attendance.punch",
+    "jp.businesscore.attendance.request"})
 public class MasterExceptionHandler {
 
     /**
@@ -43,7 +44,7 @@ public class MasterExceptionHandler {
      */
     static String sectionOf(String uri) {
         for (String section : new String[] {"/masters/employees", "/masters/work-patterns", "/masters/holidays",
-            "/account/password", "/punch"}) {
+            "/account/password", "/punch", "/approvals", "/requests"}) {
             if (uri.startsWith(section)) {
                 return section;
             }

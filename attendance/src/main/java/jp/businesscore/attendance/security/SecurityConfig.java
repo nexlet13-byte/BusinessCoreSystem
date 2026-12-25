@@ -38,6 +38,8 @@ public class SecurityConfig {
                     }
                     // マスタの画面は管理者だけ（URL の段階で止める）
                     auth.requestMatchers("/masters/**").hasRole("ADMIN");
+                    // 承認の画面は承認者と管理者だけ（承認できる申請かどうかは、サービスが申請ごとに判定する）
+                    auth.requestMatchers("/approvals/**").hasAnyRole("APPROVER", "ADMIN");
                     auth.anyRequest().authenticated();
                 })
                 .formLogin(form -> form

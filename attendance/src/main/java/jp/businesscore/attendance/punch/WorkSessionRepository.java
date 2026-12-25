@@ -1,9 +1,12 @@
 package jp.businesscore.attendance.punch;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** 勤務の記録のリポジトリ。社員は社員番号で絞る（読むだけの処理で社員を読み込まないため）。 */
 public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> {
@@ -26,4 +29,27 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
      */
     List<WorkSession> findByEmployee_EmployeeNoAndWorkDateBetweenOrderByClockIn(
             String employeeNo, LocalDate from, LocalDate to);
+
+    /**
+     * 本人の記録を、主キーで探す（他人の記録は見つからない）。
+     *
+     * @param id         記録の主キー
+     * @param employeeNo 社員番号
+     * @return 記録（なければ空）
+     */
+    Optional<WorkSession> findByIdAndEmployee_EmployeeNo(Long id, String employeeNo);
+
+    /**
+     * 指定の時間帯に重なる、本人の他の記録があるかを返す（勤務中の記録は、出勤が時間帯の終わりより前なら重なる）。
+     *
+     * @param employeeNo 社員番号
+     * @param excludeId  除く記録の主キー（なければ -1）
+     * @param in         時間帯の始め
+     * @param out        時間帯の終わり
+     * @return 重なる記録があれば true
+     */
+    @Query("select count(s) > 0 from WorkSession s where s.employee.employeeNo = :employeeNo and s.id <> :excludeId "
+            + "and s.clockIn < :out and (s.clockOut is null or s.clockOut > :in)")
+    boolean existsOverlapping(@Param("employeeNo") String employeeNo, @Param("excludeId") Long excludeId,
+                              @Param("in") Instant in, @Param("out") Instant out);
 }

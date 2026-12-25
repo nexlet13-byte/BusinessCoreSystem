@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import jp.businesscore.attendance.common.BusinessRuleException;
+import jp.businesscore.attendance.common.DbConstraints;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
@@ -68,6 +69,12 @@ public class PunchService {
         try {
             return sessions.saveAndFlush(new WorkSession(e, now.atZone(clock.getZone()).toLocalDate(), now));
         } catch (DataIntegrityViolationException ex) {
+            if (DbConstraints.violated(ex, DbConstraints.SESSION_OVERLAP)) {
+                throw new BusinessRuleException("他の勤務の記録と時間が重なっています。");
+            }
+            if (!DbConstraints.violated(ex, DbConstraints.ONE_OPEN_SESSION)) {
+                throw ex;
+            }
             // 確認のあとに同時に出勤が入った（部分一意索引が2つ目を拒否した）
             throw alreadyWorking();
         }
@@ -141,7 +148,7 @@ public class PunchService {
      * @return 画面用の1組
      */
     private PunchEntry toEntry(WorkSession s) {
-        return new PunchEntry(s.getWorkDate(), LocalDateTime.ofInstant(s.getClockIn(), clock.getZone()),
+        return new PunchEntry(s.getId(), s.getWorkDate(), LocalDateTime.ofInstant(s.getClockIn(), clock.getZone()),
                 s.getClockOut() == null ? null : LocalDateTime.ofInstant(s.getClockOut(), clock.getZone()));
     }
 

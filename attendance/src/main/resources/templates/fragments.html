@@ -21,6 +21,8 @@
       <ul class="navbar-nav me-auto" sec:authorize="isAuthenticated()">
         <li class="nav-item"><a class="nav-link" th:href="@{/}">ホーム</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/punch}">打刻</a></li>
+        <li class="nav-item"><a class="nav-link" th:href="@{/requests}">申請</a></li>
+        <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/approvals}">承認</a></li>
         <li class="nav-item dropdown" sec:authorize="hasRole('ADMIN')">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
           <ul class="dropdown-menu">
@@ -49,6 +51,14 @@
 <!-- 画面の最後に置く、Bootstrap の JavaScript（ナビゲーションバーの開閉に使う） -->
 <th:block th:fragment="scripts">
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+</th:block>
+<!-- 二重押し防止：data-once の付いたボタンは、送信が始まったら無効にする（同じ申請・打刻が2つできるのを防ぐ） -->
+<th:block th:fragment="onceScript">
+  <script>
+    document.querySelectorAll('form button[data-once]').forEach(function (b) {
+      b.form.addEventListener('submit', function () { setTimeout(function () { b.disabled = true; }, 0); });
+    });
+  </script>
 </th:block>
 </body>
 </html>

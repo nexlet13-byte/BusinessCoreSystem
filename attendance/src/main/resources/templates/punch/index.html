@@ -54,23 +54,22 @@
             <tr th:each="d : ${days}">
               <td th:text="${d.date}">2026-12-25</td>
               <td>
-                <div th:each="e : ${d.entries}" th:text="${e.inLabel} + ' 〜 ' + ${e.outLabel}">09:00 〜 18:00</div>
+                <div th:each="e : ${d.entries}">
+                  <span th:text="${e.inLabel} + ' 〜 ' + ${e.outLabel}">09:00 〜 18:00</span>
+                  <a class="small ms-2" th:unless="${e.working}" th:href="@{/requests/new(sessionId=${e.sessionId})}">修正を申請</a>
+                </div>
               </td>
               <td th:text="${d.working} ? ${d.totalLabel} + '（勤務中を除く）' : ${d.totalLabel}">9時間00分</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p class="mt-2 mb-0"><a class="small" th:href="@{/requests/new}">打刻し忘れた勤務を申請する（打刻漏れ）</a> ／ <a class="small" th:href="@{/requests}">自分の申請の一覧</a></p>
       <p class="text-muted small mt-2 mb-0">時間は退勤−出勤の単純な合計です（休憩の控除は月次集計で扱います）。</p>
     </div>
   </div>
 </main>
 <th:block th:replace="~{fragments :: scripts}"></th:block>
-<script>
-  // 二重押し防止：押したボタンは、送信が始まったら無効にする
-  document.querySelectorAll('form button[data-once]').forEach(function (b) {
-    b.form.addEventListener('submit', function () { setTimeout(function () { b.disabled = true; }, 0); });
-  });
-</script>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
 </body>
 </html>

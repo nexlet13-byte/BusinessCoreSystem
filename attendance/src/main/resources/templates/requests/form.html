@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('打刻の修正の申請')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 640px;">
+  <h1 class="h3 mb-3" th:text="${sessionId != null} ? '打刻の修正を申請' : '打刻漏れを申請'">打刻の修正を申請</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <p class="text-muted" th:if="${sessionId != null}">対象の記録の出勤・退勤を、正しい日時に直して申請します。承認されると記録が直ります（直す前の値は履歴に残ります）。</p>
+      <p class="text-muted" th:unless="${sessionId != null}">打刻し忘れた勤務の、出勤と退勤の日時を入れて申請します。承認されると、新しい記録として追加されます。</p>
+      <form th:action="@{/requests}" method="post">
+        <input type="hidden" name="sessionId" th:if="${sessionId != null}" th:value="${sessionId}">
+        <div class="mb-3">
+          <label for="clockIn" class="form-label">出勤（日本時間）</label>
+          <input type="datetime-local" class="form-control" id="clockIn" name="clockIn" th:value="${clockIn}" required>
+        </div>
+        <div class="mb-3">
+          <label for="clockOut" class="form-label">退勤（日本時間）</label>
+          <input type="datetime-local" class="form-control" id="clockOut" name="clockOut" th:value="${clockOut}" required>
+        </div>
+        <div class="mb-3">
+          <label for="reason" class="form-label">理由（200文字まで）</label>
+          <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="200" required th:text="${reason}"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" data-once>申請する</button>
+        <a class="btn btn-outline-secondary" th:href="@{/punch}">戻る</a>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

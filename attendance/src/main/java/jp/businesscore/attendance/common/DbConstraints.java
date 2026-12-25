@@ -1,0 +1,33 @@
+package jp.businesscore.attendance.common;
+
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
+
+/** データベースの制約違反が、どの制約によるものかを調べる補助（別の制約違反を取り違えないため）。 */
+public final class DbConstraints {
+
+    /** 勤務の記録の時間帯の重なりを防ぐ制約の名前。 */
+    public static final String SESSION_OVERLAP = "work_sessions_no_overlap";
+
+    /** 勤務中の記録を社員ごとに1つに限る索引の名前。 */
+    public static final String ONE_OPEN_SESSION = "work_sessions_one_open_per_employee";
+
+    /** 同じ記録への申請中の修正を1つに限る索引の名前。 */
+    public static final String ONE_PENDING_PER_TARGET = "requests_one_pending_per_target";
+
+    private DbConstraints() {
+    }
+
+    /**
+     * 例外が、指定の制約の違反かを返す。
+     *
+     * @param e              制約違反の例外
+     * @param constraintName 制約（索引）の名前
+     * @return その制約の違反なら true
+     */
+    public static boolean violated(DataIntegrityViolationException e, String constraintName) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+        String message = cause.getMessage();
+        return message != null && message.contains(constraintName);
+    }
+}
