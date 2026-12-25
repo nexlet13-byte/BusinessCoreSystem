@@ -9,12 +9,13 @@ import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.support.RequestContextUtils;
 
 /**
- * マスタ・パスワード変更の画面で、同時の操作によって起きるデータベースの例外を、画面のメッセージにする。
+ * マスタ・パスワード変更・打刻の画面で、同時の操作によって起きるデータベースの例外を、画面のメッセージにする。
  *
  * <p>画面を開いたあとの更新は、サービスが版を比べて断る。ここで受けるのは、本当に同じ瞬間に起きた更新・登録
  * （楽観ロックの失敗、一意制約の違反）で、500 の画面ではなく、元の一覧に戻してメッセージを出す。
  */
-@ControllerAdvice(basePackages = {"jp.businesscore.attendance.master", "jp.businesscore.attendance.account"})
+@ControllerAdvice(basePackages = {"jp.businesscore.attendance.master", "jp.businesscore.attendance.account",
+    "jp.businesscore.attendance.punch"})
 public class MasterExceptionHandler {
 
     /**
@@ -42,7 +43,7 @@ public class MasterExceptionHandler {
      */
     static String sectionOf(String uri) {
         for (String section : new String[] {"/masters/employees", "/masters/work-patterns", "/masters/holidays",
-            "/account/password"}) {
+            "/account/password", "/punch"}) {
             if (uri.startsWith(section)) {
                 return section;
             }
