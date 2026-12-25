@@ -15,7 +15,10 @@
         ["customerCodeTo"] = input.CustomerCodeTo,
         ["compare"] = input.Compare ? "true" : null,
     };
-    var axes = Enum.GetValues<ReceiptSummaryAxis>();
+    var axes = Enum.GetValues<ReceiptSummaryAxis>()
+        .Select(a => new SummaryAxisOption(a.ToString(), ReceiptSummaryModel.AxisName(a), input.First == a, input.Second == a))
+        .ToList();
+    var form = new SummaryFormViewModel("入金日", input.From, input.To, axes, input.Compare, targets);
 }
 
 <h1 class="h3 mb-1">入金集計</h1>
@@ -23,46 +26,7 @@
 
 <div asp-validation-summary="All" class="text-danger"></div>
 
-<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
-    <div class="col-md-3 col-lg-2">
-        <label class="form-label small mb-1" for="from">入金日（開始）</label>
-        <input type="date" id="from" name="from" value="@input.From" class="form-control" required />
-    </div>
-    <div class="col-md-3 col-lg-2">
-        <label class="form-label small mb-1" for="to">入金日（終了）</label>
-        <input type="date" id="to" name="to" value="@input.To" class="form-control" required />
-    </div>
-    <div class="col-md-3 col-lg-2">
-        <label class="form-label small mb-1" for="first">1段目の軸</label>
-        <select id="first" name="first" class="form-select">
-            @foreach (var axis in axes)
-            {
-                <option value="@axis" selected="@(input.First == axis)">@ReceiptSummaryModel.AxisName(axis)</option>
-            }
-        </select>
-    </div>
-    <div class="col-md-3 col-lg-2">
-        <label class="form-label small mb-1" for="second">2段目の軸</label>
-        <select id="second" name="second" class="form-select">
-            <option value="">なし</option>
-            @foreach (var axis in axes)
-            {
-                <option value="@axis" selected="@(input.Second == axis)">@ReceiptSummaryModel.AxisName(axis)</option>
-            }
-        </select>
-    </div>
-    <div class="col-md-3 col-lg-2">
-        <div class="form-check">
-            <input type="checkbox" id="compare" name="compare" value="true" class="form-check-input" checked="@input.Compare" />
-            <label class="form-check-label small" for="compare">前年同期と比べる</label>
-        </div>
-    </div>
-    <div class="w-100 m-0"></div>
-    <partial name="_ReportTargetFields" model="targets" />
-    <div class="col-auto">
-        <button type="submit" class="btn btn-outline-secondary">表示</button>
-    </div>
-</form>
+<partial name="_SummaryForm" model="form" />
 
 @if (Model is not null)
 {

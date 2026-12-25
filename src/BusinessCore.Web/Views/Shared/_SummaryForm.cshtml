@@ -1,0 +1,44 @@
+@using BusinessCore.Application.Reports
+@model SummaryFormViewModel
+@* 集計の条件フォーム。売上集計と入金集計で共通（日付の呼び名と軸の選択肢だけが違う）。 *@
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="from">@(Model.DateLabel)（開始）</label>
+        <input type="date" id="from" name="from" value="@Model.From" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">@(Model.DateLabel)（終了）</label>
+        <input type="date" id="to" name="to" value="@Model.To" class="form-control" required />
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="first">1段目の軸</label>
+        <select id="first" name="first" class="form-select">
+            @foreach (var axis in Model.Axes)
+            {
+                <option value="@axis.Value" selected="@axis.IsFirst">@axis.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="second">2段目の軸</label>
+        <select id="second" name="second" class="form-select">
+            <option value="">なし</option>
+            @foreach (var axis in Model.Axes)
+            {
+                <option value="@axis.Value" selected="@axis.IsSecond">@axis.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <div class="form-check">
+            <input type="checkbox" id="compare" name="compare" value="true" class="form-check-input" checked="@Model.Compare" />
+            <label class="form-check-label small" for="compare">前年同期と比べる</label>
+        </div>
+    </div>
+    <div class="w-100 m-0"></div>
+    <partial name="_ReportTargetFields" model="Model.Targets" />
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
