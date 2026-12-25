@@ -208,6 +208,33 @@ class RequestLeaveFlowTest {
         assertThat(submit(e, MON, MON)).isNotNull();
     }
 
+    /** 取消の多段承認：1段目の承認では休暇は有効のままで、最後の段で取り消される。管理者の代行でも確定する。 */
+    @Test
+    void multiStepCancellationCancelsAtLastStep() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.MANAGER_OF_MANAGER));
+        Employee director = fx.employee(Role.APPROVER, null);
+        Employee manager = fx.employee(Role.APPROVER, director);
+        Employee member = fx.employee(Role.EMPLOYEE, manager);
+        Long leave = submit(member, MON, MON);
+        approve(leave, manager);
+        approve(leave, director);
+        Long cancel = leaves.submitCancel(member.getEmployeeNo(), leave, "予定が変わった");
+
+        approve(cancel, manager);
+
+        assertThat(view(cancel, member).status()).isEqualTo(RequestStatus.PENDING);
+        assertThat(view(leave, member).cancelled()).isFalse();
+        // 取消だけを担当する上長の上長（無関係の承認者）は、元の休暇を見られない
+        Employee stranger = fx.employee(Role.APPROVER, null);
+        assertThatThrownBy(() -> view(cancel, stranger)).isInstanceOf(NotFoundException.class);
+
+        Employee admin = fx.employee(Role.ADMIN, null);
+        requests.approve(cancel, view(cancel, member).version(), admin.getEmployeeNo(), "上長の上長が不在");
+
+        assertThat(view(cancel, member).status()).isEqualTo(RequestStatus.APPROVED);
+        assertThat(view(leave, member).cancelled()).isTrue();
+    }
+
     /** 取消が差戻しなら、休暇は有効なまま。もう一度、取消を申請できる。 */
     @Test
     void rejectedCancellationKeepsLeave() {

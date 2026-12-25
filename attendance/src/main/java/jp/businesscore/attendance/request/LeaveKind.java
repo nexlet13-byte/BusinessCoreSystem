@@ -15,6 +15,11 @@ public enum LeaveKind {
     /** 画面に出す名前。 */
     private final String label;
 
+    /**
+     * 種類を作る。
+     *
+     * @param label 画面に出す名前
+     */
     LeaveKind(String label) {
         this.label = label;
     }

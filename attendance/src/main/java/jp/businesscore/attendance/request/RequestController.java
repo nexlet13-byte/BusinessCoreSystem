@@ -117,7 +117,7 @@ public class RequestController {
      * @param model 画面に渡すデータ
      * @return テンプレート名
      */
-    @GetMapping("/leave/new")
+    @GetMapping({"/leave", "/leave/new"})
     public String newLeaveForm(Model model) {
         fillLeaveForm(model, "", "FULL", "", "", "");
         return "requests/leave-form";

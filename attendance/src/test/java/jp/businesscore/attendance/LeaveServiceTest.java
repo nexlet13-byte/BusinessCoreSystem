@@ -18,6 +18,7 @@ import jp.businesscore.attendance.request.RequestService;
 import jp.businesscore.attendance.request.RequestStatus;
 import jp.businesscore.attendance.request.RequestView;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
+import jp.businesscore.attendance.workpattern.WorkPatternService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,10 @@ class LeaveServiceTest {
     /** 勤務区分のリポジトリ。 */
     @Autowired
     private WorkPatternRepository patterns;
+
+    /** 勤務区分のサービス。 */
+    @Autowired
+    private WorkPatternService patternService;
 
     /** 動かせる時計。 */
     @Autowired
@@ -227,7 +232,76 @@ class LeaveServiceTest {
         assertThat(submit(e, LeaveUnit.FULL, day.plusDays(1), day.plusDays(1))).isNotNull();
     }
 
-    /** 承認者がいない（上長も管理者もいない）ときの提出は、ほかの申請と同じく断る。承認ルートの段が写される。 */
+    /** 全日の休暇で、期間の中の休日（日数に数えない日）に打刻があっても断らない。勤務日に打刻があれば断る。 */
+    @Test
+    void punchOnNonWorkingDayDoesNotBlockFullDay() {
+        // 2027/2/6 は土曜日（休日）。金〜月の全日休暇は 2 日
+        LocalDate sat = LocalDate.of(2027, 2, 6);
+        clock.set(2027, 2, 6, 20, 0);
+        fx.closedSession(e.getEmployeeNo(), sat.atTime(9, 0), sat.atTime(12, 0));
+        clock.set(2026, 12, 25, 12, 0);
+
+        Long id = submit(e, LeaveUnit.FULL, sat.minusDays(1), sat.plusDays(2));
+
+        assertThat(view(id, e).summary()).endsWith("（2日）");
+    }
+
+    /** 法定休日の曜日が所定休日に含まれない勤務区分でも、法定休日は日数に数えない。 */
+    @Test
+    void legalHolidayOutsideScheduledOffDaysIsNotCounted() {
+        String name = "試験区分" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        Long patternId = patternService.create(name, java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0), 60,
+                java.util.Set.of(java.time.DayOfWeek.SATURDAY), java.time.DayOfWeek.SUNDAY).getId();
+        Employee w = employeeService.register(TestSupport.uniqueEmployeeNo(),
+                new EmployeeService.Details("試験 区分", Role.EMPLOYEE, patternId, boss.getId()), "password-1");
+
+        // 金・土（所定休日）・日（法定休日）・月 → 2 日
+        Long id = submit(w, LeaveUnit.FULL, LocalDate.of(2027, 2, 5), LocalDate.of(2027, 2, 8));
+
+        assertThat(view(id, w).summary()).endsWith("（2日）");
+    }
+
+    /** 期間の両端が会社の休日のとき、会社の休日だけの期間、会社の休日の半日。 */
+    @Test
+    void companyHolidaysAtEdgesAndAlone() {
+        LocalDate first = LocalDate.of(2027, 9, 6);
+        LocalDate last = LocalDate.of(2027, 9, 8);
+        holidays.add(first, "試験用の休日A", HolidayKind.SCHEDULED);
+        holidays.add(last, "試験用の休日B", HolidayKind.LEGAL);
+        try {
+            // 月（休日）・火・水（休日） → 1 日
+            Long id = submit(e, LeaveUnit.FULL, first, last);
+            assertThat(view(id, e).summary()).endsWith("（1日）");
+            // 会社の休日だけの期間・会社の休日の半日は断る
+            assertThatThrownBy(() -> submit(e, LeaveUnit.FULL, first, first)).isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("勤務日がありません");
+            assertThatThrownBy(() -> submit(e, LeaveUnit.PM, last, last)).isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("勤務日がありません");
+        } finally {
+            holidays.delete(first);
+            holidays.delete(last);
+        }
+    }
+
+    /** 差戻し・取消のあと、別の単位（午前休・午後休）で申請し直せる。複数日の期間の端の日に半日は重ならない。 */
+    @Test
+    void resubmitWithOtherUnitsAndHalfDayOnPeriodEdge() {
+        LocalDate mon = LocalDate.of(2027, 10, 4);
+        Long am = submit(e, LeaveUnit.AM, mon, mon);
+        // 期間（月〜火）の全日は、午前休と重なる
+        assertThatThrownBy(() -> submit(e, LeaveUnit.FULL, mon, mon.plusDays(1)))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("重なっています");
+        requests.withdraw(am, e.getEmployeeNo());
+        // 取り下げたあとは、期間の全日も、別の単位も取れる。期間の端（最後の日）の午後休は重なる
+        Long period = submit(e, LeaveUnit.FULL, mon, mon.plusDays(1));
+        assertThatThrownBy(() -> submit(e, LeaveUnit.PM, mon.plusDays(1), mon.plusDays(1)))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("重なっています");
+        assertThat(period).isNotNull();
+        // 翌日の休暇とは重ならない
+        assertThat(submit(e, LeaveUnit.AM, mon.plusDays(2), mon.plusDays(2))).isNotNull();
+    }
+
+    /** 提出すると、承認ルートの段が写され、履歴に「提出」が残る。 */
     @Test
     void submitCopiesRouteSteps() {
         Long id = submit(e, LeaveUnit.FULL, LocalDate.of(2027, 5, 10), LocalDate.of(2027, 5, 10));

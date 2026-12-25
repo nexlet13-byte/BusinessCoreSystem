@@ -24,6 +24,7 @@
             <td th:text="${r.summary}">内容</td>
             <td>
               <span class="badge" th:classappend="${r.status.name() == 'PENDING'} ? 'text-bg-warning' : (${r.status.name() == 'APPROVED'} ? 'text-bg-success' : 'text-bg-secondary')" th:text="${r.status.label}">申請中</span>
+              <span class="badge text-bg-dark ms-1" th:if="${r.cancelled}">取消済み</span>
               <span class="small text-muted" th:if="${r.currentStepLabel != null}" th:text="${r.currentStepLabel}">1次：直属の上長</span>
             </td>
             <td class="text-end"><a class="btn btn-sm btn-outline-primary" th:href="@{/requests/{id}(id=${r.id})}">詳細</a></td>

@@ -41,6 +41,15 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
     boolean existsByEmployee_EmployeeNoAndWorkDateBetween(String employeeNo, LocalDate from, LocalDate to);
 
     /**
+     * 社員の、指定した日のどれかに勤務の記録があるかを返す。
+     *
+     * @param employeeNo 社員番号
+     * @param dates      日付の集合
+     * @return あれば true
+     */
+    boolean existsByEmployee_EmployeeNoAndWorkDateIn(String employeeNo, java.util.Collection<LocalDate> dates);
+
+    /**
      * 本人の記録を、主キーで探す（他人の記録は見つからない）。
      *
      * @param id         記録の主キー

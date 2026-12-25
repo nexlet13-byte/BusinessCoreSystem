@@ -1,22 +1,30 @@
 package jp.businesscore.attendance.request;
 
+import java.math.BigDecimal;
+
 /** 休暇の単位。 */
 public enum LeaveUnit {
 
     /** 全日（期間で申請できる）。 */
-    FULL("全日", 1.0),
+    FULL("全日", new BigDecimal("1.0")),
     /** 午前休（1日だけ）。 */
-    AM("午前休", 0.5),
+    AM("午前休", new BigDecimal("0.5")),
     /** 午後休（1日だけ）。 */
-    PM("午後休", 0.5);
+    PM("午後休", new BigDecimal("0.5"));
 
     /** 画面に出す名前。 */
     private final String label;
 
     /** 1日あたりの日数。 */
-    private final double daysPerDay;
+    private final BigDecimal daysPerDay;
 
-    LeaveUnit(String label, double daysPerDay) {
+    /**
+     * 単位を作る。
+     *
+     * @param label      画面に出す名前
+     * @param daysPerDay 1勤務日あたりの日数
+     */
+    LeaveUnit(String label, BigDecimal daysPerDay) {
         this.label = label;
         this.daysPerDay = daysPerDay;
     }
@@ -35,7 +43,7 @@ public enum LeaveUnit {
      *
      * @return 日数
      */
-    public double getDaysPerDay() {
+    public BigDecimal getDaysPerDay() {
         return daysPerDay;
     }
 

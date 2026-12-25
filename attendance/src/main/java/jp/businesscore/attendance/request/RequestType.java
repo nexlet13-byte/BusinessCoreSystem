@@ -12,6 +12,11 @@ public enum RequestType {
     /** 画面に出す名前。 */
     private final String label;
 
+    /**
+     * 種類を作る。
+     *
+     * @param label 画面に出す名前
+     */
     RequestType(String label) {
         this.label = label;
     }

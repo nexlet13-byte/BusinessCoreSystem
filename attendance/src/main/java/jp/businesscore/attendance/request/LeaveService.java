@@ -114,10 +114,10 @@ public class LeaveService {
             throw new BusinessRuleException("期間に勤務日がありません（休日だけの期間は申請できません）。");
         }
         requireNoOverlap(applicant, unit, start, last);
-        if (unit == LeaveUnit.FULL && sessions.existsByEmployee_EmployeeNoAndWorkDateBetween(employeeNo, start, last)) {
-            throw new BusinessRuleException("全日の休暇の期間に、打刻の記録がある日があります。日付を見直すか、半日の休暇にしてください。");
+        if (unit == LeaveUnit.FULL && sessions.existsByEmployee_EmployeeNoAndWorkDateIn(employeeNo, workDays)) {
+            throw new BusinessRuleException("全日の休暇の勤務日に、打刻の記録がある日があります。日付を見直すか、半日の休暇にしてください。");
         }
-        BigDecimal days = unit.isHalf() ? new BigDecimal("0.5") : BigDecimal.valueOf(workDays.size());
+        BigDecimal days = BigDecimal.valueOf(workDays.size()).multiply(unit.getDaysPerDay());
         return requestService.submitNew(
                 AttendanceRequest.leave(applicant, kind, unit, start, last, days, text, clock.instant()), applicant);
     }
@@ -134,7 +134,8 @@ public class LeaveService {
     public Long submitCancel(String employeeNo, Long leaveId, String reason) {
         Employee applicant = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
-        AttendanceRequest target = leaveId == null ? null : requests.findById(leaveId).orElse(null);
+        // 取消の確定・同じ休暇への別の取消の提出と競合しないよう、元の休暇の行をロックして読む
+        AttendanceRequest target = leaveId == null ? null : requests.findByIdForUpdate(leaveId).orElse(null);
         // 他人の休暇・休暇でない申請は、存在しないのと同じ応答にする
         if (target == null || target.getType() != RequestType.LEAVE
                 || !target.getEmployee().getId().equals(applicant.getId())) {
@@ -166,7 +167,7 @@ public class LeaveService {
         }
         LocalDate today = LocalDate.now(clock);
         if (start.isBefore(today.minusDays(MAX_PAST_DAYS))) {
-            throw new BusinessRuleException("休暇の日付は、" + MAX_PAST_DAYS + "日前より後にしてください。");
+            throw new BusinessRuleException("休暇の日付は、" + MAX_PAST_DAYS + "日前以後にしてください。");
         }
         if (end.isAfter(today.plusDays(MAX_FUTURE_DAYS))) {
             throw new BusinessRuleException("休暇の日付は、" + MAX_FUTURE_DAYS + "日先までにしてください。");

@@ -84,4 +84,39 @@ class MigrationFromV1Test {
                     + "values ('w', '09:00', '18:00', '')");
         }
     }
+
+    /** V11 までに作られた申請の行は、V12（休暇の列・制約）を適用しても変わらず、休暇の列は空のまま残る。 */
+    @Test
+    void existingRequestsSurviveLeaveMigration() throws Exception {
+        String url = createDatabase("migration_v11_to_v12");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "11");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role, work_pattern_id) "
+                    + "select 'OLD-2', '旧社員2', 'hash', 'ADMIN', id from work_patterns limit 1");
+            s.execute("insert into requests (type, employee_id, status, current_step, reason, proposed_clock_in, "
+                    + "proposed_clock_out, created_at) select 'PUNCH_CORRECTION', id, 'PENDING', 1, '申請中', "
+                    + "'2026-12-01T00:00:00Z', '2026-12-01T09:00:00Z', now() from employees where employee_no = 'OLD-2'");
+            for (String status : new String[] {"APPROVED", "REJECTED", "WITHDRAWN"}) {
+                s.execute("insert into requests (type, employee_id, status, reason, proposed_clock_in, "
+                        + "proposed_clock_out, created_at) select 'PUNCH_CORRECTION', id, '" + status + "', '" + status
+                        + "', '2026-12-02T00:00:00Z', '2026-12-02T09:00:00Z', now() from employees "
+                        + "where employee_no = 'OLD-2'");
+            }
+
+            migrate(url, "latest");
+
+            try (ResultSet rs = s.executeQuery("select count(*) as n, count(leave_kind) as kinds, "
+                    + "count(leave_period) as periods, count(cancelled_by_id) as cancelled, "
+                    + "count(*) filter (where type = 'PUNCH_CORRECTION') as corrections from requests")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("n")).isEqualTo(4);
+                assertThat(rs.getInt("kinds")).isZero();
+                assertThat(rs.getInt("periods")).isZero();
+                assertThat(rs.getInt("cancelled")).isZero();
+                assertThat(rs.getInt("corrections")).isEqualTo(4);
+            }
+        }
+    }
 }

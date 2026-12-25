@@ -169,6 +169,33 @@ class RequestLeaveControllerTest {
                 .andExpect(redirectedUrl("/requests")).andExpect(flash().attribute("error", startsWith("取り消す休暇")));
     }
 
+    /** 取り消された休暇は、一覧でも「取消済み」と分かる。入力エラーで再表示した画面のアドレスを開き直しても開ける。 */
+    @Test
+    void listMarksCancelledLeaveAndErrorPageUrlReopens() throws Exception {
+        Long leave = leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON, MON, "私用");
+        requests.approve(leave, requests.get(leave, e.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+        mvc.perform(get("/requests").with(as(e))).andExpect(content().string(not(containsString("取消済み"))));
+        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "予定が変わった");
+        requests.approve(cancel, requests.get(cancel, e.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+
+        mvc.perform(get("/requests").with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("取消済み")));
+        mvc.perform(get("/requests/leave").with(as(e))).andExpect(status().isOk());
+    }
+
+    /** 不正な種類・単位は入力エラーになり、理由の HTML はエスケープされる。 */
+    @Test
+    void invalidEnumsAndEscaping() throws Exception {
+        mvc.perform(post("/requests/leave").with(as(e)).with(csrf()).param("kind", "NOPE").param("unit", "FULL")
+                .param("start", MON.toString()).param("reason", "<script>alert(1)</script>"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("種類")))
+                .andExpect(content().string(not(containsString("<script>alert(1)"))))
+                .andExpect(content().string(containsString("&lt;script&gt;")));
+        mvc.perform(post("/requests/leave").with(as(e)).with(csrf()).param("kind", "PAID").param("unit", "NOPE")
+                .param("start", MON.toString()).param("reason", "x")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("単位")));
+    }
+
     /** 承認待ちの一覧に、休暇の申請が出る。 */
     @Test
     void approverSeesLeaveInList() throws Exception {

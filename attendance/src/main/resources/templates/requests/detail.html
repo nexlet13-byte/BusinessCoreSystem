@@ -23,8 +23,8 @@
         <dd class="col-sm-9" th:if="${view.currentRecord != null}" th:text="${view.currentRecord}">2026-12-25 09:00 〜 18:00</dd>
         <dt class="col-sm-3" th:if="${view.targetSummary != null}">取り消す休暇</dt>
         <dd class="col-sm-9" th:if="${view.targetSummary != null}" th:text="${view.targetSummary}">年次有給休暇 2026/12/28（1日）</dd>
-        <dt class="col-sm-3" th:text="${view.type.name() == 'PUNCH_CORRECTION'} ? '希望の内容' : '内容'">希望の内容</dt>
-        <dd class="col-sm-9" th:text="${view.proposed}">2026-12-25 09:00 〜 2026-12-25 18:00</dd>
+        <dt class="col-sm-3" th:if="${view.targetSummary == null}" th:text="${view.type.name() == 'PUNCH_CORRECTION'} ? '希望の内容' : '内容'">希望の内容</dt>
+        <dd class="col-sm-9" th:if="${view.targetSummary == null}" th:text="${view.proposed}">2026-12-25 09:00 〜 2026-12-25 18:00</dd>
         <dt class="col-sm-3">理由</dt>
         <dd class="col-sm-9" th:text="${view.reason}">理由</dd>
         <dt class="col-sm-3">申請日時</dt>

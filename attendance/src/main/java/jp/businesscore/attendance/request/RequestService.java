@@ -156,7 +156,7 @@ public class RequestService {
      * @return 申請の主キー
      * @throws BusinessRuleException 同時の申請と重なったとき、承認者がいないとき
      */
-    public Long submitNew(AttendanceRequest request, Employee applicant) {
+    Long submitNew(AttendanceRequest request, Employee applicant) {
         List<RouteStep> route = routes.route(applicant, request.getType().routeType());
         if (route.isEmpty()) {
             throw new IllegalStateException("承認ルートに段がありません");
@@ -484,7 +484,8 @@ public class RequestService {
      * @throws BusinessRuleException 元の休暇がすでに取り消されているなど、取り消せないとき
      */
     private void applyLeaveCancel(AttendanceRequest request) {
-        AttendanceRequest target = requests.findById(request.getTargetRequestId())
+        // 同じ休暇への取消の提出と競合しないよう、元の休暇の行をロックして読む
+        AttendanceRequest target = requests.findByIdForUpdate(request.getTargetRequestId())
                 .orElseThrow(() -> new IllegalStateException("取り消す休暇がありません: " + request.getTargetRequestId()));
         if (target.getStatus() != RequestStatus.APPROVED || target.getCancelledById() != null) {
             throw new BusinessRuleException("取り消す休暇が、すでに取り消されています。差戻ししてください。");
