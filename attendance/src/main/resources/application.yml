@@ -1,0 +1,26 @@
+# 勤怠管理システムの設定。接続先などは環境変数で上書きできる。
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: attendance
+  datasource:
+    # docker compose の attendance-db（ポート 5433）に合わせた、ローカル開発用の既定値
+    url: ${ATTENDANCE_DB_URL:jdbc:postgresql://localhost:5433/attendance}
+    username: ${ATTENDANCE_DB_USER:attendance}
+    password: ${ATTENDANCE_DB_PASSWORD:attendance_local_dev}
+  jpa:
+    hibernate:
+      # テーブルは Flyway が作る。JPA は定義と合っているかを確かめるだけ
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  thymeleaf:
+    cache: false
+
+attendance:
+  demo:
+    # デモ社員の作成と「デモユーザーでログイン」。ローカルで試す専用（公開する環境では true にしない）
+    enabled: ${ATTENDANCE_DEMO_ENABLED:false}

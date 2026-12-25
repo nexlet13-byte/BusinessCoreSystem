@@ -55,6 +55,27 @@ services:
       # SQL Server が起動するまでの間の失敗は、再試行の回数に数えない。
       start_period: 60s
 
+  # 勤怠管理システム（attendance/）の PostgreSQL。基幹の SQL Server とは別。
+  #   docker compose up -d attendance-db
+  # アプリは attendance/ で ./mvnw spring-boot:run（詳しくは attendance/README.md）。
+  attendance-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: attendance
+      POSTGRES_USER: attendance
+      POSTGRES_PASSWORD: attendance_local_dev
+      TZ: Asia/Tokyo
+    ports:
+      - "5433:5432"
+    volumes:
+      - attendance-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U attendance -d attendance"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   sqlserver-data:
+  attendance-data:
   web-keys:
