@@ -1,19 +1,39 @@
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<!-- 共通の部品。各画面から th:replace で取り込む -->
+<!-- 共通の部品。各画面から th:replace で取り込む（デザインは Bootstrap 5） -->
 <head th:fragment="head(title)">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="${title} + ' - 勤怠管理'">勤怠管理</title>
+  <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
 <body>
-<header class="app" th:fragment="header">
-  <span><a th:href="@{/}">勤怠管理</a><a th:href="@{/health}">動作確認</a></span>
-  <span sec:authorize="isAuthenticated()">
-    <span sec:authentication="name">社員番号</span>
-    <form th:action="@{/logout}" method="post"><button type="submit">ログアウト</button></form>
-  </span>
-</header>
+<!-- 上のナビゲーションバー。ログイン中だけ、メニューとログアウトを出す -->
+<nav class="navbar navbar-expand-md navbar-dark bg-primary" th:fragment="header">
+  <div class="container">
+    <a class="navbar-brand fw-bold" th:href="@{/}">勤怠管理</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+            aria-controls="mainNav" aria-expanded="false" aria-label="メニューを開く">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav me-auto" sec:authorize="isAuthenticated()">
+        <li class="nav-item"><a class="nav-link" th:href="@{/}">ホーム</a></li>
+        <li class="nav-item"><a class="nav-link" th:href="@{/health}">動作確認</a></li>
+      </ul>
+      <div class="d-flex align-items-center text-white" sec:authorize="isAuthenticated()">
+        <span class="me-3"><i>ログイン中：</i><span sec:authentication="name">社員番号</span></span>
+        <form th:action="@{/logout}" method="post" class="m-0">
+          <button type="submit" class="btn btn-outline-light btn-sm">ログアウト</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</nav>
+<!-- 画面の最後に置く、Bootstrap の JavaScript（ナビゲーションバーの開閉に使う） -->
+<th:block th:fragment="scripts">
+  <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+</th:block>
 </body>
 </html>

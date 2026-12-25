@@ -71,6 +71,14 @@ class SecurityConfigTest {
                 .andExpect(content().string(not(containsString("demo-login"))));
     }
 
+    /** Bootstrap の CSS と JavaScript は、ログインしていなくても取得できる（ログイン画面の表示に必要）。 */
+    @Test
+    void bootstrapAssetsArePublic() throws Exception {
+        mvc.perform(get("/webjars/bootstrap/css/bootstrap.min.css")).andExpect(status().isOk());
+        mvc.perform(get("/webjars/bootstrap/js/bootstrap.bundle.min.js")).andExpect(status().isOk());
+        mvc.perform(get("/css/app.css")).andExpect(status().isOk());
+    }
+
     /** 正しい社員番号とパスワードでログインでき、社員のロールが権限になる。 */
     @Test
     void loginSucceedsWithCorrectPassword() throws Exception {

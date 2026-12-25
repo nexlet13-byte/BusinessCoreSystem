@@ -29,7 +29,7 @@ public class SecurityConfig {
             throws Exception {
         http
                 .authorizeHttpRequests(auth -> {
-                    auth.requestMatchers("/login", "/css/**", "/error").permitAll();
+                    auth.requestMatchers("/login", "/css/**", "/webjars/**", "/error").permitAll();
                     if (demoEnabled) {
                         auth.requestMatchers("/demo-login").permitAll();
                     }

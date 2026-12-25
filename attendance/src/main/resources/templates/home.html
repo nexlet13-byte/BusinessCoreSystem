@@ -1,12 +1,17 @@
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head th:replace="~{fragments :: head('ホーム')}"></head>
-<body>
-<header th:replace="~{fragments :: header}"></header>
-<main>
-  <h1>勤怠管理</h1>
-  <p><span sec:authentication="name">社員番号</span> さん、ようこそ。</p>
-  <p>打刻・申請・月次集計は、次の段階（J2 以降）で追加します。</p>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">勤怠管理</h1>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <p class="mb-2"><span sec:authentication="name">社員番号</span> さん、ようこそ。</p>
+      <p class="text-muted mb-0">打刻・申請・月次集計は、次の段階（J2 以降）で追加します。</p>
+    </div>
+  </div>
 </main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
 </body>
 </html>
