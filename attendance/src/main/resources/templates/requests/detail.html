@@ -21,7 +21,7 @@
         <dd class="col-sm-9" th:text="${view.type.label}">打刻の修正</dd>
         <dt class="col-sm-3" th:if="${view.currentRecord != null}" th:text="${view.currentRecordLabel}">いまの記録</dt>
         <dd class="col-sm-9" th:if="${view.currentRecord != null}" th:text="${view.currentRecord}">2026-12-25 09:00 〜 18:00</dd>
-        <dt class="col-sm-3" th:if="${view.targetSummary != null}">取り消す休暇</dt>
+        <dt class="col-sm-3" th:if="${view.targetSummary != null}">取り消す申請</dt>
         <dd class="col-sm-9" th:if="${view.targetSummary != null}" th:text="${view.targetSummary}">年次有給休暇 2026/12/28（1日）</dd>
         <dt class="col-sm-3" th:if="${view.targetSummary == null}" th:text="${view.type.name() == 'PUNCH_CORRECTION'} ? '希望の内容' : '内容'">希望の内容</dt>
         <dd class="col-sm-9" th:if="${view.targetSummary == null}" th:text="${view.proposed}">2026-12-25 09:00 〜 2026-12-25 18:00</dd>
@@ -78,8 +78,8 @@
 
   <div class="card shadow-sm mb-4" th:if="${view.canCancel}">
     <div class="card-body">
-      <h2 class="h5">休暇の取消</h2>
-      <p class="text-muted">確定した休暇を取り消すには、取消を申請します。休暇と同じ承認ルートで承認されると、休暇が取り消されます。</p>
+      <h2 class="h5">取消</h2>
+      <p class="text-muted">確定した申請を取り消すには、取消を申請します。元の申請と同じ承認ルートで承認されると、元の申請が取り消されます。</p>
       <form method="post" th:action="@{/requests/{id}/cancel(id=${view.id})}">
         <div class="mb-2"><label for="cancelReason" class="form-label">取消の理由（200文字まで）</label>
           <input type="text" class="form-control" id="cancelReason" name="reason" maxlength="200" required></div>

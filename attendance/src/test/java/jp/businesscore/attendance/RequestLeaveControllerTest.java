@@ -18,9 +18,12 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.CancelService;
 import jp.businesscore.attendance.request.LeaveKind;
 import jp.businesscore.attendance.request.LeaveService;
 import jp.businesscore.attendance.request.LeaveUnit;
+import jp.businesscore.attendance.request.OvertimeKind;
+import jp.businesscore.attendance.request.OvertimeService;
 import jp.businesscore.attendance.request.RequestService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,9 +48,17 @@ class RequestLeaveControllerTest {
     @Autowired
     private MockMvc mvc;
 
+    /** 取消のサービス。 */
+    @Autowired
+    private CancelService cancels;
+
     /** 休暇のサービス。 */
     @Autowired
     private LeaveService leaves;
+
+    /** 時間外・休日労働のサービス。 */
+    @Autowired
+    private OvertimeService overtimes;
 
     /** 申請のサービス。 */
     @Autowired
@@ -159,14 +170,14 @@ class RequestLeaveControllerTest {
                 .andExpect(flash().attribute("message", containsString("取消を申請しました"))).andReturn().getResponse()
                 .getRedirectedUrl();
         mvc.perform(get(location).with(as(e))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("取り消す休暇")));
+                .andExpect(content().string(containsString("取り消す申請")));
 
         mvc.perform(post("/requests/" + leave + "/cancel").with(as(e)).with(csrf()).param("reason", "もう一度"))
                 .andExpect(redirectedUrl("/requests/" + leave))
                 .andExpect(flash().attribute("error", containsString("申請中の取消")));
         Employee stranger = fx.employee(Role.APPROVER, null);
         mvc.perform(post("/requests/" + leave + "/cancel").with(as(stranger)).with(csrf()).param("reason", "他人"))
-                .andExpect(redirectedUrl("/requests")).andExpect(flash().attribute("error", startsWith("取り消す休暇")));
+                .andExpect(redirectedUrl("/requests")).andExpect(flash().attribute("error", startsWith("取り消す申請")));
     }
 
     /** 取り消された休暇は、一覧でも「取消済み」と分かる。入力エラーで再表示した画面のアドレスを開き直しても開ける。 */
@@ -175,7 +186,7 @@ class RequestLeaveControllerTest {
         Long leave = leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON, MON, "私用");
         requests.approve(leave, requests.get(leave, e.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
         mvc.perform(get("/requests").with(as(e))).andExpect(content().string(not(containsString("取消済み"))));
-        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "予定が変わった");
+        Long cancel = cancels.submit(e.getEmployeeNo(), leave, "予定が変わった");
         requests.approve(cancel, requests.get(cancel, e.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
 
         mvc.perform(get("/requests").with(as(e))).andExpect(status().isOk())
@@ -194,6 +205,65 @@ class RequestLeaveControllerTest {
         mvc.perform(post("/requests/leave").with(as(e)).with(csrf()).param("kind", "PAID").param("unit", "NOPE")
                 .param("start", MON.toString()).param("reason", "x")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("単位")));
+    }
+
+    /** 時間外・休日労働の入力画面が開け（アドレスを開き直しても開ける）、申請すると詳細へ移る。CSRF がなければ拒否される。 */
+    @Test
+    void overtimeFormAndSubmit() throws Exception {
+        mvc.perform(get("/requests").with(as(e))).andExpect(content().string(containsString("時間外・休日労働を申請")));
+        mvc.perform(get("/requests/overtime/new").with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("休日労働")));
+        mvc.perform(get("/requests/overtime").with(as(e))).andExpect(status().isOk());
+
+        mvc.perform(post("/requests/overtime").with(as(e)).param("kind", "OVERTIME").param("date", MON.toString())
+                .param("start", "18:00").param("end", "21:30").param("reason", "繁忙")).andExpect(status().isForbidden());
+        String location = mvc.perform(post("/requests/overtime").with(as(e)).with(csrf()).param("kind", "OVERTIME")
+                .param("date", MON.toString()).param("start", "18:00").param("end", "21:30").param("reason", "繁忙"))
+                .andExpect(redirectedUrlPattern("/requests/*"))
+                .andExpect(flash().attribute("message", containsString("申請しました"))).andReturn().getResponse()
+                .getRedirectedUrl();
+        mvc.perform(get(location).with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("時間外 2027/8/2 18:00〜21:30（3時間30分・事前）")));
+    }
+
+    /** 入力の誤りは、入力を残してメッセージつきで戻る。不正な種類・時刻、理由の HTML のエスケープ。 */
+    @Test
+    void overtimeInvalidInput() throws Exception {
+        mvc.perform(post("/requests/overtime").with(as(e)).with(csrf()).param("kind", "NOPE")
+                .param("date", MON.toString()).param("start", "18:00").param("end", "20:00")
+                .param("reason", "<script>alert(1)</script>")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("種類")))
+                .andExpect(content().string(not(containsString("<script>alert(1)"))))
+                .andExpect(content().string(containsString("&lt;script&gt;")));
+        mvc.perform(post("/requests/overtime").with(as(e)).with(csrf()).param("kind", "OVERTIME")
+                .param("date", MON.toString()).param("start", "25:00").param("end", "20:00").param("reason", "x"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("開始の時刻")));
+        // 休日に時間外
+        mvc.perform(post("/requests/overtime").with(as(e)).with(csrf()).param("kind", "OVERTIME")
+                .param("date", MON.plusDays(5).toString()).param("start", "09:00").param("end", "12:00")
+                .param("reason", "家族の用事")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("勤務日にだけ")))
+                .andExpect(content().string(containsString("家族の用事")));
+    }
+
+    /** 確定した時間外の詳細に取消の入口が出て、取消を申請できる。取消の画面は元の内容を出す。 */
+    @Test
+    void overtimeCancelFromScreen() throws Exception {
+        Long id = overtimes.submit(e.getEmployeeNo(), OvertimeKind.OVERTIME, MON, java.time.LocalTime.of(18, 0),
+                java.time.LocalTime.of(20, 0), "繁忙");
+        requests.approve(id, requests.get(id, e.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+        mvc.perform(get("/requests/" + id).with(as(e))).andExpect(content().string(containsString("取消を申請する")));
+
+        String location = mvc.perform(post("/requests/" + id + "/cancel").with(as(e)).with(csrf())
+                .param("reason", "不要になった")).andExpect(redirectedUrlPattern("/requests/*"))
+                .andExpect(flash().attribute("message", containsString("取消を申請しました"))).andReturn().getResponse()
+                .getRedirectedUrl();
+        mvc.perform(get(location).with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("取り消す申請")))
+                .andExpect(content().string(containsString("時間外 2027/8/2 18:00〜20:00")));
+        mvc.perform(post("/requests/" + id + "/cancel").with(as(e)).with(csrf()).param("reason", "もう一度"))
+                .andExpect(redirectedUrl("/requests/" + id)).andExpect(flash().attribute("error",
+                        containsString("申請中の取消")));
     }
 
     /** 承認待ちの一覧に、休暇の申請が出る。 */

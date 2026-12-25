@@ -12,6 +12,7 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.CancelService;
 import jp.businesscore.attendance.request.LeaveKind;
 import jp.businesscore.attendance.request.LeaveService;
 import jp.businesscore.attendance.request.LeaveUnit;
@@ -57,6 +58,10 @@ class RouteServiceTest {
     /** 社員のサービス。 */
     @Autowired
     private EmployeeService employeeService;
+
+    /** 取消のサービス。 */
+    @Autowired
+    private CancelService cancels;
 
     /** 申請のサービス。 */
     @Autowired
@@ -395,7 +400,7 @@ class RouteServiceTest {
         requests.approve(leave, requests.get(leave, member.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
         requests.approve(leave, requests.get(leave, member.getEmployeeNo()).version(), admin.getEmployeeNo(), null);
 
-        Long cancel = leaveService.submitCancel(member.getEmployeeNo(), leave, "予定が変わった");
+        Long cancel = cancels.submit(member.getEmployeeNo(), leave, "予定が変わった");
         assertThat(requests.get(cancel, member.getEmployeeNo()).steps()).hasSize(2);
         // 打刻の修正は、休暇のルートの影響を受けない（部署のルートが未設定なので既定の1段）
         Long correction = requests.submitCorrection(member.getEmployeeNo(), null,

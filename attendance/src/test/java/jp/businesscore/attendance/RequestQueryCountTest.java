@@ -9,9 +9,12 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.CancelService;
 import jp.businesscore.attendance.request.LeaveKind;
 import jp.businesscore.attendance.request.LeaveService;
 import jp.businesscore.attendance.request.LeaveUnit;
+import jp.businesscore.attendance.request.OvertimeKind;
+import jp.businesscore.attendance.request.OvertimeService;
 import jp.businesscore.attendance.request.RequestService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import jp.businesscore.attendance.request.RouteStep;
@@ -27,6 +30,14 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Import({PostgresTestConfig.class, MutableClock.Config.class, TestRoutes.Config.class})
 class RequestQueryCountTest {
+
+    /** 取消のサービス。 */
+    @Autowired
+    private CancelService cancels;
+
+    /** 時間外・休日労働のサービス。 */
+    @Autowired
+    private OvertimeService overtimeService;
 
     /** 申請のサービス。 */
     @Autowired
@@ -186,6 +197,47 @@ class RequestQueryCountTest {
         assertThat(awaiting).as("取消の申請が並ぶ承認待ちの一覧").isLessThanOrEqualTo(8);
     }
 
+    /** 時間外・休日労働と、その取消の一覧も、件数で問い合わせが増えない。 */
+    @Test
+    void overtimeListsDoNotGrowWithRows() {
+        RequestFixtures fx = new RequestFixtures(employeeService, patterns, punch, clock);
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee few = fx.employee(Role.EMPLOYEE, boss);
+        Employee many = fx.employee(Role.EMPLOYEE, boss);
+        submitApprovedOvertimes(few, boss, 2);
+        submitApprovedOvertimes(many, boss, 6);
+
+        long mineFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(2));
+        long mineMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(6));
+        assertThat(mineMany).as("確定した時間外・休日労働の一覧").isEqualTo(mineFew);
+
+        cancelAll(few);
+        cancelAll(many);
+        long cancelsFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(4));
+        long cancelsMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(12));
+        assertThat(cancelsMany).as("取消の申請を含む一覧").isEqualTo(cancelsFew);
+    }
+
+    /**
+     * 確定した時間外を、指定の数だけ作る（別々の月曜日の 18:00〜20:00）。
+     *
+     * @param who   申請者
+     * @param boss  承認する上長
+     * @param count 件数
+     */
+    private void submitApprovedOvertimes(Employee who, Employee boss, int count) {
+        LocalDate monday = LocalDate.of(2027, 10, 4);
+        for (int i = 0; i < count; i++) {
+            Long id = overtimeService.submit(who.getEmployeeNo(), OvertimeKind.OVERTIME, monday.plusDays(7L * i),
+                    java.time.LocalTime.of(18, 0), java.time.LocalTime.of(20, 0), "繁忙");
+            for (var v : service.findAwaitingFor(boss.getEmployeeNo())) {
+                if (v.id().equals(id)) {
+                    service.approve(id, v.version(), boss.getEmployeeNo(), null);
+                }
+            }
+        }
+    }
+
     /**
      * 確定した休暇を、指定の数だけ作る（別々の月曜日）。
      *
@@ -214,7 +266,7 @@ class RequestQueryCountTest {
     private void cancelAll(Employee who) {
         for (var v : service.findMine(who.getEmployeeNo())) {
             if (v.canCancel()) {
-                leaveService.submitCancel(who.getEmployeeNo(), v.id(), "取消");
+                cancels.submit(who.getEmployeeNo(), v.id(), "取消");
             }
         }
     }

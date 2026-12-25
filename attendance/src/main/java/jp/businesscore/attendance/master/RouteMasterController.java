@@ -26,8 +26,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class RouteMasterController {
 
-    /** ルートを設定できる申請の種類（休暇の取消は、休暇のルートを使う）。 */
-    private static final List<RequestType> TYPES = List.of(RequestType.PUNCH_CORRECTION, RequestType.LEAVE);
+    /** ルートを設定できる申請の種類（取消は、元の申請のルートを使う）。 */
+    private static final List<RequestType> TYPES = List.of(RequestType.PUNCH_CORRECTION, RequestType.LEAVE,
+            RequestType.OVERTIME);
 
     /** 種類を指定しないときの種類。 */
     private static final String DEFAULT_TYPE = "PUNCH_CORRECTION";

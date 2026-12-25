@@ -56,13 +56,12 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
     List<AttendanceRequest> findByStatusOrderByCreatedAtAscIdAsc(RequestStatus status);
 
     /**
-     * 休暇の主キーのうち、申請中の取消の申請があるものを返す。
+     * 申請（休暇・時間外・休日労働）の主キーのうち、申請中の取消の申請があるものを返す。
      *
-     * @param targetIds 休暇の主キー
-     * @return 申請中の取消がある休暇の主キー
+     * @param targetIds 取り消される申請の主キー
+     * @return 申請中の取消がある申請の主キー
      */
-    @Query("select r.targetRequestId from AttendanceRequest r where r.type = "
-            + "jp.businesscore.attendance.request.RequestType.LEAVE_CANCEL and r.status = "
+    @Query("select r.targetRequestId from AttendanceRequest r where r.targetRequestId is not null and r.status = "
             + "jp.businesscore.attendance.request.RequestStatus.PENDING and r.targetRequestId in :targetIds")
     Set<Long> findPendingCancelTargetIds(@Param("targetIds") Collection<Long> targetIds);
 
@@ -82,6 +81,37 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
             + "and r.leaveStart <= :end and r.leaveEnd >= :start")
     List<AttendanceRequest> findActiveLeavesBetween(@Param("employeeId") Long employeeId,
                                                     @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /**
+     * 同じ社員の、申請中か承認済みで取り消されていない時間外・休日労働のうち、指定の時間帯と重なるものを返す。
+     *
+     * @param employeeId 社員の主キー
+     * @param start      時間帯の始め
+     * @param end        時間帯の終わり
+     * @return 重なる時間外・休日労働の一覧
+     */
+    @Query("select r from AttendanceRequest r where r.employee.id = :employeeId "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "and r.overtimeStart < :end and r.overtimeEnd > :start")
+    List<AttendanceRequest> findActiveOvertimesBetween(@Param("employeeId") Long employeeId,
+                                                       @Param("start") Instant start, @Param("end") Instant end);
+
+    /**
+     * 同じ社員の、申請中か承認済みで取り消されていない時間外・休日労働が、指定の日のどれかにあるかを返す。
+     *
+     * @param employeeId 社員の主キー
+     * @param dates      勤務日の集合
+     * @return あれば true
+     */
+    @Query("select count(r) > 0 from AttendanceRequest r where r.employee.id = :employeeId "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "and r.overtimeDate in :dates")
+    boolean existsActiveOvertimeOnDates(@Param("employeeId") Long employeeId,
+                                        @Param("dates") Collection<LocalDate> dates);
 
     /**
      * 対象の記録に、指定の状態の申請があるかを返す。

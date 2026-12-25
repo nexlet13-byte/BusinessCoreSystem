@@ -271,7 +271,7 @@ class RouteAndDelegationControllerTest {
         mvc.perform(get("/masters/departments/" + d.getId() + "/route").with(as(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("打刻の修正")));
         mvc.perform(get("/masters/departments/" + d.getId() + "/route").param("type", "LEAVE").with(as(admin)))
-                .andExpect(status().isOk()).andExpect(content().string(containsString("休暇の取消も、このルートで承認します")));
+                .andExpect(status().isOk()).andExpect(content().string(containsString("取消も、このルートで承認します")));
 
         mvc.perform(post("/masters/departments/" + d.getId() + "/route").with(as(admin)).with(csrf())
                 .param("type", "LEAVE").param("version", String.valueOf(d.getVersion()))
@@ -284,6 +284,27 @@ class RouteAndDelegationControllerTest {
         mvc.perform(get("/masters/departments/" + d.getId() + "/route").param("type", "LEAVE_CANCEL").with(as(admin)))
                 .andExpect(status().isOk());
         mvc.perform(get("/masters/employees/" + member.getId() + "/route").param("type", "LEAVE").with(as(admin)))
-                .andExpect(status().isOk()).andExpect(content().string(containsString("休暇の取消も、このルートで承認します")));
+                .andExpect(status().isOk()).andExpect(content().string(containsString("取消も、このルートで承認します")));
+    }
+
+    /** ルートの画面は、時間外・休日労働の種類も切り替えられる。取消の種類を指定すると、元の種類のルートになる。 */
+    @Test
+    void routePageHandlesOvertime() throws Exception {
+        Department d = departments.create(TestSupport.uniqueEmployeeNo(), TestSupport.uniqueEmployeeNo());
+        mvc.perform(get("/masters/departments/" + d.getId() + "/route").param("type", "OVERTIME").with(as(admin)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("時間外・休日労働")));
+        mvc.perform(post("/masters/departments/" + d.getId() + "/route").with(as(admin)).with(csrf())
+                .param("type", "OVERTIME_CANCEL").param("version", String.valueOf(d.getVersion()))
+                .param("resolver", "ADMIN", "", "", "", "").param("employeeId", "", "", "", "", ""))
+                .andExpect(redirectedUrl("/masters/departments"));
+        assertThat(routes.departmentRoute(d.getId(), RequestType.OVERTIME))
+                .containsExactly(RouteStep.of(StepResolver.ADMIN));
+        assertThat(routes.departmentRoute(d.getId(), RequestType.LEAVE)).isEmpty();
+        mvc.perform(post("/masters/employees/" + member.getId() + "/route").with(as(admin)).with(csrf())
+                .param("type", "OVERTIME").param("version", String.valueOf(member.getVersion()))
+                .param("resolver", "ADMIN", "", "", "", "").param("employeeId", "", "", "", "", ""))
+                .andExpect(redirectedUrl("/masters/employees/" + member.getId() + "/route?type=OVERTIME"));
+        mvc.perform(get("/masters/departments/" + d.getId() + "/route").param("type", "NOPE").with(as(admin)))
+                .andExpect(status().isBadRequest());
     }
 }

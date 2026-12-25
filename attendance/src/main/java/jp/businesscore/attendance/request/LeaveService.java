@@ -2,29 +2,24 @@ package jp.businesscore.attendance.request;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
-import jp.businesscore.attendance.holiday.CompanyHoliday;
-import jp.businesscore.attendance.holiday.CompanyHolidayRepository;
 import jp.businesscore.attendance.punch.WorkSessionRepository;
-import jp.businesscore.attendance.workpattern.WorkPattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 休暇の申請と、確定した休暇の取消の申請（J3c-1）。入力の検査と日数の数え方をここに持ち、
+ * 休暇の申請（J3c-1）。入力の検査と日数の数え方をここに持ち、
  * 提出の後半（承認ルートの写し、履歴、最初の段）は {@link RequestService#submitNew} に任せる。
  *
  * <p>休暇は、最後の段の承認で確定する。確定した申請そのものが休暇の記録で、別の記録は作らない。
- * 取り消すときは、本人が取消の申請を出し、休暇と同じ承認ルートで承認される。
+ * 取り消すときは、本人が取消の申請を出し（{@link CancelService}）、休暇と同じ承認ルートで承認される。
  */
 @Service
 @Transactional
@@ -45,8 +40,8 @@ public class LeaveService {
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
-    /** 会社の休日のリポジトリ。 */
-    private final CompanyHolidayRepository holidays;
+    /** 勤務日の判定。 */
+    private final WorkCalendar calendar;
 
     /** 勤務の記録のリポジトリ。 */
     private final WorkSessionRepository sessions;
@@ -62,16 +57,16 @@ public class LeaveService {
      *
      * @param requests       申請のリポジトリ
      * @param employees      社員のリポジトリ
-     * @param holidays       会社の休日のリポジトリ
+     * @param calendar       勤務日の判定
      * @param sessions       勤務の記録のリポジトリ
      * @param requestService 申請のサービス
      * @param clock          時計
      */
-    public LeaveService(RequestRepository requests, EmployeeRepository employees, CompanyHolidayRepository holidays,
+    public LeaveService(RequestRepository requests, EmployeeRepository employees, WorkCalendar calendar,
                         WorkSessionRepository sessions, RequestService requestService, Clock clock) {
         this.requests = requests;
         this.employees = employees;
-        this.holidays = holidays;
+        this.calendar = calendar;
         this.sessions = sessions;
         this.requestService = requestService;
         this.clock = clock;
@@ -108,7 +103,7 @@ public class LeaveService {
             throw new BusinessRuleException("午前休・午後休は、1日だけ申請できます。");
         }
         validatePeriod(start, last);
-        Set<LocalDate> workDays = workDays(applicant, start, last);
+        Set<LocalDate> workDays = calendar.workDays(applicant, start, last);
         if (workDays.isEmpty()) {
             // 半日は1日だけなので、その日が休日のときもここで断る
             throw new BusinessRuleException("期間に勤務日がありません（休日だけの期間は申請できません）。");
@@ -117,42 +112,12 @@ public class LeaveService {
         if (unit == LeaveUnit.FULL && sessions.existsByEmployee_EmployeeNoAndWorkDateIn(employeeNo, workDays)) {
             throw new BusinessRuleException("全日の休暇の勤務日に、打刻の記録がある日があります。日付を見直すか、半日の休暇にしてください。");
         }
+        if (unit == LeaveUnit.FULL && requests.existsActiveOvertimeOnDates(applicant.getId(), workDays)) {
+            throw new BusinessRuleException("全日の休暇の勤務日に、申請中か承認済みの時間外・休日労働があります。日付を見直すか、半日の休暇にしてください。");
+        }
         BigDecimal days = BigDecimal.valueOf(workDays.size()).multiply(unit.getDaysPerDay());
         return requestService.submitNew(
                 AttendanceRequest.leave(applicant, kind, unit, start, last, days, text, clock.instant()), applicant);
-    }
-
-    /**
-     * 確定した休暇の取消を申請する（休暇と同じ承認ルート）。
-     *
-     * @param employeeNo 申請者の社員番号（休暇の本人）
-     * @param leaveId    取り消す休暇の申請の主キー
-     * @param reason     理由
-     * @return 取消の申請の主キー
-     * @throws BusinessRuleException 本人の確定した休暇でないとき、すでに取り消されているとき、申請中の取消があるとき
-     */
-    public Long submitCancel(String employeeNo, Long leaveId, String reason) {
-        Employee applicant = employees.findByEmployeeNo(employeeNo)
-                .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
-        // 取消の確定・同じ休暇への別の取消の提出と競合しないよう、元の休暇の行をロックして読む
-        AttendanceRequest target = leaveId == null ? null : requests.findByIdForUpdate(leaveId).orElse(null);
-        // 他人の休暇・休暇でない申請は、存在しないのと同じ応答にする
-        if (target == null || target.getType() != RequestType.LEAVE
-                || !target.getEmployee().getId().equals(applicant.getId())) {
-            throw new BusinessRuleException("取り消す休暇が見つかりません。");
-        }
-        if (target.getStatus() != RequestStatus.APPROVED) {
-            throw new BusinessRuleException("取り消せるのは、承認済みの休暇だけです。申請中の休暇は取り下げてください。");
-        }
-        if (target.getCancelledById() != null) {
-            throw new BusinessRuleException("この休暇は、すでに取り消されています。");
-        }
-        if (!requests.findPendingCancelTargetIds(Set.of(leaveId)).isEmpty()) {
-            throw new BusinessRuleException("この休暇には、申請中の取消があります。");
-        }
-        String text = RequestService.requireText(reason, "理由");
-        return requestService.submitNew(AttendanceRequest.leaveCancel(applicant, target, text, clock.instant()),
-                applicant);
     }
 
     /**
@@ -175,33 +140,6 @@ public class LeaveService {
         if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_PERIOD_DAYS) {
             throw new BusinessRuleException("1回の申請は、" + MAX_PERIOD_DAYS + "日までです。");
         }
-    }
-
-    /**
-     * 期間のうち、社員の勤務日（所定休日・法定休日の曜日と、会社の休日を除いた日）を返す。
-     *
-     * @param employee 社員（勤務区分を持つ）
-     * @param start    最初の日
-     * @param end      最後の日
-     * @return 勤務日の集合
-     */
-    Set<LocalDate> workDays(Employee employee, LocalDate start, LocalDate end) {
-        WorkPattern pattern = employee.getWorkPattern();
-        Set<DayOfWeek> off = new HashSet<>(pattern.getScheduledOffDays());
-        if (pattern.getLegalHolidayDay() != null) {
-            off.add(pattern.getLegalHolidayDay());
-        }
-        Set<LocalDate> companyHolidays = new HashSet<>();
-        for (CompanyHoliday h : holidays.findByHolidayDateBetweenOrderByHolidayDate(start, end)) {
-            companyHolidays.add(h.getHolidayDate());
-        }
-        Set<LocalDate> result = new HashSet<>();
-        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
-            if (!off.contains(d.getDayOfWeek()) && !companyHolidays.contains(d)) {
-                result.add(d);
-            }
-        }
-        return result;
     }
 
     /**
