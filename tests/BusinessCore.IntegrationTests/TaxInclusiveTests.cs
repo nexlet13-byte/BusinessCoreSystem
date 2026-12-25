@@ -8,6 +8,7 @@ using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -503,6 +504,60 @@ public class TaxInclusiveTests(BusinessCoreWebFactory factory) : IntegrationTest
         var csv = Encoding.UTF8.GetString(await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>()
             .CreateCsvAsync(new OrderBacklogQuery(null, null, CustomerCodeFrom: "T-TI54", CustomerCodeTo: "T-TI54"))));
         Assert.Contains("受注残金額（税抜。内税の行は税込）", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 受注残一覧の小計と合計は_税抜の行と税込の行を別に足し_画面とPDFは列を分ける()
+    {
+        var customerId = await CustomerAsync("T-TI57");
+        var productId = await ProductAsync("T-TI57-S");
+        var category = await CategoryAsync(SlipKind.SalesOrder);
+        await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = customerId,
+            OrderDate = Day,
+            Lines =
+            [
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 116, IsTaxInclusive = true },
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 200 },
+                new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 300 },
+            ],
+        }));
+        var query = new OrderBacklogQuery(null, null, OrderBacklogSort.Customer, null, "T-TI57", "T-TI57");
+
+        var model = await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>().BuildAsync(query));
+
+        // 合計も小計も、税抜の行（200＋300）と税込の行（116）を、混ぜずに別々に足す。
+        Assert.True(model.HasInclusive);
+        Assert.Equal(500m, model.Total.Amount);
+        Assert.Equal(116m, model.Total.InclusiveAmount);
+        var subtotal = Assert.Single(model.Entries, e => e.IsSubtotal).Totals!;
+        Assert.Equal((500m, 116m), (subtotal.Amount, subtotal.InclusiveAmount));
+
+        // 画面は、税込の行があるときだけ「残金額（税込の行）」の列を足す。内税のない一覧は列を増やさない。
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("sales@demo.local");
+        var page = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/OrderBacklog?customerCodeFrom=T-TI57&customerCodeTo=T-TI57&sort=3", UriKind.Relative)));
+        Assert.Contains("残金額（税込の行）", page, StringComparison.Ordinal);
+
+        // 税込の行の金額は税込の列だけ、税抜の行の金額は税抜の列だけに出る。
+        Assert.Matches("text-end\"></td>\\s*<td class=\"text-end\">116</td>", page);
+        Assert.Matches("<td class=\"text-end\">200</td>\\s*<td class=\"text-end\"></td>", page);
+        var pdf = await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>().CreatePdfAsync(query));
+        Assert.Equal("%PDF"u8.ToArray(), pdf[..4]);
+
+        var plainCustomer = await CustomerAsync("T-TI58");
+        await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
+        {
+            CustomerId = plainCustomer,
+            OrderDate = Day,
+            Lines = [new() { LineCategoryId = category, ProductId = productId, Quantity = 1, UnitPrice = 200 }],
+        }));
+        var plain = await WithAsync(sp => sp.GetRequiredService<OrderBacklogService>().BuildAsync(new OrderBacklogQuery(null, null, CustomerCodeFrom: "T-TI58", CustomerCodeTo: "T-TI58")));
+        Assert.False(plain.HasInclusive);
+        Assert.Equal((200m, 0m), (plain.Total.Amount, plain.Total.InclusiveAmount));
+        var plainPage = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/OrderBacklog?customerCodeFrom=T-TI58&customerCodeTo=T-TI58", UriKind.Relative)));
+        Assert.DoesNotContain("残金額（税込の行）", plainPage, StringComparison.Ordinal);
     }
 
     [Fact]
