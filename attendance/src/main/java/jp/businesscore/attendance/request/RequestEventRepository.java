@@ -13,6 +13,6 @@ public interface RequestEventRepository extends JpaRepository<RequestEvent, Long
      * @param requestId 申請の主キー
      * @return 履歴の一覧
      */
-    @EntityGraph(attributePaths = "actor")
+    @EntityGraph(attributePaths = {"actor", "actedFor"})
     List<RequestEvent> findByRequestIdOrderById(Long requestId);
 }

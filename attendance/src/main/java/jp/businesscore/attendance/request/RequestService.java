@@ -455,8 +455,7 @@ public class RequestService {
             // 退勤の時刻を入れてから保存する（勤務中の行が一時的にできると、部分一意索引に当たりうる）
             WorkSession s = new WorkSession(applicant, workDate(in), in);
             s.clockOut(out);
-            sessions.save(s);
-            flushSessions();
+            saveSession(s);
             revisions.save(new WorkSessionRevision(s.getId(), request.getId(), null, null, in, out, now));
         }
     }
@@ -470,11 +469,35 @@ public class RequestService {
         try {
             sessions.flush();
         } catch (DataIntegrityViolationException e) {
-            if (DbConstraints.violated(e, DbConstraints.SESSION_OVERLAP)) {
-                throw new BusinessRuleException("他の勤務の記録と時間が重なっています。差戻ししてください。");
-            }
-            throw e;
+            throw overlapOrSame(e);
         }
+    }
+
+    /**
+     * 新しい勤務の記録を保存して、DB に書き出す。主キーの採番で INSERT がすぐに実行されるので、重なりの拒否もここで起きる。
+     *
+     * @param s 新しい記録
+     * @throws BusinessRuleException 他の記録と時間が重なったとき
+     */
+    private void saveSession(WorkSession s) {
+        try {
+            sessions.saveAndFlush(s);
+        } catch (DataIntegrityViolationException e) {
+            throw overlapOrSame(e);
+        }
+    }
+
+    /**
+     * 記録の重なりの制約違反なら利用者向けの例外に、それ以外ならそのまま返す。
+     *
+     * @param e 制約違反
+     * @return 投げる例外
+     */
+    private static RuntimeException overlapOrSame(DataIntegrityViolationException e) {
+        if (DbConstraints.violated(e, DbConstraints.SESSION_OVERLAP)) {
+            return new BusinessRuleException("他の勤務の記録と時間が重なっています。差戻ししてください。");
+        }
+        return e;
     }
 
     /**
@@ -613,7 +636,9 @@ public class RequestService {
         }
         boolean decided = r.getSteps().stream()
                 .anyMatch(s -> s.getDecidedBy() != null && s.getDecidedBy().getId().equals(actor.getId()));
-        return decided || (r.getStatus() == RequestStatus.PENDING
+        boolean actedFor = r.getSteps().stream()
+                .anyMatch(s -> s.getActedFor() != null && s.getActedFor().getId().equals(actor.getId()));
+        return decided || actedFor || (r.getStatus() == RequestStatus.PENDING
                 && approvers.canApprove(actor, r, r.currentStepEntity(), null));
     }
 

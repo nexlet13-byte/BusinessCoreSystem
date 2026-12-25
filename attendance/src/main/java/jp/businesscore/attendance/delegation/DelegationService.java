@@ -11,6 +11,7 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.request.ApproverResolver;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,6 +96,9 @@ public class DelegationService {
                 throw new BusinessRuleException("同じ代理人の、期間が重なる登録があります。");
             }
             throw e;
+        } catch (CannotAcquireLockException e) {
+            // 重なる登録を同時に入れると、排他制約の待ち合わせでデッドロックになることがある（片方が選ばれて失敗する）
+            throw new BusinessRuleException("同じ代理人の登録が同時に行われました。画面を開き直してください。");
         }
     }
 

@@ -139,11 +139,6 @@ public class EmployeeForm {
     }
 
     /**
-     * 初期パスワードを返す。
-     *
-     * @return 初期パスワード
-     */
-    /**
      * 部署の主キーを返す。
      *
      * @return 主キー（なければ null）
@@ -161,6 +156,11 @@ public class EmployeeForm {
         this.departmentId = departmentId;
     }
 
+    /**
+     * 初期パスワードを返す。
+     *
+     * @return 初期パスワード
+     */
     public String getPassword() {
         return password;
     }

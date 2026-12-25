@@ -13,6 +13,13 @@ import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -238,5 +245,45 @@ class DelegationServiceTest {
         clock.set(2026, 12, 27, 0, 0);
         assertThat(service.findOpenFor(boss.getEmployeeNo())).extracting(ApprovalDelegation::getId)
                 .doesNotContain(d.getId());
+    }
+
+    /** 同じ期間の登録を同時に出しても、成功するのは1つだけ。もう片方は、500 にならず業務のメッセージか制約の違反になる。 */
+    @Test
+    void concurrentOverlappingRegistrationsSucceedOnce() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            Employee boss = fx.employee(Role.APPROVER, null);
+            Employee deputy = fx.employee(Role.APPROVER, null);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<Throwable>> results = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                Callable<Throwable> task = () -> {
+                    ready.countDown();
+                    go.await();
+                    try {
+                        register(boss, deputy, TODAY, TODAY.plusDays(2));
+                        return null;
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                };
+                results.add(pool.submit(task));
+            }
+            ready.await();
+            go.countDown();
+            int success = 0;
+            for (Future<Throwable> f : results) {
+                Throwable t = f.get();
+                if (t == null) {
+                    success++;
+                } else {
+                    assertThat(t).isInstanceOfAny(BusinessRuleException.class, DataIntegrityViolationException.class);
+                }
+            }
+            pool.shutdown();
+            assertThat(success).isEqualTo(1);
+            assertThat(service.findOpenFor(boss.getEmployeeNo())).hasSize(1);
+        }
     }
 }

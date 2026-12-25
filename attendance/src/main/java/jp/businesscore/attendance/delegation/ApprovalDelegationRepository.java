@@ -26,6 +26,7 @@ public interface ApprovalDelegationRepository extends JpaRepository<ApprovalDele
      * @return 登録の一覧（期間の早い順）
      */
     @Query("select d from ApprovalDelegation d join fetch d.delegator join fetch d.delegate "
+            + "join fetch d.createdBy "
             + "where d.revokedAt is null and d.endDate >= :day order by d.startDate, d.id")
     List<ApprovalDelegation> findOpen(@Param("day") LocalDate day);
 

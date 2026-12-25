@@ -17,6 +17,8 @@ import jp.businesscore.attendance.request.RequestStatus;
 import jp.businesscore.attendance.request.RequestView;
 import jp.businesscore.attendance.request.RouteStep;
 import jp.businesscore.attendance.request.StepResolver;
+import jp.businesscore.attendance.request.StepStatus;
+import jp.businesscore.attendance.workpattern.WorkPattern;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -388,5 +390,169 @@ class RequestDelegationTest {
                 .singleElement().satisfies(v -> assertThat(v.viewerCapacity()).isEqualTo("代行"));
         assertThat(service.findAwaitingFor(boss.getEmployeeNo())).filteredOn(v -> v.id().equals(id))
                 .singleElement().satisfies(v -> assertThat(v.viewerCapacity()).isNull());
+    }
+
+    /**
+     * 社員のロールを変える。
+     *
+     * @param e    社員
+     * @param role 新しいロール
+     */
+    private void changeRole(Employee e, Role role) {
+        Employee cur = employeeService.get(e.getId());
+        Long patternId = patterns.findByName(WorkPattern.DEFAULT_NAME).orElseThrow().getId();
+        employeeService.update(e.getId(), cur.getVersion(),
+                new EmployeeService.Details(cur.getName(), role, patternId, null), "ADM");
+    }
+
+    /** 代理人が一般の社員に降格されたら、代理はできない。 */
+    @Test
+    void demotedDelegateCannotApprove() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        delegateToday(boss, deputy);
+        Long id = submit(e, 9, 10);
+
+        changeRole(deputy, Role.EMPLOYEE);
+
+        assertThatThrownBy(() -> service.get(id, deputy.getEmployeeNo())).isInstanceOf(NotFoundException.class);
+    }
+
+    /** 代わってもらう人が無効になった・降格されたときは、代理人の登録は効かない（段は管理者に回る）。 */
+    @Test
+    void delegationIsIneffectiveWhenDelegatorLosesApproverStatus() {
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee boss2 = fx.employee(Role.APPROVER, null);
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Employee e2 = fx.employee(Role.EMPLOYEE, boss2);
+        delegateToday(boss, deputy);
+        delegateToday(boss2, deputy);
+        Long id = submit(e, 9, 10);
+        Long id2 = submit(e2, 11, 12);
+
+        employeeService.setActive(boss.getId(), false, "ADM");
+        changeRole(boss2, Role.EMPLOYEE);
+
+        assertThatThrownBy(() -> service.get(id, deputy.getEmployeeNo())).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.get(id2, deputy.getEmployeeNo())).isInstanceOf(NotFoundException.class);
+        assertThat(view(id, admin).canDecide()).isTrue();
+        assertThat(view(id2, admin).canDecide()).isTrue();
+    }
+
+    /** 1次を代行した管理者は、2次を承認できない（代行でも先の段の承認者は除かれる）。 */
+    @Test
+    void adminWhoProxiedFirstStepCannotApproveSecond() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.MANAGER_OF_MANAGER));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee director = fx.employee(Role.APPROVER, null);
+        Employee manager = fx.employee(Role.APPROVER, director);
+        Employee e = fx.employee(Role.EMPLOYEE, manager);
+        Long id = submit(e, 9, 10);
+
+        service.approve(id, view(id, e).version(), admin.getEmployeeNo(), "1次の上長が不在");
+
+        RequestView v = view(id, e);
+        assertThat(v.steps().get(0).capacity()).isEqualTo("代行");
+        assertThat(v.currentStep()).isEqualTo(2);
+        assertThat(view(id, admin).canDecide()).isFalse();
+        assertThatThrownBy(() -> service.approve(id, v.version(), admin.getEmployeeNo(), "続けて代行"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("権限");
+        service.approve(id, v.version(), director.getEmployeeNo(), null);
+        assertThat(view(id, e).status()).isEqualTo(RequestStatus.APPROVED);
+    }
+
+    /** 上長→管理者のルートで、1次を代行した管理者は2次（管理者）も決められない。ほかに管理者がいなければ2次は省略される。 */
+    @Test
+    void adminProxyOnFirstStepNeverDecidesAdminStepToo() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.ADMIN));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        Long id = submit(e, 9, 10);
+
+        service.approve(id, view(id, e).version(), admin.getEmployeeNo(), "上長が不在");
+
+        assertThat(view(id, admin).canDecide()).isFalse();
+        RequestView v = view(id, e);
+        if (v.status() == RequestStatus.PENDING) {
+            assertThat(v.currentStep()).isEqualTo(2);
+        }
+    }
+
+    /** 先の段を決めたために除かれた本来の承認者の代理人は、あとの段を承認できない。 */
+    @Test
+    void delegateOfExcludedPrimaryCannotApprove() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.MANAGER_OF_MANAGER));
+        Employee director = fx.employee(Role.APPROVER, null);
+        Employee outsiderDeputy = fx.employee(Role.APPROVER, null);
+        Employee manager = fx.employee(Role.APPROVER, director);
+        Employee e = fx.employee(Role.EMPLOYEE, manager);
+        // 部長が、1次の上長の代理人として1次を承認する → 2次では部長は除かれ、部長の代理人も使えない
+        delegateToday(manager, director);
+        delegateToday(director, outsiderDeputy);
+        Long id = submit(e, 9, 10);
+
+        service.approve(id, view(id, e).version(), director.getEmployeeNo(), null);
+
+        // 2次の承認者は部長だけで、部長は除かれ、その代理人も候補に入らない → 2次は省略され、部長1人で確定する
+        RequestView after = view(id, e);
+        assertThat(after.status()).isEqualTo(RequestStatus.APPROVED);
+        assertThat(after.steps().get(1).status()).isEqualTo(StepStatus.SKIPPED);
+        assertThatThrownBy(() -> service.get(id, outsiderDeputy.getEmployeeNo()))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    /** 管理者に回る段では、管理者の代理人も代理として承認できる。 */
+    @Test
+    void delegateOfAdminCanApproveAdminStep() {
+        routes.set(RouteStep.of(StepResolver.ADMIN));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, null);
+        delegateToday(admin, deputy);
+        Long id = submit(e, 9, 10);
+
+        assertThat(view(id, deputy).canDecide()).isTrue();
+        assertThat(view(id, deputy).viewerCapacity()).contains("代理");
+        service.approve(id, view(id, e).version(), deputy.getEmployeeNo(), null);
+
+        assertThat(view(id, e).status()).isEqualTo(RequestStatus.APPROVED);
+    }
+
+    /** 代理人による差戻しも、「代理」と記録される。 */
+    @Test
+    void delegateCanReject() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        delegateToday(boss, deputy);
+        Long id = submit(e, 9, 10);
+
+        service.reject(id, view(id, e).version(), deputy.getEmployeeNo(), "時間が違う");
+
+        RequestView after = view(id, e);
+        assertThat(after.status()).isEqualTo(RequestStatus.REJECTED);
+        assertThat(after.steps().get(0).capacity()).contains("代理").contains(boss.getName());
+        assertThat(after.events()).anySatisfy(ev -> assertThat(ev.capacity()).contains("代理"));
+    }
+
+    /** 代わってもらった本人は、代理人が決めた申請を、決裁のあとも見られる。関係のない承認者は見られない。 */
+    @Test
+    void delegatorCanStillViewRequestDecidedByDelegate() {
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee stranger = fx.employee(Role.APPROVER, null);
+        Employee e = fx.employee(Role.EMPLOYEE, boss);
+        delegateToday(boss, deputy);
+        Long id = submit(e, 9, 10);
+        service.approve(id, view(id, e).version(), deputy.getEmployeeNo(), null);
+
+        RequestView seen = view(id, boss);
+        assertThat(seen.status()).isEqualTo(RequestStatus.APPROVED);
+        assertThat(seen.steps().get(0).capacity()).contains("代理");
+        assertThatThrownBy(() -> service.get(id, stranger.getEmployeeNo())).isInstanceOf(NotFoundException.class);
     }
 }

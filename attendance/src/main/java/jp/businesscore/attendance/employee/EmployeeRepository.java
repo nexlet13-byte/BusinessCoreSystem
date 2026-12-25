@@ -53,6 +53,14 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     List<Employee> findByRoleAndActiveTrueOrderByEmployeeNo(Role role);
 
     /**
+     * 指定のロールのどれかで、有効な社員を返す（承認者になれる社員をまとめて読むのに使う）。
+     *
+     * @param roles ロール
+     * @return 社員の一覧
+     */
+    List<Employee> findByRoleInAndActiveTrue(java.util.Collection<Role> roles);
+
+    /**
      * 指定の接頭辞で始まらない社員番号の社員がいるかを返す（本物の社員がいるかの判定に使う）。
      *
      * @param prefix 接頭辞

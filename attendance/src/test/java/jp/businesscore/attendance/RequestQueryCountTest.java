@@ -11,6 +11,8 @@ import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
 import jp.businesscore.attendance.request.RequestService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
+import jp.businesscore.attendance.request.RouteStep;
+import jp.businesscore.attendance.request.StepResolver;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,10 @@ class RequestQueryCountTest {
     /** 代理人のサービス。 */
     @Autowired
     private DelegationService delegations;
+
+    /** 切り替えられる承認ルート。 */
+    @Autowired
+    private TestRoutes routes;
 
     /** Hibernate の統計を取るためのファクトリ。 */
     @Autowired
@@ -111,5 +117,40 @@ class RequestQueryCountTest {
 
         assertThat(mineMany).as("自分の申請の一覧").isEqualTo(mineFew);
         assertThat(awaiting).as("承認待ちの一覧（件数によらず少ない回数）").isLessThanOrEqualTo(8);
+    }
+
+    /** 代理人が決裁した申請（代わった相手の読み込み）や、指定した社員の段が増えても、問い合わせの回数が増えない。 */
+    @Test
+    void delegatedDecisionsAndDesignatedStepsDoNotGrowQueries() {
+        RequestFixtures fx = new RequestFixtures(employeeService, patterns, punch, clock);
+        Employee boss = fx.employee(Role.APPROVER, null);
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee few = fx.employee(Role.EMPLOYEE, boss);
+        Employee many = fx.employee(Role.EMPLOYEE, boss);
+        delegations.register(boss.getEmployeeNo(), boss.getId(), deputy.getId(), LocalDate.of(2026, 12, 25),
+                LocalDate.of(2026, 12, 25));
+        submitMany(fx, few, 2);
+        submitMany(fx, many, 6);
+        service.findAwaitingFor(deputy.getEmployeeNo())
+                .forEach(v -> service.approve(v.id(), v.version(), deputy.getEmployeeNo(), null));
+
+        long mineFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(2));
+        long mineMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(6));
+        assertThat(mineMany).as("代理で決裁された申請の一覧").isEqualTo(mineFew);
+
+        // 指定した社員の段：指定先が何人いても、承認待ちの一覧の問い合わせは増えない
+        Employee admin = fx.employee(Role.ADMIN, null);
+        try {
+            for (int i = 0; i < 4; i++) {
+                Employee designated = fx.employee(Role.APPROVER, null);
+                routes.set(new RouteStep(StepResolver.EMPLOYEE, designated.getId()));
+                submitMany(fx, fx.employee(Role.EMPLOYEE, null), 2);
+            }
+        } finally {
+            routes.reset();
+        }
+        long forAdmin = statements(() -> assertThat(service.findAwaitingFor(admin.getEmployeeNo()).size())
+                .isGreaterThanOrEqualTo(8));
+        assertThat(forAdmin).as("指定した社員の段が多い承認待ちの一覧").isLessThanOrEqualTo(8);
     }
 }

@@ -68,8 +68,11 @@ public class ApproverResolver {
      *
      * @param admins             有効な管理者
      * @param delegatesByPrimary 承認者の主キーごとの、今日有効な代理人
+     * @param approvers          承認者になれる社員（有効で、承認者か管理者）の主キーごとの一覧（指定した社員の段を、
+     *                           1件ずつ読まずに探すため）
      */
-    public record Context(List<Employee> admins, Map<Long, List<Employee>> delegatesByPrimary) {
+    public record Context(List<Employee> admins, Map<Long, List<Employee>> delegatesByPrimary,
+                          Map<Long, Employee> approvers) {
     }
 
     /**
@@ -82,7 +85,11 @@ public class ApproverResolver {
         for (ApprovalDelegation d : delegations.findEffectiveOn(LocalDate.now(clock))) {
             byPrimary.computeIfAbsent(d.getDelegator().getId(), k -> new ArrayList<>()).add(d.getDelegate());
         }
-        return new Context(admins(), byPrimary);
+        Map<Long, Employee> approvers = new HashMap<>();
+        for (Employee e : employees.findByRoleInAndActiveTrue(List.of(Role.APPROVER, Role.ADMIN))) {
+            approvers.put(e.getId(), e);
+        }
+        return new Context(admins(), byPrimary, approvers);
     }
 
     /**
@@ -107,7 +114,7 @@ public class ApproverResolver {
         Set<Long> excluded = excludedFor(request);
         List<Candidate> result = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
-        for (Employee p : primaries(request, step, c.admins(), excluded)) {
+        for (Employee p : primaries(request, step, c, excluded)) {
             if (seen.add(p.getId())) {
                 result.add(new Candidate(p, ApprovalMode.SELF, null));
             }
@@ -164,12 +171,12 @@ public class ApproverResolver {
      *
      * @param request  申請
      * @param step     段
-     * @param admins   有効な管理者
+     * @param c        先に読んでおいた情報
      * @param excluded 承認できない人の主キー
      * @return 本来の承認者
      */
-    private List<Employee> primaries(AttendanceRequest request, RequestStep step, List<Employee> admins,
-                                     Set<Long> excluded) {
+    private List<Employee> primaries(AttendanceRequest request, RequestStep step, Context c, Set<Long> excluded) {
+        List<Employee> admins = c.admins();
         Employee applicant = request.getEmployee();
         List<Employee> primary = new ArrayList<>();
         boolean fallbackToAdmin = false;
@@ -194,7 +201,7 @@ public class ApproverResolver {
             }
             case EMPLOYEE -> {
                 Employee e = step.getResolverEmployeeId() == null ? null
-                        : employees.findById(step.getResolverEmployeeId()).orElse(null);
+                        : c.approvers().get(step.getResolverEmployeeId());
                 // 指定した社員が使えない、または申請者本人のときは、管理者に回す
                 if (isApprover(e) && !e.getId().equals(applicant.getId())) {
                     primary.add(e);

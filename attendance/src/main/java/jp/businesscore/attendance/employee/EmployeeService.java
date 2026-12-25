@@ -275,13 +275,6 @@ public class EmployeeService {
     }
 
     /**
-     * 選べる勤務区分を返す（有効なもの。いま割り当て済みの勤務区分は、無効でもそのまま選べる）。
-     *
-     * @param id      勤務区分の主キー
-     * @param current いま割り当てている勤務区分（新規なら null）
-     * @return 勤務区分
-     */
-    /**
      * 選ばれた部署を取り出す。無効な部署は、いまの所属のままのときだけ許す。
      *
      * @param id      選ばれた部署の主キー（なければ null）
@@ -301,6 +294,13 @@ public class EmployeeService {
         return d;
     }
 
+    /**
+     * 選べる勤務区分を返す（有効なもの。いま割り当て済みの勤務区分は、無効でもそのまま選べる）。
+     *
+     * @param id      勤務区分の主キー
+     * @param current いま割り当てている勤務区分（新規なら null）
+     * @return 勤務区分
+     */
     private WorkPattern selectablePattern(Long id, WorkPattern current) {
         if (id == null) {
             throw new BusinessRuleException("勤務区分を選んでください。");

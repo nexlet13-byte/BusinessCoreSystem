@@ -21,6 +21,14 @@ import jp.businesscore.attendance.route.ResolvedRoute;
 import jp.businesscore.attendance.route.RouteService;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
+import java.util.ArrayList;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +70,10 @@ class RouteServiceTest {
     /** 動かせる時計。 */
     @Autowired
     private MutableClock clock;
+
+    /** SQL を直接流すための JdbcTemplate。 */
+    @Autowired
+    private JdbcTemplate jdbc;
 
     /** 補助。 */
     private RequestFixtures fx;
@@ -296,5 +308,67 @@ class RouteServiceTest {
                 new EmployeeService.Details("改名", Role.EMPLOYEE, fresh.getWorkPattern().getId(), null, d.getId()),
                 "ADM");
         assertThat(updated.getDepartment().getId()).isEqualTo(d.getId());
+    }
+
+    /** 同じ版から同時に保存しても、成功するのは1つだけ。ルートは、どちらかの内容がそのまま残る（混ざらない）。 */
+    @Test
+    void concurrentRouteSavesSucceedOnce() throws Exception {
+        List<List<RouteStep>> candidates = List.of(
+                List.of(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.ADMIN)), List.of());
+        for (int round = 0; round < 5; round++) {
+            Department d = department();
+            routes.saveDepartmentRoute(d.getId(), d.getVersion(), RequestType.PUNCH_CORRECTION,
+                    List.of(RouteStep.of(StepResolver.MANAGER_OF_MANAGER)));
+            long version = departments.get(d.getId()).getVersion();
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<Throwable>> results = new ArrayList<>();
+            for (List<RouteStep> steps : candidates) {
+                Callable<Throwable> task = () -> {
+                    ready.countDown();
+                    go.await();
+                    try {
+                        routes.saveDepartmentRoute(d.getId(), version, RequestType.PUNCH_CORRECTION, steps);
+                        return null;
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                };
+                results.add(pool.submit(task));
+            }
+            ready.await();
+            go.countDown();
+            int success = 0;
+            for (Future<Throwable> f : results) {
+                Throwable t = f.get();
+                if (t == null) {
+                    success++;
+                } else {
+                    assertThat(t).isInstanceOfAny(BusinessRuleException.class,
+                            ObjectOptimisticLockingFailureException.class);
+                }
+            }
+            pool.shutdown();
+            assertThat(success).isEqualTo(1);
+            assertThat(routes.departmentRoute(d.getId(), RequestType.PUNCH_CORRECTION)).isIn(candidates);
+        }
+    }
+
+    /** デモ社員の例外のルートは、画面からは変えられない。 */
+    @Test
+    void demoEmployeeRouteCannotBeChanged() {
+        Employee e = employeeIn(Role.EMPLOYEE, null, null);
+        String demoNo = "DEMO-T" + (System.nanoTime() % 1_000_000);
+        jdbc.update("update employees set employee_no = ? where id = ?", demoNo, e.getId());
+        try {
+            Employee demo = employeeService.get(e.getId());
+            assertThatThrownBy(() -> routes.saveEmployeeRoute(demo.getId(), demo.getVersion(),
+                    RequestType.PUNCH_CORRECTION, List.of(RouteStep.of(StepResolver.ADMIN))))
+                    .isInstanceOf(BusinessRuleException.class).hasMessageContaining("デモ");
+            assertThat(routes.employeeRoute(demo.getId(), RequestType.PUNCH_CORRECTION)).isEmpty();
+        } finally {
+            jdbc.update("delete from employees where id = ?", e.getId());
+        }
     }
 }

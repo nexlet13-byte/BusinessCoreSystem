@@ -9,6 +9,7 @@ import jp.businesscore.attendance.department.Department;
 import jp.businesscore.attendance.department.DepartmentRepository;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
+import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.request.ApproverResolver;
 import jp.businesscore.attendance.request.FixedRouteProvider;
 import jp.businesscore.attendance.request.RequestType;
@@ -153,6 +154,9 @@ public class RouteService {
                 .orElseThrow(() -> new BusinessRuleException("社員が見つかりません。"));
         if (e.getVersion() != expectedVersion) {
             throw new BusinessRuleException("他の人が先に更新しました。開き直してからやり直してください。");
+        }
+        if (EmployeeService.isDemoNo(e.getEmployeeNo())) {
+            throw new BusinessRuleException("デモ社員は変更できません。");
         }
         List<RouteStep> clean = validate(steps);
         employeeRoutes.deleteFor(employeeId, type);

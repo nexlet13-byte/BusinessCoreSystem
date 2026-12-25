@@ -235,4 +235,32 @@ class RouteAndDelegationControllerTest {
                 .param("end", "2027-12-25")).andExpect(redirectedUrl("/delegations"))
                 .andExpect(flash().attribute("error", containsString("90日")));
     }
+
+    /** 管理者が他人の分として登録した代理人の一覧も、当事者（承認者・代理人）と別の管理者が開ける。 */
+    @Test
+    void delegationPageOpensAfterAdminRegisteredForOthers() throws Exception {
+        Employee deputy = fx.employee(Role.APPROVER, null);
+        Employee otherAdmin = fx.employee(Role.ADMIN, null);
+        delegations.register(admin.getEmployeeNo(), approver.getId(), deputy.getId(), TODAY, TODAY.plusDays(1));
+
+        for (Employee viewer : List.of(approver, deputy, otherAdmin, admin)) {
+            mvc.perform(get("/delegations").with(as(viewer))).andExpect(status().isOk())
+                    .andExpect(content().string(containsString(deputy.getName())));
+        }
+    }
+
+    /** 決め方が空の欄に社員だけが入っていたら、黙って捨てずに断る（保存済みのルートは変わらない）。 */
+    @Test
+    void employeeWithoutResolverIsRefused() throws Exception {
+        Employee hr = fx.employee(Role.APPROVER, null);
+        routes.saveEmployeeRoute(member.getId(), member.getVersion(), RequestType.PUNCH_CORRECTION,
+                List.of(RouteStep.of(StepResolver.ADMIN)));
+
+        mvc.perform(post("/masters/employees/" + member.getId() + "/route").with(as(admin)).with(csrf())
+                .param("version", "0").param("resolver", "", "", "", "", "")
+                .param("employeeId", String.valueOf(hr.getId()), "", "", "", ""))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("1次の承認者の決め方")));
+        assertThat(routes.employeeRoute(member.getId(), RequestType.PUNCH_CORRECTION))
+                .containsExactly(RouteStep.of(StepResolver.ADMIN));
+    }
 }

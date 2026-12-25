@@ -2,6 +2,7 @@ package jp.businesscore.attendance.master;
 
 import java.util.ArrayList;
 import java.util.List;
+import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.request.RouteStep;
 import jp.businesscore.attendance.request.StepResolver;
 
@@ -47,9 +48,11 @@ public class RouteForm {
     public List<RouteStep> toSteps() {
         List<RouteStep> steps = new ArrayList<>();
         for (int i = 0; i < resolver.size(); i++) {
+            Long id = i < employeeId.size() ? employeeId.get(i) : null;
             if (resolver.get(i) != null) {
-                Long id = i < employeeId.size() ? employeeId.get(i) : null;
                 steps.add(new RouteStep(resolver.get(i), id));
+            } else if (id != null) {
+                throw new BusinessRuleException((i + 1) + "次の承認者の決め方を選んでください。");
             }
         }
         return steps;
