@@ -12,6 +12,9 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.LeaveKind;
+import jp.businesscore.attendance.request.LeaveService;
+import jp.businesscore.attendance.request.LeaveUnit;
 import jp.businesscore.attendance.request.RequestService;
 import jp.businesscore.attendance.request.RequestType;
 import jp.businesscore.attendance.request.RequestView;
@@ -58,6 +61,10 @@ class RouteServiceTest {
     /** 申請のサービス。 */
     @Autowired
     private RequestService requests;
+
+    /** 休暇のサービス。 */
+    @Autowired
+    private LeaveService leaveService;
 
     /** 打刻のサービス。 */
     @Autowired
@@ -370,5 +377,29 @@ class RouteServiceTest {
         } finally {
             jdbc.update("delete from employees where id = ?", e.getId());
         }
+    }
+
+    /** 休暇のルートは、打刻の修正のルートと別に持つ。休暇の取消は、休暇のルートで承認される。 */
+    @Test
+    void leaveUsesItsOwnRouteAndCancellationFollowsIt() {
+        Department sales = department();
+        Employee admin = employeeIn(Role.ADMIN, null, null);
+        Employee boss = employeeIn(Role.APPROVER, null, sales);
+        Employee member = reload(employeeIn(Role.EMPLOYEE, boss, sales));
+        routes.saveDepartmentRoute(sales.getId(), sales.getVersion(), RequestType.LEAVE,
+                List.of(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.ADMIN)));
+
+        Long leave = leaveService.submit(member.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL,
+                LocalDate.of(2027, 9, 6), LocalDate.of(2027, 9, 6), "私用");
+        assertThat(requests.get(leave, member.getEmployeeNo()).steps()).hasSize(2);
+        requests.approve(leave, requests.get(leave, member.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+        requests.approve(leave, requests.get(leave, member.getEmployeeNo()).version(), admin.getEmployeeNo(), null);
+
+        Long cancel = leaveService.submitCancel(member.getEmployeeNo(), leave, "予定が変わった");
+        assertThat(requests.get(cancel, member.getEmployeeNo()).steps()).hasSize(2);
+        // 打刻の修正は、休暇のルートの影響を受けない（部署のルートが未設定なので既定の1段）
+        Long correction = requests.submitCorrection(member.getEmployeeNo(), null,
+                RequestFixtures.jst(DAY.atTime(9, 0)), RequestFixtures.jst(DAY.atTime(10, 0)), "打刻漏れ");
+        assertThat(requests.get(correction, member.getEmployeeNo()).steps()).hasSize(1);
     }
 }

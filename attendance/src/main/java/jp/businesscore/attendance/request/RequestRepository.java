@@ -1,10 +1,15 @@
 package jp.businesscore.attendance.request;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,6 +25,16 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
     @EntityGraph(attributePaths = {"employee", "employee.manager", "employee.manager.manager", "steps",
         "steps.decidedBy", "steps.actedFor"})
     Optional<AttendanceRequest> findWithStepsById(Long id);
+
+    /**
+     * 申請を、行をロックして主キーで探す（取消の提出と確定が競合しないようにする）。
+     *
+     * @param id 主キー
+     * @return 申請（なければ空）
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from AttendanceRequest r where r.id = :id")
+    Optional<AttendanceRequest> findByIdForUpdate(@Param("id") Long id);
 
     /**
      * 本人の申請を、新しい順に最大100件返す。
@@ -39,6 +54,34 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
     @EntityGraph(attributePaths = {"employee", "employee.manager", "employee.manager.manager", "steps",
         "steps.decidedBy", "steps.actedFor"})
     List<AttendanceRequest> findByStatusOrderByCreatedAtAscIdAsc(RequestStatus status);
+
+    /**
+     * 休暇の主キーのうち、申請中の取消の申請があるものを返す。
+     *
+     * @param targetIds 休暇の主キー
+     * @return 申請中の取消がある休暇の主キー
+     */
+    @Query("select r.targetRequestId from AttendanceRequest r where r.type = "
+            + "jp.businesscore.attendance.request.RequestType.LEAVE_CANCEL and r.status = "
+            + "jp.businesscore.attendance.request.RequestStatus.PENDING and r.targetRequestId in :targetIds")
+    Set<Long> findPendingCancelTargetIds(@Param("targetIds") Collection<Long> targetIds);
+
+    /**
+     * 同じ社員の、申請中か承認済みで取り消されていない休暇のうち、日付の範囲が重なるものを返す
+     * （午前休と午後休は同じ日に取れるので、単位で重なるかは呼び出し側が見る）。
+     *
+     * @param employeeId 社員の主キー
+     * @param start      期間の最初の日
+     * @param end        期間の最後の日
+     * @return 重なる休暇の一覧
+     */
+    @Query("select r from AttendanceRequest r where r.employee.id = :employeeId "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "and r.leaveStart <= :end and r.leaveEnd >= :start")
+    List<AttendanceRequest> findActiveLeavesBetween(@Param("employeeId") Long employeeId,
+                                                    @Param("start") LocalDate start, @Param("end") LocalDate end);
 
     /**
      * 対象の記録に、指定の状態の申請があるかを返す。

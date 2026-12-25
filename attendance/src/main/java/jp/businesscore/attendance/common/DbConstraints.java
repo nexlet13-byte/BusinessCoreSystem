@@ -15,6 +15,18 @@ public final class DbConstraints {
     /** 代理人の登録で、同じ組み合わせの期間が重なることを禁じる排他制約の名前。 */
     public static final String DELEGATION_OVERLAP = "approval_delegations_no_overlap";
 
+    /** 同じ社員の休暇の期間が重なることを禁じる排他制約の名前。 */
+    public static final String LEAVE_OVERLAP = "requests_leave_no_overlap";
+
+    /** 同じ休暇への申請中の取消を1つに限る索引の名前。 */
+    public static final String ONE_PENDING_CANCEL = "requests_one_pending_cancel";
+
+    /** 同じ休暇への確定した取消を1つに限る索引の名前。 */
+    public static final String ONE_APPROVED_CANCEL = "requests_one_approved_cancel";
+
+    /** 1つの取消が取り消せる休暇を1つに限る索引の名前。 */
+    public static final String ONE_CANCELLED_BY = "requests_one_cancelled_by";
+
     /** 同じ記録への申請中の修正を1つに限る索引の名前。 */
     public static final String ONE_PENDING_PER_TARGET = "requests_one_pending_per_target";
 

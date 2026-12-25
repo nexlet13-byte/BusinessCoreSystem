@@ -179,7 +179,7 @@ class RouteAndDelegationControllerTest {
         mvc.perform(post("/masters/employees/" + member.getId() + "/route").with(as(admin)).with(csrf())
                 .param("version", String.valueOf(member.getVersion()))
                 .param("resolver", "ADMIN", "", "", "", "").param("employeeId", "", "", "", "", ""))
-                .andExpect(redirectedUrl("/masters/employees/" + member.getId() + "/route"));
+                .andExpect(redirectedUrl("/masters/employees/" + member.getId() + "/route?type=PUNCH_CORRECTION"));
 
         mvc.perform(get("/masters/employees/" + member.getId() + "/route").with(as(admin)))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("社員ごとの例外")));
@@ -262,5 +262,28 @@ class RouteAndDelegationControllerTest {
                 .andExpect(status().isOk()).andExpect(content().string(containsString("1次の承認者の決め方")));
         assertThat(routes.employeeRoute(member.getId(), RequestType.PUNCH_CORRECTION))
                 .containsExactly(RouteStep.of(StepResolver.ADMIN));
+    }
+
+    /** ルートの画面は、申請の種類を切り替えられる。休暇のルートを保存しても、打刻の修正のルートは変わらない。 */
+    @Test
+    void routePageSwitchesRequestType() throws Exception {
+        Department d = departments.create(TestSupport.uniqueEmployeeNo(), TestSupport.uniqueEmployeeNo());
+        mvc.perform(get("/masters/departments/" + d.getId() + "/route").with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("打刻の修正")));
+        mvc.perform(get("/masters/departments/" + d.getId() + "/route").param("type", "LEAVE").with(as(admin)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("休暇の取消も、このルートで承認します")));
+
+        mvc.perform(post("/masters/departments/" + d.getId() + "/route").with(as(admin)).with(csrf())
+                .param("type", "LEAVE").param("version", String.valueOf(d.getVersion()))
+                .param("resolver", "MANAGER", "ADMIN", "", "", "").param("employeeId", "", "", "", "", ""))
+                .andExpect(redirectedUrl("/masters/departments"));
+        assertThat(routes.departmentRoute(d.getId(), RequestType.LEAVE)).containsExactly(
+                RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.ADMIN));
+        assertThat(routes.departmentRoute(d.getId(), RequestType.PUNCH_CORRECTION)).isEmpty();
+        // 休暇の取消の種類を指定しても、休暇のルートとして扱う
+        mvc.perform(get("/masters/departments/" + d.getId() + "/route").param("type", "LEAVE_CANCEL").with(as(admin)))
+                .andExpect(status().isOk());
+        mvc.perform(get("/masters/employees/" + member.getId() + "/route").param("type", "LEAVE").with(as(admin)))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("休暇の取消も、このルートで承認します")));
     }
 }

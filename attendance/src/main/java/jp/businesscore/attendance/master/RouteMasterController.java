@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
@@ -25,8 +26,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class RouteMasterController {
 
-    /** いま設定できる申請の種類（J3c で増える）。 */
-    private static final RequestType TYPE = RequestType.PUNCH_CORRECTION;
+    /** ルートを設定できる申請の種類（休暇の取消は、休暇のルートを使う）。 */
+    private static final List<RequestType> TYPES = List.of(RequestType.PUNCH_CORRECTION, RequestType.LEAVE);
+
+    /** 種類を指定しないときの種類。 */
+    private static final String DEFAULT_TYPE = "PUNCH_CORRECTION";
 
     /** ルートの設定のサービス。 */
     private final RouteService routes;
@@ -54,14 +58,17 @@ public class RouteMasterController {
      * 部署のルートの設定画面を表示する。
      *
      * @param id    部署の主キー
+     * @param type  申請の種類
      * @param model モデル
      * @return 画面
      */
     @GetMapping("/masters/departments/{id}/route")
-    public String departmentForm(@PathVariable Long id, Model model) {
+    public String departmentForm(@PathVariable Long id, @RequestParam(defaultValue = DEFAULT_TYPE) RequestType type,
+                                 Model model) {
         Department d = departments.get(id);
-        model.addAttribute("form", RouteForm.of(d.getVersion(), routes.departmentRoute(id, TYPE)));
-        return view(model, d.getName() + " の承認ルート", "/masters/departments/" + id + "/route",
+        RequestType t = type.routeType();
+        model.addAttribute("form", RouteForm.of(d.getVersion(), routes.departmentRoute(id, t)));
+        return view(model, t, d.getName() + " の承認ルート", "/masters/departments/" + id + "/route",
                 "/masters/departments", null);
     }
 
@@ -69,22 +76,24 @@ public class RouteMasterController {
      * 部署のルートを保存する。
      *
      * @param id    部署の主キー
+     * @param type  申請の種類
      * @param form  入力
      * @param model モデル
      * @param ra    リダイレクトの属性
      * @return 一覧、または入力し直しの画面
      */
     @PostMapping("/masters/departments/{id}/route")
-    public String saveDepartment(@PathVariable Long id, @ModelAttribute("form") RouteForm form, Model model,
-                                 RedirectAttributes ra) {
+    public String saveDepartment(@PathVariable Long id, @RequestParam(defaultValue = DEFAULT_TYPE) RequestType type,
+                                 @ModelAttribute("form") RouteForm form, Model model, RedirectAttributes ra) {
+        RequestType t = type.routeType();
         try {
-            routes.saveDepartmentRoute(id, form.getVersion(), TYPE, form.toSteps());
+            routes.saveDepartmentRoute(id, form.getVersion(), t, form.toSteps());
             ra.addFlashAttribute("message", "承認ルートを保存しました。進行中の申請は変わりません。");
             return "redirect:/masters/departments";
         } catch (BusinessRuleException e) {
             model.addAttribute("error", e.getMessage());
             Department d = departments.get(id);
-            return view(model, d.getName() + " の承認ルート", "/masters/departments/" + id + "/route",
+            return view(model, t, d.getName() + " の承認ルート", "/masters/departments/" + id + "/route",
                     "/masters/departments", null);
         }
     }
@@ -93,35 +102,40 @@ public class RouteMasterController {
      * 社員の例外のルートの設定画面を表示する（いま適用されるルートも示す）。
      *
      * @param id    社員の主キー
+     * @param type  申請の種類
      * @param model モデル
      * @return 画面
      */
     @GetMapping("/masters/employees/{id}/route")
-    public String employeeForm(@PathVariable Long id, Model model) {
+    public String employeeForm(@PathVariable Long id, @RequestParam(defaultValue = DEFAULT_TYPE) RequestType type,
+                               Model model) {
         Employee e = employees.get(id);
-        model.addAttribute("form", RouteForm.of(e.getVersion(), routes.employeeRoute(id, TYPE)));
-        return employeeView(model, e);
+        RequestType t = type.routeType();
+        model.addAttribute("form", RouteForm.of(e.getVersion(), routes.employeeRoute(id, t)));
+        return employeeView(model, t, e);
     }
 
     /**
      * 社員の例外のルートを保存する（空にすると、例外を消して部署のルートに従う）。
      *
      * @param id    社員の主キー
+     * @param type  申請の種類
      * @param form  入力
      * @param model モデル
      * @param ra    リダイレクトの属性
      * @return 社員の編集画面、または入力し直しの画面
      */
     @PostMapping("/masters/employees/{id}/route")
-    public String saveEmployee(@PathVariable Long id, @ModelAttribute("form") RouteForm form, Model model,
-                               RedirectAttributes ra) {
+    public String saveEmployee(@PathVariable Long id, @RequestParam(defaultValue = DEFAULT_TYPE) RequestType type,
+                               @ModelAttribute("form") RouteForm form, Model model, RedirectAttributes ra) {
+        RequestType t = type.routeType();
         try {
-            routes.saveEmployeeRoute(id, form.getVersion(), TYPE, form.toSteps());
+            routes.saveEmployeeRoute(id, form.getVersion(), t, form.toSteps());
             ra.addFlashAttribute("message", "承認ルートを保存しました。進行中の申請は変わりません。");
-            return "redirect:/masters/employees/" + id + "/route";
+            return "redirect:/masters/employees/" + id + "/route?type=" + t.name();
         } catch (BusinessRuleException e) {
             model.addAttribute("error", e.getMessage());
-            return employeeView(model, employees.get(id));
+            return employeeView(model, t, employees.get(id));
         }
     }
 
@@ -129,12 +143,13 @@ public class RouteMasterController {
      * 社員の画面のモデルを作る。
      *
      * @param model モデル
+     * @param type  申請の種類
      * @param e     社員
      * @return 画面
      */
-    private String employeeView(Model model, Employee e) {
-        model.addAttribute("applied", routes.resolve(e, TYPE));
-        return view(model, e.getName() + " の承認ルート（例外）", "/masters/employees/" + e.getId() + "/route",
+    private String employeeView(Model model, RequestType type, Employee e) {
+        model.addAttribute("applied", routes.resolve(e, type));
+        return view(model, type, e.getName() + " の承認ルート（例外）", "/masters/employees/" + e.getId() + "/route",
                 "/masters/employees/" + e.getId() + "/edit", e);
     }
 
@@ -142,14 +157,17 @@ public class RouteMasterController {
      * 画面の共通のモデルを作る。
      *
      * @param model   モデル
+     * @param type    申請の種類
      * @param title   見出し
      * @param action  保存先
      * @param back    戻り先
      * @param subject 社員の例外の画面なら対象の社員（部署なら null）
      * @return 画面
      */
-    private String view(Model model, String title, String action, String back, Employee subject) {
+    private String view(Model model, RequestType type, String title, String action, String back, Employee subject) {
         List<Employee> approvers = employees.findAll().stream().filter(ApproverResolver::isApprover).toList();
+        model.addAttribute("type", type);
+        model.addAttribute("types", TYPES);
         model.addAttribute("title", title);
         model.addAttribute("action", action);
         model.addAttribute("back", back);

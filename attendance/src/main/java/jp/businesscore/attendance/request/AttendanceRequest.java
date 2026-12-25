@@ -15,13 +15,15 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import jp.businesscore.attendance.employee.Employee;
 
 /**
- * 申請（J3a は打刻の修正）。承認ルートの各段（{@link RequestStep}）を持ち、1段ずつ承認されて確定する。
+ * 申請（打刻の修正、休暇、休暇の取消）。承認ルートの各段（{@link RequestStep}）を持ち、1段ずつ承認されて確定する。
  *
  * <p>状態を動かすメソッドは、申請中のときだけ動く。承認者の判定や履歴・記録の更新は {@link RequestService} が行う。
  */
@@ -69,6 +71,36 @@ public class AttendanceRequest {
     @Column(name = "proposed_clock_out")
     private Instant proposedClockOut;
 
+    /** 休暇の種類（休暇の申請だけ）。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "leave_kind", length = 20)
+    private LeaveKind leaveKind;
+
+    /** 休暇の単位（休暇の申請だけ）。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "leave_unit", length = 10)
+    private LeaveUnit leaveUnit;
+
+    /** 休暇の期間の最初の日（休暇の申請だけ）。 */
+    @Column(name = "leave_start")
+    private LocalDate leaveStart;
+
+    /** 休暇の期間の最後の日（休暇の申請だけ）。 */
+    @Column(name = "leave_end")
+    private LocalDate leaveEnd;
+
+    /** 休暇の日数（所定の勤務日の数。全日は整数、半日は 0.5。休暇の申請だけ）。 */
+    @Column(name = "leave_days", precision = 4, scale = 1)
+    private BigDecimal leaveDays;
+
+    /** 取消の申請が、取り消す元の休暇の申請の主キー（取消の申請だけ）。 */
+    @Column(name = "target_request_id")
+    private Long targetRequestId;
+
+    /** 取消が確定したとき、元の休暇に入る、確定した取消の申請の主キー。 */
+    @Column(name = "cancelled_by_id")
+    private Long cancelledById;
+
     /** 申請した時刻。 */
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -110,6 +142,68 @@ public class AttendanceRequest {
         // 最初の段を仮の現在の段にする（申請中は、必ず現在の段を持つ）。実際の現在の段は、提出の処理で決める
         r.currentStep = 1;
         return r;
+    }
+
+    /**
+     * 休暇の申請を作る（申請中。承認ルートの段は {@link #addStep} で足す）。
+     *
+     * @param employee 申請者
+     * @param kind     種類
+     * @param unit     単位
+     * @param start    期間の最初の日
+     * @param end      期間の最後の日（半日は最初の日と同じ）
+     * @param days     日数（所定の勤務日の数）
+     * @param reason   理由
+     * @param now      申請した時刻
+     * @return 申請
+     */
+    static AttendanceRequest leave(Employee employee, LeaveKind kind, LeaveUnit unit, LocalDate start,
+                                   LocalDate end, BigDecimal days, String reason, Instant now) {
+        AttendanceRequest r = new AttendanceRequest();
+        r.type = RequestType.LEAVE;
+        r.employee = employee;
+        r.leaveKind = kind;
+        r.leaveUnit = unit;
+        r.leaveStart = start;
+        r.leaveEnd = end;
+        r.leaveDays = days;
+        r.reason = reason;
+        r.createdAt = now;
+        r.currentStep = 1;
+        return r;
+    }
+
+    /**
+     * 休暇の取消の申請を作る（申請中。承認ルートの段は {@link #addStep} で足す）。
+     *
+     * @param employee 申請者（元の休暇の本人）
+     * @param target   取り消す元の休暇
+     * @param reason   理由
+     * @param now      申請した時刻
+     * @return 申請
+     */
+    static AttendanceRequest leaveCancel(Employee employee, AttendanceRequest target, String reason, Instant now) {
+        AttendanceRequest r = new AttendanceRequest();
+        r.type = RequestType.LEAVE_CANCEL;
+        r.employee = employee;
+        r.targetRequestId = target.getId();
+        r.reason = reason;
+        r.createdAt = now;
+        r.currentStep = 1;
+        return r;
+    }
+
+    /**
+     * 休暇が取り消されたことを記録する（取消の申請が確定したとき）。
+     *
+     * @param cancelRequestId 確定した取消の申請の主キー
+     * @throws IllegalStateException 承認済みの休暇でないとき、すでに取り消されているとき
+     */
+    void markCancelledBy(Long cancelRequestId) {
+        if (type != RequestType.LEAVE || status != RequestStatus.APPROVED || cancelledById != null) {
+            throw new IllegalStateException("取り消せる休暇ではありません: " + id);
+        }
+        this.cancelledById = cancelRequestId;
     }
 
     /**
@@ -259,6 +353,69 @@ public class AttendanceRequest {
      */
     public Instant getProposedClockOut() {
         return proposedClockOut;
+    }
+
+    /**
+     * 休暇の種類を返す。
+     *
+     * @return 種類（休暇の申請でなければ null）
+     */
+    public LeaveKind getLeaveKind() {
+        return leaveKind;
+    }
+
+    /**
+     * 休暇の単位を返す。
+     *
+     * @return 単位（休暇の申請でなければ null）
+     */
+    public LeaveUnit getLeaveUnit() {
+        return leaveUnit;
+    }
+
+    /**
+     * 休暇の期間の最初の日を返す。
+     *
+     * @return 日付（休暇の申請でなければ null）
+     */
+    public LocalDate getLeaveStart() {
+        return leaveStart;
+    }
+
+    /**
+     * 休暇の期間の最後の日を返す。
+     *
+     * @return 日付（休暇の申請でなければ null）
+     */
+    public LocalDate getLeaveEnd() {
+        return leaveEnd;
+    }
+
+    /**
+     * 休暇の日数を返す。
+     *
+     * @return 日数（休暇の申請でなければ null）
+     */
+    public BigDecimal getLeaveDays() {
+        return leaveDays;
+    }
+
+    /**
+     * 取消の申請が取り消す、元の休暇の申請の主キーを返す。
+     *
+     * @return 主キー（取消の申請でなければ null）
+     */
+    public Long getTargetRequestId() {
+        return targetRequestId;
+    }
+
+    /**
+     * 休暇を取り消した、取消の申請の主キーを返す。
+     *
+     * @return 主キー（取り消されていなければ null）
+     */
+    public Long getCancelledById() {
+        return cancelledById;
     }
 
     /**

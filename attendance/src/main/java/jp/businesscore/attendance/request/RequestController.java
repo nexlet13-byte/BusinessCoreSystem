@@ -3,6 +3,7 @@ package jp.businesscore.attendance.request;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
@@ -16,13 +17,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/** 自分の申請の画面（一覧、打刻の修正の申請、詳細、取下げ）。操作できるのは、ログイン中の本人の分だけ。 */
+/** 自分の申請の画面（一覧、打刻の修正・休暇の申請、休暇の取消の申請、詳細、取下げ）。操作できるのは、ログイン中の本人の分だけ。 */
 @Controller
 @RequestMapping("/requests")
 public class RequestController {
 
     /** 申請のサービス。 */
     private final RequestService service;
+
+    /** 休暇のサービス。 */
+    private final LeaveService leaves;
 
     /** 時計（入力の日時を日本時間として読む）。 */
     private final Clock clock;
@@ -31,10 +35,12 @@ public class RequestController {
      * コントローラーを作る。
      *
      * @param service 申請のサービス
+     * @param leaves  休暇のサービス
      * @param clock   時計
      */
-    public RequestController(RequestService service, Clock clock) {
+    public RequestController(RequestService service, LeaveService leaves, Clock clock) {
         this.service = service;
+        this.leaves = leaves;
         this.clock = clock;
     }
 
@@ -106,6 +112,72 @@ public class RequestController {
     }
 
     /**
+     * 休暇の申請の入力画面を出す。
+     *
+     * @param model 画面に渡すデータ
+     * @return テンプレート名
+     */
+    @GetMapping({"/leave", "/leave/new"})
+    public String newLeaveForm(Model model) {
+        fillLeaveForm(model, "", "FULL", "", "", "");
+        return "requests/leave-form";
+    }
+
+    /**
+     * 休暇を申請する。入力に誤りがあれば、入力を残して入力画面を出し直す。
+     *
+     * @param kind      種類（{@link LeaveKind} の名前）
+     * @param unit      単位（{@link LeaveUnit} の名前）
+     * @param start     開始日（{@code yyyy-MM-dd}）
+     * @param end       終了日（半日は空でもよい）
+     * @param reason    理由
+     * @param principal ログイン中の社員
+     * @param model     画面に渡すデータ
+     * @param redirect  メッセージの受け渡し
+     * @return 詳細へのリダイレクト、または入力画面
+     */
+    @PostMapping("/leave")
+    public String submitLeave(@RequestParam(defaultValue = "") String kind, @RequestParam(defaultValue = "") String unit,
+                              @RequestParam(defaultValue = "") String start,
+                              @RequestParam(defaultValue = "") String end, @RequestParam(defaultValue = "") String reason,
+                              Principal principal, Model model, RedirectAttributes redirect) {
+        try {
+            Long id = leaves.submit(principal.getName(), parseEnum(LeaveKind.class, kind, "休暇の種類を選んでください。"),
+                    parseEnum(LeaveUnit.class, unit, "単位（全日・午前休・午後休）を選んでください。"),
+                    parseDate(start, "開始日を入力してください。"), end.isBlank() ? null : parseDate(end, "終了日の形式が正しくありません。"),
+                    reason);
+            redirect.addFlashAttribute("message", "申請しました。");
+            return "redirect:/requests/" + id;
+        } catch (BusinessRuleException e) {
+            model.addAttribute("error", e.getMessage());
+            fillLeaveForm(model, kind, unit.isBlank() ? "FULL" : unit, start, end, reason);
+            return "requests/leave-form";
+        }
+    }
+
+    /**
+     * 確定した休暇の取消を申請する。
+     *
+     * @param id        取り消す休暇の主キー
+     * @param reason    理由
+     * @param principal ログイン中の社員
+     * @param redirect  メッセージの受け渡し
+     * @return 取消の申請の詳細（失敗したときは、休暇の詳細）へのリダイレクト
+     */
+    @PostMapping("/{id}/cancel")
+    public String cancel(@PathVariable Long id, @RequestParam(defaultValue = "") String reason, Principal principal,
+                         RedirectAttributes redirect) {
+        try {
+            Long cancelId = leaves.submitCancel(principal.getName(), id, reason);
+            redirect.addFlashAttribute("message", "取消を申請しました。");
+            return "redirect:/requests/" + cancelId;
+        } catch (BusinessRuleException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
+            return service.canView(id, principal.getName()) ? "redirect:/requests/" + id : "redirect:/requests";
+        }
+    }
+
+    /**
      * 申請の詳細を出す。
      *
      * @param id        申請の主キー
@@ -156,6 +228,60 @@ public class RequestController {
         model.addAttribute("clockIn", clockIn);
         model.addAttribute("clockOut", clockOut);
         model.addAttribute("reason", reason);
+    }
+
+    /**
+     * 休暇の入力画面に渡す値を入れる。
+     *
+     * @param model  画面に渡すデータ
+     * @param kind   種類の入力
+     * @param unit   単位の入力
+     * @param start  開始日の入力
+     * @param end    終了日の入力
+     * @param reason 理由の入力
+     */
+    private static void fillLeaveForm(Model model, String kind, String unit, String start, String end, String reason) {
+        model.addAttribute("kinds", LeaveKind.values());
+        model.addAttribute("units", LeaveUnit.values());
+        model.addAttribute("kind", kind);
+        model.addAttribute("unit", unit);
+        model.addAttribute("start", start);
+        model.addAttribute("end", end);
+        model.addAttribute("reason", reason);
+    }
+
+    /**
+     * 入力の文字列を、列挙型にする。
+     *
+     * @param type    列挙型
+     * @param text    入力
+     * @param message 読めないときのメッセージ
+     * @param <E>     列挙型
+     * @return 列挙型の値
+     * @throws BusinessRuleException 読めないとき
+     */
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String text, String message) {
+        try {
+            return Enum.valueOf(type, text.strip());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException(message);
+        }
+    }
+
+    /**
+     * 入力の日付を読む。
+     *
+     * @param text    {@code yyyy-MM-dd}
+     * @param message 読めないときのメッセージ
+     * @return 日付
+     * @throws BusinessRuleException 読めないとき
+     */
+    private static LocalDate parseDate(String text, String message) {
+        try {
+            return LocalDate.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new BusinessRuleException(message);
+        }
     }
 
     /**
