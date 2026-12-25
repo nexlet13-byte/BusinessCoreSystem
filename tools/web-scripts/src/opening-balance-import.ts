@@ -3,31 +3,31 @@
 (function () {
   "use strict";
 
-  var file = document.getElementById("file");
-  var button = document.getElementById("importButton");
+  const file = document.getElementById("file") as HTMLInputElement | null;
+  const button = document.getElementById("importButton") as HTMLButtonElement | null;
   if (!file || !button) {
     return;
   }
 
   // 雛形の列の位置。
-  var CLOSING = 3;
-  var CUTOVER = 4;
-  var AMOUNTS = [5, 6, 7];
+  const CLOSING = 3;
+  const CUTOVER = 4;
+  const AMOUNTS = [5, 6, 7];
   // ファイルを読み終える前に押した場合などに出す文。
-  var DEFAULT_MESSAGE = button.dataset.confirm;
+  const DEFAULT_MESSAGE = button.dataset["confirm"] ?? "";
 
   /**
    * CSV を行と列に分ける（引用符で囲んだカンマと改行に対応する）。
-   * @param {string} text CSV の文字列。
-   * @returns {string[][]} 行の一覧。
+   * @param text - CSV の文字列。
+   * @returns 行の一覧。
    */
-  function parse(text) {
-    var rows = [];
-    var row = [];
-    var value = "";
-    var quoted = false;
-    for (var i = 0; i < text.length; i++) {
-      var c = text[i];
+  function parse(text: string): string[][] {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let value = "";
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i]!;
       if (quoted) {
         if (c !== "\"") {
           value += c;
@@ -60,26 +60,26 @@
 
   /**
    * 取り込む行（金額がある行）かを返す。サーバーと同じく、金額がすべて空か0の行は取り込まない。
-   * @param {string[]} row 行。
-   * @returns {boolean} 取り込む行なら true。
+   * @param row - 行。
+   * @returns 取り込む行なら true。
    */
-  function hasAmount(row) {
+  function hasAmount(row: string[]): boolean {
     return AMOUNTS.some(function (index) {
-      var text = (row[index] || "").normalize("NFKC").replace(/[,¥\\\s]/g, "");
+      const text = (row[index] || "").normalize("NFKC").replace(/[,¥\\\s]/g, "");
       return text !== "" && Number(text) !== 0;
     });
   }
 
   /**
    * 日付ごとの件数を、「2026/12/20（3件）」の形にまとめる。
-   * @param {string[][]} rows 取り込む行。
-   * @param {number} index 日付の列。
-   * @returns {string} まとめた文字列。
+   * @param rows - 取り込む行。
+   * @param index - 日付の列。
+   * @returns まとめた文字列。
    */
-  function summarize(rows, index) {
-    var counts = new Map();
+  function summarize(rows: string[][], index: number): string {
+    const counts = new Map<string, number>();
     rows.forEach(function (row) {
-      var date = (row[index] || "").trim() || "（空欄）";
+      const date = (row[index] || "").trim() || "（空欄）";
       counts.set(date, (counts.get(date) || 0) + 1);
     });
     return Array.from(counts.keys()).sort().map(function (date) {
@@ -89,11 +89,11 @@
 
   /**
    * 確認ダイアログの文を作る。
-   * @param {string} text CSV の文字列。
-   * @returns {string} 確認の文。
+   * @param text - CSV の文字列。
+   * @returns 確認の文。
    */
-  function message(text) {
-    var rows = parse(text).slice(1).filter(hasAmount);
+  function message(text: string): string {
+    const rows = parse(text).slice(1).filter(hasAmount);
     if (!rows.length) {
       return DEFAULT_MESSAGE;
     }
@@ -104,10 +104,10 @@
   // ファイルを選び直すたびに、確認の文を作り直す。
   file.addEventListener("change", function () {
     button.dataset.confirm = DEFAULT_MESSAGE;
-    var selected = file.files[0];
+    const selected = file.files?.[0];
     if (selected) {
       // Shift_JIS でも、日付と区切りは半角なので、UTF-8 として読んで差し支えない。
-      selected.text().then(function (text) {
+      void selected.text().then(function (text) {
         button.dataset.confirm = message(text);
       });
     }
