@@ -199,8 +199,9 @@ class LeaveServiceTest {
         LocalDate mon = LocalDate.of(2027, 4, 5);
         submit(e, LeaveUnit.AM, mon, mon);
         // 同じ午前休、同じ日の全日は重なる
+        // アプリの検査のメッセージ（重なる休暇の内容つき。DB の制約の翻訳には内容が付かない）
         assertThatThrownBy(() -> submit(e, LeaveUnit.AM, mon, mon)).isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("重なっています");
+                .hasMessageContaining("重なっています（年次有給休暇");
         assertThatThrownBy(() -> submit(e, LeaveUnit.FULL, mon, mon.plusDays(1)))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("重なっています");
         // 午後休は取れる。そのあとは全日も午後休も重なる

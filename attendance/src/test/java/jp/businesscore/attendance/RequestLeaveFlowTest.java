@@ -66,6 +66,10 @@ class RequestLeaveFlowTest {
     @Autowired
     private TestRoutes routes;
 
+    /** 状態を直接つくるための JDBC。 */
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     /** 補助。 */
     private RequestFixtures fx;
 
@@ -233,6 +237,21 @@ class RequestLeaveFlowTest {
 
         assertThat(view(cancel, member).status()).isEqualTo(RequestStatus.APPROVED);
         assertThat(view(leave, member).cancelled()).isTrue();
+    }
+
+    /** 確定の直前に、元の休暇がすでに取り消されていたら、確定せず断る（取消の申請は申請中のまま残る）。 */
+    @Test
+    void approvalRefusedWhenLeaveAlreadyCancelled() {
+        Long leave = submit(e, MON, MON);
+        approve(leave, boss);
+        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "予定が変わった");
+        // 別の取消が確定した状態を、直接つくる
+        jdbc.update("update requests set cancelled_by_id = ? where id = ?", cancel, leave);
+
+        assertThatThrownBy(() -> approve(cancel, boss)).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("すでに取り消されています");
+        assertThat(view(cancel, e).status()).isEqualTo(RequestStatus.PENDING);
+        jdbc.update("update requests set cancelled_by_id = null where id = ?", leave);
     }
 
     /** 取消が差戻しなら、休暇は有効なまま。もう一度、取消を申請できる。 */
