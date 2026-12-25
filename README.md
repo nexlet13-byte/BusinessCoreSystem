@@ -117,7 +117,7 @@ tests/
 tools/
   sales-sender/                     売上明細 CSV を WebAPI へ送る連携ツール（Python）
   sales-analysis/                   売上明細 CSV から月別推移・前年比・ABC 分析のレポートを作る分析ツール（Python、pandas）
-  web-scripts/                      画面の JavaScript（TypeScript、jQuery のまま型を付ける）。`tsc` で wwwroot/js に出力する。TypeScript にした順に、手書きの .js から移している途中
+  web-scripts/                      画面の JavaScript（TypeScript、jQuery のまま型を付ける）。`tsc` で wwwroot/js に出力する
   sales-dashboard/                  売上ダッシュボード（TypeScript、React）。基幹の JSON API を呼んで、グラフと表を描く
   bank-matcher/                     銀行の入金明細（全銀形式）を読んで請求先を特定する照合ツール（Go、標準ライブラリのみ。`--commit` で本体の API に登録・預けをする）
 ```
@@ -165,7 +165,7 @@ dotnet run --project src/BusinessCore.Web
 ```
 
 - ダッシュボードの画面（TypeScript）は、Debug のビルドのときに自動で作られます（`BusinessCore.Web.csproj` の `BuildDashboard`。初回は `npm ci` も走るので少し時間がかかります）。Node.js がないと作られず、メニューの「ダッシュボード」は「読み込んでいます」の案内のまま変わりません（ほかの画面には影響しません）。Release のビルド（CI・Docker）は、それぞれの手順で作ります。詳しくは [tools/sales-dashboard/README.md](tools/sales-dashboard/README.md) を見てください。
-- 画面の JavaScript のうち TypeScript にしたもの（`tools/web-scripts`）も、Debug のビルドのときに自動で作られます（`BuildWebScripts`）。**Node.js がないと作られず、そのスクリプトの画面の動き（金額のカンマ区切り、確認ダイアログなど）が効きません**。詳しくは [tools/web-scripts/README.md](tools/web-scripts/README.md) を見てください。
+- 画面の JavaScript（TypeScript、`tools/web-scripts`）も、Debug のビルドのときに自動で作られます（`BuildWebScripts`）。**Node.js がないと作られず、画面の動き（金額のカンマ区切り、確認ダイアログ、虫眼鏡など）が効きません**。詳しくは [tools/web-scripts/README.md](tools/web-scripts/README.md) を見てください。
 - 開発環境では、起動時に LocalDB（`(localdb)\MSSQLLocalDB`）へデータベースを作り、サンプルデータを入れます。ログイン画面の「デモユーザーでログイン」は、開発環境の設定（`Demo:Enabled=true`）で使えます（既定は無効）。
 - 受注が1件もないときは、前々月から当日までのデモ用の取引（受注・出荷・売上・入金・請求）も作ります（`Database:SeedDemoData`）。開発環境と Docker では、その前の2年分の履歴（月ごとの売上・入金・請求締め）も作るので、売上集計の「前年同期と比べる」を確かめられます（`Database:SeedDemoHistory`。起動が少し長くなります。月ごとの比べ方は、売上日の範囲を年初から今日までにして、1段目の軸を「売上月」にすると見やすいです）。**履歴は、取引がまだない DB にだけ作ります。** すでに起動したことのある DB には入らないので、履歴が欲しいときは DB を作り直してください（LocalDB なら `dotnet ef database drop --force --project src/BusinessCore.Infrastructure --startup-project src/BusinessCore.Web`、Docker なら `docker compose down -v`）。作成中（初回の起動で30秒ほど）にアプリを止めると、履歴が途中までしか入らないので、そのときも DB を作り直してください。
 - LocalDB がない場合は `docker compose up -d sqlserver` で SQL Server だけを起動し、[docker-compose.yml](docker-compose.yml) のコメントにある接続文字列を指定してください。
@@ -191,14 +191,14 @@ dotnet test
 ## コードの静的解析
 
 - **C#**：.NET の標準の分析と StyleCop（XML コメントの抜け）を `dotnet build` で検査し、警告はエラーにします。ただし XML コメントの指摘は、手元では警告、CI ではエラーです。
-- **JavaScript**：ESLint で、JSDoc の抜けと、未定義の変数などの間違いを警告します。ビルドと CI は失敗にしません。TypeScript にしたスクリプト（`tools/web-scripts`）は、`tsc` の型検査と ESLint（typescript-eslint）を CI で行い、失敗にします（Node.js は、これらと、TypeScript の画面を作るときに使います）。
+- **画面の JavaScript（TypeScript）**：`tsc` の型検査（`strict` など）と ESLint（typescript-eslint）を、CI で行い、失敗にします。Node.js は、これらと、画面のスクリプトを作るときに使います。
 
 ```bash
+cd tools/web-scripts
 npm ci
+npm run typecheck
 npm run lint
 ```
-
-VS Code では、拡張機能の ESLint を入れると、編集中に警告が表示されます。
 
 ## 帳票とライセンス
 
