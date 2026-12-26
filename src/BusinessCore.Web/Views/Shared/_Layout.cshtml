@@ -30,7 +30,7 @@
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Holidays") @Active("Company") @Active("Permissions") @Active("ApiClients")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Suppliers") @Active("Warehouses") @Active("Holidays") @Active("Company") @Active("Permissions") @Active("ApiClients")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
                             <ul class="dropdown-menu">
                                 @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
                                 {
@@ -43,6 +43,14 @@
                                 @if (Context.Can(PermissionFeature.Products, PermissionLevel.View))
                                 {
                                     <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Suppliers, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Suppliers" asp-action="Index">仕入先</a></li>
+                                }
+                                @if (Context.Can(PermissionFeature.Warehouses, PermissionLevel.View))
+                                {
+                                    <li><a class="dropdown-item" asp-controller="Warehouses" asp-action="Index">倉庫</a></li>
                                 }
                                 @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
                                 {

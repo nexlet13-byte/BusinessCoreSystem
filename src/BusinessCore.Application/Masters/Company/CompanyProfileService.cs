@@ -74,6 +74,10 @@ public sealed class CompanyProfileInput
     [Range(1, 12, ErrorMessage = "{0}を選択してください。")]
     public int FiscalClosingMonth { get; set; } = 3;
 
+    /// <summary>既定の倉庫（倉庫マスタの Id）。</summary>
+    [Display(Name = "既定の倉庫")]
+    public int? DefaultWarehouseId { get; set; }
+
     /// <summary>帳票の印影欄の形式。</summary>
     [Display(Name = "帳票の印影")]
     [EnumDataType(typeof(ReportSealLayout))]
@@ -137,6 +141,7 @@ public sealed class CompanyProfileService(IAppDbContext db)
             Email = p.Email,
             HolidayAdjustment = p.HolidayAdjustment,
             FiscalClosingMonth = p.FiscalClosingMonth,
+            DefaultWarehouseId = p.DefaultWarehouseId,
             SealLayout = p.SealLayout,
             SealImageId = p.SealImageId,
             InvoiceRegistrationNumber = p.InvoiceRegistrationNumber,
@@ -149,6 +154,18 @@ public sealed class CompanyProfileService(IAppDbContext db)
             AmountRounding = p.AmountRounding,
             RowVersion = Convert.ToBase64String(p.RowVersion),
         };
+    }
+
+    /// <summary>既定の倉庫に選べる倉庫（有効なものと、いま設定されているもの）を返す。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>倉庫の Id と「コード 名称」。</returns>
+    public async Task<List<(int Id, string Label)>> WarehouseOptionsAsync(CancellationToken ct = default)
+    {
+        var current = await db.CompanyProfiles.Select(c => c.DefaultWarehouseId).FirstOrDefaultAsync(ct);
+        var rows = await db.Warehouses.AsNoTracking()
+            .Where(w => w.IsActive || w.Id == current).OrderBy(w => w.Code)
+            .Select(w => new { w.Id, w.Code, w.Name }).ToListAsync(ct);
+        return rows.Select(w => (w.Id, $"{w.Code} {w.Name}")).ToList();
     }
 
     /// <summary>自社情報を登録または更新する。</summary>
@@ -195,6 +212,13 @@ public sealed class CompanyProfileService(IAppDbContext db)
         profile.Email = input.Email?.Trim();
         profile.HolidayAdjustment = input.HolidayAdjustment;
         profile.FiscalClosingMonth = input.FiscalClosingMonth;
+        if (input.DefaultWarehouseId is { } warehouseId
+            && !await db.Warehouses.AnyAsync(w => w.Id == warehouseId && (w.IsActive || w.Id == profile.DefaultWarehouseId), ct))
+        {
+            throw new DomainException("既定の倉庫を選択してください。");
+        }
+
+        profile.DefaultWarehouseId = input.DefaultWarehouseId;
         profile.SealLayout = input.SealLayout;
         profile.InvoiceRegistrationNumber = registrationNumber;
         profile.PostalCode = input.PostalCode;

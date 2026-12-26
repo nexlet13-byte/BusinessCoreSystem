@@ -26,6 +26,10 @@ SELECT N'CompanyProfiles' AS TableName, N'SealImageId' AS ColumnName, N'SealImag
 FROM [CompanyProfiles] AS x
 WHERE x.[SealImageId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SealImages] AS r WHERE r.[Id] = x.[SealImageId])
 UNION ALL
+SELECT N'CompanyProfiles' AS TableName, N'DefaultWarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[DefaultWarehouseId] AS MissingValue
+FROM [CompanyProfiles] AS x
+WHERE x.[DefaultWarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[DefaultWarehouseId])
+UNION ALL
 SELECT N'Customers' AS TableName, N'BillingCustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[BillingCustomerId] AS MissingValue
 FROM [Customers] AS x
 WHERE x.[BillingCustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[BillingCustomerId])
@@ -69,6 +73,10 @@ UNION ALL
 SELECT N'JournalLines' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
 FROM [JournalLines] AS x
 WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId])
+UNION ALL
+SELECT N'JournalLines' AS TableName, N'SupplierId' AS ColumnName, N'Suppliers' AS ReferencedTable, x.[Id], x.[SupplierId] AS MissingValue
+FROM [JournalLines] AS x
+WHERE x.[SupplierId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Suppliers] AS r WHERE r.[Id] = x.[SupplierId])
 UNION ALL
 SELECT N'JournalLines' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
 FROM [JournalLines] AS x

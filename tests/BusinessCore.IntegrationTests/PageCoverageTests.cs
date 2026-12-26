@@ -55,6 +55,8 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
         var productId = await DbAsync(db => db.Products.Select(d => d.Id).FirstAsync());
         var branchId = await DbAsync(db => db.BankBranches.Select(b => b.Id).FirstAsync());
         var accountId = await DbAsync(db => db.BankAccounts.Select(a => a.Id).FirstAsync());
+        var supplierId = await DbAsync(db => db.Suppliers.Select(a => a.Id).FirstAsync());
+        var warehouseId = await DbAsync(db => db.Warehouses.Select(a => a.Id).FirstAsync());
 
         foreach (var url in new[]
         {
@@ -70,6 +72,8 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
             "/Holidays", "/Holidays?year=2027", "/Holidays/Create", $"/Holidays/Edit/{holidayId}",
             "/BankBranches", "/BankBranches?keyword=%E4%B8%89%E8%8F%B1&includeInactive=true", "/BankBranches/Create", $"/BankBranches/Edit/{branchId}",
             "/BankAccounts", "/BankAccounts?keyword=B01&includeInactive=true", "/BankAccounts/Create", $"/BankAccounts/Edit/{accountId}",
+            "/Suppliers", "/Suppliers?keyword=S0&includeInactive=true", "/Suppliers/Create", $"/Suppliers/Edit/{supplierId}",
+            "/Warehouses", "/Warehouses?keyword=W0&includeInactive=true", "/Warehouses/Create", $"/Warehouses/Edit/{warehouseId}",
             "/Accounts", "/Company/Edit", "/MySeal",
             "/Permissions", "/Account/AccessDenied", "/Account/Login",
         })
@@ -174,7 +178,7 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
         foreach (var url in new[]
         {
             "/Customers/Edit/999999", "/Products/Edit/999999", "/DeliveryDestinations/Edit/999999", "/Employees/Edit/999999",
-            "/Departments/Edit/999999", "/BankBranches/Edit/999999", "/BankAccounts/Edit/999999", "/Units/Edit/999999", "/LineCategories/Edit/999999", "/Holidays/Edit/999999",
+            "/Departments/Edit/999999", "/BankBranches/Edit/999999", "/Suppliers/Edit/999999", "/Warehouses/Edit/999999", "/BankAccounts/Edit/999999", "/Units/Edit/999999", "/LineCategories/Edit/999999", "/Holidays/Edit/999999",
             "/SalesOrders/Details/999999", "/SalesSlips/Details/999999", "/Invoices/Details/999999", "/Receipts/Details/999999",
             "/Permissions/Department/999999", "/Permissions/Employee/999999", "/Seals/Image/999999",
         })

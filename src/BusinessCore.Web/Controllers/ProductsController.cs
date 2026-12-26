@@ -49,6 +49,7 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
     [HttpPost]
     public async Task<IActionResult> Create(ProductInput input, CancellationToken ct)
     {
+        input.IncludeCost = CostFieldsSubmitted();
         if (!await TryExecuteAsync(() => service.CreateAsync(input, ct)))
         {
             return await FormViewAsync("Create", input, ct);
@@ -79,6 +80,7 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
     [HttpPost]
     public async Task<IActionResult> Edit(int id, ProductInput input, CancellationToken ct)
     {
+        input.IncludeCost = CostFieldsSubmitted();
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
             ViewBag.Id = id;
@@ -88,6 +90,15 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         SetSuccessMessage($"商品「{input.Name}」を更新しました。");
         return RedirectToAction(nameof(Index));
     }
+
+    /// <summary>
+    /// 原価の項目を保存してよいか。「原価」の照会権限があり、かつ画面が原価の項目を送ってきたときだけ true。
+    /// 画面を開いたあとに権限が付いた場合（欄がなかった画面からの保存）に、原価を空で上書きしないため。
+    /// </summary>
+    /// <returns>原価の項目を保存してよいなら true。</returns>
+    private bool CostFieldsSubmitted()
+        => HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View)
+           && Request.HasFormContentType && Request.Form.ContainsKey(nameof(ProductInput.CostPrice));
 
     /// <summary>選択肢を用意して商品の入力画面を表示する。</summary>
     /// <param name="viewName">表示するビュー名。</param>
@@ -100,6 +111,8 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         var units = await lookup.GetByIdsAsync(LookupType.Unit, unitIds, ct);
         ViewBag.UnitItem = input.UnitId is { } unitId ? units.GetValueOrDefault(unitId) : null;
         ViewBag.UnitItems = units;
+        // 原価の項目は、専用機能「原価」の照会権限がある利用者にだけ出す。
+        input.IncludeCost = HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View);
         return View(viewName, input);
     }
 

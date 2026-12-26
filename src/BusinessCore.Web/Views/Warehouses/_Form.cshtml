@@ -1,0 +1,17 @@
+@model BusinessCore.Application.Masters.Warehouses.WarehouseInput
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <label asp-for="Code" class="form-label required"></label>
+        <input asp-for="Code" class="form-control font-monospace" />
+        <span asp-validation-for="Code" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="Name" class="form-label required"></label>
+        <input asp-for="Name" class="form-control" />
+        <span asp-validation-for="Name" class="text-danger small"></span>
+    </div>
+</div>

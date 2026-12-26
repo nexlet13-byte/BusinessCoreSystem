@@ -198,6 +198,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("SupplierId");
+
                     b.HasIndex("JournalEntryId", "LineNo")
                         .IsUnique();
 
@@ -1435,6 +1437,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<int?>("DefaultWarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("既定の倉庫（入荷などの倉庫の初期値。null=未設定）");
+
                     b.Property<string>("Email")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -1515,6 +1521,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DefaultWarehouseId");
 
                     b.HasIndex("SealImageId");
 
@@ -1994,6 +2002,16 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasComment("商品コード");
 
+                    b.Property<decimal>("CostPrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("原価単価（基準単位あたり・税抜）");
+
+                    b.Property<int>("CostUpdateMethod")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("原価単価の更新方法（1=固定、2=最終仕入、3=移動平均、4=先入先出）");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -2001,6 +2019,16 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("InventoryControl")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("在庫区分（1=管理しない、2=商品×倉庫、3=ロット）");
+
+                    b.Property<int>("InventoryValuation")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasComment("在庫の評価方法（1=移動平均法、2=先入先出法）");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -2080,6 +2108,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("PurchasePrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("この単位の仕入単価（税抜。空は原価単価×換算数量）");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2161,6 +2194,90 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Masters.Supplier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClosingDayValue")
+                        .HasColumnType("int")
+                        .HasComment("締日（1-28、99=末日）");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("仕入先コード");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("InvoiceRegistrationNumber")
+                        .HasMaxLength(14)
+                        .HasColumnType("nvarchar(14)")
+                        .HasComment("適格請求書発行事業者の登録番号（T＋13桁。空は登録なし）");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("仕入先名");
+
+                    b.Property<string>("NameKana")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PaymentDayValue")
+                        .HasColumnType("int")
+                        .HasComment("支払日（1-28、99=末日）");
+
+                    b.Property<int>("PaymentMonthOffset")
+                        .HasColumnType("int")
+                        .HasComment("支払月（0=当月、1=翌月…）");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int?>("TaxRounding")
+                        .HasColumnType("int")
+                        .HasComment("消費税の端数処理（null=会社の設定）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Suppliers", null, t =>
+                        {
+                            t.HasComment("仕入先マスタ");
+
+                            t.HasCheckConstraint("CK_Suppliers_ClosingDay", "[ClosingDayValue] BETWEEN 1 AND 28 OR [ClosingDayValue] = 99");
+
+                            t.HasCheckConstraint("CK_Suppliers_PaymentDay", "[PaymentDayValue] BETWEEN 1 AND 28 OR [PaymentDayValue] = 99");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.UnitOfMeasure", b =>
                 {
                     b.Property<int>("Id")
@@ -2211,6 +2328,61 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Units", null, t =>
                         {
                             t.HasComment("単位マスタ");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Masters.Warehouse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("倉庫コード");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasComment("倉庫名");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Warehouses", null, t =>
+                        {
+                            t.HasComment("倉庫マスタ");
                         });
                 });
 
@@ -3173,6 +3345,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("JournalEntryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Accounting.MonthlyBalance", b =>
@@ -3369,6 +3546,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BusinessCore.Domain.Masters.CompanyProfile", b =>
                 {
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultWarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("BusinessCore.Domain.Masters.SealImage", null)
                         .WithMany()
                         .HasForeignKey("SealImageId")

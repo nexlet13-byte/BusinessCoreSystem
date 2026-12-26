@@ -21,6 +21,8 @@
 | 明細の区分 一覧／登録／編集 | `/LineCategories` | 単位・明細の区分の権限 |
 | 銀行（支店） 一覧／登録／編集 | `/BankBranches`、`/BankBranches/Create`、`/BankBranches/Edit/{id}` | 入金・銀行・口座の照会（登録は登録・変更、無効は取消） |
 | 銀行口座（自社） 一覧／登録／編集 | `/BankAccounts`、`/BankAccounts/Create`、`/BankAccounts/Edit/{id}` | 同上 |
+| 仕入先 一覧／登録／編集 | `/Suppliers`、`/Suppliers/Create`、`/Suppliers/Edit/{id}` | 仕入先の権限（照会／登録・変更／無効化は取消）。新しい機能なので、部署の既定は禁止（管理部門だけ許可） |
+| 倉庫 一覧／登録／編集 | `/Warehouses`、`/Warehouses/Create`、`/Warehouses/Edit/{id}` | 倉庫の権限（同上） |
 | 勘定科目 一覧 | `/Accounts` | 勘定科目の照会 |
 | 自分の担当者印 | `/MySeal`（右上の自分の名前から） | ログインしていれば誰でも |
 | 受注 一覧 | `/SalesOrders` | 受注の照会 |

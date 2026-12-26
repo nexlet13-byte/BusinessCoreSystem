@@ -220,7 +220,7 @@ public sealed partial class DataSeeder(
 
     /// <summary>
     /// デモの部署の標準の権限。以前のロール（営業・経理・管理）の動きを再現する。
-    /// 部署に権限が1件もないときだけ入れる（画面で変えた設定を上書きしない）。
+    /// 足りない機能の行だけを足す（画面で変えた設定を上書きしない。機能が増えたときも、既存の行は変えない）。
     /// </summary>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
@@ -255,12 +255,14 @@ public sealed partial class DataSeeder(
         foreach (var (code, rules) in new[] { ("100", sales), ("200", accounting), ("900", administration) })
         {
             var department = await db.Departments.FirstOrDefaultAsync(d => d.Code == code, ct);
-            if (department is null || await db.DepartmentAccessRules.AnyAsync(r => r.DepartmentId == department.Id, ct))
+            if (department is null)
             {
                 continue;
             }
 
-            foreach (var feature in PermissionFeatures.All)
+            // 機能が増えたときは、足りない機能の行だけを足す（既存の設定は変えない）。足す行の既定は禁止（管理部門だけ全許可）。
+            var existing = await db.DepartmentAccessRules.Where(r => r.DepartmentId == department.Id).Select(r => r.Feature).ToListAsync(ct);
+            foreach (var feature in PermissionFeatures.All.Where(f => !existing.Contains(f)))
             {
                 var levels = rules.GetValueOrDefault(feature) ?? [];
                 var set = new PermissionSet(levels.Contains(v), levels.Contains(e), levels.Contains(c)).Normalize(feature);

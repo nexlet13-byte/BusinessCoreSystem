@@ -41,6 +41,37 @@
         <div class="form-text">飲食料品は軽減税率（8%）</div>
     </div>
     <div class="col-12">
+        <h2 class="h6 mb-1">在庫</h2>
+        <p class="form-text mt-0">
+            在庫を管理する商品だけ、発注・入荷の対象になります。評価方法は移動平均法です（先入先出法・ロット管理は、いまは選べません）。
+        </p>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="InventoryControl" class="form-label"></label>
+        <select asp-for="InventoryControl" asp-items="SelectLists.InventoryControls()" class="form-select"></select>
+        <span asp-validation-for="InventoryControl" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="InventoryValuation" class="form-label"></label>
+        <select asp-for="InventoryValuation" asp-items="SelectLists.InventoryValuations()" class="form-select"></select>
+        <span asp-validation-for="InventoryValuation" class="text-danger small"></span>
+    </div>
+    @if (Model.IncludeCost)
+    {
+        <div class="col-md-3">
+            <label asp-for="CostPrice" class="form-label"></label>
+            <input asp-for="CostPrice" type="text" inputmode="decimal" asp-format="{0:0.###}" class="form-control text-end js-money" />
+            <span asp-validation-for="CostPrice" class="text-danger small"></span>
+            <div class="form-text">基準単位あたり・税抜</div>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="CostUpdateMethod" class="form-label"></label>
+            <select asp-for="CostUpdateMethod" asp-items="SelectLists.CostUpdateMethods()" class="form-select"></select>
+            <span asp-validation-for="CostUpdateMethod" class="text-danger small"></span>
+            <div class="form-text">在庫を管理しない商品は「固定」だけです。</div>
+        </div>
+    }
+    <div class="col-12">
         <h2 class="h6 mb-1">販売できる単位</h2>
         <p class="form-text mt-0">
             上の「単位」が基準単位（換算数量1）です。ボールやケースなどを追加する場合は、<strong>その単位1つが基準単位いくつか</strong>を換算数量に入力します。
@@ -52,6 +83,10 @@
                     <th style="width: 40%">単位</th>
                     <th class="text-end" style="width: 20%">換算数量</th>
                     <th class="text-end" style="width: 25%">単価（上の基準）</th>
+                    @if (Model.IncludeCost)
+                    {
+                        <th class="text-end" style="width: 15%">仕入単価（税抜）</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -71,6 +106,10 @@
                         </td>
                         <td><input name="Units[@i].ConversionQuantity" type="number" step="0.001" min="0.001" value="@row.ConversionQuantity?.ToString("0.###")" class="form-control form-control-sm text-end" aria-label="換算数量" /></td>
                         <td><input name="Units[@i].UnitPrice" type="text" inputmode="decimal" value="@row.UnitPrice?.ToString("0.###")" class="form-control form-control-sm text-end js-money" aria-label="単価" placeholder="自動" /></td>
+                        @if (Model.IncludeCost)
+                        {
+                            <td><input name="Units[@i].PurchasePrice" type="text" inputmode="decimal" value="@row.PurchasePrice?.ToString("0.###")" class="form-control form-control-sm text-end js-money" aria-label="仕入単価" placeholder="自動" /></td>
+                        }
                     </tr>
                 }
             </tbody>
