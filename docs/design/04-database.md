@@ -779,6 +779,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxAmount | decimal(18,0) |  |  | 金額に含まれる消費税 |
 | OccurredOn | date | ○ |  | 貸倒れにした売掛金の発生日（貸倒れのみ） |
 | BankAccountId | int | ○ | FK → BankAccounts | 振込先の自社の銀行口座（振込のみ。それ以前の入金は空で、普通預金） |
+| SupplierId | int | ○ | FK → Suppliers | 相殺する買掛金の仕入先（相殺のみ。必須。仕訳の買掛金の行の補助になる。Phase 3 PR2b より前の相殺は空） |
 | Note | nvarchar(100) | ○ |  | 摘要 |
 
 一意制約：(ReceiptId, LineNo)

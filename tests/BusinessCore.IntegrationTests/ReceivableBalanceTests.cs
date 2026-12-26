@@ -50,6 +50,7 @@ public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : Integratio
     {
         var categories = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.Receipt).ToListAsync());
         var bankAccountId = await BankAccountIdAsync();
+        var supplierId = await SupplierIdAsync();
         return await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
         {
             CustomerId = customerId,
@@ -58,6 +59,7 @@ public class ReceivableBalanceTests(BusinessCoreWebFactory factory) : Integratio
             {
                 LineCategoryId = categories.First(c => c.Behavior == l.Behavior).Id, Amount = l.Amount,
                 BankAccountId = l.Behavior == LineBehavior.BankTransfer ? bankAccountId : null,
+                SupplierId = l.Behavior == LineBehavior.Offset ? supplierId : null,
             }).ToList(),
         }));
     }

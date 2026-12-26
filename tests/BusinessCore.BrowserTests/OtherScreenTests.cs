@@ -213,6 +213,21 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
         await Assertions.Expect(bankAccount).ToHaveValueAsync(string.Empty);
 
+        // 相殺のときだけ、相殺する買掛金の仕入先の欄が出る。ほかの区分に替えると、選んだ仕入先も消え、Enter で飛ばす。
+        var supplier = rows.Nth(1).Locator(".js-supplier");
+        await Assertions.Expect(supplier).ToBeHiddenAsync();
+        await Assertions.Expect(supplier).ToHaveAttributeAsync("data-enter-skip", string.Empty);
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "相殺" });
+        await Assertions.Expect(supplier).ToBeVisibleAsync();
+        await Assertions.Expect(supplier).Not.ToHaveAttributeAsync("data-enter-skip", string.Empty);
+        await supplier.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Assertions.Expect(supplier).Not.ToHaveValueAsync(string.Empty);
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
+        await Assertions.Expect(supplier).ToBeHiddenAsync();
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "相殺" });
+        await Assertions.Expect(supplier).ToHaveValueAsync(string.Empty);
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
+
         // 金額が空の最終行で Enter：明細を終える。得意先を空にして残高を消す。
         await rows.Nth(1).Locator(".js-amount").FillAsync(string.Empty);
         await rows.Nth(1).Locator(".js-amount").PressAsync("Enter");

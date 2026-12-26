@@ -164,7 +164,7 @@ public class InvoiceTests
         var receipt = Register(
             new ReceiptLineSpec(LineBehavior.ReceiptDiscount, "値引き", 108, TaxCategory.Reduced),
             new ReceiptLineSpec(LineBehavior.CashDiscount, "売上割引", 110),
-            new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, TaxCategory.Standard));
+            new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, TaxCategory.Standard, SupplierId: 1));
 
         Assert.Equal(718m, receipt.Total);
         Assert.Equal(ExpectedTaxes, receipt.Lines.Select(l => l.TaxAmount));

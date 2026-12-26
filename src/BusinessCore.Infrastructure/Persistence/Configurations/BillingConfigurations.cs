@@ -52,6 +52,8 @@ internal sealed class ReceiptLineConfiguration : IEntityTypeConfiguration<Receip
         builder.Property(l => l.TaxAmount).HasPrecision(18, 0).HasComment("金額に含まれる消費税");
         builder.Property(l => l.OccurredOn).HasComment("貸倒れにした売掛金の発生日（貸倒れのみ）");
         builder.Property(l => l.BankAccountId).HasComment("振込先の自社の銀行口座（振込のみ）");
+        builder.Property(l => l.SupplierId).HasComment("相殺する買掛金の仕入先（相殺のみ）");
+        builder.HasOne<Supplier>().WithMany().HasForeignKey(l => l.SupplierId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(l => l.Note).HasMaxLength(100);
         builder.HasOne<BankAccount>().WithMany().HasForeignKey(l => l.BankAccountId).OnDelete(DeleteBehavior.Restrict);
     }

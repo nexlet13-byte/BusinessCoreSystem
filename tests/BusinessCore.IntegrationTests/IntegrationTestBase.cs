@@ -32,6 +32,23 @@ public abstract class IntegrationTestBase(BusinessCoreWebFactory factory)
     protected Task<T> DbAsync<T>(Func<BusinessCoreDbContext, Task<T>> query)
         => WithAsync(sp => query(sp.GetRequiredService<BusinessCoreDbContext>()));
 
+    /// <summary>相殺の入金で使う仕入先の Id を返す（なければ作る）。</summary>
+    /// <param name="code">仕入先コード。</param>
+    /// <returns>仕入先の Id。</returns>
+    protected Task<int> SupplierIdAsync(string code = "T-SUP")
+        => DbAsync(async db =>
+        {
+            if (await db.Suppliers.Where(s => s.Code == code).Select(s => (int?)s.Id).FirstOrDefaultAsync() is { } id)
+            {
+                return id;
+            }
+
+            var supplier = new Supplier { Code = code, Name = $"テスト仕入先{code}" };
+            db.Suppliers.Add(supplier);
+            await db.SaveChangesAsync();
+            return supplier.Id;
+        });
+
     /// <summary>振込の入金で使う自社の銀行口座の Id を返す（なければ作る）。</summary>
     /// <param name="depositType">預金の種別。</param>
     /// <returns>口座の Id。</returns>

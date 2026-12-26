@@ -4,8 +4,8 @@ namespace BusinessCore.Application.Accounting;
 /// <param name="MonthStart">月初の日付。</param>
 /// <param name="AccountCode">勘定科目のコード。</param>
 /// <param name="AccountName">勘定科目の名称。</param>
-/// <param name="CustomerCode">補助の得意先のコード（補助なしは null）。</param>
-/// <param name="CustomerName">補助の得意先の名称（補助なしは null）。</param>
+/// <param name="CustomerCode">補助の得意先または仕入先のコード（補助なしは null）。</param>
+/// <param name="CustomerName">補助の得意先または仕入先の名称（補助なしは null）。</param>
 /// <param name="MonthlyDebit">月次残高の借方。</param>
 /// <param name="MonthlyCredit">月次残高の貸方。</param>
 /// <param name="JournalDebit">仕訳から求めた借方。</param>

@@ -40,7 +40,7 @@
 | 売上明細一覧（画面／CSV／PDF） | `/SalesDetails`、`/SalesDetails/Csv`、`/SalesDetails/Pdf` | 出荷・売上の照会 |
 | 伝票の訂正（請求前） | `/SalesSlips/Correct/{id}` | 出荷・売上の登録・変更 |
 | 入金 一覧／詳細 | `/Receipts`、`/Receipts/Details/{id}` | 入金の照会 |
-| 入金の登録 | `/Receipts/Create` | 入金の登録（取消は入金の取消） |
+| 入金の登録 | `/Receipts/Create`（区分が相殺の行は、相殺する買掛金の仕入先を選ぶ） | 入金の登録（取消は入金の取消） |
 | 未消込の入金 一覧／却下 | `/UnmatchedReceipts`、`/UnmatchedReceipts/Reject` | 入金の照会（却下は入金の登録） |
 | 振込名義 一覧／削除 | `/UnmatchedReceipts/Aliases`、`/UnmatchedReceipts/DeleteAlias` | 入金の照会（削除は入金の登録） |
 | 未消込の入金の確定 | `/Receipts/Create?unmatchedId={id}`（入金の登録の画面を、預けた内容で開く） | 入金の登録 |

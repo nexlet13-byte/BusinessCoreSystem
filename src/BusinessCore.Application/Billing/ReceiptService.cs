@@ -65,6 +65,10 @@ public sealed class ReceiptLineInput
     [Display(Name = "振込先の口座")]
     public int? BankAccountId { get; set; }
 
+    /// <summary>相殺する買掛金の仕入先（相殺のみ）。</summary>
+    [Display(Name = "仕入先")]
+    public int? SupplierId { get; set; }
+
     /// <summary>貸倒れにする売掛金の発生日（貸倒れのみ）。</summary>
     [Display(Name = "売掛金の発生日")]
     [DataType(DataType.Date)]
@@ -80,6 +84,11 @@ public sealed class ReceiptLineInput
 /// <param name="Id">口座の Id。</param>
 /// <param name="Label">表示する文字。</param>
 public sealed record BankAccountOption(int Id, string Label);
+
+/// <summary>入金画面で、相殺の仕入先に選べる仕入先の選択肢。</summary>
+/// <param name="Id">仕入先の Id。</param>
+/// <param name="Label">表示名（コードと名称）。</param>
+public sealed record SupplierOption(int Id, string Label);
 
 /// <summary>入金一覧の1行。</summary>
 /// <param name="Id">主キー。</param>
@@ -104,9 +113,10 @@ public sealed record ReceiptListItem(
 /// <param name="Journal">仕訳。</param>
 /// <param name="RowVersion">行バージョン。</param>
 /// <param name="BankAccountLabels">振込先の口座の表示名（口座の Id ごと）。</param>
+/// <param name="SupplierLabels">相殺の仕入先の表示名（仕入先の Id ごと）。</param>
 public sealed record ReceiptDetail(
     Receipt Receipt, string CustomerCode, string CustomerName, string? InvoiceNumber, JournalView? Journal, string RowVersion,
-    IReadOnlyDictionary<int, string> BankAccountLabels);
+    IReadOnlyDictionary<int, string> BankAccountLabels, IReadOnlyDictionary<int, string> SupplierLabels);
 
 /// <summary>入金の登録結果（API 用）。</summary>
 /// <param name="Id">入金の Id。</param>
@@ -184,6 +194,15 @@ public sealed class ReceiptService(
             .OrderBy(c => c.Code)
             .ToListAsync(ct);
 
+    /// <summary>入金画面で相殺の仕入先に選べる、有効な仕入先を返す。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>仕入先の選択肢（コード順）。</returns>
+    public async Task<IReadOnlyList<SupplierOption>> SupplierOptionsAsync(CancellationToken ct = default)
+    {
+        var suppliers = await db.Suppliers.AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name }).ToListAsync(ct);
+        return suppliers.Select(s => new SupplierOption(s.Id, $"{s.Code} {s.Name}")).ToList();
+    }
+
     /// <summary>入金画面で振込先に選べる、有効な自社の銀行口座を返す。</summary>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>口座の選択肢（口座コード順）。</returns>
@@ -259,6 +278,7 @@ public sealed class ReceiptService(
         await OpeningBalances.EnsureAfterCutoverAsync(db, [customer.Id], date, ct);
         var categories = await CategoriesAsync(ct);
         var bankAccounts = await db.BankAccounts.AsNoTracking().Where(a => a.IsActive).ToDictionaryAsync(a => a.Id, a => a.DepositType, ct);
+        var activeSuppliers = (await db.Suppliers.AsNoTracking().Where(s => s.IsActive).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
         var specs = input.Lines
             .Select((line, index) =>
             {
@@ -271,10 +291,17 @@ public sealed class ReceiptService(
                     throw new DomainException($"{index + 1}行目：選択した口座は使えません。");
                 }
 
+                // 相殺の仕入先も同じ。選べるのは有効な仕入先だけ。
+                if (category.Behavior == LineBehavior.Offset && line.SupplierId is { } supplierId && !activeSuppliers.Contains(supplierId))
+                {
+                    throw new DomainException($"{index + 1}行目：選択した仕入先は使えません。");
+                }
+
                 return new ReceiptLineSpec(
                     category.Behavior, category.Name, line.Amount ?? 0, line.TaxCategory, line.Note,
                     category.Behavior == LineBehavior.BadDebt ? line.OccurredOn : null,
-                    category.Behavior == LineBehavior.BankTransfer ? line.BankAccountId : null);
+                    category.Behavior == LineBehavior.BankTransfer ? line.BankAccountId : null,
+                    category.Behavior == LineBehavior.Offset ? line.SupplierId : null);
             })
             .ToList();
 
@@ -394,7 +421,10 @@ public sealed class ReceiptService(
         var journal = receipt.JournalEntry is null ? null : (await journals.ToViewsAsync([receipt.JournalEntry], ct))[0];
         var accountIds = receipt.Lines.Where(l => l.BankAccountId is not null).Select(l => l.BankAccountId!.Value).Distinct().ToList();
         var labels = await BankAccountLabelsAsync(accountIds, ct);
-        return new ReceiptDetail(receipt, customer.Code, customer.Name, invoiceNumber, journal, Convert.ToBase64String(receipt.RowVersion), labels);
+        var supplierIds = receipt.Lines.Where(l => l.SupplierId is not null).Select(l => l.SupplierId!.Value).Distinct().ToList();
+        var supplierLabels = (await db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).Select(s => new { s.Id, s.Code, s.Name }).ToListAsync(ct))
+            .ToDictionary(s => s.Id, s => $"{s.Code} {s.Name}");
+        return new ReceiptDetail(receipt, customer.Code, customer.Name, invoiceNumber, journal, Convert.ToBase64String(receipt.RowVersion), labels, supplierLabels);
     }
 
     /// <summary>
@@ -440,7 +470,8 @@ public sealed class ReceiptService(
             var debitCode = line.BankAccountId is { } accountId && bankAccounts[accountId] == DepositType.Current
                 ? SystemAccountCodes.CurrentDeposit
                 : DebitAccount(line.Behavior);
-            lines.Add(JournalLine.OfDebit(accounts[debitCode], line.Amount - line.TaxAmount));
+            // 相殺は、買掛金の仕入先ごとの残高を減らすので、仕入先を補助にする。
+            lines.Add(JournalLine.OfDebit(accounts[debitCode], line.Amount - line.TaxAmount, supplierId: line.Behavior == LineBehavior.Offset ? line.SupplierId : null));
             lines.Add(JournalLine.OfDebit(accounts[SystemAccountCodes.ProvisionalTaxReceived], line.TaxAmount));
         }
 

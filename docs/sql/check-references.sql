@@ -126,6 +126,10 @@ SELECT N'ReceiptLines' AS TableName, N'BankAccountId' AS ColumnName, N'BankAccou
 FROM [ReceiptLines] AS x
 WHERE x.[BankAccountId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [BankAccounts] AS r WHERE r.[Id] = x.[BankAccountId])
 UNION ALL
+SELECT N'ReceiptLines' AS TableName, N'SupplierId' AS ColumnName, N'Suppliers' AS ReferencedTable, x.[Id], x.[SupplierId] AS MissingValue
+FROM [ReceiptLines] AS x
+WHERE x.[SupplierId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Suppliers] AS r WHERE r.[Id] = x.[SupplierId])
+UNION ALL
 SELECT N'ReceiptLines' AS TableName, N'ReceiptId' AS ColumnName, N'Receipts' AS ReferencedTable, x.[Id], x.[ReceiptId] AS MissingValue
 FROM [ReceiptLines] AS x
 WHERE x.[ReceiptId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Receipts] AS r WHERE r.[Id] = x.[ReceiptId])
