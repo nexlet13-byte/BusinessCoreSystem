@@ -37,6 +37,12 @@ public sealed class ActivationService(IAppDbContext db)
             throw new DomainException("有効な口座がある銀行（支店）は、無効にできません。先に口座を無効にしてください。");
         }
 
+        // 会社の既定の倉庫は、無効にできない（入荷などの倉庫の初期値が使えなくなるのを防ぐ）。
+        if (!active && item is Warehouse && await db.CompanyProfiles.AnyAsync(c => c.DefaultWarehouseId == id, ct))
+        {
+            throw new DomainException("会社の既定の倉庫は、無効にできません。先に会社の設定で別の倉庫に変えてください。");
+        }
+
         item.IsActive = active;
         try
         {

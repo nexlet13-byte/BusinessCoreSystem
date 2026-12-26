@@ -1,0 +1,54 @@
+@model BusinessCore.Application.Masters.Suppliers.SupplierInput
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+<input type="hidden" asp-for="RowVersion" />
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <label asp-for="Code" class="form-label required"></label>
+        <input asp-for="Code" class="form-control font-monospace" />
+        <span asp-validation-for="Code" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="Name" class="form-label required"></label>
+        <input asp-for="Name" class="form-control" />
+        <span asp-validation-for="Name" class="text-danger small"></span>
+    </div>
+    <div class="col-md-6">
+        <label asp-for="NameKana" class="form-label"></label>
+        <input asp-for="NameKana" class="form-control" />
+        <span asp-validation-for="NameKana" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="InvoiceRegistrationNumber" class="form-label"></label>
+        <input asp-for="InvoiceRegistrationNumber" class="form-control font-monospace" maxlength="14" placeholder="T1234567890123" />
+        <span asp-validation-for="InvoiceRegistrationNumber" class="text-danger small"></span>
+        <div class="form-text">登録のない仕入先は空のままにします。</div>
+    </div>
+    <div class="col-12">
+        <h2 class="h6 mb-1">締日・支払条件</h2>
+        <p class="form-text mt-0">請求書の支払期日の初期値になります（例：末日締め翌月末払い）。</p>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="ClosingDayValue" class="form-label"></label>
+        <select asp-for="ClosingDayValue" asp-items="SelectLists.ClosingDays()" class="form-select"></select>
+        <span asp-validation-for="ClosingDayValue" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="PaymentMonthOffset" class="form-label"></label>
+        <select asp-for="PaymentMonthOffset" asp-items="SelectLists.PaymentMonths()" class="form-select"></select>
+        <span asp-validation-for="PaymentMonthOffset" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="PaymentDayValue" class="form-label"></label>
+        <select asp-for="PaymentDayValue" asp-items="SelectLists.PaymentDays()" class="form-select"></select>
+        <span asp-validation-for="PaymentDayValue" class="text-danger small"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="TaxRounding" class="form-label"></label>
+        <select asp-for="TaxRounding" asp-items="Html.GetEnumSelectList<RoundingMode>()" class="form-select">
+            <option value="">指定なし（会社の設定）</option>
+        </select>
+        <span asp-validation-for="TaxRounding" class="text-danger small"></span>
+    </div>
+</div>

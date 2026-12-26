@@ -13,6 +13,8 @@ erDiagram
     Customers ||--o{ SalesOrders : "受注する"
     DeliveryDestinations |o--o{ SalesOrders : "納入先"
     BankBranches ||--o{ BankAccounts : "口座を持つ"
+    Warehouses |o--o{ CompanyProfiles : "既定の倉庫"
+    Suppliers |o--o{ JournalLines : "補助（買掛金）"
     Departments |o--o{ Employees : "所属"
     Departments ||--o{ DepartmentAccessRules : "部署の標準の権限"
     Employees ||--o{ EmployeeAccessRules : "社員ごとの上書き"
@@ -206,6 +208,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | RepresentativeTitle | nvarchar(30) | ○ |  | 代表者の役職 |
 | SealImageId | int | ○ | FK → SealImages | 印影の画像 |
 | SealLayout | int |  |  | 帳票の印影（1=社印のみ、2=社印と担当者印） |
+| DefaultWarehouseId | int | ○ | FK → Warehouses | 既定の倉庫（入荷などの倉庫の初期値。空は未設定。有効な倉庫だけ選べる） |
 | AmountRounding | int |  |  | 金額の端数処理 |
 | TaxCalculationUnit | int |  |  | 消費税の計算単位（1=請求、2=伝票、3=明細） |
 | HolidayAdjustment | int |  |  | 入金日が休日の場合（1=前営業日、2=翌営業日、3=調整しない） |
@@ -303,6 +306,37 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 
 一意制約：(CustomerId, Code)
 
+### 仕入先・倉庫
+
+#### Suppliers（仕入先マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | 仕入先コード（半角英数字とハイフン。大文字にそろえる） |
+| Name | nvarchar(100) |  |  | 仕入先名 |
+| NameKana | nvarchar(100) | ○ |  | 仕入先名のカナ |
+| InvoiceRegistrationNumber | nvarchar(14) | ○ |  | 適格請求書発行事業者の登録番号（T＋13桁。形式と検査用数字を確かめる。空は登録なし） |
+| ClosingDayValue | int |  |  | 締日（1〜28、99=末日） |
+| PaymentMonthOffset | int |  |  | 支払月（0=当月、1=翌月…） |
+| PaymentDayValue | int |  |  | 支払日（1〜28、99=末日） |
+| TaxRounding | int | ○ |  | 消費税の端数処理（空は会社の設定） |
+| IsActive | bit |  |  | 有効（false は新しい伝票で選べない） |
+
+一意制約：(Code)。CHECK 制約：締日・支払日は 1〜28 か 99。得意先と違い、締日は1つだけで、都度締めはない。
+支払予定日は、締日から `PaymentMonthOffset` と `PaymentDayValue` で求める（`Supplier.PaymentDueDateFor`）。当月払いは、支払日が締日以降であること。
+
+#### Warehouses（倉庫マスタ）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Code | nvarchar(10) |  |  | 倉庫コード |
+| Name | nvarchar(50) |  |  | 倉庫名 |
+| IsActive | bit |  |  | 有効（false は新しい伝票で選べない。会社の既定の倉庫は無効にできない） |
+
+一意制約：(Code)
+
 ### 銀行・口座
 
 #### BankBranches（銀行（支店）マスタ）
@@ -346,6 +380,10 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
 | IsActive | bit |  |  | 有効（false は新規に選べない） |
 | UnitId | int |  | FK → Units | 単位 |
+| InventoryControl | int |  |  | 在庫区分（1=管理しない、2=商品×倉庫、3=ロット。選べるのは 1・2） |
+| InventoryValuation | int |  |  | 在庫の評価方法（1=移動平均法、2=先入先出法。選べるのは 1） |
+| CostPrice | decimal(18,3) |  |  | 原価単価（基準単位あたり・税抜。画面・API に出すのは、機能「原価」の照会ができる利用者だけ） |
+| CostUpdateMethod | int |  |  | 原価単価の更新方法（1=固定、2=最終仕入、3=移動平均、4=先入先出。選べるのは 1〜3。在庫を管理しない商品は 1 だけ） |
 
 一意制約：(Code)
 
@@ -355,7 +393,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
 | DepartmentId | int |  | FK → Departments | 部署 |
-| Feature | int |  |  | 機能（1=得意先・納入先、2=商品、3=単位・区分、4=部署・社員、5=休日、6=会社、7=受注、8=出荷・売上、9=請求、10=入金・銀行・口座、11=仕訳・元帳、12=勘定科目、13=権限設定） |
+| Feature | int |  |  | 機能（1=得意先・納入先、2=商品、3=単位・区分、4=部署・社員、5=休日、6=会社、7=受注、8=出荷・売上、9=請求、10=入金・銀行・口座、11=仕訳・元帳、12=勘定科目、13=権限設定、14=仕入先、15=倉庫、16=発注、17=入荷、18=仕入、19=在庫、20=棚卸、21=支払、22=原価。14〜22 は部署の行がなければ禁止） |
 | CanView | bit |  |  | 照会できる |
 | CanEdit | bit |  |  | 登録・変更できる |
 | CanCancel | bit |  |  | 取消（無効・削除・赤伝）できる |
@@ -411,6 +449,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | UnitId | int |  | FK → Units | 単位 |
 | ConversionQuantity | decimal(18,3) |  |  | 換算数量（この単位1つが基準単位いくつか） |
 | UnitPrice | decimal(18,3) | ○ |  | この単位の単価（税抜）。空なら基準単価×換算数量 |
+| PurchasePrice | decimal(18,3) | ○ |  | この単位の仕入単価（税抜）。空なら原価単価×換算数量。「原価」の照会権限がない利用者の保存では変えない |
 | DisplayOrder | int |  |  | 表示順 |
 
 一意制約：(ProductId, UnitId)
@@ -798,7 +837,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Debit | decimal(18,0) |  |  | 借方金額（赤仕訳はマイナス） |
 | Credit | decimal(18,0) |  |  | 貸方金額（赤仕訳はマイナス） |
 | CustomerId | int | ○ | FK → Customers | 補助（得意先） |
-| SupplierId | int | ○ | 論理 | 補助（仕入先。買掛金などの相手先）。仕入先のマスタは次の Pull Request で作る（それまでは参照先がなく、参照の確認 SQL の対象外）。得意先とは同時に持たない |
+| SupplierId | int | ○ | 論理 | 補助（仕入先。買掛金などの相手先）。参照先は Suppliers（参照の確認 SQL の対象。月次残高の側は、次の Pull Request で足す）。得意先とは同時に持たない |
 
 一意制約：(JournalEntryId, LineNo)
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Tax;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -27,6 +28,30 @@ public static class SelectLists
     /// <returns>支払月の選択肢。</returns>
     public static IEnumerable<SelectListItem> PaymentMonths()
         => [new("当月", "0"), new("翌月", "1"), new("翌々月", "2"), new("3か月後", "3")];
+
+    /// <summary>商品の在庫区分の選択肢を返す（ロット管理は、いまは選べないので含めない）。</summary>
+    /// <returns>在庫区分の選択肢。</returns>
+    public static IEnumerable<SelectListItem> InventoryControls() =>
+    [
+        new SelectListItem("管理しない", ((int)InventoryControl.None).ToString(CultureInfo.InvariantCulture)),
+        new SelectListItem("商品×倉庫", ((int)InventoryControl.ByWarehouse).ToString(CultureInfo.InvariantCulture)),
+    ];
+
+    /// <summary>在庫の評価方法の選択肢を返す（先入先出法は、いまは選べないので含めない）。</summary>
+    /// <returns>評価方法の選択肢。</returns>
+    public static IEnumerable<SelectListItem> InventoryValuations() =>
+    [
+        new SelectListItem("移動平均法", ((int)InventoryValuation.MovingAverage).ToString(CultureInfo.InvariantCulture)),
+    ];
+
+    /// <summary>原価単価の更新方法の選択肢を返す（先入先出は、いまは選べないので含めない）。</summary>
+    /// <returns>更新方法の選択肢。</returns>
+    public static IEnumerable<SelectListItem> CostUpdateMethods() =>
+    [
+        new SelectListItem("固定", ((int)CostUpdateMethod.Fixed).ToString(CultureInfo.InvariantCulture)),
+        new SelectListItem("最終仕入", ((int)CostUpdateMethod.LastPurchase).ToString(CultureInfo.InvariantCulture)),
+        new SelectListItem("移動平均", ((int)CostUpdateMethod.MovingAverage).ToString(CultureInfo.InvariantCulture)),
+    ];
 
     /// <summary>商品の税区分の選択肢を返す（輸出免税は、取引で決まるので含めない）。</summary>
     /// <returns>税区分の選択肢。</returns>

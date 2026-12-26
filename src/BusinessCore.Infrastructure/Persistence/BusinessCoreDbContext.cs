@@ -68,6 +68,12 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
     public DbSet<BankBranch> BankBranches => Set<BankBranch>();
 
     /// <inheritdoc/>
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+
+    /// <inheritdoc/>
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+
+    /// <inheritdoc/>
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
 
     /// <inheritdoc/>

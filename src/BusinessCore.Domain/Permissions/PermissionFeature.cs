@@ -29,6 +29,24 @@ public enum PermissionFeature
     Accounts = 12,
     /// <summary>権限設定。</summary>
     Permissions = 13,
+    /// <summary>仕入先。</summary>
+    Suppliers = 14,
+    /// <summary>倉庫。</summary>
+    Warehouses = 15,
+    /// <summary>発注。</summary>
+    PurchaseOrders = 16,
+    /// <summary>入荷。</summary>
+    Receivings = 17,
+    /// <summary>仕入。</summary>
+    Purchases = 18,
+    /// <summary>在庫。</summary>
+    Inventory = 19,
+    /// <summary>棚卸。</summary>
+    Stocktakes = 20,
+    /// <summary>支払。</summary>
+    Payments = 21,
+    /// <summary>原価（原価単価・粗利を見られる。照会だけで使う）。</summary>
+    Costs = 22,
 }
 
 /// <summary>権限の操作。登録・変更か取消を許可すると、照会も使える。</summary>
@@ -66,6 +84,15 @@ public static class PermissionFeatures
         PermissionFeature.Ledgers => "仕訳・元帳・試算表",
         PermissionFeature.Accounts => "勘定科目",
         PermissionFeature.Permissions => "権限設定",
+        PermissionFeature.Suppliers => "仕入先",
+        PermissionFeature.Warehouses => "倉庫",
+        PermissionFeature.PurchaseOrders => "発注",
+        PermissionFeature.Receivings => "入荷",
+        PermissionFeature.Purchases => "仕入",
+        PermissionFeature.Inventory => "在庫",
+        PermissionFeature.Stocktakes => "棚卸",
+        PermissionFeature.Payments => "支払",
+        PermissionFeature.Costs => "原価",
         _ => feature.ToString(),
     };
 
@@ -86,9 +113,11 @@ public static class PermissionFeatures
     public static bool Supports(PermissionFeature feature, PermissionLevel level) => level switch
     {
         PermissionLevel.View => true,
-        PermissionLevel.Edit => feature is not (PermissionFeature.Ledgers or PermissionFeature.Accounts),
+        PermissionLevel.Edit => feature is not (PermissionFeature.Ledgers or PermissionFeature.Accounts or PermissionFeature.Costs),
         _ => feature is PermissionFeature.Customers or PermissionFeature.Products or PermissionFeature.Units
             or PermissionFeature.OrganizationMasters or PermissionFeature.Holidays or PermissionFeature.SalesOrders
-            or PermissionFeature.SalesSlips or PermissionFeature.Invoices or PermissionFeature.Receipts,
+            or PermissionFeature.SalesSlips or PermissionFeature.Invoices or PermissionFeature.Receipts
+            or PermissionFeature.Suppliers or PermissionFeature.Warehouses or PermissionFeature.PurchaseOrders
+            or PermissionFeature.Receivings or PermissionFeature.Purchases or PermissionFeature.Payments,
     };
 }

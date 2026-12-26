@@ -42,6 +42,33 @@ public sealed class ProductInput
     [Display(Name = "単価は税込")]
     public bool IsPriceTaxInclusive { get; set; }
 
+    /// <summary>在庫区分。</summary>
+    [Display(Name = "在庫区分")]
+    [EnumDataType(typeof(InventoryControl))]
+    public InventoryControl InventoryControl { get; set; } = InventoryControl.None;
+
+    /// <summary>在庫の評価方法。</summary>
+    [Display(Name = "評価方法")]
+    [EnumDataType(typeof(InventoryValuation))]
+    public InventoryValuation InventoryValuation { get; set; } = InventoryValuation.MovingAverage;
+
+    /// <summary>原価単価（基準単位あたり・税抜）。</summary>
+    [Display(Name = "原価単価")]
+    [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    [MaxDecimalPlaces(3)]
+    public decimal CostPrice { get; set; }
+
+    /// <summary>原価単価の更新方法。</summary>
+    [Display(Name = "原価単価の更新方法")]
+    [EnumDataType(typeof(CostUpdateMethod))]
+    public CostUpdateMethod CostUpdateMethod { get; set; } = CostUpdateMethod.Fixed;
+
+    /// <summary>
+    /// 原価の項目（原価単価・更新方法・単位ごとの仕入単価）を扱ってよいか。専用機能「原価」の照会権限がある利用者だけ true。
+    /// false のときは、原価の項目を画面に出さず、保存でも既存の値を変えない。サーバー側（コントローラー）で、画面の入力に関わらず決め直す。
+    /// </summary>
+    public bool IncludeCost { get; set; } = true;
+
     /// <summary>基準単位のほかに登録する単位。画面は空欄の行も送るので、空の行は保存しない。</summary>
     public List<ProductUnitInput> Units { get; set; } = [];
 
@@ -65,6 +92,16 @@ public sealed class ProductInput
         }
 
         product.IsPriceTaxInclusive = IsPriceTaxInclusive;
+
+        product.InventoryControl = InventoryControl;
+        product.InventoryValuation = InventoryValuation;
+        if (IncludeCost)
+        {
+            product.CostPrice = CostPrice;
+            product.CostUpdateMethod = CostUpdateMethod;
+        }
+
+        product.ValidateInventorySettings();
     }
 
     /// <summary>消費税額が出ない区分の商品を「単価は税込」にしたときの、エラーメッセージ。</summary>
@@ -81,6 +118,10 @@ public sealed class ProductInput
         UnitPrice = p.UnitPrice,
         TaxCategory = p.TaxCategory,
         IsPriceTaxInclusive = p.IsPriceTaxInclusive,
+        InventoryControl = p.InventoryControl,
+        InventoryValuation = p.InventoryValuation,
+        CostPrice = p.CostPrice,
+        CostUpdateMethod = p.CostUpdateMethod,
         RowVersion = Convert.ToBase64String(p.RowVersion),
     };
 }
@@ -119,6 +160,9 @@ public sealed class ProductUnitInput
     /// <summary>この単位の単価。</summary>
     public decimal? UnitPrice { get; set; }
 
+    /// <summary>この単位の仕入単価（税抜）。空なら「原価単価 × 換算数量」。</summary>
+    public decimal? PurchasePrice { get; set; }
+
     /// <summary>何も入力されていない行か。</summary>
-    public bool IsBlank => UnitId is null && ConversionQuantity is null && UnitPrice is null;
+    public bool IsBlank => UnitId is null && ConversionQuantity is null && UnitPrice is null && PurchasePrice is null;
 }

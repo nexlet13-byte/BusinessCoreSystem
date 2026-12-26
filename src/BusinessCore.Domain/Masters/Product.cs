@@ -24,6 +24,48 @@ public class Product : AuditableEntity, IActivatable
     /// <summary>消費税の税区分。</summary>
     public TaxCategory TaxCategory { get; set; } = TaxCategory.Standard;
 
+    /// <summary>在庫区分。「管理しない」の商品は、発注・入荷の対象にしない。</summary>
+    public InventoryControl InventoryControl { get; set; } = InventoryControl.None;
+
+    /// <summary>在庫の評価方法。在庫を管理する商品だけ意味を持つ。</summary>
+    public InventoryValuation InventoryValuation { get; set; } = InventoryValuation.MovingAverage;
+
+    /// <summary>原価単価（基準単位あたり・税抜）。</summary>
+    public decimal CostPrice { get; set; }
+
+    /// <summary>原価単価の更新方法。在庫を管理しない商品は「固定」だけ。</summary>
+    public CostUpdateMethod CostUpdateMethod { get; set; } = CostUpdateMethod.Fixed;
+
+    /// <summary>原価単価の小数の桁数。</summary>
+    public const int CostPriceDecimalPlaces = 3;
+
+    /// <summary>原価単価の上限。</summary>
+    public const decimal MaxCostPrice = 999_999_999m;
+
+    /// <summary>在庫設定の組み合わせを確認する。保存の前に呼ぶ。選べるのは「管理しない」と「商品×倉庫（移動平均法）」だけ。</summary>
+    public void ValidateInventorySettings()
+    {
+        if (InventoryControl is not (InventoryControl.None or InventoryControl.ByWarehouse))
+        {
+            throw new DomainException("在庫区分は「管理しない」か「商品×倉庫」を選択してください。");
+        }
+
+        if (InventoryValuation != InventoryValuation.MovingAverage)
+        {
+            throw new DomainException("在庫の評価方法は、移動平均法だけ選べます。");
+        }
+
+        if (!Enum.IsDefined(CostUpdateMethod) || CostUpdateMethod == CostUpdateMethod.Fifo)
+        {
+            throw new DomainException("原価単価の更新方法は、固定・最終仕入・移動平均から選択してください。");
+        }
+
+        if (InventoryControl == InventoryControl.None && CostUpdateMethod != CostUpdateMethod.Fixed)
+        {
+            throw new DomainException("在庫を管理しない商品の原価単価の更新方法は、「固定」だけ選べます。");
+        }
+    }
+
     /// <summary>有効かどうか。無効にした商品は、新しい伝票では選べない。</summary>
     public bool IsActive { get; set; } = true;
 }

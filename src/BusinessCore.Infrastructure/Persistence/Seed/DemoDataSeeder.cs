@@ -129,6 +129,28 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, TimeProv
                 await db.SaveChangesAsync(ct);
             }
 
+            if (!await db.Warehouses.AnyAsync(ct))
+            {
+                db.Warehouses.AddRange(
+                    new Warehouse { Code = "W01", Name = "本社倉庫（架空）" },
+                    new Warehouse { Code = "W02", Name = "第二倉庫（架空）" });
+                await db.SaveChangesAsync(ct);
+                var profile = await db.CompanyProfiles.OrderBy(c => c.Id).FirstOrDefaultAsync(ct);
+                if (profile is not null && profile.DefaultWarehouseId is null)
+                {
+                    profile.DefaultWarehouseId = await db.Warehouses.Where(w => w.Code == "W01").Select(w => w.Id).SingleAsync(ct);
+                }
+            }
+
+            if (!await db.Suppliers.AnyAsync(ct))
+            {
+                db.Suppliers.AddRange(
+                    new Supplier { Code = "S0001", Name = "みなと珈琲商事株式会社（架空）", NameKana = "ミナトコーヒーショウジ", ClosingDayValue = ClosingDay.EndOfMonthValue, PaymentMonthOffset = 1, PaymentDayValue = ClosingDay.EndOfMonthValue },
+                    new Supplier { Code = "S0002", Name = "さくら紙器株式会社（架空）", NameKana = "サクラシキ", ClosingDayValue = 20, PaymentMonthOffset = 1, PaymentDayValue = 10 },
+                    new Supplier { Code = "S0003", Name = "あおば機器販売（架空）", NameKana = "アオバキキハンバイ", ClosingDayValue = 25, PaymentMonthOffset = 2, PaymentDayValue = ClosingDay.EndOfMonthValue, TaxRounding = RoundingMode.HalfUp });
+                await db.SaveChangesAsync(ct);
+            }
+
             // 担当者別の帳票を確かめられるように、得意先の営業担当者をコード順に2人へ振り分ける。
             var staffIds = await db.Employees.Where(e => e.Code == "E002" || e.Code == "E004")
                 .OrderBy(e => e.Code).Select(e => e.Id).ToListAsync(ct);

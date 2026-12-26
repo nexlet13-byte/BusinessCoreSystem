@@ -60,6 +60,9 @@ public class CompanyProfile : AuditableEntity
     /// <summary>帳票の印影欄の形式（得意先が指定しない場合に使う）。</summary>
     public ReportSealLayout SealLayout { get; set; } = ReportSealLayout.CompanySealOnly;
 
+    /// <summary>既定の倉庫（倉庫マスタの Id）。入荷などの倉庫の初期値。未設定は null。</summary>
+    public int? DefaultWarehouseId { get; set; }
+
     /// <summary>社印の画像。</summary>
     public int? SealImageId { get; set; }
 }

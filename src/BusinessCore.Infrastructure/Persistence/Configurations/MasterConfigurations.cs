@@ -65,6 +65,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.UnitPrice).HasPrecision(18, 3).HasComment("標準販売単価（IsPriceTaxInclusive が true なら税込）");
         builder.Property(p => p.IsPriceTaxInclusive).HasComment("単価（標準単価と販売単位ごとの単価）が税込か。標準・軽減の商品だけ true にできる");
         builder.Property(p => p.TaxCategory).HasComment("税区分（1=標準、2=軽減、4=不課税、9=非課税。輸出免税は取引で決まるので設定できない）");
+        builder.Property(p => p.InventoryControl).HasDefaultValue(InventoryControl.None).ValueGeneratedNever().HasComment("在庫区分（1=管理しない、2=商品×倉庫、3=ロット）");
+        builder.Property(p => p.InventoryValuation).HasDefaultValue(InventoryValuation.MovingAverage).ValueGeneratedNever().HasComment("在庫の評価方法（1=移動平均法、2=先入先出法）");
+        builder.Property(p => p.CostPrice).HasPrecision(18, Product.CostPriceDecimalPlaces).HasComment("原価単価（基準単位あたり・税抜）");
+        builder.Property(p => p.CostUpdateMethod).HasDefaultValue(CostUpdateMethod.Fixed).ValueGeneratedNever().HasComment("原価単価の更新方法（1=固定、2=最終仕入、3=移動平均、4=先入先出）");
     }
 }
 
@@ -77,6 +81,7 @@ internal sealed class ProductUnitConfiguration : IEntityTypeConfiguration<Produc
         builder.ToTable("ProductUnits", t => t.HasComment("商品の販売単位（基準単位のほかの単位と換算数量）"));
         builder.ConfigureAudit();
         builder.HasIndex(u => new { u.ProductId, u.UnitId }).IsUnique();
+        builder.Property(u => u.PurchasePrice).HasPrecision(18, 3).HasComment("この単位の仕入単価（税抜。空は原価単価×換算数量）");
         builder.Property(u => u.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasComment("換算数量（この単位1つが基準単位いくつか）");
         builder.Property(u => u.UnitPrice).HasPrecision(18, 3).HasComment("この単位の単価（商品の IsPriceTaxInclusive と同じ基準）。空なら基準単価×換算数量");
         builder.Property(u => u.DisplayOrder).HasComment("表示順");
@@ -110,6 +115,8 @@ internal sealed class CompanyProfileConfiguration : IEntityTypeConfiguration<Com
         builder.Property(p => p.SealLayout).HasDefaultValue(ReportSealLayout.CompanySealOnly).ValueGeneratedNever()
             .HasComment("帳票の印影（1=社印のみ、2=社印と担当者印）");
         builder.HasOne<SealImage>().WithMany().HasForeignKey(p => p.SealImageId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(p => p.DefaultWarehouseId).HasComment("既定の倉庫（入荷などの倉庫の初期値。null=未設定）");
+        builder.HasOne<Warehouse>().WithMany().HasForeignKey(p => p.DefaultWarehouseId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(p => p.TaxRounding).HasComment("消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
         builder.Property(p => p.TaxCalculationUnit).HasDefaultValue(TaxCalculationUnit.Invoice).ValueGeneratedNever()
             .HasComment("消費税の計算単位（1=請求、2=伝票、3=明細）");
@@ -177,6 +184,47 @@ internal sealed class BankBranchConfiguration : IEntityTypeConfiguration<BankBra
         builder.Property(b => b.BankName).HasMaxLength(BankBranch.NameMaxLength).IsRequired();
         builder.Property(b => b.BranchCode).HasMaxLength(BankBranch.BranchCodeLength).IsRequired();
         builder.Property(b => b.BranchName).HasMaxLength(BankBranch.NameMaxLength).IsRequired();
+    }
+}
+
+/// <summary>仕入先マスタのテーブル定義。</summary>
+internal sealed class SupplierConfiguration : IEntityTypeConfiguration<Supplier>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<Supplier> builder)
+    {
+        builder.ToTable("Suppliers", t =>
+        {
+            t.HasComment("仕入先マスタ");
+            t.HasCheckConstraint("CK_Suppliers_ClosingDay", "[ClosingDayValue] BETWEEN 1 AND 28 OR [ClosingDayValue] = 99");
+            t.HasCheckConstraint("CK_Suppliers_PaymentDay", "[PaymentDayValue] BETWEEN 1 AND 28 OR [PaymentDayValue] = 99");
+        });
+        builder.ConfigureAudit();
+
+        builder.HasIndex(s => s.Code).IsUnique();
+        builder.Property(s => s.Code).HasMaxLength(Supplier.CodeMaxLength).IsRequired().HasComment("仕入先コード");
+        builder.Property(s => s.Name).HasMaxLength(Supplier.NameMaxLength).IsRequired().HasComment("仕入先名");
+        builder.Property(s => s.NameKana).HasMaxLength(Supplier.NameMaxLength);
+        builder.Property(s => s.InvoiceRegistrationNumber).HasMaxLength(14).HasComment("適格請求書発行事業者の登録番号（T＋13桁。空は登録なし）");
+        builder.Property(s => s.ClosingDayValue).HasComment("締日（1-28、99=末日）");
+        builder.Property(s => s.PaymentMonthOffset).HasComment("支払月（0=当月、1=翌月…）");
+        builder.Property(s => s.PaymentDayValue).HasComment("支払日（1-28、99=末日）");
+        builder.Property(s => s.TaxRounding).HasComment("消費税の端数処理（null=会社の設定）");
+    }
+}
+
+/// <summary>倉庫マスタのテーブル定義。</summary>
+internal sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehouse>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<Warehouse> builder)
+    {
+        builder.ToTable("Warehouses", t => t.HasComment("倉庫マスタ"));
+        builder.ConfigureAudit();
+
+        builder.HasIndex(w => w.Code).IsUnique();
+        builder.Property(w => w.Code).HasMaxLength(Warehouse.CodeMaxLength).IsRequired().HasComment("倉庫コード");
+        builder.Property(w => w.Name).HasMaxLength(Warehouse.NameMaxLength).IsRequired().HasComment("倉庫名");
     }
 }
 

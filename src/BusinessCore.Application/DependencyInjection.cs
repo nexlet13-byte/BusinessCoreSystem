@@ -5,6 +5,8 @@ using BusinessCore.Application.Integration;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.BankAccounts;
 using BusinessCore.Application.Masters.BankBranches;
+using BusinessCore.Application.Masters.Suppliers;
+using BusinessCore.Application.Masters.Warehouses;
 using BusinessCore.Application.Masters.CodeMasters;
 using BusinessCore.Application.Masters.Company;
 using BusinessCore.Application.Masters.Customers;
@@ -35,6 +37,8 @@ public static class DependencyInjection
         services.AddScoped<LineCategoryService>();
         services.AddScoped<DeliveryDestinationService>();
         services.AddScoped<BankBranchService>();
+        services.AddScoped<SupplierService>();
+        services.AddScoped<WarehouseService>();
         services.AddScoped<BankAccountService>();
         services.AddScoped(typeof(CodeMasterService<>));
         services.AddScoped<CompanyProfileService>();

@@ -1,0 +1,71 @@
+@model PagedResult<BusinessCore.Application.Masters.Suppliers.SupplierListItem>
+@{
+    ViewData["Title"] = "仕入先";
+    var canEdit = Context.Can(PermissionFeature.Suppliers, PermissionLevel.Edit);
+    var canCancel = Context.Can(PermissionFeature.Suppliers, PermissionLevel.Cancel);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">仕入先</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-primary" asp-action="Create">新規登録</a>
+    }
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-lg-6">
+        <label class="form-label small mb-1" for="keyword">仕入先コード・仕入先名・カナ</label>
+        <input type="search" id="keyword" name="keyword" value="@ViewBag.Keyword" class="form-control" />
+    </div>
+    <div class="col-auto form-check ms-2">
+        <input type="checkbox" name="includeInactive" value="true" class="form-check-input" id="includeInactive" checked="@((bool)ViewBag.IncludeInactive)" />
+        <label class="form-check-label" for="includeInactive">無効も表示</label>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>仕入先コード</th>
+                <th>仕入先名</th>
+                <th>カナ</th>
+                <th>登録番号</th>
+                <th>状態</th>
+                @if (canEdit || canCancel) { <th></th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var x in Model.Items)
+            {
+                <tr class="@(x.IsActive ? "" : "text-muted")">
+                    <td class="font-monospace">@x.Code</td>
+                    <td>@x.Name</td>
+                    <td>@x.NameKana</td>
+                    <td class="font-monospace">@x.InvoiceRegistrationNumber</td>
+                    <td>@(x.IsActive ? "有効" : "無効")</td>
+                    @if (canEdit || canCancel)
+                    {
+                        <td class="text-end text-nowrap">
+                            @if (canEdit)
+                            {
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@x.Id">編集</a>
+                            }
+                            <partial name="_ActiveToggle" model="(x.Id, x.IsActive, PermissionFeature.Suppliers, x.Name)" />
+                        </td>
+                    }
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="7" class="text-center text-muted py-4">該当する仕入先はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

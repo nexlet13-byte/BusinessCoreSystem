@@ -49,6 +49,7 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
     [HttpPost]
     public async Task<IActionResult> Create(ProductInput input, CancellationToken ct)
     {
+        input.IncludeCost = HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View);
         if (!await TryExecuteAsync(() => service.CreateAsync(input, ct)))
         {
             return await FormViewAsync("Create", input, ct);
@@ -79,6 +80,7 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
     [HttpPost]
     public async Task<IActionResult> Edit(int id, ProductInput input, CancellationToken ct)
     {
+        input.IncludeCost = HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View);
         if (!await TryExecuteAsync(() => service.UpdateAsync(id, input, ct)))
         {
             ViewBag.Id = id;
@@ -100,6 +102,8 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         var units = await lookup.GetByIdsAsync(LookupType.Unit, unitIds, ct);
         ViewBag.UnitItem = input.UnitId is { } unitId ? units.GetValueOrDefault(unitId) : null;
         ViewBag.UnitItems = units;
+        // 原価の項目は、専用機能「原価」の照会権限がある利用者にだけ出す。
+        input.IncludeCost = HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View);
         return View(viewName, input);
     }
 

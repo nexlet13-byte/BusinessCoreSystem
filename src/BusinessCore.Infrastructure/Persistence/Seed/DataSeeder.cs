@@ -255,12 +255,14 @@ public sealed partial class DataSeeder(
         foreach (var (code, rules) in new[] { ("100", sales), ("200", accounting), ("900", administration) })
         {
             var department = await db.Departments.FirstOrDefaultAsync(d => d.Code == code, ct);
-            if (department is null || await db.DepartmentAccessRules.AnyAsync(r => r.DepartmentId == department.Id, ct))
+            if (department is null)
             {
                 continue;
             }
 
-            foreach (var feature in PermissionFeatures.All)
+            // 機能が増えたときは、足りない機能の行だけを足す（既存の設定は変えない）。足す行の既定は禁止（管理部門だけ全許可）。
+            var existing = await db.DepartmentAccessRules.Where(r => r.DepartmentId == department.Id).Select(r => r.Feature).ToListAsync(ct);
+            foreach (var feature in PermissionFeatures.All.Where(f => !existing.Contains(f)))
             {
                 var levels = rules.GetValueOrDefault(feature) ?? [];
                 var set = new PermissionSet(levels.Contains(v), levels.Contains(e), levels.Contains(c)).Normalize(feature);
