@@ -22,10 +22,10 @@ import java.util.List;
  * @param canDecide      見ている人が、いま承認・差戻しできるか
  * @param canWithdraw    見ている人が、取り下げられるか
  * @param viewerCapacity 見ている人が承認・差戻しできるときの資格の表示（本来の承認者なら null。「代理（○○さんの代わり）」「代行」）
- * @param targetRequestId 休暇の取消の申請が取り消す、元の休暇の主キー（取消の申請でなければ null）
- * @param targetSummary  元の休暇の内容（取消の申請でなければ null）
- * @param cancelled      休暇が取り消されているか
- * @param canCancel      見ている人が、この休暇の取消を申請できるか
+ * @param targetRequestId 取消の申請が取り消す、元の申請（休暇・時間外・休日労働）の主キー（取消の申請でなければ null）
+ * @param targetSummary  元の申請の内容（取消の申請でなければ null）
+ * @param cancelled      休暇・時間外・休日労働が取り消されているか
+ * @param canCancel      見ている人が、この申請の取消を申請できるか
  * @param steps          承認ルートの各段
  * @param events         履歴（一覧では空）
  */

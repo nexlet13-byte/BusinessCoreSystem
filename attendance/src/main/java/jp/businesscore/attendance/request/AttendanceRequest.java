@@ -23,7 +23,7 @@ import java.util.List;
 import jp.businesscore.attendance.employee.Employee;
 
 /**
- * 申請（打刻の修正、休暇、休暇の取消）。承認ルートの各段（{@link RequestStep}）を持ち、1段ずつ承認されて確定する。
+ * 申請（打刻の修正、休暇、時間外・休日労働と、それぞれの取消）。承認ルートの各段（{@link RequestStep}）を持ち、1段ずつ承認されて確定する。
  *
  * <p>状態を動かすメソッドは、申請中のときだけ動く。承認者の判定や履歴・記録の更新は {@link RequestService} が行う。
  */
@@ -93,11 +93,37 @@ public class AttendanceRequest {
     @Column(name = "leave_days", precision = 4, scale = 1)
     private BigDecimal leaveDays;
 
-    /** 取消の申請が、取り消す元の休暇の申請の主キー（取消の申請だけ）。 */
+    /** 時間外・休日労働の種類（時間外・休日労働の申請だけ）。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "overtime_kind", length = 10)
+    private OvertimeKind overtimeKind;
+
+    /** 時間外・休日労働の勤務日（開始の日。時間外・休日労働の申請だけ）。 */
+    @Column(name = "overtime_date")
+    private LocalDate overtimeDate;
+
+    /** 時間外・休日労働の開始の時刻（時間外・休日労働の申請だけ）。 */
+    @Column(name = "overtime_start")
+    private Instant overtimeStart;
+
+    /** 時間外・休日労働の終了の時刻（翌日になりうる。時間外・休日労働の申請だけ）。 */
+    @Column(name = "overtime_end")
+    private Instant overtimeEnd;
+
+    /** 時間外・休日労働の時間（分。時間外・休日労働の申請だけ）。 */
+    @Column(name = "overtime_minutes")
+    private Integer overtimeMinutes;
+
+    /** 時間外・休日労働が事前か事後か（提出した時点で決まる。時間外・休日労働の申請だけ）。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "overtime_timing", length = 10)
+    private OvertimeTiming overtimeTiming;
+
+    /** 取消の申請が、取り消す元の申請（休暇・時間外・休日労働）の主キー（取消の申請だけ）。 */
     @Column(name = "target_request_id")
     private Long targetRequestId;
 
-    /** 取消が確定したとき、元の休暇に入る、確定した取消の申請の主キー。 */
+    /** 取消が確定したとき、元の申請に入る、確定した取消の申請の主キー。 */
     @Column(name = "cancelled_by_id")
     private Long cancelledById;
 
@@ -174,17 +200,53 @@ public class AttendanceRequest {
     }
 
     /**
-     * 休暇の取消の申請を作る（申請中。承認ルートの段は {@link #addStep} で足す）。
+     * 時間外・休日労働の申請を作る（申請中。承認ルートの段は {@link #addStep} で足す）。
      *
-     * @param employee 申請者（元の休暇の本人）
-     * @param target   取り消す元の休暇
+     * @param employee 申請者
+     * @param kind     種類
+     * @param date     勤務日（開始の日）
+     * @param start    開始の時刻
+     * @param end      終了の時刻（翌日になりうる）
+     * @param minutes  時間（分）
+     * @param timing   事前か事後か
      * @param reason   理由
      * @param now      申請した時刻
      * @return 申請
      */
-    static AttendanceRequest leaveCancel(Employee employee, AttendanceRequest target, String reason, Instant now) {
+    static AttendanceRequest overtime(Employee employee, OvertimeKind kind, LocalDate date, Instant start,
+                                      Instant end, int minutes, OvertimeTiming timing, String reason, Instant now) {
         AttendanceRequest r = new AttendanceRequest();
-        r.type = RequestType.LEAVE_CANCEL;
+        r.type = RequestType.OVERTIME;
+        r.employee = employee;
+        r.overtimeKind = kind;
+        r.overtimeDate = date;
+        r.overtimeStart = start;
+        r.overtimeEnd = end;
+        r.overtimeMinutes = minutes;
+        r.overtimeTiming = timing;
+        r.reason = reason;
+        r.createdAt = now;
+        r.currentStep = 1;
+        return r;
+    }
+
+    /**
+     * 取消の申請を作る（申請中。承認ルートの段は {@link #addStep} で足す）。種類は、取り消す申請の種類で決まる。
+     *
+     * @param employee 申請者（元の申請の本人）
+     * @param target   取り消す元の申請（休暇か時間外・休日労働）
+     * @param reason   理由
+     * @param now      申請した時刻
+     * @return 申請
+     * @throws IllegalArgumentException 取り消せない種類の申請のとき
+     */
+    static AttendanceRequest cancel(Employee employee, AttendanceRequest target, String reason, Instant now) {
+        RequestType cancelType = target.getType().cancelType();
+        if (cancelType == null) {
+            throw new IllegalArgumentException("取り消せない種類です: " + target.getType());
+        }
+        AttendanceRequest r = new AttendanceRequest();
+        r.type = cancelType;
         r.employee = employee;
         r.targetRequestId = target.getId();
         r.reason = reason;
@@ -194,14 +256,14 @@ public class AttendanceRequest {
     }
 
     /**
-     * 休暇が取り消されたことを記録する（取消の申請が確定したとき）。
+     * 申請が取り消されたことを記録する（取消の申請が確定したとき）。
      *
      * @param cancelRequestId 確定した取消の申請の主キー
-     * @throws IllegalStateException 承認済みの休暇でないとき、すでに取り消されているとき
+     * @throws IllegalStateException 承認済みの休暇・時間外・休日労働でないとき、すでに取り消されているとき
      */
     void markCancelledBy(Long cancelRequestId) {
-        if (type != RequestType.LEAVE || status != RequestStatus.APPROVED || cancelledById != null) {
-            throw new IllegalStateException("取り消せる休暇ではありません: " + id);
+        if (type.cancelType() == null || status != RequestStatus.APPROVED || cancelledById != null) {
+            throw new IllegalStateException("取り消せる申請ではありません: " + id);
         }
         this.cancelledById = cancelRequestId;
     }
@@ -401,7 +463,61 @@ public class AttendanceRequest {
     }
 
     /**
-     * 取消の申請が取り消す、元の休暇の申請の主キーを返す。
+     * 時間外・休日労働の種類を返す。
+     *
+     * @return 種類（時間外・休日労働の申請でなければ null）
+     */
+    public OvertimeKind getOvertimeKind() {
+        return overtimeKind;
+    }
+
+    /**
+     * 時間外・休日労働の勤務日を返す。
+     *
+     * @return 日付（時間外・休日労働の申請でなければ null）
+     */
+    public LocalDate getOvertimeDate() {
+        return overtimeDate;
+    }
+
+    /**
+     * 時間外・休日労働の開始の時刻を返す。
+     *
+     * @return 時刻（時間外・休日労働の申請でなければ null）
+     */
+    public Instant getOvertimeStart() {
+        return overtimeStart;
+    }
+
+    /**
+     * 時間外・休日労働の終了の時刻を返す。
+     *
+     * @return 時刻（時間外・休日労働の申請でなければ null）
+     */
+    public Instant getOvertimeEnd() {
+        return overtimeEnd;
+    }
+
+    /**
+     * 時間外・休日労働の時間（分）を返す。
+     *
+     * @return 分（時間外・休日労働の申請でなければ null）
+     */
+    public Integer getOvertimeMinutes() {
+        return overtimeMinutes;
+    }
+
+    /**
+     * 時間外・休日労働が事前か事後かを返す。
+     *
+     * @return 区分（時間外・休日労働の申請でなければ null）
+     */
+    public OvertimeTiming getOvertimeTiming() {
+        return overtimeTiming;
+    }
+
+    /**
+     * 取消の申請が取り消す、元の申請（休暇・時間外・休日労働）の主キーを返す。
      *
      * @return 主キー（取消の申請でなければ null）
      */
@@ -410,7 +526,7 @@ public class AttendanceRequest {
     }
 
     /**
-     * 休暇を取り消した、取消の申請の主キーを返す。
+     * 休暇・時間外・休日労働を取り消した、取消の申請の主キーを返す。
      *
      * @return 主キー（取り消されていなければ null）
      */

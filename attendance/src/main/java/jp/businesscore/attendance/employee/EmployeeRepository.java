@@ -19,6 +19,17 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     Optional<Employee> findByEmployeeNo(String employeeNo);
 
     /**
+     * 社員の行をロックする（他の申請の提出と直列にするため。外部キーの参照のロックとは衝突しない
+     * {@code FOR NO KEY UPDATE}）。ロックはトランザクションの終わりまで続く。
+     *
+     * @param employeeNo 社員番号
+     * @return 社員の主キー（いなければ空）
+     */
+    @Query(value = "select e.id from employees e where e.employee_no = :employeeNo for no key update",
+            nativeQuery = true)
+    Optional<Long> lockByEmployeeNo(@Param("employeeNo") String employeeNo);
+
+    /**
      * 社員番号の社員がいるかを返す。
      *
      * @param employeeNo 社員番号

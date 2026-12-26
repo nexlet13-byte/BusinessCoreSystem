@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/** 自分の申請の画面（一覧、打刻の修正・休暇の申請、休暇の取消の申請、詳細、取下げ）。操作できるのは、ログイン中の本人の分だけ。 */
+/** 自分の申請の画面（一覧、打刻の修正・休暇・時間外・休日労働の申請、取消の申請、詳細、取下げ）。操作できるのは、ログイン中の本人の分だけ。 */
 @Controller
 @RequestMapping("/requests")
 public class RequestController {
@@ -28,19 +29,30 @@ public class RequestController {
     /** 休暇のサービス。 */
     private final LeaveService leaves;
 
+    /** 時間外・休日労働のサービス。 */
+    private final OvertimeService overtimes;
+
+    /** 取消のサービス。 */
+    private final CancelService cancels;
+
     /** 時計（入力の日時を日本時間として読む）。 */
     private final Clock clock;
 
     /**
      * コントローラーを作る。
      *
-     * @param service 申請のサービス
-     * @param leaves  休暇のサービス
-     * @param clock   時計
+     * @param service   申請のサービス
+     * @param leaves    休暇のサービス
+     * @param overtimes 時間外・休日労働のサービス
+     * @param cancels   取消のサービス
+     * @param clock     時計
      */
-    public RequestController(RequestService service, LeaveService leaves, Clock clock) {
+    public RequestController(RequestService service, LeaveService leaves, OvertimeService overtimes,
+                             CancelService cancels, Clock clock) {
         this.service = service;
         this.leaves = leaves;
+        this.overtimes = overtimes;
+        this.cancels = cancels;
         this.clock = clock;
     }
 
@@ -156,19 +168,65 @@ public class RequestController {
     }
 
     /**
-     * 確定した休暇の取消を申請する。
+     * 時間外・休日労働の申請の入力画面を出す。
      *
-     * @param id        取り消す休暇の主キー
+     * @param model 画面に渡すデータ
+     * @return テンプレート名
+     */
+    @GetMapping({"/overtime", "/overtime/new"})
+    public String newOvertimeForm(Model model) {
+        fillOvertimeForm(model, "OVERTIME", "", "", "", "");
+        return "requests/overtime-form";
+    }
+
+    /**
+     * 時間外・休日労働を申請する。入力に誤りがあれば、入力を残して入力画面を出し直す。
+     *
+     * @param kind      種類（{@link OvertimeKind} の名前）
+     * @param date      日付（{@code yyyy-MM-dd}）
+     * @param start     開始の時刻（{@code HH:mm}）
+     * @param end       終了の時刻（{@code HH:mm}）
+     * @param reason    理由
+     * @param principal ログイン中の社員
+     * @param model     画面に渡すデータ
+     * @param redirect  メッセージの受け渡し
+     * @return 詳細へのリダイレクト、または入力画面
+     */
+    @PostMapping("/overtime")
+    public String submitOvertime(@RequestParam(defaultValue = "") String kind,
+                                 @RequestParam(defaultValue = "") String date,
+                                 @RequestParam(defaultValue = "") String start,
+                                 @RequestParam(defaultValue = "") String end,
+                                 @RequestParam(defaultValue = "") String reason, Principal principal, Model model,
+                                 RedirectAttributes redirect) {
+        try {
+            Long id = overtimes.submit(principal.getName(),
+                    parseEnum(OvertimeKind.class, kind, "種類（時間外・休日労働）を選んでください。"),
+                    parseDate(date, "日付を入力してください。"), parseTime(start, "開始の時刻を入力してください。"),
+                    parseTime(end, "終了の時刻を入力してください。"), reason);
+            redirect.addFlashAttribute("message", "申請しました。");
+            return "redirect:/requests/" + id;
+        } catch (BusinessRuleException e) {
+            model.addAttribute("error", e.getMessage());
+            fillOvertimeForm(model, kind.isBlank() ? "OVERTIME" : kind, date, start, end, reason);
+            return "requests/overtime-form";
+        }
+    }
+
+    /**
+     * 確定した申請（休暇・時間外・休日労働）の取消を申請する。
+     *
+     * @param id        取り消す申請の主キー
      * @param reason    理由
      * @param principal ログイン中の社員
      * @param redirect  メッセージの受け渡し
-     * @return 取消の申請の詳細（失敗したときは、休暇の詳細）へのリダイレクト
+     * @return 取消の申請の詳細（失敗したときは、元の申請の詳細）へのリダイレクト
      */
     @PostMapping("/{id}/cancel")
     public String cancel(@PathVariable Long id, @RequestParam(defaultValue = "") String reason, Principal principal,
                          RedirectAttributes redirect) {
         try {
-            Long cancelId = leaves.submitCancel(principal.getName(), id, reason);
+            Long cancelId = cancels.submit(principal.getName(), id, reason);
             redirect.addFlashAttribute("message", "取消を申請しました。");
             return "redirect:/requests/" + cancelId;
         } catch (BusinessRuleException e) {
@@ -248,6 +306,42 @@ public class RequestController {
         model.addAttribute("start", start);
         model.addAttribute("end", end);
         model.addAttribute("reason", reason);
+    }
+
+    /**
+     * 時間外・休日労働の入力画面に渡す値を入れる。
+     *
+     * @param model  画面に渡すデータ
+     * @param kind   種類の入力
+     * @param date   日付の入力
+     * @param start  開始の入力
+     * @param end    終了の入力
+     * @param reason 理由の入力
+     */
+    private static void fillOvertimeForm(Model model, String kind, String date, String start, String end,
+                                         String reason) {
+        model.addAttribute("kinds", OvertimeKind.values());
+        model.addAttribute("kind", kind);
+        model.addAttribute("date", date);
+        model.addAttribute("start", start);
+        model.addAttribute("end", end);
+        model.addAttribute("reason", reason);
+    }
+
+    /**
+     * 入力の時刻を読む。
+     *
+     * @param text    {@code HH:mm}
+     * @param message 読めないときのメッセージ
+     * @return 時刻
+     * @throws BusinessRuleException 読めないとき
+     */
+    private static LocalTime parseTime(String text, String message) {
+        try {
+            return LocalTime.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new BusinessRuleException(message);
+        }
     }
 
     /**

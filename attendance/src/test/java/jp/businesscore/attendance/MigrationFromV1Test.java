@@ -119,4 +119,63 @@ class MigrationFromV1Test {
             }
         }
     }
+
+    /**
+     * 申請の表の、V12 までにある列の値の要約（行の並びと値が変わっていないことの確認に使う）。
+     *
+     * @param s 文
+     * @return 要約
+     * @throws SQLException 問い合わせに失敗したとき
+     */
+    private static String digest(Statement s) throws SQLException {
+        try (ResultSet rs = s.executeQuery("select md5(string_agg(concat_ws('|', id, type, employee_id, status, "
+                + "current_step, reason, leave_kind, leave_unit, leave_start, leave_end, leave_days, "
+                + "target_request_id, cancelled_by_id, created_at), ',' order by id)) from requests")) {
+            rs.next();
+            return rs.getString(1);
+        }
+    }
+
+    /** V12 までに作られた申請（打刻の修正・休暇・取り消された休暇）の行は、V13 を適用しても変わらない。 */
+    @Test
+    void existingLeaveRequestsSurviveOvertimeMigration() throws Exception {
+        String url = createDatabase("migration_v12_to_v13");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "12");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role, work_pattern_id) "
+                    + "select 'OLD-3', '旧社員3', 'hash', 'ADMIN', id from work_patterns limit 1");
+            s.execute("insert into requests (type, employee_id, status, reason, proposed_clock_in, proposed_clock_out, "
+                    + "created_at) select 'PUNCH_CORRECTION', id, 'APPROVED', 'x', '2026-12-02T00:00:00Z', "
+                    + "'2026-12-02T09:00:00Z', now() from employees where employee_no = 'OLD-3'");
+            s.execute("insert into requests (type, employee_id, status, reason, leave_kind, leave_unit, leave_start, "
+                    + "leave_end, leave_days, created_at) select 'LEAVE', id, 'APPROVED', 'x', 'PAID', 'FULL', "
+                    + "'2027-01-04', '2027-01-04', 1, now() from employees where employee_no = 'OLD-3'");
+            s.execute("insert into requests (type, employee_id, status, reason, target_request_id, created_at) "
+                    + "select 'LEAVE_CANCEL', e.id, 'APPROVED', 'x', r.id, now() from employees e, requests r "
+                    + "where e.employee_no = 'OLD-3' and r.type = 'LEAVE'");
+            s.execute("update requests set cancelled_by_id = (select id from requests where type = 'LEAVE_CANCEL') "
+                    + "where type = 'LEAVE'");
+            // 申請中の休暇（申請中の行は、現在の段を持つ）
+            s.execute("insert into requests (type, employee_id, status, current_step, reason, leave_kind, leave_unit, "
+                    + "leave_start, leave_end, leave_days, created_at) select 'LEAVE', id, 'PENDING', 1, 'p', "
+                    + "'SPECIAL', 'AM', '2027-02-01', '2027-02-01', 0.5, now() from employees "
+                    + "where employee_no = 'OLD-3'");
+            String before = digest(s);
+
+            migrate(url, "latest");
+
+            // 既存の行は、列の値まで変わらない
+            assertThat(digest(s)).isEqualTo(before);
+            try (ResultSet rs = s.executeQuery("select count(*) as n, count(overtime_kind) as kinds, "
+                    + "count(overtime_period) as periods, count(cancelled_by_id) as cancelled from requests")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("n")).isEqualTo(4);
+                assertThat(rs.getInt("kinds")).isZero();
+                assertThat(rs.getInt("periods")).isZero();
+                assertThat(rs.getInt("cancelled")).isEqualTo(1);
+            }
+        }
+    }
 }

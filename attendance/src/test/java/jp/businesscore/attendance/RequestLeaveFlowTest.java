@@ -17,6 +17,7 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
+import jp.businesscore.attendance.request.CancelService;
 import jp.businesscore.attendance.request.LeaveKind;
 import jp.businesscore.attendance.request.LeaveService;
 import jp.businesscore.attendance.request.LeaveUnit;
@@ -37,6 +38,10 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest
 @Import({PostgresTestConfig.class, MutableClock.Config.class, TestRoutes.Config.class})
 class RequestLeaveFlowTest {
+
+    /** 取消のサービス。 */
+    @Autowired
+    private CancelService cancels;
 
     /** 休暇のサービス。 */
     @Autowired
@@ -183,7 +188,7 @@ class RequestLeaveFlowTest {
         Long leave = submit(e, MON, MON);
         approve(leave, boss);
 
-        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "予定が変わった");
+        Long cancel = cancels.submit(e.getEmployeeNo(), leave, "予定が変わった");
 
         RequestView pending = view(cancel, e);
         assertThat(pending.status()).isEqualTo(RequestStatus.PENDING);
@@ -192,7 +197,7 @@ class RequestLeaveFlowTest {
         // 取消の申請中は、元の休暇は有効で、重ねて取消を申請できない
         assertThat(view(leave, e).cancelled()).isFalse();
         assertThat(view(leave, e).canCancel()).isFalse();
-        assertThatThrownBy(() -> leaves.submitCancel(e.getEmployeeNo(), leave, "もう一度"))
+        assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), leave, "もう一度"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("申請中の取消");
         assertThatThrownBy(() -> submit(e, MON, MON)).isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("重なっています");
@@ -207,7 +212,7 @@ class RequestLeaveFlowTest {
         assertThat(cancelled.status()).isEqualTo(RequestStatus.APPROVED);
         assertThat(cancelled.cancelled()).isTrue();
         assertThat(cancelled.canCancel()).isFalse();
-        assertThatThrownBy(() -> leaves.submitCancel(e.getEmployeeNo(), leave, "また取消"))
+        assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), leave, "また取消"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("すでに取り消されています");
         assertThat(submit(e, MON, MON)).isNotNull();
     }
@@ -222,7 +227,7 @@ class RequestLeaveFlowTest {
         Long leave = submit(member, MON, MON);
         approve(leave, manager);
         approve(leave, director);
-        Long cancel = leaves.submitCancel(member.getEmployeeNo(), leave, "予定が変わった");
+        Long cancel = cancels.submit(member.getEmployeeNo(), leave, "予定が変わった");
 
         approve(cancel, manager);
 
@@ -244,7 +249,7 @@ class RequestLeaveFlowTest {
     void approvalRefusedWhenLeaveAlreadyCancelled() {
         Long leave = submit(e, MON, MON);
         approve(leave, boss);
-        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "予定が変わった");
+        Long cancel = cancels.submit(e.getEmployeeNo(), leave, "予定が変わった");
         // 別の取消が確定した状態を、直接つくる
         jdbc.update("update requests set cancelled_by_id = ? where id = ?", cancel, leave);
 
@@ -259,7 +264,7 @@ class RequestLeaveFlowTest {
     void rejectedCancellationKeepsLeave() {
         Long leave = submit(e, MON, MON);
         approve(leave, boss);
-        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "予定が変わった");
+        Long cancel = cancels.submit(e.getEmployeeNo(), leave, "予定が変わった");
 
         requests.reject(cancel, view(cancel, e).version(), boss.getEmployeeNo(), "取消は認めない");
 
@@ -267,7 +272,7 @@ class RequestLeaveFlowTest {
         assertThat(view(leave, e).cancelled()).isFalse();
         assertThat(view(leave, e).canCancel()).isTrue();
         assertThatThrownBy(() -> submit(e, MON, MON)).isInstanceOf(BusinessRuleException.class);
-        assertThat(leaves.submitCancel(e.getEmployeeNo(), leave, "改めて取消")).isNotNull();
+        assertThat(cancels.submit(e.getEmployeeNo(), leave, "改めて取消")).isNotNull();
     }
 
     /** 取消を取り下げると、休暇は有効なまま。取消を申請できる条件：本人の、承認済みの、休暇だけ。 */
@@ -275,24 +280,24 @@ class RequestLeaveFlowTest {
     void cancellationConditions() {
         Long leave = submit(e, MON, MON);
         // 申請中の休暇は、取消ではなく取り下げる
-        assertThatThrownBy(() -> leaves.submitCancel(e.getEmployeeNo(), leave, "取消"))
+        assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), leave, "取消"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("承認済み");
         approve(leave, boss);
         // 他人（上長・別の社員）は、取消を申請できない
-        assertThatThrownBy(() -> leaves.submitCancel(boss.getEmployeeNo(), leave, "取消"))
+        assertThatThrownBy(() -> cancels.submit(boss.getEmployeeNo(), leave, "取消"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("見つかりません");
         // 休暇でない申請（取消の申請自身）は取り消せない
-        Long cancel = leaves.submitCancel(e.getEmployeeNo(), leave, "取消");
-        assertThatThrownBy(() -> leaves.submitCancel(e.getEmployeeNo(), cancel, "取消の取消"))
+        Long cancel = cancels.submit(e.getEmployeeNo(), leave, "取消");
+        assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), cancel, "取消の取消"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("見つかりません");
-        assertThatThrownBy(() -> leaves.submitCancel(e.getEmployeeNo(), null, "取消"))
+        assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), null, "取消"))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> leaves.submitCancel(e.getEmployeeNo(), leave, " "))
+        assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), leave, " "))
                 .isInstanceOf(BusinessRuleException.class);
         // 取り下げると、また申請できる
         requests.withdraw(cancel, e.getEmployeeNo());
         assertThat(view(leave, e).canCancel()).isTrue();
-        assertThat(leaves.submitCancel(e.getEmployeeNo(), leave, "改めて取消")).isNotNull();
+        assertThat(cancels.submit(e.getEmployeeNo(), leave, "改めて取消")).isNotNull();
     }
 
     /** 休暇の申請は、見てよい人の規則どおり。関係のない承認者には、見つからない。 */
@@ -325,7 +330,7 @@ class RequestLeaveFlowTest {
             LocalDate day = MON.plusDays(7L * round);
             Long leave = submit(member, day, day);
             approve(leave, boss);
-            List<Throwable> failures = runTwoAtOnce(() -> leaves.submitCancel(member.getEmployeeNo(), leave, "取消"));
+            List<Throwable> failures = runTwoAtOnce(() -> cancels.submit(member.getEmployeeNo(), leave, "取消"));
             assertThat(failures).hasSize(1);
             assertThat(failures.get(0)).isInstanceOf(BusinessRuleException.class);
         }

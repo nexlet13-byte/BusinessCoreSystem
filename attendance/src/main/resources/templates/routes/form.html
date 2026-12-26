@@ -27,7 +27,7 @@
 
   <div class="card shadow-sm">
     <div class="card-body">
-      <h2 class="h5" th:text="${type.label} + (${type.name() == 'LEAVE'} ? '（休暇の取消も、このルートで承認します）' : '') + 'の承認ルート'">打刻の修正の承認ルート</h2>
+      <h2 class="h5" th:text="${type.label} + (${type.name() == 'LEAVE' or type.name() == 'OVERTIME'} ? '（取消も、このルートで承認します）' : '') + 'の承認ルート'">打刻の修正の承認ルート</h2>
       <p class="text-muted small">1次から順に承認します。使わない欄は「（使わない）」にしてください。
         <span th:if="${subject != null}">すべて「（使わない）」で保存すると、例外を消して部署のルートに従います。</span>
         <span th:if="${subject == null}">すべて「（使わない）」で保存すると、設定を消して既定のルートになります。</span>
