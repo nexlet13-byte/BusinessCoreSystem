@@ -837,7 +837,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Debit | decimal(18,0) |  |  | 借方金額（赤仕訳はマイナス） |
 | Credit | decimal(18,0) |  |  | 貸方金額（赤仕訳はマイナス） |
 | CustomerId | int | ○ | FK → Customers | 補助（得意先） |
-| SupplierId | int | ○ | 論理 | 補助（仕入先。買掛金などの相手先）。参照先は Suppliers（参照の確認 SQL の対象。月次残高の側は、次の Pull Request で足す）。得意先とは同時に持たない |
+| SupplierId | int | ○ | FK → Suppliers | 補助（仕入先。買掛金などの相手先）。参照先は Suppliers（参照の確認 SQL の対象。月次残高の側は、次の Pull Request で足す）。得意先とは同時に持たない |
 
 一意制約：(JournalEntryId, LineNo)
 

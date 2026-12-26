@@ -1,8 +1,10 @@
+using System.Net;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -115,6 +117,159 @@ public class ProductInventoryTests(BusinessCoreWebFactory factory) : Integration
         var changed = await EditAsync(id);
         Assert.Equal(900m, changed.CostPrice);
         Assert.Equal(5_000m, changed.Units.Single().PurchasePrice);
+    }
+
+    private async Task<HttpClient> ClientAsync(string userName)
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync(userName);
+        return client;
+    }
+
+    private async Task<int> CostProductAsync(string code, InventoryControl control = InventoryControl.ByWarehouse, CostUpdateMethod method = CostUpdateMethod.LastPurchase)
+    {
+        var input = await InputAsync(code);
+        input.InventoryControl = control;
+        input.CostPrice = 800;
+        input.CostUpdateMethod = method;
+        var caseUnit = await DbAsync(db => db.Units.Where(u => u.Name == "箱").Select(u => u.Id).SingleAsync());
+        input.Units = [new ProductUnitInput { UnitId = caseUnit, ConversionQuantity = 6, PurchasePrice = 4_500 }];
+        return await CreateAsync(input);
+    }
+
+    private async Task<Dictionary<string, string>> FormAsync(int id, string code, bool withCost)
+    {
+        var unitId = await DbAsync(db => db.Units.Where(u => u.Name == "本").Select(u => u.Id).SingleAsync());
+        var caseUnit = await DbAsync(db => db.Units.Where(u => u.Name == "箱").Select(u => u.Id).SingleAsync());
+        var form = new Dictionary<string, string>
+        {
+            ["Code"] = code, ["Name"] = "画面の確認", ["UnitId"] = $"{unitId}", ["UnitPrice"] = "1000", ["TaxCategory"] = "Standard",
+            ["InventoryControl"] = "ByWarehouse", ["InventoryValuation"] = "MovingAverage",
+            ["Units[0].UnitId"] = $"{caseUnit}", ["Units[0].ConversionQuantity"] = "6", ["Units[0].UnitPrice"] = "",
+        };
+        if (withCost)
+        {
+            form["CostPrice"] = "123";
+            form["CostUpdateMethod"] = "Fixed";
+            form["Units[0].PurchasePrice"] = "777";
+        }
+
+        return form;
+    }
+
+    [Fact]
+    public async Task 原価の権限がない利用者の画面は_原価を表示せず_保存しても原価を変えない()
+    {
+        var id = await CostProductAsync("INV-H1");
+        var sales = await ClientAsync("sales@demo.local");
+
+        var (html, token) = await sales.GetFormAsync($"/Products/Edit/{id}");
+        Assert.DoesNotContain("name=\"CostPrice\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("PurchasePrice", html, StringComparison.Ordinal);
+
+        // 原価の項目を混ぜて送っても、権限がなければ無視される。
+        var form = await FormAsync(id, "INV-H1", withCost: true);
+        form["RowVersion"] = WebClientExtensions.RowVersionOf(html);
+        var saved = await sales.PostFormAsync($"/Products/Edit/{id}", token, form);
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+
+        var after = await EditAsync(id);
+        Assert.Equal("画面の確認", after.Name);
+        Assert.Equal(800m, after.CostPrice);
+        Assert.Equal(CostUpdateMethod.LastPurchase, after.CostUpdateMethod);
+        Assert.Equal(4_500m, after.Units.Single().PurchasePrice);
+    }
+
+    [Fact]
+    public async Task 原価の権限がある利用者でも_原価の項目を送らない保存は原価を変えない()
+    {
+        // 画面を開いたあとに権限が付いた場合に、欄のない画面からの保存で原価が消えないこと。
+        var id = await CostProductAsync("INV-H2");
+        var admin = await ClientAsync("admin@demo.local");
+        var (html, token) = await admin.GetFormAsync($"/Products/Edit/{id}");
+        Assert.Contains("name=\"CostPrice\"", html, StringComparison.Ordinal);
+
+        var form = await FormAsync(id, "INV-H2", withCost: false);
+        form["RowVersion"] = WebClientExtensions.RowVersionOf(html);
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.PostFormAsync($"/Products/Edit/{id}", token, form)).StatusCode);
+        var after = await EditAsync(id);
+        Assert.Equal(800m, after.CostPrice);
+        Assert.Equal(4_500m, after.Units.Single().PurchasePrice);
+
+        // 原価の項目を送れば、変わる。
+        var (html2, token2) = await admin.GetFormAsync($"/Products/Edit/{id}");
+        var withCost = await FormAsync(id, "INV-H2", withCost: true);
+        withCost["RowVersion"] = WebClientExtensions.RowVersionOf(html2);
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.PostFormAsync($"/Products/Edit/{id}", token2, withCost)).StatusCode);
+        var changed = await EditAsync(id);
+        Assert.Equal(123m, changed.CostPrice);
+        Assert.Equal(777m, changed.Units.Single().PurchasePrice);
+    }
+
+    [Fact]
+    public async Task 原価の権限がない利用者の新規登録は_仕入単価を保存せず_範囲外でも落ちない()
+    {
+        var sales = await ClientAsync("sales@demo.local");
+        var (_, token) = await sales.GetFormAsync("/Products/Create");
+        var form = await FormAsync(0, "INV-H3", withCost: false);
+        form["Units[0].PurchasePrice"] = "-5";
+        form["CostPrice"] = "999";
+        Assert.Equal(HttpStatusCode.Redirect, (await sales.PostFormAsync("/Products/Create", token, form)).StatusCode);
+
+        var saved = await DbAsync(db => db.Products.SingleAsync(p => p.Code == "INV-H3"));
+        Assert.Equal(0m, saved.CostPrice);
+        Assert.Null(await DbAsync(db => db.ProductUnits.Where(u => u.ProductId == saved.Id).Select(u => u.PurchasePrice).SingleAsync()));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("100.1239")]
+    [InlineData("1000000000000000")]
+    public async Task 仕入単価は_0以上で小数3桁までの範囲内だけ受け付ける(string price)
+    {
+        var input = await InputAsync($"INV-P{price.Length}{price[0]}");
+        input.InventoryControl = InventoryControl.ByWarehouse;
+        var caseUnit = await DbAsync(db => db.Units.Where(u => u.Name == "箱").Select(u => u.Id).SingleAsync());
+        input.Units = [new ProductUnitInput { UnitId = caseUnit, ConversionQuantity = 6, PurchasePrice = decimal.Parse(price, System.Globalization.CultureInfo.InvariantCulture) }];
+        await Assert.ThrowsAsync<DomainException>(() => CreateAsync(input));
+
+        input.Units[0].PurchasePrice = 100.123m;
+        Assert.True(await CreateAsync(input) > 0);
+    }
+
+    [Fact]
+    public async Task 原価の権限がない利用者は_在庫区分を管理しないにでき_更新方法は固定にそろう()
+    {
+        var id = await CostProductAsync("INV-N1");
+        var edit = await EditAsync(id);
+        edit.IncludeCost = false;
+        edit.InventoryControl = InventoryControl.None;
+        await UpdateAsync(id, edit);
+
+        var after = await EditAsync(id);
+        Assert.Equal(InventoryControl.None, after.InventoryControl);
+        Assert.Equal(CostUpdateMethod.Fixed, after.CostUpdateMethod);
+        Assert.Equal(800m, after.CostPrice);
+    }
+
+    [Fact]
+    public async Task 原価の権限がない利用者は_仕入単価のある単位の換算数量を変えられない()
+    {
+        var id = await CostProductAsync("INV-N2");
+        var edit = await EditAsync(id);
+        edit.IncludeCost = false;
+        edit.Units[0].ConversionQuantity = 12;
+        var ex = await Assert.ThrowsAsync<DomainException>(() => UpdateAsync(id, edit));
+        Assert.Contains("「原価」の権限", ex.Message, StringComparison.Ordinal);
+
+        // 権限があれば変えられ、換算数量が同じなら権限がなくても保存できる。
+        edit.IncludeCost = true;
+        await UpdateAsync(id, edit);
+        Assert.Equal(12m, (await EditAsync(id)).Units.Single().ConversionQuantity);
+        var same = await EditAsync(id);
+        same.IncludeCost = false;
+        same.Name = "名称だけ";
+        await UpdateAsync(id, same);
     }
 
     [Fact]

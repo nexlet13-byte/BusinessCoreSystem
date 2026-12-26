@@ -32,6 +32,9 @@ public class ProductUnit : AuditableEntity
     /// <summary>この単位の単価（商品の「単価は税込」と同じ基準）。空なら「基準単価 × 換算数量」。</summary>
     public decimal? UnitPrice { get; set; }
 
+    /// <summary>仕入単価の小数の桁数。</summary>
+    public const int PurchasePriceDecimalPlaces = 3;
+
     /// <summary>この単位の仕入単価（税抜）。空なら「原価単価 × 換算数量」。</summary>
     public decimal? PurchasePrice { get; set; }
 

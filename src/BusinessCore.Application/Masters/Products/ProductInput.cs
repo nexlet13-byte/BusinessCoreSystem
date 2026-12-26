@@ -100,6 +100,11 @@ public sealed class ProductInput
             product.CostPrice = CostPrice;
             product.CostUpdateMethod = CostUpdateMethod;
         }
+        else if (InventoryControl == InventoryControl.None)
+        {
+            // 原価の欄が見えない利用者が「管理しない」にしたとき、更新方法が固定でないと直せないので、固定にそろえる（原価単価は変えない）。
+            product.CostUpdateMethod = CostUpdateMethod.Fixed;
+        }
 
         product.ValidateInventorySettings();
     }

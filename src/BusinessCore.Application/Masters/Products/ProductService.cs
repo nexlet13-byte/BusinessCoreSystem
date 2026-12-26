@@ -88,7 +88,7 @@ public sealed class ProductService(IAppDbContext db)
         input.ApplyTo(product);
         db.Products.Add(product);
         // 商品と単位は、1回の保存（1つのトランザクション）で登録する。
-        AddUnits(product, units);
+        AddUnits(product, units, input.IncludeCost);
         await db.SaveChangesAsync(ct);
         return product.Id;
     }
@@ -161,9 +161,10 @@ public sealed class ProductService(IAppDbContext db)
         }
 
         ProductUnit.Validate(input.UnitId!.Value, rows.Select(r => (r.UnitId!.Value, r.ConversionQuantity!.Value, r.UnitPrice)).ToList());
-        if (input.IncludeCost && rows.Any(r => r.PurchasePrice is < 0 or > Product.MaxCostPrice * ProductUnit.MaxConversion))
+        if (input.IncludeCost && rows.Any(r => r.PurchasePrice is { } p
+            && (p < 0 || p > Product.MaxCostPrice * ProductUnit.MaxConversion || decimal.Round(p, ProductUnit.PurchasePriceDecimalPlaces) != p)))
         {
-            throw new DomainException("仕入単価が範囲外です。");
+            throw new DomainException("仕入単価は、0以上の小数3桁までで、範囲内の値を入力してください。");
         }
 
         return rows;
@@ -183,6 +184,12 @@ public sealed class ProductService(IAppDbContext db)
             var row = rows[i];
             if (byUnit.TryGetValue(row.UnitId!.Value, out var current))
             {
+                // 仕入単価は単位ごとの金額なので、換算数量だけ変えると1基準単位あたりの単価が黙って変わる。原価の権限がない利用者には、直せない。
+                if (!includeCost && current.PurchasePrice is not null && current.ConversionQuantity != row.ConversionQuantity)
+                {
+                    throw new DomainException("仕入単価が登録されている単位の換算数量は、「原価」の権限がある利用者だけが変更できます。");
+                }
+
                 kept.Add(current.UnitId);
                 current.ConversionQuantity = row.ConversionQuantity!.Value;
                 current.UnitPrice = row.UnitPrice;
@@ -213,7 +220,8 @@ public sealed class ProductService(IAppDbContext db)
     /// <summary>新しい商品に単位を追加する。</summary>
     /// <param name="product">商品。</param>
     /// <param name="rows">入力した単位。</param>
-    private void AddUnits(Product product, List<ProductUnitInput> rows)
+    /// <param name="includeCost">仕入単価を扱ってよいか（false なら、送られた仕入単価は保存しない）。</param>
+    private void AddUnits(Product product, List<ProductUnitInput> rows, bool includeCost)
     {
         db.ProductUnits.AddRange(rows.Select((r, i) => new ProductUnit
         {
@@ -221,7 +229,7 @@ public sealed class ProductService(IAppDbContext db)
             UnitId = r.UnitId!.Value,
             ConversionQuantity = r.ConversionQuantity!.Value,
             UnitPrice = r.UnitPrice,
-            PurchasePrice = r.PurchasePrice,
+            PurchasePrice = includeCost ? r.PurchasePrice : null,
             DisplayOrder = i + 1,
         }));
     }
