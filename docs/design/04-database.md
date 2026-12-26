@@ -53,6 +53,7 @@ erDiagram
     Receipts |o--o| UnmatchedReceipts : "確定した入金"
     Customers ||--o{ CustomerPayerAliases : "振込名義"
     BankAccounts ||--o{ ReceiptLines : "振込先"
+    Suppliers |o--o{ ReceiptLines : "相殺の仕入先"
     LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
     SealImages |o--o| Employees : "担当者印"
@@ -179,7 +180,7 @@ erDiagram
 
 ### 外部キーの列に自動で付く索引
 
-DB の外部キー制約は作らないが、EF Core は外部キーの列に索引を作る。親から子を探す検索に使われる。主なもの：SalesSlipLines・SalesOrderLines の商品（ProductId）、SalesOrders の担当者・部署・納入先、SalesSlips の担当者・部署・受注・元の伝票、Customers の請求先・担当者、Employees の部署、JournalLines の得意先、ReceiptLines の銀行口座。月次残高は得意先との関係をモデルに作らないので、この索引はない。明細・税の内訳の親（SalesSlipId など）は、(親の Id, 行番号) の一意制約の索引が先頭列で兼ねる。
+DB の外部キー制約は作らないが、EF Core は外部キーの列に索引を作る。親から子を探す検索に使われる。主なもの：SalesSlipLines・SalesOrderLines の商品（ProductId）、SalesOrders の担当者・部署・納入先、SalesSlips の担当者・部署・受注・元の伝票、Customers の請求先・担当者、Employees の部署、JournalLines の得意先・仕入先、ReceiptLines の銀行口座・仕入先。月次残高は得意先との関係をモデルに作らないので、この索引はない。明細・税の内訳の親（SalesSlipId など）は、(親の Id, 行番号) の一意制約の索引が先頭列で兼ねる。
 
 ## テーブル定義
 
@@ -838,7 +839,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Debit | decimal(18,0) |  |  | 借方金額（赤仕訳はマイナス） |
 | Credit | decimal(18,0) |  |  | 貸方金額（赤仕訳はマイナス） |
 | CustomerId | int | ○ | FK → Customers | 補助（得意先） |
-| SupplierId | int | ○ | FK → Suppliers | 補助（仕入先。買掛金などの相手先）。参照先は Suppliers（参照の確認 SQL の対象。月次残高の側は、次の Pull Request で足す）。得意先とは同時に持たない |
+| SupplierId | int | ○ | FK → Suppliers | 補助（仕入先。買掛金などの相手先）。参照先は Suppliers（参照の確認 SQL の対象。月次残高は仕訳から作る集計で、仕入先との関係をモデルに作らないので対象外）。得意先とは同時に持たない |
 
 一意制約：(JournalEntryId, LineNo)
 

@@ -23,9 +23,9 @@
                 var debit = i < debits.Count ? debits[i] : null;
                 var credit = i < credits.Count ? credits[i] : null;
                 <tr>
-                    <td>@debit?.AccountName <span class="small text-muted">@debit?.CustomerName</span></td>
+                    <td>@debit?.AccountName <span class="small text-muted">@debit?.SubledgerName</span></td>
                     <td class="text-end">@debit?.Debit.ToString("N0")</td>
-                    <td>@credit?.AccountName <span class="small text-muted">@credit?.CustomerName</span></td>
+                    <td>@credit?.AccountName <span class="small text-muted">@credit?.SubledgerName</span></td>
                     <td class="text-end">@credit?.Credit.ToString("N0")</td>
                 </tr>
             }

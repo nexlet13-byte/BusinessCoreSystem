@@ -158,6 +158,13 @@ public class InvoiceTests
     public void 入金の明細を確認する(LineBehavior behavior, double amount)
         => Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(behavior, "区分", (decimal)amount)));
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void 相殺は仕入先がないか0以下なら断る(int? supplierId)
+        => Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, SupplierId: supplierId)));
+
     [Fact]
     public void 値引きと売上割引は含まれる消費税を分ける()
     {

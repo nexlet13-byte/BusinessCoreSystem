@@ -48,7 +48,7 @@ public sealed class JournalService(IAppDbContext db)
         return entry is null ? null : (await ToViewsAsync([entry], ct))[0];
     }
 
-    /// <summary>仕訳の明細に、勘定科目と補助（得意先）の名称を付ける。</summary>
+    /// <summary>仕訳の明細に、勘定科目と補助（得意先・仕入先）の名称を付ける。</summary>
     /// <param name="entries">仕訳。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>画面表示用の仕訳。</returns>
@@ -58,10 +58,14 @@ public sealed class JournalService(IAppDbContext db)
         var lines = entries.SelectMany(e => e.Lines).ToList();
         var accountIds = lines.Select(l => l.AccountId).Distinct().ToList();
         var customerIds = lines.Select(l => l.CustomerId).OfType<int>().Distinct().ToList();
+        var supplierIds = lines.Select(l => l.SupplierId).OfType<int>().Distinct().ToList();
         var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct);
         var customers = await db.Customers.AsNoTracking()
             .Where(c => customerIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var suppliers = await db.Suppliers.AsNoTracking()
+            .Where(s => supplierIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
 
         return entries
             .Select(e => new JournalView(
@@ -69,7 +73,7 @@ public sealed class JournalService(IAppDbContext db)
                 e.Lines.OrderBy(l => l.LineNo)
                     .Select(l => new JournalLineView(
                         accounts[l.AccountId].Code, accounts[l.AccountId].Name,
-                        l.CustomerId is { } id ? customers[id] : null, l.Debit, l.Credit))
+                        l.CustomerId is { } id ? customers[id] : l.SupplierId is { } sid ? suppliers[sid] : null, l.Debit, l.Credit))
                     .ToList()))
             .ToList();
     }

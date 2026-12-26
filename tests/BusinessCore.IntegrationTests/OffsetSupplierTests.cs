@@ -1,6 +1,7 @@
 using System.Net;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
+using BusinessCore.Application.Abstractions;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
@@ -180,5 +181,71 @@ public class OffsetSupplierTests(BusinessCoreWebFactory factory) : IntegrationTe
         });
         Assert.Contains("TOS0000001", rows);
         Assert.DoesNotContain("TOS0000002", rows);
+    }
+
+    [Fact]
+    public async Task 別々の仕入先の相殺が2行あると_仕訳と月次残高が仕入先ごとに分かれ_仕訳の表示に仕入先名が出る()
+    {
+        var customerId = await CustomerAsync();
+        var first = await SupplierIdAsync("T-OFS8");
+        var second = await SupplierIdAsync("T-OFS9");
+        var category = await OffsetCategoryAsync();
+        var id = await WithAsync(sp => sp.GetRequiredService<ReceiptService>().CreateAsync(new ReceiptInput
+        {
+            CustomerId = customerId, ReceiptDate = new DateOnly(2035, 4, 10),
+            Lines =
+            [
+                new ReceiptLineInput { LineCategoryId = category, Amount = 1_000, SupplierId = first },
+                new ReceiptLineInput { LineCategoryId = category, Amount = 2_000, SupplierId = second },
+            ],
+        }));
+
+        var lines = await JournalAsync(id);
+        Assert.Equal(3, lines.Count);
+        Assert.Equal((int?)first, lines[0].SupplierId);
+        Assert.Equal(1_000m, lines[0].Debit);
+        Assert.Equal((int?)second, lines[1].SupplierId);
+        Assert.Equal(2_000m, lines[1].Debit);
+        foreach (var (supplier, amount) in new[] { (first, 1_000m), (second, 2_000m) })
+        {
+            var rows = await DbAsync(db => db.MonthlyBalances.AsNoTracking().Where(m => m.SupplierId == supplier).ToListAsync());
+            Assert.Equal(amount, rows.Sum(r => r.Debit - r.Credit));
+        }
+
+        var view = await WithAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<IAppDbContext>();
+            var entry = await db.Receipts.AsNoTracking().Where(r => r.Id == id).Include(r => r.JournalEntry!).ThenInclude(e => e.Lines).Select(r => r.JournalEntry!).SingleAsync();
+            return (await sp.GetRequiredService<JournalService>().ToViewsAsync([entry]))[0];
+        });
+        Assert.Equal("テスト仕入先T-OFS8", view.Lines[0].SubledgerName);
+        Assert.Equal("テスト仕入先T-OFS9", view.Lines[1].SubledgerName);
+        Assert.Equal(await DbAsync(db => db.Customers.Where(c => c.Id == customerId).Select(c => c.Name).SingleAsync()), view.Lines[2].SubledgerName);
+    }
+
+    [Fact]
+    public async Task 入力に誤りがあって再表示しても_選んだ仕入先が残る()
+    {
+        var supplierId = await SupplierIdAsync("T-OFSA");
+        var category = await OffsetCategoryAsync();
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await client.DemoLoginAsync("accounting@demo.local");
+        var (_, token) = await client.GetFormAsync("/Receipts/Create");
+
+        // 請求先を選ばずに送ると、エラーで画面が再表示される。
+        var response = await client.PostFormAsync("/Receipts/Create", token, new Dictionary<string, string>
+        {
+            ["ReceiptDate"] = "2035-05-10",
+            ["Lines[0].LineCategoryId"] = $"{category}",
+            ["Lines[0].Amount"] = "1000",
+            ["Lines[0].SupplierId"] = $"{supplierId}",
+        });
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains($"<option value=\"{supplierId}\" selected=\"selected\">", html, StringComparison.Ordinal);
+        // 行の追加用の雛形には invisible が付くので、1行目の欄だけを取り出して確かめる。
+        var field = System.Text.RegularExpressions.Regex.Match(html, "<select[^>]*name=\"Lines\\[0\\]\\.SupplierId\"[^>]*>").Value;
+        Assert.NotEmpty(field);
+        Assert.DoesNotContain("invisible", field, StringComparison.Ordinal);
     }
 }
