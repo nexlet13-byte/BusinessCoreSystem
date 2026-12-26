@@ -290,6 +290,16 @@ class OvertimeServiceTest {
                 MON.plusDays(1), "私用")).isNotNull();
     }
 
+    /** 日曜の 18:00〜0:00 の休日労働は、月曜には触れないので、金〜月の全日休暇とぶつからない（0:00 終了の端）。 */
+    @Test
+    void holidayWorkEndingAtMidnightDoesNotTouchMondayLeave() {
+        LocalDate sun = LocalDate.of(2027, 2, 7);
+        Employee a = fx.employee(Role.EMPLOYEE, boss);
+        overtimes.submit(a.getEmployeeNo(), OvertimeKind.HOLIDAY, sun, LocalTime.of(18, 0), LocalTime.of(0, 0), "x");
+        assertThat(leaves.submit(a.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, sun.minusDays(2), MON, "私用"))
+                .isNotNull();
+    }
+
     /** 休日労働は、その休日を挟む全日の休暇とぶつからない（休日は日数に数えない）。順番も問わない。 */
     @Test
     void holidayWorkInsideLeavePeriodIsNotAConflict() {
