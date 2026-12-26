@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using BusinessCore.Application.Billing;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
+using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -324,6 +326,51 @@ public class BillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(
         Assert.Equal(2, invoices.Count);
         Assert.Equal((115m, 230m), (invoices[0].BilledAmount, invoices[1].BilledAmount));
         Assert.Equal(115m, invoices[1].PreviousAmount);
+    }
+
+    [Fact]
+    public async Task 都度締めの入金は最初の請求書だけに載り締日は前回の請求書の締日より前に戻らない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-EACH3", Name = "都度の入金の会社", ClosingType = ClosingType.PerTransaction, ClosingDayValues = [] });
+        await ShipAsync(client, customer, "2027-03-02");
+        await ShipAsync(client, customer, "2027-03-05");
+        // 2枚目の伝票（3/5）より後の日付の入金。最初の請求書の締日は、入金の日付（3/8）になる。
+        var transfer = await CategoryAsync("01");
+        var (_, receiptToken) = await client.GetFormAsync("/Receipts/Create");
+        IdFrom(await client.PostFormAsync("/Receipts/Create", receiptToken, new Dictionary<string, string>
+        {
+            ["CustomerId"] = $"{customer.Id}",
+            ["ReceiptDate"] = "2027-03-08",
+            ["Lines[0].LineCategoryId"] = $"{transfer}",
+            ["Lines[0].Amount"] = "100",
+            ["Lines[0].BankAccountId"] = $"{await BankAccountIdAsync()}",
+        }));
+
+        await CloseAsync(client, "2027-03-10", customer.Id);
+
+        var invoices = await InvoicesAsync(customer.Id);
+        Assert.Equal(2, invoices.Count);
+        // 入金は最初の請求書だけに載り、2枚目の前回請求額は、最初の請求額（115 − 100）になる。
+        Assert.Equal((100m, 0m), (invoices[0].ReceiptAmount, invoices[1].ReceiptAmount));
+        Assert.Equal(15m, invoices[1].PreviousAmount);
+        // 2枚目の伝票は3/5だが、締日は前回の請求書の締日（3/8）より前に戻さない。
+        Assert.Equal([new DateOnly(2027, 3, 8), new DateOnly(2027, 3, 8)], invoices.Select(i => i.ClosingDate).ToArray());
+    }
+
+    [Fact]
+    public async Task 日付締めは締め済みの日付以前では締められない()
+    {
+        var client = await ClientAsync();
+        var customer = await CustomerAsync(new Customer { Code = "T-DONE", Name = "締め済みの会社", ClosingDayValues = [20] });
+        await ShipAsync(client, customer, "2027-01-10");
+        await CloseAsync(client, "2027-01-20", customer.Id);
+
+        // 同じ日付でもう一度締めようとすると、締め済みとして断られ、請求書は増えない（画面の候補から外れていても、直接呼ばれた場合の備え）。
+        var error = await Assert.ThrowsAsync<DomainException>(() => WithAsync(sp => sp.GetRequiredService<ClosingService>()
+            .CloseAsync(new DateOnly(2027, 1, 20), [customer.Id])));
+        Assert.Contains("締め済み", error.Message, StringComparison.Ordinal);
+        Assert.Single(await InvoicesAsync(customer.Id));
     }
 
     [Fact]
