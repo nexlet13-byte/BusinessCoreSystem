@@ -216,6 +216,9 @@ class RequestQueryCountTest {
         long cancelsFew = statements(() -> assertThat(service.findMine(few.getEmployeeNo())).hasSize(4));
         long cancelsMany = statements(() -> assertThat(service.findMine(many.getEmployeeNo())).hasSize(12));
         assertThat(cancelsMany).as("取消の申請を含む一覧").isEqualTo(cancelsFew);
+        long awaiting = statements(() -> assertThat(service.findAwaitingFor(boss.getEmployeeNo()).size())
+                .isGreaterThanOrEqualTo(8));
+        assertThat(awaiting).as("時間外・休日労働の取消の申請が並ぶ承認待ちの一覧").isLessThanOrEqualTo(8);
     }
 
     /**

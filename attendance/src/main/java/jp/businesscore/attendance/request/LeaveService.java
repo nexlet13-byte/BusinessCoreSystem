@@ -3,6 +3,7 @@ package jp.businesscore.attendance.request;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
@@ -86,6 +87,9 @@ public class LeaveService {
      */
     public Long submit(String employeeNo, LeaveKind kind, LeaveUnit unit, LocalDate start, LocalDate end,
                        String reason) {
+        // 同じ社員の時間外・休日労働の提出と直列にする（種類をまたぐ矛盾の検査が、同時の提出ですり抜けないように）
+        employees.lockByEmployeeNo(employeeNo)
+                .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
         Employee applicant = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
         if (kind == null) {
@@ -112,12 +116,29 @@ public class LeaveService {
         if (unit == LeaveUnit.FULL && sessions.existsByEmployee_EmployeeNoAndWorkDateIn(employeeNo, workDays)) {
             throw new BusinessRuleException("全日の休暇の勤務日に、打刻の記録がある日があります。日付を見直すか、半日の休暇にしてください。");
         }
-        if (unit == LeaveUnit.FULL && requests.existsActiveOvertimeOnDates(applicant.getId(), workDays)) {
+        if (unit == LeaveUnit.FULL && touchesOvertime(applicant, start, last, workDays)) {
             throw new BusinessRuleException("全日の休暇の勤務日に、申請中か承認済みの時間外・休日労働があります。日付を見直すか、半日の休暇にしてください。");
         }
         BigDecimal days = BigDecimal.valueOf(workDays.size()).multiply(unit.getDaysPerDay());
         return requestService.submitNew(
                 AttendanceRequest.leave(applicant, kind, unit, start, last, days, text, clock.instant()), applicant);
+    }
+
+    /**
+     * 期間の勤務日に、申請中か承認済みの時間外・休日労働の時間帯が触れているかを返す
+     * （日をまたぐ時間外の翌日側も含む。日数に数えない休日に触れるだけなら、触れていないとみなす）。
+     *
+     * @param applicant 申請者
+     * @param start     期間の最初の日
+     * @param last      期間の最後の日
+     * @param workDays  期間の勤務日
+     * @return 触れていれば true
+     */
+    private boolean touchesOvertime(Employee applicant, LocalDate start, LocalDate last, Set<LocalDate> workDays) {
+        ZoneId zone = clock.getZone();
+        return requests.findActiveOvertimesBetween(applicant.getId(), start.atStartOfDay(zone).toInstant(),
+                last.plusDays(1).atStartOfDay(zone).toInstant()).stream()
+                .anyMatch(o -> OvertimeService.touchesAny(o, workDays, zone));
     }
 
     /**

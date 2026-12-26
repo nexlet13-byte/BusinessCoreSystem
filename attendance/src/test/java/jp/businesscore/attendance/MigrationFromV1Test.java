@@ -120,6 +120,22 @@ class MigrationFromV1Test {
         }
     }
 
+    /**
+     * 申請の表の、V12 までにある列の値の要約（行の並びと値が変わっていないことの確認に使う）。
+     *
+     * @param s 文
+     * @return 要約
+     * @throws SQLException 問い合わせに失敗したとき
+     */
+    private static String digest(Statement s) throws SQLException {
+        try (ResultSet rs = s.executeQuery("select md5(string_agg(concat_ws('|', id, type, employee_id, status, "
+                + "current_step, reason, leave_kind, leave_unit, leave_start, leave_end, leave_days, "
+                + "target_request_id, cancelled_by_id, created_at), ',' order by id)) from requests")) {
+            rs.next();
+            return rs.getString(1);
+        }
+    }
+
     /** V12 までに作られた申請（打刻の修正・休暇・取り消された休暇）の行は、V13 を適用しても変わらない。 */
     @Test
     void existingLeaveRequestsSurviveOvertimeMigration() throws Exception {
@@ -141,13 +157,21 @@ class MigrationFromV1Test {
                     + "where e.employee_no = 'OLD-3' and r.type = 'LEAVE'");
             s.execute("update requests set cancelled_by_id = (select id from requests where type = 'LEAVE_CANCEL') "
                     + "where type = 'LEAVE'");
+            // 申請中の休暇（申請中の行は、現在の段を持つ）
+            s.execute("insert into requests (type, employee_id, status, current_step, reason, leave_kind, leave_unit, "
+                    + "leave_start, leave_end, leave_days, created_at) select 'LEAVE', id, 'PENDING', 1, 'p', "
+                    + "'SPECIAL', 'AM', '2027-02-01', '2027-02-01', 0.5, now() from employees "
+                    + "where employee_no = 'OLD-3'");
+            String before = digest(s);
 
             migrate(url, "latest");
 
+            // 既存の行は、列の値まで変わらない
+            assertThat(digest(s)).isEqualTo(before);
             try (ResultSet rs = s.executeQuery("select count(*) as n, count(overtime_kind) as kinds, "
                     + "count(overtime_period) as periods, count(cancelled_by_id) as cancelled from requests")) {
                 assertThat(rs.next()).isTrue();
-                assertThat(rs.getInt("n")).isEqualTo(3);
+                assertThat(rs.getInt("n")).isEqualTo(4);
                 assertThat(rs.getInt("kinds")).isZero();
                 assertThat(rs.getInt("periods")).isZero();
                 assertThat(rs.getInt("cancelled")).isEqualTo(1);

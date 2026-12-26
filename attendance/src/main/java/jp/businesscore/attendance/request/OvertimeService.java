@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Set;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
@@ -76,6 +77,9 @@ public class OvertimeService {
      */
     public Long submit(String employeeNo, OvertimeKind kind, LocalDate date, LocalTime start, LocalTime end,
                        String reason) {
+        // 同じ社員の休暇の提出と直列にする（種類をまたぐ矛盾の検査が、同時の提出ですり抜けないように）
+        employees.lockByEmployeeNo(employeeNo)
+                .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
         Employee applicant = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
         if (kind == null) {
@@ -86,6 +90,9 @@ public class OvertimeService {
         }
         if (start == null || end == null) {
             throw new BusinessRuleException("開始と終了の時刻を入力してください。");
+        }
+        if (start.getSecond() != 0 || start.getNano() != 0 || end.getSecond() != 0 || end.getNano() != 0) {
+            throw new BusinessRuleException("時刻は、分までで入力してください。");
         }
         String text = RequestService.requireText(reason, "理由");
         Instant now = clock.instant();
@@ -116,14 +123,40 @@ public class OvertimeService {
             throw new BusinessRuleException("申請中か承認済みの時間外・休日労働と、時間が重なっています（"
                     + overtimeText(overlapping.get(0), zone) + "）。");
         }
-        boolean fullDayLeave = requests.findActiveLeavesBetween(applicant.getId(), date, endDate).stream()
-                .anyMatch(l -> l.getLeaveUnit() == LeaveUnit.FULL);
+        // 時間帯が触れる日のうち勤務日に、有効な全日の休暇があれば断る（日数に数えない休日は問わない）。
+        // 終了がちょうど 0:00 のときは、終了の直前の瞬間の日までを触れる日とする
+        LocalDate lastDay = to.minusNanos(1).atZone(zone).toLocalDate();
+        Set<LocalDate> touchedWorkDays = calendar.workDays(applicant, date, lastDay);
+        boolean fullDayLeave = !touchedWorkDays.isEmpty()
+                && requests.findActiveLeavesBetween(applicant.getId(), date, lastDay).stream()
+                .anyMatch(l -> l.getLeaveUnit() == LeaveUnit.FULL && touchedWorkDays.stream()
+                        .anyMatch(d -> !d.isBefore(l.getLeaveStart()) && !d.isAfter(l.getLeaveEnd())));
         if (fullDayLeave) {
             throw new BusinessRuleException("その日は、申請中か承認済みの全日の休暇があります。");
         }
         OvertimeTiming timing = from.isAfter(now) ? OvertimeTiming.PRIOR : OvertimeTiming.AFTER;
         return requestService.submitNew(AttendanceRequest.overtime(applicant, kind, date, from, to, (int) minutes,
                 timing, text, now), applicant);
+    }
+
+    /**
+     * 時間外・休日労働の時間帯が触れる日のどれかが、指定の日の集合に入るかを返す。終了がちょうど 0:00 のときは、
+     * 終了の直前の瞬間の日までを触れる日とする。
+     *
+     * @param r    時間外・休日労働の申請
+     * @param days 日の集合
+     * @param zone 日付を数える時間帯（日本時間）
+     * @return 触れていれば true
+     */
+    static boolean touchesAny(AttendanceRequest r, Set<LocalDate> days, ZoneId zone) {
+        LocalDate first = r.getOvertimeStart().atZone(zone).toLocalDate();
+        LocalDate last = r.getOvertimeEnd().minusNanos(1).atZone(zone).toLocalDate();
+        for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) {
+            if (days.contains(d)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

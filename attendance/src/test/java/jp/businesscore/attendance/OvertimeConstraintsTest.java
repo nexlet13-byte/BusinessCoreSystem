@@ -116,10 +116,14 @@ class OvertimeConstraintsTest {
         // 列が足りない時間外・休日労働、時間外・休日労働でない申請が、その列を持つ行
         assertThatThrownBy(() -> jdbc.update("insert into requests (type, employee_id, status, reason, created_at) "
                 + "values ('OVERTIME', ?, 'APPROVED', 'x', now())", e.getId()))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("requests_overtime_fields");
+        // 休暇の列はそろっているが、時間外・休日労働の列を持つ行（時間外・休日労働でない申請は、その列を持てない）
         assertThatThrownBy(() -> jdbc.update("insert into requests (type, employee_id, status, reason, "
-                + "overtime_kind, created_at) values ('LEAVE', ?, 'APPROVED', 'x', 'OVERTIME', now())", e.getId()))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                + "leave_kind, leave_unit, leave_start, leave_end, leave_days, overtime_kind, created_at) "
+                + "values ('LEAVE', ?, 'APPROVED', 'x', 'PAID', 'FULL', '2027-08-02', '2027-08-02', 1, 'OVERTIME', "
+                + "now())", e.getId())).isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("requests_overtime_fields_only_overtime");
     }
 
     /** 申請中か承認済みの時間外・休日労働の時間は重ならない。接する時間はよい。取り下げたものとは重なってよい。 */
@@ -168,7 +172,7 @@ class OvertimeConstraintsTest {
         assertThat(overtime("2027-05-10 18:00", "2027-05-10 20:00", 120, "APPROVED")).isNotNull();
     }
 
-    /** 休暇の取消も、同じ索引（種類をまたいで）で守られ、時間外・休日労働の列を持てない。 */
+    /** 休暇の取消も、同じ索引（種類をまたいで）で守られる。 */
     @Test
     void leaveCancellationStillWorks() {
         Long leave = jdbc.queryForObject("insert into requests (type, employee_id, status, reason, leave_kind, "

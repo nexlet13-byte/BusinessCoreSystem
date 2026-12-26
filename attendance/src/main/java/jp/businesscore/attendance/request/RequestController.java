@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/** 自分の申請の画面（一覧、打刻の修正・休暇の申請、休暇の取消の申請、詳細、取下げ）。操作できるのは、ログイン中の本人の分だけ。 */
+/** 自分の申請の画面（一覧、打刻の修正・休暇・時間外・休日労働の申請、取消の申請、詳細、取下げ）。操作できるのは、ログイン中の本人の分だけ。 */
 @Controller
 @RequestMapping("/requests")
 public class RequestController {

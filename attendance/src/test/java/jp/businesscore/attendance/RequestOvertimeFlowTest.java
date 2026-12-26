@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
@@ -19,6 +20,9 @@ import jp.businesscore.attendance.employee.EmployeeService;
 import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.punch.PunchService;
 import jp.businesscore.attendance.request.CancelService;
+import jp.businesscore.attendance.request.LeaveKind;
+import jp.businesscore.attendance.request.LeaveService;
+import jp.businesscore.attendance.request.LeaveUnit;
 import jp.businesscore.attendance.request.OvertimeKind;
 import jp.businesscore.attendance.request.OvertimeService;
 import jp.businesscore.attendance.request.RequestService;
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 時間外・休日労働の承認・確定と、確定した申請の取消（本人が申請し、同じルートで承認する）の流れを確かめる。 */
 @SpringBootTest
@@ -46,6 +51,10 @@ class RequestOvertimeFlowTest {
     /** 時間外・休日労働のサービス。 */
     @Autowired
     private OvertimeService overtimes;
+
+    /** 休暇のサービス。 */
+    @Autowired
+    private LeaveService leaves;
 
     /** 取消のサービス。 */
     @Autowired
@@ -74,6 +83,10 @@ class RequestOvertimeFlowTest {
     /** 切り替えられる承認ルート。 */
     @Autowired
     private TestRoutes routes;
+
+    /** 状態を直接つくるための JDBC。 */
+    @Autowired
+    private JdbcTemplate jdbc;
 
     /** 補助。 */
     private RequestFixtures fx;
@@ -239,6 +252,91 @@ class RequestOvertimeFlowTest {
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("見つかりません");
         assertThatThrownBy(() -> cancels.submit(e.getEmployeeNo(), again, " "))
                 .isInstanceOf(BusinessRuleException.class);
+    }
+
+    /** 元の時間外がすでに取り消されていたら、確定の直前に断る（取消の申請は申請中のまま残る）。 */
+    @Test
+    void approvalRefusedWhenOvertimeAlreadyCancelled() {
+        Long id = submit(e, MON);
+        approve(id, boss);
+        Long cancel = cancels.submit(e.getEmployeeNo(), id, "取消");
+        jdbc.update("update requests set cancelled_by_id = ? where id = ?", cancel, id);
+        try {
+            assertThatThrownBy(() -> approve(cancel, boss)).isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("すでに取り消されています");
+            assertThat(view(cancel, e).status()).isEqualTo(RequestStatus.PENDING);
+        } finally {
+            jdbc.update("update requests set cancelled_by_id = null where id = ?", id);
+        }
+    }
+
+    /** 時間外・休日労働のルートは、時間外と取消の提出で使われる（打刻の修正・休暇のルートとは別）。 */
+    @Test
+    void overtimeRouteIsUsedByOvertimeAndItsCancellation() {
+        routes.set(RouteStep.of(StepResolver.MANAGER), RouteStep.of(StepResolver.ADMIN));
+        Employee admin = fx.employee(Role.ADMIN, null);
+        Long id = submit(e, MON);
+        assertThat(view(id, e).steps()).hasSize(2);
+        approve(id, boss);
+        approve(id, admin);
+        Long cancel = cancels.submit(e.getEmployeeNo(), id, "取消");
+        assertThat(view(cancel, e).steps()).hasSize(2);
+    }
+
+    /** 同じ社員の全日の休暇と時間外を同時に出しても、成功するのは1つだけ（矛盾の検査がすり抜けない）。 */
+    @Test
+    void concurrentLeaveAndOvertimeSucceedOnce() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            Employee member = fx.employee(Role.EMPLOYEE, boss);
+            LocalDate day = MON.plusDays(7L * round);
+            AtomicInteger turn = new AtomicInteger();
+            List<Throwable> failures = runTwoAtOnce(() -> {
+                if (turn.getAndIncrement() == 0) {
+                    leaves.submit(member.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, day, day, "私用");
+                } else {
+                    submit(member, day);
+                }
+            });
+            assertThat(failures).hasSize(1);
+            assertThat(failures.get(0)).isInstanceOf(BusinessRuleException.class);
+        }
+    }
+
+    /** 取消の提出と、同じ申請への別の取消の確定が同時でも、確定できない取消が残らない（片方が断られる）。 */
+    @Test
+    void concurrentCancelSubmitAndApprovalNeverLeaveUnapprovableCancel() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            Employee member = fx.employee(Role.EMPLOYEE, boss);
+            Long id = submit(member, MON.plusDays(7L * round));
+            approve(id, boss);
+            Long first = cancels.submit(member.getEmployeeNo(), id, "取消A");
+            List<Throwable> errors = new ArrayList<>();
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            CountDownLatch go = new CountDownLatch(1);
+            Future<?> approving = pool.submit(() -> {
+                go.await();
+                approve(first, boss);
+                return null;
+            });
+            Future<?> submitting = pool.submit(() -> {
+                go.await();
+                cancels.submit(member.getEmployeeNo(), id, "取消B");
+                return null;
+            });
+            go.countDown();
+            for (Future<?> f : List.of(approving, submitting)) {
+                try {
+                    f.get();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    errors.add(ex.getCause());
+                }
+            }
+            pool.shutdown();
+            // 取消の確定が先なら、新しい取消の提出は「すでに取り消されています」。提出が先なら「申請中の取消があります」。
+            // どちらでも、申請中のまま残る取消が、確定できない状態にはならない
+            assertThat(view(id, member).cancelled()).isTrue();
+            assertThat(errors).hasSize(1).allSatisfy(t -> assertThat(t).isInstanceOf(BusinessRuleException.class));
+        }
     }
 
     /** 同じ時間の申請を同時に出しても、成功するのは1つだけ。もう片方は業務のメッセージになる。 */

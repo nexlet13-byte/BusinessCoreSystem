@@ -261,6 +261,74 @@ class OvertimeServiceTest {
                 MON.plusDays(1), "私用")).isNotNull();
     }
 
+    /** 日またぎの時間外と、翌日の全日の休暇は、どちらを先に出しても同じく断られる。 */
+    @Test
+    void midnightOvertimeConflictsWithNextDayLeaveInBothOrders() {
+        // 月曜 22:00〜翌 01:00 の時間外 → 火曜の全日休暇は断る
+        Employee a = fx.employee(Role.EMPLOYEE, boss);
+        submit(a, MON, "22:00", "01:00");
+        assertThatThrownBy(() -> leaves.submit(a.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON.plusDays(1),
+                MON.plusDays(1), "私用")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("時間外・休日労働があります");
+        // 先に火曜の全日休暇 → 月曜の日またぎの時間外は断る
+        Employee b = fx.employee(Role.EMPLOYEE, boss);
+        leaves.submit(b.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON.plusDays(1), MON.plusDays(1), "私用");
+        assertThatThrownBy(() -> submit(b, MON, "22:00", "01:00")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("全日の休暇");
+    }
+
+    /** ちょうど 0:00 に終わる時間外は、翌日の全日の休暇とぶつからない（翌日には働いていない）。 */
+    @Test
+    void overtimeEndingAtMidnightDoesNotTouchNextDay() {
+        Employee a = fx.employee(Role.EMPLOYEE, boss);
+        leaves.submit(a.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON.plusDays(1), MON.plusDays(1), "私用");
+        assertThat(submit(a, MON, "18:00", "00:00")).isNotNull();
+        // 逆の順でも、翌日の全日休暇は出せる
+        Employee b = fx.employee(Role.EMPLOYEE, boss);
+        submit(b, MON, "18:00", "00:00");
+        assertThat(leaves.submit(b.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON.plusDays(1),
+                MON.plusDays(1), "私用")).isNotNull();
+    }
+
+    /** 休日労働は、その休日を挟む全日の休暇とぶつからない（休日は日数に数えない）。順番も問わない。 */
+    @Test
+    void holidayWorkInsideLeavePeriodIsNotAConflict() {
+        LocalDate fri = LocalDate.of(2027, 2, 5);
+        LocalDate sat = LocalDate.of(2027, 2, 6);
+        Employee a = fx.employee(Role.EMPLOYEE, boss);
+        overtimes.submit(a.getEmployeeNo(), OvertimeKind.HOLIDAY, sat, LocalTime.of(9, 0), LocalTime.of(12, 0), "x");
+        assertThat(leaves.submit(a.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, fri, MON, "私用")).isNotNull();
+        Employee b = fx.employee(Role.EMPLOYEE, boss);
+        leaves.submit(b.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, fri, MON, "私用");
+        assertThat(overtimes.submit(b.getEmployeeNo(), OvertimeKind.HOLIDAY, sat, LocalTime.of(9, 0),
+                LocalTime.of(12, 0), "x")).isNotNull();
+    }
+
+    /** 取り下げた時間外の日には全日の休暇を申請でき、取り下げた休暇の日には時間外を申請できる。 */
+    @Test
+    void withdrawnRequestsDoNotConflict() {
+        Employee a = fx.employee(Role.EMPLOYEE, boss);
+        Long ot = submit(a, MON, "18:00", "20:00");
+        requests.withdraw(ot, a.getEmployeeNo());
+        Long leave = leaves.submit(a.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, MON, MON, "私用");
+        requests.withdraw(leave, a.getEmployeeNo());
+        assertThat(submit(a, MON, "18:00", "20:00")).isNotNull();
+    }
+
+    /** 時刻は分まで。秒つきの時刻は、メッセージつきで断る（DB の制約まで進まない）。 */
+    @Test
+    void secondsAreRefused() {
+        String no = e.getEmployeeNo();
+        assertThatThrownBy(() -> overtimes.submit(no, OvertimeKind.OVERTIME, MON, LocalTime.of(18, 0, 30),
+                LocalTime.of(20, 0), "x")).isInstanceOf(BusinessRuleException.class).hasMessageContaining("分まで");
+        assertThatThrownBy(() -> overtimes.submit(no, OvertimeKind.OVERTIME, MON, LocalTime.of(18, 0),
+                LocalTime.of(18, 0, 30), "x")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("分まで");
+        assertThatThrownBy(() -> overtimes.submit(no, OvertimeKind.OVERTIME, MON, LocalTime.of(20, 0),
+                LocalTime.of(8, 0, 59), "x")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("分まで");
+    }
+
     /** 提出すると、承認ルートの段が写され、履歴に「提出」が残る。 */
     @Test
     void submitCopiesRouteSteps() {
