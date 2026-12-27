@@ -31,4 +31,8 @@ public enum JournalSourceType
     /// <summary>貸倒引当金の繰入・戻入（取消を含む）。</summary>
     [Display(Name = "引当金の繰入・戻入")]
     AllowanceProvision = 6,
+
+    /// <summary>在庫の開始残高（開始在庫と、その取消）。</summary>
+    [Display(Name = "開始在庫")]
+    InventoryOpening = 7,
 }

@@ -1,0 +1,27 @@
+@model BusinessCore.Application.Inventory.InventoryOpeningLineInput
+@{
+    var items = (IReadOnlyDictionary<int, BusinessCore.Application.Lookup.LookupItem>)ViewBag.ProductItems;
+    var productField = new LookupFieldViewModel("商品", Model.ProductId is { } productId ? items.GetValueOrDefault(productId) : null, Small: true);
+}
+
+<tr>
+    <td>
+        <div class="js-lookup js-product" data-type="product">
+            <input type="hidden" asp-for="ProductId" class="js-lookup-id" />
+            <partial name="_LookupField" model="productField" />
+        </div>
+        <span asp-validation-for="ProductId" class="text-danger small"></span>
+    </td>
+    <td>
+        <input asp-for="Quantity" type="text" inputmode="decimal" asp-format="{0:0.#####}" class="form-control form-control-sm text-end js-quantity" aria-label="数量（基準単位）" />
+        <span asp-validation-for="Quantity" class="text-danger small"></span>
+    </td>
+    <td>
+        @* 最終行で評価額が空のまま Enter を押すと、明細を終える。 *@
+        <input asp-for="Amount" type="text" inputmode="decimal" asp-format="{0:0.##}" class="form-control form-control-sm text-end js-amount js-money" aria-label="評価額（円）" data-enter-end />
+        <span asp-validation-for="Amount" class="text-danger small"></span>
+    </td>
+    <td class="text-end">
+        <button type="button" class="btn btn-sm btn-outline-danger js-remove-line" tabindex="-1" aria-label="この行を削除">×</button>
+    </td>
+</tr>

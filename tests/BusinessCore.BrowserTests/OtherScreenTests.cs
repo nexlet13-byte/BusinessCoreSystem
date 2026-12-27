@@ -257,6 +257,41 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 開始在庫の明細を追加して消して_商品を選び評価額の合計が出る()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/InventoryOpenings/Create");
+        var rows = page.Locator("#openingLines tbody tr");
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#openingLines .js-remove-line")).ToBeDisabledAsync();
+
+        // 商品をコードで決めて、数量・評価額を入れる。評価額の欄で Enter：行が増える。
+        await rows.First.Locator(".js-lookup-code").FillAsync("p-1001");
+        await rows.First.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(rows.First.Locator(".js-lookup-name")).ToContainTextAsync("コーヒー豆");
+        await Assertions.Expect(rows.First.Locator(".js-quantity")).ToBeFocusedAsync();
+        await rows.First.Locator(".js-quantity").FillAsync("10");
+        await rows.First.Locator(".js-quantity").PressAsync("Enter");
+        await rows.First.Locator(".js-amount").FillAsync("12000");
+        await rows.First.Locator(".js-amount").PressAsync("Enter");
+        await Assertions.Expect(rows).ToHaveCountAsync(2);
+        await Assertions.Expect(rows.Nth(1).Locator(".js-lookup-code")).ToBeFocusedAsync();
+
+        await rows.Nth(1).Locator(".js-lookup-code").FillAsync("P-2001");
+        await rows.Nth(1).Locator(".js-lookup-code").PressAsync("Enter");
+        await rows.Nth(1).Locator(".js-quantity").FillAsync("3");
+        await rows.Nth(1).Locator(".js-amount").FillAsync("3000");
+        await Assertions.Expect(page.Locator("[data-total=opening]")).ToContainTextAsync("15,000");
+
+        // 添字は 0 から振り直される。1行目を消すと、残った行が Lines[0] になり、合計も減る。
+        await Assertions.Expect(rows.Nth(1).Locator("input.js-lookup-id")).ToHaveAttributeAsync("name", "Lines[1].ProductId");
+        await rows.First.Locator(".js-remove-line").ClickAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
+        await Assertions.Expect(rows.First.Locator("input.js-lookup-id")).ToHaveAttributeAsync("name", "Lines[0].ProductId");
+        await Assertions.Expect(page.Locator("[data-total=opening]")).ToContainTextAsync("3,000");
+    }
+
+    [Fact]
     public async Task 出荷の入力画面で数量や出荷日を変えると合計が計算し直される()
     {
         var page = await app.OpenAsAsync();

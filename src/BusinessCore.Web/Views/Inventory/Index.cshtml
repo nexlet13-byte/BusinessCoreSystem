@@ -1,0 +1,78 @@
+@using BusinessCore.Application.Inventory
+@model InventoryListResult
+@{
+    ViewData["Title"] = "在庫一覧";
+    var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+    var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">在庫一覧</h1>
+    @if (canEdit)
+    {
+        <a class="btn btn-outline-primary" asp-controller="InventoryOpenings" asp-action="Index">開始在庫</a>
+    }
+</div>
+<p class="text-muted small">商品 × 倉庫ごとの数量（基準単位）と評価額です。評価は移動平均法で、平均単価は評価額 ÷ 数量（表示用）です。</p>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-4">
+        <label class="form-label small mb-1" for="warehouseId">倉庫</label>
+        <select id="warehouseId" name="warehouseId" class="form-select">
+            <option value="">（すべて）</option>
+            @foreach (var w in warehouses)
+            {
+                <option value="@w.Id" selected="@(w.Id == warehouseId)">@w.Label</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small mb-1" for="productCode">商品コード（前方一致）</label>
+        <input type="text" id="productCode" name="productCode" value="@ViewBag.ProductCode" class="form-control font-monospace" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>商品</th>
+                <th>倉庫</th>
+                <th>単位</th>
+                <th class="text-end">数量</th>
+                <th class="text-end">評価額</th>
+                <th class="text-end">平均単価</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Model.Rows.Items)
+            {
+                <tr>
+                    <td><span class="font-monospace small text-muted">@r.ProductCode</span> @r.ProductName</td>
+                    <td>@r.WarehouseName</td>
+                    <td>@r.UnitName</td>
+                    <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
+                    <td class="text-end">@r.Amount.ToString("N0")</td>
+                    <td class="text-end">@(r.AverageUnitCost?.ToString("#,0.###") ?? "-")</td>
+                </tr>
+            }
+            @if (Model.Rows.Items.Count == 0)
+            {
+                <tr><td colspan="6" class="text-center text-muted py-4">在庫はありません。開始在庫を登録すると、ここに表示されます。</td></tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr class="table-light">
+                <th colspan="4" class="text-end">評価額の合計（条件に合う全件）</th>
+                <th class="text-end">@Model.TotalAmount.ToString("N0")</th>
+                <th></th>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

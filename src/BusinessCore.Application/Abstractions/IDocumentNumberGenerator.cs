@@ -13,6 +13,8 @@ public enum DocumentType
     Invoice,
     /// <summary>入金。</summary>
     Receipt,
+    /// <summary>開始在庫。</summary>
+    InventoryOpening,
 }
 
 /// <summary>

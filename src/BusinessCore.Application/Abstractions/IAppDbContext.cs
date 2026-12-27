@@ -2,6 +2,7 @@ using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Integration;
+using BusinessCore.Domain.Inventory;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
@@ -71,6 +72,15 @@ public interface IAppDbContext
     /// <summary>倉庫マスタ。</summary>
     DbSet<Warehouse> Warehouses { get; }
 
+    /// <summary>開始在庫。</summary>
+    DbSet<InventoryOpening> InventoryOpenings { get; }
+
+    /// <summary>在庫の現在値（商品 × 倉庫 × ロット）。更新は <see cref="IInventoryLedger"/> だけが行う。</summary>
+    DbSet<InventoryBalance> InventoryBalances { get; }
+
+    /// <summary>在庫の受払。</summary>
+    DbSet<InventoryMovement> InventoryMovements { get; }
+
     /// <summary>自社の銀行口座マスタ。</summary>
     DbSet<BankAccount> BankAccounts { get; }
 
@@ -139,4 +149,17 @@ public interface IAppDbContext
     /// <param name="cancellationToken">キャンセル通知。</param>
     /// <returns>保存した件数。</returns>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 在庫の更新と、受払・伝票・仕訳の保存を、1つのトランザクションで行う。最初に、月次残高の作り直しと待ち合わせる共有ロックを取る。
+    /// 一過性の失敗で再試行するときは、変更の追跡を空にしてから <paramref name="operation"/> をやり直すので、
+    /// <paramref name="operation"/> の中で、必要なものをすべて読み込み、作り直すこと（外で読んだエンティティを使わない）。
+    /// </summary>
+    /// <typeparam name="TResult">処理の結果の型。</typeparam>
+    /// <param name="operation">トランザクションの中で行う処理。</param>
+    /// <param name="committed">コミットの結果が分からない失敗のとき、サーバーで確定済みかを調べる処理（確定済みなら true）。</param>
+    /// <param name="cancellationToken">キャンセル通知。</param>
+    /// <returns>処理の結果。</returns>
+    Task<TResult> ExecuteInTransactionAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> operation, Func<CancellationToken, Task<bool>> committed, CancellationToken cancellationToken = default);
 }

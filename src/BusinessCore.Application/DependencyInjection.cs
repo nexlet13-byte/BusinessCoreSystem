@@ -2,6 +2,7 @@ using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
 using BusinessCore.Application.Integration;
+using BusinessCore.Application.Inventory;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Masters.BankAccounts;
 using BusinessCore.Application.Masters.BankBranches;
@@ -75,6 +76,8 @@ public static class DependencyInjection
         services.AddScoped<ReceiptSummaryService>();
         services.AddScoped<AllowanceProvisionService>();
         services.AddScoped<AllowanceOpeningBalanceService>();
+        services.AddScoped<InventoryOpeningService>();
+        services.AddScoped<InventoryService>();
         services.AddScoped<InvoiceSummaryService>();
         services.AddScoped<SalesSummaryService>();
         services.AddScoped<SalesDashboardService>();

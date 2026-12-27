@@ -1,0 +1,58 @@
+@using BusinessCore.Application.Inventory
+@using BusinessCore.Domain.Inventory
+@model PagedResult<InventoryOpeningListItem>
+@{
+    ViewData["Title"] = "開始在庫";
+    var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">開始在庫</h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-controller="Inventory" asp-action="Index">在庫一覧</a>
+        @if (canEdit)
+        {
+            <a class="btn btn-primary" asp-action="Create">開始在庫の登録</a>
+        }
+    </div>
+</div>
+<p class="text-muted small">前のシステムから引き継ぐ在庫を、倉庫と基準日を決めて登録します。登録すると、仕訳（借方 商品／貸方 開始残高）を作ります。</p>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>開始在庫番号</th>
+                <th>基準日</th>
+                <th>倉庫</th>
+                <th class="text-end">明細</th>
+                <th class="text-end">評価額の合計</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var o in Model.Items)
+            {
+                <tr>
+                    <td class="font-monospace"><a asp-action="Details" asp-route-id="@o.Id">@o.OpeningNumber</a></td>
+                    <td>@o.OpeningDate.ToString("yyyy/MM/dd")</td>
+                    <td>@o.WarehouseName</td>
+                    <td class="text-end">@o.LineCount</td>
+                    <td class="text-end">@o.TotalAmount.ToString("N0")</td>
+                    <td>
+                        @if (o.Status == InventoryOpeningStatus.Cancelled)
+                        {
+                            <span class="badge text-bg-secondary">取消済</span>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="6" class="text-center text-muted py-4">開始在庫はまだ登録されていません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />

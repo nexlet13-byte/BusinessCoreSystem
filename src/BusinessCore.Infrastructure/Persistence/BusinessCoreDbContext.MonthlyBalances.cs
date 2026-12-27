@@ -271,6 +271,35 @@ public partial class BusinessCoreDbContext
         }
     }
 
+    /// <inheritdoc/>
+    public async Task<TResult> ExecuteInTransactionAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> operation, Func<CancellationToken, Task<bool>> committed, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(committed);
+        if (Database.CurrentTransaction is not null)
+        {
+            // すでにトランザクションの中なら、それに参加する（コミットと再試行は外側の責任）。
+            return await operation(cancellationToken);
+        }
+
+        var attempts = 0;
+        return await Database.CreateExecutionStrategy().ExecuteInTransactionAsync(
+            async ct =>
+            {
+                // 再試行では、前の試行で追跡に残った変更を捨ててから、最初からやり直す。
+                if (attempts++ > 0)
+                {
+                    ChangeTracker.Clear();
+                }
+
+                await MonthlyBalanceLock.AcquireSharedAsync(this, ct);
+                return await operation(ct);
+            },
+            committed,
+            cancellationToken);
+    }
+
     /// <summary>
     /// コミットの結果が分からない失敗のあとで、保存が確定していたかを調べる（仕訳番号が DB にあるか）。
     /// </summary>

@@ -49,6 +49,44 @@ public abstract class IntegrationTestBase(BusinessCoreWebFactory factory)
             return supplier.Id;
         });
 
+    /// <summary>在庫を管理する商品（商品×倉庫）の Id を返す（なければ作る）。</summary>
+    /// <param name="code">商品コード。</param>
+    /// <returns>商品の Id。</returns>
+    protected Task<int> StockProductIdAsync(string code)
+        => DbAsync(async db =>
+        {
+            if (await db.Products.Where(p => p.Code == code).Select(p => (int?)p.Id).FirstOrDefaultAsync() is { } id)
+            {
+                return id;
+            }
+
+            var product = new Product
+            {
+                Code = code, Name = $"在庫商品{code}", UnitId = await db.Units.Select(u => u.Id).FirstAsync(), UnitPrice = 100,
+                InventoryControl = InventoryControl.ByWarehouse,
+            };
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+            return product.Id;
+        });
+
+    /// <summary>倉庫の Id を返す（なければ作る）。</summary>
+    /// <param name="code">倉庫コード。</param>
+    /// <returns>倉庫の Id。</returns>
+    protected Task<int> WarehouseIdAsync(string code)
+        => DbAsync(async db =>
+        {
+            if (await db.Warehouses.Where(w => w.Code == code).Select(w => (int?)w.Id).FirstOrDefaultAsync() is { } id)
+            {
+                return id;
+            }
+
+            var warehouse = new Warehouse { Code = code, Name = $"テスト倉庫{code}" };
+            db.Warehouses.Add(warehouse);
+            await db.SaveChangesAsync();
+            return warehouse.Id;
+        });
+
     /// <summary>振込の入金で使う自社の銀行口座の Id を返す（なければ作る）。</summary>
     /// <param name="depositType">預金の種別。</param>
     /// <returns>口座の Id。</returns>
