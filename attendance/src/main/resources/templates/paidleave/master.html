@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('有給休暇の管理')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">有給休暇の管理</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body pb-0">
+      <h2 class="h5">付与の候補</h2>
+      <p class="text-muted small mb-2">
+        入社日から6か月、以後1年ごとの基準日が来て、まだ付与していない人です（日数は、勤務区分と継続勤務の年数から、法定の表で計算しています）。
+        <strong>全労働日の8割以上出勤したか</strong>は自動では判定しないので、確認して、満たす人だけにチェックを入れて付与してください。
+      </p>
+    </div>
+    <form th:action="@{/masters/paid-leave/grants}" method="post">
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light">
+            <tr><th scope="col" style="width: 3rem;"><span class="visually-hidden">付与する</span></th>
+              <th scope="col">社員</th><th scope="col">入社日</th><th scope="col">基準日</th><th scope="col">継続勤務</th><th scope="col">付与する日数</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="c : ${candidates}">
+              <td><input class="form-check-input" type="checkbox" name="keys" th:value="${c.employeeId} + '_' + ${c.grantedOn}"
+                         th:aria-label="${c.employeeNo} + ' ' + ${c.employeeName} + ' を付与する'"></td>
+              <td><a th:href="@{/masters/paid-leave/employees/{id}(id=${c.employeeId})}" th:text="${c.employeeNo} + ' ' + ${c.employeeName}">1001 氏名</a></td>
+              <td th:text="${#temporals.format(c.hiredOn, 'yyyy/M/d')}">2026/4/1</td>
+              <td th:text="${#temporals.format(c.grantedOn, 'yyyy/M/d')}">2026/10/1</td>
+              <td th:text="${c.serviceLabel()}">6か月</td>
+              <td th:text="${c.days.stripTrailingZeros().toPlainString()} + '日'">10日</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(candidates)}"><td colspan="6" class="text-center text-muted">付与の候補はありません。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card-body" th:unless="${#lists.isEmpty(candidates)}">
+        <button type="submit" class="btn btn-primary" data-once
+                onclick="return confirm('チェックした人に付与します。出勤率8割を満たすことを確認しましたか？')">チェックした人に付与する</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body pb-0">
+      <h2 class="h5">年5日の取得義務が未達の人</h2>
+      <p class="text-muted small mb-2">年10日以上の付与があり、基準日から1年のうちに、まだ5日取得していない人です（期限の近い順。承認された年次有給休暇だけを数えます）。</p>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">社員</th><th scope="col">基準日</th><th scope="col">期限</th><th scope="col">取得</th><th scope="col">あと</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="r : ${shortfalls}" th:classappend="${r.fiveDay.near} ? 'table-danger'">
+            <td><a th:href="@{/masters/paid-leave/employees/{id}(id=${r.employeeId})}" th:text="${r.employeeNo} + ' ' + ${r.employeeName}">1001 氏名</a></td>
+            <td th:text="${#temporals.format(r.fiveDay.grantedOn, 'yyyy/M/d')}">2026/4/1</td>
+            <td><span th:text="${#temporals.format(r.fiveDay.deadline, 'yyyy/M/d')}">2027/3/31</span>
+              <span class="badge text-bg-danger" th:if="${r.fiveDay.near}">期限が近い</span></td>
+            <td th:text="${r.fiveDay.taken.stripTrailingZeros().toPlainString()} + '日'">0日</td>
+            <td><strong th:text="${r.fiveDay.shortage.stripTrailingZeros().toPlainString()} + '日'">5日</strong></td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(shortfalls)}"><td colspan="5" class="text-center text-muted">未達の人はいません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="text-muted small">社員ごとの入社日の登録・手動の付与・付与の取消は、社員の名前から開く画面で行います。入社日が登録されていない社員は、ここに出ません。</p>
+  <a class="btn btn-outline-secondary" th:href="@{/masters/employees}">社員マスタで社員を探す</a>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

@@ -8,6 +8,11 @@
   <th:block th:replace="~{fragments :: messages}"></th:block>
   <div class="card shadow-sm">
     <div class="card-body">
+      <div class="alert alert-info py-2" th:if="${paid.hiredOn != null}">
+        年次有給休暇の残日数：<strong th:text="${paid.remainingToday.stripTrailingZeros().toPlainString()} + '日'">10日</strong>
+        <a class="ms-2" th:href="@{/paid-leave}">内訳を見る</a>
+        <div class="small text-muted">残日数を超える年次有給休暇は申請できません。</div>
+      </div>
       <p class="text-muted">全日の休暇は、開始日と終了日で期間を申請できます（休日は日数に数えません）。午前休・午後休は1日だけ申請できます。承認されると確定します。</p>
       <form th:action="@{/requests/leave}" method="post">
         <div class="mb-3">

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('年次有給休暇')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">年次有給休暇</h1>
+    <a class="btn btn-primary" th:href="@{/requests/leave}">休暇を申請</a>
+  </div>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <th:block th:replace="~{paidleave/parts :: status(${status})}"></th:block>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

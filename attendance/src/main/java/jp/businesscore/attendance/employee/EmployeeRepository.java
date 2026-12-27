@@ -46,6 +46,14 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     List<Employee> findAllByOrderByEmployeeNo();
 
     /**
+     * 入社日が登録された有効な社員を、社員番号の順で返す（年次有給休暇の付与の候補・年5日の一覧用。勤務区分も一緒に読む）。
+     *
+     * @return 社員の一覧
+     */
+    @EntityGraph(attributePaths = {"workPattern"})
+    List<Employee> findByActiveTrueAndHiredOnIsNotNullOrderByEmployeeNo();
+
+    /**
      * 主キーで社員を探す（勤務区分と上長も一緒に読む。画面で使うので、トランザクションの外でも参照できる）。
      *
      * @param id 主キー

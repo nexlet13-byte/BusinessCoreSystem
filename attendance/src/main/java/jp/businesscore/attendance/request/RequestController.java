@@ -9,6 +9,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
+import jp.businesscore.attendance.paidleave.PaidLeaveService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,6 +36,9 @@ public class RequestController {
     /** 取消のサービス。 */
     private final CancelService cancels;
 
+    /** 年次有給休暇の付与・残日数（休暇の入力画面に残日数を出す）。 */
+    private final PaidLeaveService paidLeave;
+
     /** 時計（入力の日時を日本時間として読む）。 */
     private final Clock clock;
 
@@ -45,14 +49,16 @@ public class RequestController {
      * @param leaves    休暇のサービス
      * @param overtimes 時間外・休日労働のサービス
      * @param cancels   取消のサービス
+     * @param paidLeave 年次有給休暇の付与・残日数
      * @param clock     時計
      */
     public RequestController(RequestService service, LeaveService leaves, OvertimeService overtimes,
-                             CancelService cancels, Clock clock) {
+                             CancelService cancels, PaidLeaveService paidLeave, Clock clock) {
         this.service = service;
         this.leaves = leaves;
         this.overtimes = overtimes;
         this.cancels = cancels;
+        this.paidLeave = paidLeave;
         this.clock = clock;
     }
 
@@ -126,12 +132,13 @@ public class RequestController {
     /**
      * 休暇の申請の入力画面を出す。
      *
-     * @param model 画面に渡すデータ
+     * @param principal ログイン中の社員
+     * @param model     画面に渡すデータ
      * @return テンプレート名
      */
     @GetMapping({"/leave", "/leave/new"})
-    public String newLeaveForm(Model model) {
-        fillLeaveForm(model, "", "FULL", "", "", "");
+    public String newLeaveForm(Principal principal, Model model) {
+        fillLeaveForm(model, principal.getName(), "", "FULL", "", "", "");
         return "requests/leave-form";
     }
 
@@ -162,7 +169,7 @@ public class RequestController {
             return "redirect:/requests/" + id;
         } catch (BusinessRuleException e) {
             model.addAttribute("error", e.getMessage());
-            fillLeaveForm(model, kind, unit.isBlank() ? "FULL" : unit, start, end, reason);
+            fillLeaveForm(model, principal.getName(), kind, unit.isBlank() ? "FULL" : unit, start, end, reason);
             return "requests/leave-form";
         }
     }
@@ -291,14 +298,17 @@ public class RequestController {
     /**
      * 休暇の入力画面に渡す値を入れる。
      *
-     * @param model  画面に渡すデータ
-     * @param kind   種類の入力
-     * @param unit   単位の入力
-     * @param start  開始日の入力
-     * @param end    終了日の入力
-     * @param reason 理由の入力
+     * @param model      画面に渡すデータ
+     * @param employeeNo 申請する社員の社員番号（年次有給休暇の残日数を出す）
+     * @param kind       種類の入力
+     * @param unit       単位の入力
+     * @param start      開始日の入力
+     * @param end        終了日の入力
+     * @param reason     理由の入力
      */
-    private static void fillLeaveForm(Model model, String kind, String unit, String start, String end, String reason) {
+    private void fillLeaveForm(Model model, String employeeNo, String kind, String unit, String start, String end,
+                               String reason) {
+        model.addAttribute("paid", paidLeave.statusOf(employeeNo));
         model.addAttribute("kinds", LeaveKind.values());
         model.addAttribute("units", LeaveUnit.values());
         model.addAttribute("kind", kind);

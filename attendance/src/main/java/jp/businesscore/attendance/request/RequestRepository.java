@@ -85,6 +85,21 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
                                                     @Param("start") LocalDate start, @Param("end") LocalDate end);
 
     /**
+     * 複数の社員の、申請中か承認済みで取り消されていない年次有給休暇を、開始日の順に返す
+     * （残日数・年5日の計算用。社員の件数で問い合わせが増えないように、まとめて読む）。
+     *
+     * @param employeeIds 社員の主キー
+     * @return 年次有給休暇の一覧
+     */
+    @Query("select r from AttendanceRequest r where r.employee.id in :employeeIds "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and r.leaveKind = jp.businesscore.attendance.request.LeaveKind.PAID "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "order by r.leaveStart, r.id")
+    List<AttendanceRequest> findActivePaidLeaves(@Param("employeeIds") Collection<Long> employeeIds);
+
+    /**
      * 同じ社員の、申請中か承認済みで取り消されていない時間外・休日労働のうち、指定の時間帯と重なるものを返す。
      *
      * @param employeeId 社員の主キー

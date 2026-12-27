@@ -178,4 +178,58 @@ class MigrationFromV1Test {
             }
         }
     }
+    /** V13 までに作られた社員・申請の行は、V14（入社日・付与の表）を適用しても変わらず、入社日は空のまま、付与の表は空で使える。 */
+    @Test
+    void existingRowsSurvivePaidLeaveMigration() throws Exception {
+        String url = createDatabase("migration_v13_to_v14");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "13");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role, work_pattern_id) "
+                    + "select 'OLD-4', '旧社員4', 'hash', 'ADMIN', id from work_patterns limit 1");
+            s.execute("insert into requests (type, employee_id, status, reason, leave_kind, leave_unit, leave_start, "
+                    + "leave_end, leave_days, created_at) select 'LEAVE', id, 'APPROVED', 'x', 'PAID', 'FULL', "
+                    + "'2027-01-04', '2027-01-04', 1, now() from employees where employee_no = 'OLD-4'");
+            String employeeBefore = employeeDigest(s);
+            String requestsBefore = digest(s);
+
+            migrate(url, "latest");
+
+            assertThat(employeeDigest(s)).isEqualTo(employeeBefore);
+            assertThat(digest(s)).isEqualTo(requestsBefore);
+            try (ResultSet rs = s.executeQuery("select hired_on from employees where employee_no = 'OLD-4'")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getObject("hired_on")).isNull();
+            }
+            try (ResultSet rs = s.executeQuery("select count(*) as n from paid_leave_grants")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("n")).isZero();
+            }
+            // 既存の社員に、付与を入れられる
+            s.execute("insert into paid_leave_grants (employee_id, granted_on, days, kind, service_months, created_by_id, "
+                    + "created_at) select id, '2026-10-01', 10, 'AUTO', 6, id, now() from employees where employee_no = 'OLD-4'");
+        }
+    }
+
+    /**
+     * 社員の表の、V14 より前からある列の値の要約（行の並びと値が変わっていないことの確認に使う）。
+     *
+     * @param s 文
+     * @return 要約
+     * @throws SQLException 読み込みに失敗したとき
+     */
+    private static String employeeDigest(Statement s) throws SQLException {
+        StringBuilder sb = new StringBuilder();
+        try (ResultSet rs = s.executeQuery("select id, employee_no, name, password_hash, role, work_pattern_id, "
+                + "manager_id, department_id, active, version from employees order by id")) {
+            while (rs.next()) {
+                for (int i = 1; i <= 10; i++) {
+                    sb.append(rs.getString(i)).append('|');
+                }
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
 }

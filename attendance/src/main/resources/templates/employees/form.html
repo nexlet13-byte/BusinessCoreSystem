@@ -80,6 +80,14 @@
     </div>
   </div>
 
+  <div class="card shadow-sm mb-4" th:if="${self != null}">
+    <div class="card-body">
+      <h2 class="h5">年次有給休暇</h2>
+      <p class="text-muted small mb-2">入社日の登録、付与、管理簿の確認は、有給休暇の管理の画面で行います。</p>
+      <a class="btn btn-outline-primary btn-sm" th:href="@{/masters/paid-leave/employees/{id}(id=${self.id})}">有給休暇を確認・設定</a>
+    </div>
+  </div>
+
   <div class="card shadow-sm" th:if="${self != null}">
     <div class="card-body">
       <h2 class="h5">パスワードの再設定</h2>
