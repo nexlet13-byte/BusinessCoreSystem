@@ -287,6 +287,16 @@ public sealed class InventoryOpeningService(
         {
             throw new ConcurrencyException("他のユーザーが先に更新しました。画面を開き直してから、もう一度操作してください。", ex);
         }
+        catch (DomainException)
+        {
+            // 同時に取り消した相手が先に在庫を戻したときは、在庫が足りないのではなく、取り消し済み。
+            if (await db.InventoryOpenings.AsNoTracking().AnyAsync(o => o.Id == id && o.Status == InventoryOpeningStatus.Cancelled, ct))
+            {
+                throw new DomainException("この開始在庫は取り消し済みです。");
+            }
+
+            throw;
+        }
     }
 
     /// <summary>取り込み用の雛形の CSV を作る。在庫を管理する（商品×倉庫）有効な商品を、コード順に並べる。</summary>

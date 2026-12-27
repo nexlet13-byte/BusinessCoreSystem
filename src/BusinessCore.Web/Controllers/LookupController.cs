@@ -156,6 +156,7 @@ public sealed class LookupController(
             _ => PermissionFeature.OrganizationMasters,
         };
         return HttpContext.Can(feature, PermissionLevel.View)
+            || (type == LookupType.Product && HttpContext.Can(PermissionFeature.Inventory, PermissionLevel.View))
             || HttpContext.Can(PermissionFeature.SalesOrders, PermissionLevel.Edit)
             || HttpContext.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit)
             || HttpContext.Can(PermissionFeature.Receipts, PermissionLevel.Edit)

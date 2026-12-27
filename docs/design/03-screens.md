@@ -56,6 +56,7 @@
 | 入金集計（画面／CSV／PDF） | `/ReceiptSummary`、`/ReceiptSummary/Csv`、`/ReceiptSummary/Pdf` | 入金の照会 |
 | 入金残一覧（画面／CSV／PDF） | `/ReceiptBalanceList`、`/ReceiptBalanceList/Csv`、`/ReceiptBalanceList/Pdf` | 請求の照会 |
 | 貸倒引当金 一覧／設定／開始残高 | `/AllowanceProvisions`、`/AllowanceProvisions/Create`、`/AllowanceProvisions/Opening` | 請求の照会（設定と開始残高の登録は登録・変更、取消は請求の取消） |
+| 受払簿 | `/InventoryMovements` | 在庫の照会（商品ごと。倉庫・期間・並び順［日付順／登録順］。前残と残を積み上げる。在庫一覧の各行から開ける） |
 | 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。数量・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
 | 開始在庫 CSV 取り込み（雛形・取り込み） | `/InventoryOpenings/Import`、`/InventoryOpenings/Template` | 在庫の登録/変更 |
 | 開始在庫 一覧／登録／詳細／取消 | `/InventoryOpenings`、`/InventoryOpenings/Create`、`/InventoryOpenings/Details/{id}`、`/InventoryOpenings/Cancel/{id}`（POST） | 在庫の照会（登録と取消は登録/変更） |
@@ -70,7 +71,7 @@
 
 | URL | 内容 |
 |---|---|
-| `GET /Lookup/Search` | 虫眼鏡の検索（`type`＝得意先・商品・単位・部署・社員・納入先・仕入先など、`keyword`、`page`、`includeInactive`、`parentId`）。その種類のマスタの照会権限、または受注・出荷売上・入金・請求の登録・変更の権限があれば使える |
+| `GET /Lookup/Search` | 虫眼鏡の検索（`type`＝得意先・商品・単位・部署・社員・納入先・仕入先など、`keyword`、`page`、`includeInactive`、`parentId`）。その種類のマスタの照会権限、または受注・出荷売上・入金・請求の登録・変更の権限があれば使える（商品の検索は、在庫の照会権限でも使える。開始在庫・在庫一覧・受払簿で商品を選ぶため） |
 | `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404）。権限は Search と同じ |
 | `GET /Lookup/ConvertedPrice` | 換算数量を変えたときの単価（サーバーで計算。商品の検索と同じ権限） |
 | `POST /SalesOrders/PreviewTotals` | 入力中の受注の合計欄（HTML） |
@@ -121,7 +122,7 @@ flowchart LR
 | コード欄の Enter | 伝票以外の登録画面（得意先など）では、保存せずにコードの内容を取得する |
 
 - 伝票やマスタに新しく指定できるのは、有効なデータだけ。一覧の検索条件では、無効なデータも対象にする。
-- 受注番号と受注一覧の納入先の欄は自由入力（部分一致で検索）で、虫眼鏡は値を入れる補助。
+- 受注番号と受注一覧の納入先の欄は自由入力（部分一致で検索）で、虫眼鏡は値を入れる補助。在庫一覧の商品の欄も自由入力（コードの前方一致）で、虫眼鏡でコードを入れられる。受払簿の商品は、コードを決めて表示する（虫眼鏡で選べる）。
 - 納入先は得意先ごとのコードなので、得意先を選んでから指定する。
 
 ### 区分のコード入力
