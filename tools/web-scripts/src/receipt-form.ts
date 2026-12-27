@@ -48,6 +48,7 @@
     $body.append($.parseHTML($("#lineTemplate").html().replace(/__index__/g, String(index)).trim()));
     $body.children("tr").last().find(".js-tax-select").val(defaultTax);
     reindex();
+    applyCategory($body.children("tr").last(), false);
     $body.children("tr").last().find(".js-category-code").trigger("focus").trigger("select");
   });
 
@@ -59,16 +60,17 @@
   });
 
   /**
-   * 区分に合わせて、税区分・振込先の口座・売掛金の発生日の欄の表示を切り替える。
-   * 課税の区分のときだけ税区分の欄を、振込のときだけ口座の欄を、貸倒れのときだけ発生日の欄を表示する。
+   * 区分に合わせて、税区分・振込先の口座・相殺の仕入先・売掛金の発生日の欄の表示を切り替える。
+   * 課税の区分のときだけ税区分の欄を、振込のときだけ口座の欄を、相殺のときだけ仕入先の欄を、貸倒れのときだけ発生日の欄を表示する。
    * @param $row - 明細行（tr）。
-   * @param clear - 振込・貸倒れ以外のとき、口座・発生日の値を空にするか。
+   * @param clear - 振込・相殺・貸倒れ以外のとき、口座・仕入先・発生日の値を空にするか。
    */
   function applyCategory($row: JQuery, clear: boolean): void {
     const $option = $row.find(".js-category option:selected");
     const taxed = String($option.data("taxed")) === "1";
     const badDebt = String($option.data("baddebt")) === "1";
     const transfer = String($option.data("transfer")) === "1";
+    const offset = String($option.data("offset")) === "1";
     $row.find(".js-tax-select").toggleClass("invisible", !taxed);
     // 隠れている間は、Enter で飛ばす（最終行の最後の項目で Enter を押すと、行が増えるように）。
     const $occurredOn = $row.find(".js-occurred-on").toggleClass("invisible", !badDebt).attr("data-enter-skip", badDebt ? null : "");
@@ -79,6 +81,15 @@
     const $bankAccount = $row.find(".js-bank-account").toggleClass("invisible", !transfer).attr("data-enter-skip", transfer ? null : "");
     if (!transfer && clear) {
       $bankAccount.val("");
+    }
+    // 相殺の仕入先も同じ。
+    // 虫眼鏡の欄なので、欄全体を隠し、コード欄を Enter の移動から外す。選んだ仕入先は Id・コード・名称とも消す。
+    const $supplier = $row.find(".js-supplier").toggleClass("invisible", !offset);
+    $supplier.find(".js-lookup-code").attr("data-enter-skip", offset ? null : "");
+    if (!offset && clear) {
+      $supplier.find(".js-lookup-id, .js-lookup-code").val("");
+      $supplier.find(".js-lookup-name").text("").removeAttr("title");
+      $supplier.find(".js-lookup-message").addClass("d-none").text("");
     }
   }
 

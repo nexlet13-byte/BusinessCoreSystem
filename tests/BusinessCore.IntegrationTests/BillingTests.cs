@@ -262,6 +262,7 @@ public class BillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(
         var offset = await CategoryAsync("06");
         var discount = await CategoryAsync("08");
         var difference = await CategoryAsync("10");
+        var supplierId = await SupplierIdAsync();
         var (_, token) = await client.GetFormAsync("/Receipts/Create");
 
         var response = await client.PostFormAsync("/Receipts/Create", token, new Dictionary<string, string>
@@ -270,6 +271,7 @@ public class BillingTests(BusinessCoreWebFactory factory) : IntegrationTestBase(
             ["ReceiptDate"] = "2027-02-10",
             ["Lines[0].LineCategoryId"] = $"{offset}",
             ["Lines[0].Amount"] = "1000",
+            ["Lines[0].SupplierId"] = $"{supplierId}",
             ["Lines[1].LineCategoryId"] = $"{discount}",
             ["Lines[1].Amount"] = "108",
             ["Lines[1].TaxCategory"] = "2",

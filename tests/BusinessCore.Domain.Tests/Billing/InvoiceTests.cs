@@ -158,13 +158,20 @@ public class InvoiceTests
     public void 入金の明細を確認する(LineBehavior behavior, double amount)
         => Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(behavior, "区分", (decimal)amount)));
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void 相殺は仕入先がないか0以下なら断る(int? supplierId)
+        => Assert.Throws<DomainException>(() => Register(new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, SupplierId: supplierId)));
+
     [Fact]
     public void 値引きと売上割引は含まれる消費税を分ける()
     {
         var receipt = Register(
             new ReceiptLineSpec(LineBehavior.ReceiptDiscount, "値引き", 108, TaxCategory.Reduced),
             new ReceiptLineSpec(LineBehavior.CashDiscount, "売上割引", 110),
-            new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, TaxCategory.Standard));
+            new ReceiptLineSpec(LineBehavior.Offset, "相殺", 500, TaxCategory.Standard, SupplierId: 1));
 
         Assert.Equal(718m, receipt.Total);
         Assert.Equal(ExpectedTaxes, receipt.Lines.Select(l => l.TaxAmount));

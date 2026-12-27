@@ -14,9 +14,10 @@ namespace BusinessCore.Domain.Billing;
 /// <param name="Note">備考。</param>
 /// <param name="OccurredOn">貸倒れにする売掛金の発生日（貸倒れのみ。税率と、当期発生かの判定に使う）。</param>
 /// <param name="BankAccountId">振込先の自社の銀行口座（振込のみ。必須）。</param>
+/// <param name="SupplierId">相殺する買掛金の仕入先（相殺のみ。必須）。</param>
 public sealed record ReceiptLineSpec(
     LineBehavior Behavior, string CategoryName, decimal Amount, TaxCategory? TaxCategory = null, string? Note = null,
-    DateOnly? OccurredOn = null, int? BankAccountId = null);
+    DateOnly? OccurredOn = null, int? BankAccountId = null, int? SupplierId = null);
 
 /// <summary>入金明細。金額は売掛金を消し込む額（取消はマイナス）。</summary>
 public class ReceiptLine
@@ -50,6 +51,9 @@ public class ReceiptLine
 
     /// <summary>振込先の自社の銀行口座（振込のみ。それ以外は null）。</summary>
     public int? BankAccountId { get; set; }
+
+    /// <summary>相殺する買掛金の仕入先（相殺のみ。それ以外は null）。仕訳の買掛金の行の補助になる。</summary>
+    public int? SupplierId { get; set; }
 
     /// <summary>備考。</summary>
     public string? Note { get; set; }
@@ -229,7 +233,7 @@ public class Receipt : AuditableEntity
             Lines = Lines.Select(l => new ReceiptLine
             {
                 LineNo = l.LineNo, Behavior = l.Behavior, CategoryName = l.CategoryName, Amount = -l.Amount,
-                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, OccurredOn = l.OccurredOn, BankAccountId = l.BankAccountId, Note = l.Note,
+                TaxCategory = l.TaxCategory, TaxAmount = -l.TaxAmount, OccurredOn = l.OccurredOn, BankAccountId = l.BankAccountId, SupplierId = l.SupplierId, Note = l.Note,
             }).ToList(),
             JournalEntry = reverseJournal(JournalEntry),
         };
@@ -277,6 +281,13 @@ public class Receipt : AuditableEntity
             bankAccountId = spec.BankAccountId ?? throw new DomainException($"{lineNo}行目：振込先の口座を選択してください。");
         }
 
+        // 相殺は、どの仕入先の買掛金と相殺するかで、仕訳の買掛金の補助が決まるので、仕入先が要る。
+        int? supplierId = null;
+        if (spec.Behavior == LineBehavior.Offset)
+        {
+            supplierId = spec.SupplierId is > 0 ? spec.SupplierId : throw new DomainException($"{lineNo}行目：相殺する買掛金の仕入先を選択してください。");
+        }
+
         var taxed = spec.Behavior.HasTax();
         var category = taxed ? spec.TaxCategory ?? Tax.TaxCategory.Standard : (TaxCategory?)null;
         if (category is { } chosen && !TaxCategoryRules.ForSales.Contains(chosen))
@@ -305,6 +316,7 @@ public class Receipt : AuditableEntity
             TaxAmount = Rounding.ToYen(spec.Amount * rate / (1 + rate), RoundingMode.Floor),
             OccurredOn = occurredOn,
             BankAccountId = bankAccountId,
+            SupplierId = supplierId,
             Note = string.IsNullOrWhiteSpace(spec.Note) ? null : spec.Note.Trim(),
         };
     }

@@ -213,6 +213,34 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
         await Assertions.Expect(bankAccount).ToHaveValueAsync(string.Empty);
 
+        // 相殺のときだけ、相殺する買掛金の仕入先（虫眼鏡の欄）が出る。ほかの区分に替えると、選んだ仕入先も消え、Enter で飛ばす。
+        var supplier = rows.Nth(1).Locator(".js-supplier");
+        var supplierCode = supplier.Locator(".js-lookup-code");
+        var supplierId = supplier.Locator(".js-lookup-id");
+        await Assertions.Expect(supplier).ToBeHiddenAsync();
+        await Assertions.Expect(supplierCode).ToHaveAttributeAsync("data-enter-skip", string.Empty);
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "相殺" });
+        await Assertions.Expect(supplier).ToBeVisibleAsync();
+        await Assertions.Expect(supplierCode).Not.ToHaveAttributeAsync("data-enter-skip", string.Empty);
+        // コードを打って決める。
+        await supplierCode.FillAsync("S0002");
+        await supplierCode.PressAsync("Tab");
+        await Assertions.Expect(supplier.Locator(".js-lookup-name")).ToContainTextAsync("さくら紙器");
+        await Assertions.Expect(supplierId).Not.ToHaveValueAsync(string.Empty);
+        // 虫眼鏡の検索画面から選び直す。
+        await supplier.Locator(".js-lookup-open").ClickAsync();
+        await page.Locator("#lookupKeyword").FillAsync("みなと");
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(supplier.Locator(".js-lookup-name")).ToContainTextAsync("みなと珈琲");
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
+        await Assertions.Expect(supplier).ToBeHiddenAsync();
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "相殺" });
+        await Assertions.Expect(supplierId).ToHaveValueAsync(string.Empty);
+        await Assertions.Expect(supplierCode).ToHaveValueAsync(string.Empty);
+        await Assertions.Expect(supplier.Locator(".js-lookup-name")).ToBeEmptyAsync();
+        await rows.Nth(1).Locator(".js-category").SelectOptionAsync(new SelectOptionValue { Label = "振込" });
+
         // 金額が空の最終行で Enter：明細を終える。得意先を空にして残高を消す。
         await rows.Nth(1).Locator(".js-amount").FillAsync(string.Empty);
         await rows.Nth(1).Locator(".js-amount").PressAsync("Enter");

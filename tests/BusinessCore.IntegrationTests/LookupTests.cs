@@ -62,15 +62,17 @@ public class LookupTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
             var department = await db.Departments.AsNoTracking().FirstAsync();
             var unit = await db.Units.AsNoTracking().FirstAsync();
             var destination = await db.DeliveryDestinations.AsNoTracking().FirstAsync();
+            var supplier = await db.Suppliers.AsNoTracking().FirstAsync();
             Assert.NotNull(await service.FindByCodeAsync(LookupType.Customer, customer.Code));
             Assert.NotNull(await service.FindByCodeAsync(LookupType.Product, product.Code));
             Assert.NotNull(await service.FindByCodeAsync(LookupType.Employee, employee.Code));
             Assert.NotNull(await service.FindByCodeAsync(LookupType.Department, department.Code));
             Assert.NotNull(await service.FindByCodeAsync(LookupType.Unit, unit.Code));
+            Assert.NotNull(await service.FindByCodeAsync(LookupType.Supplier, supplier.Code));
             Assert.NotNull(await service.FindByCodeAsync(LookupType.Destination, destination.Code, parentId: destination.CustomerId));
             Assert.Null(await service.FindByCodeAsync(LookupType.Destination, destination.Code));
             Assert.Null(await service.FindByCodeAsync(LookupType.SalesOrder, "x"));
-            foreach (var type in new[] { LookupType.Customer, LookupType.Product, LookupType.Employee, LookupType.Department, LookupType.Unit })
+            foreach (var type in new[] { LookupType.Customer, LookupType.Product, LookupType.Employee, LookupType.Department, LookupType.Unit, LookupType.Supplier })
             {
                 Assert.Null(await service.FindByCodeAsync(type, "NO-SUCH-CODE"));
                 Assert.Null(await service.FindByCodeAsync(type, null, includeInactive: true));
@@ -82,6 +84,7 @@ public class LookupTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
             Assert.Single(await service.GetByIdsAsync(LookupType.Employee, [employee.Id]));
             Assert.Single(await service.GetByIdsAsync(LookupType.Department, [department.Id]));
             Assert.Single(await service.GetByIdsAsync(LookupType.Unit, [unit.Id]));
+            Assert.Single(await service.GetByIdsAsync(LookupType.Supplier, [supplier.Id]));
             Assert.Single(await service.GetByIdsAsync(LookupType.Destination, [destination.Id]));
             return 0;
         });
@@ -91,7 +94,7 @@ public class LookupTests(BusinessCoreWebFactory factory) : IClassFixture<Busines
     public async Task 検索の窓口は種類ごとに使えて値の誤りは400になる()
     {
         var client = await ClientAsync();
-        foreach (var type in new[] { "Customer", "Product", "SalesOrder", "Unit", "Department", "Employee", "Destination" })
+        foreach (var type in new[] { "Customer", "Product", "SalesOrder", "Unit", "Department", "Employee", "Destination", "Supplier" })
         {
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri($"/Lookup/Search?type={type}&keyword=1&includeInactive=true&parentId=1", UriKind.Relative))).StatusCode);
             var byCode = await client.GetAsync(new Uri($"/Lookup/ByCode?type={type}&code=NO-SUCH&includeInactive=true", UriKind.Relative));

@@ -32,6 +32,9 @@ public enum LookupType
 
     /// <summary>納入先。parentId で得意先を絞る。</summary>
     Destination,
+
+    /// <summary>仕入先。</summary>
+    Supplier,
 }
 
 /// <summary>無効な得意先を、残っているものがある場合だけ候補にする画面。</summary>
@@ -151,6 +154,19 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             return await SearchCodeMasterAsync<Department>(k, code, page, includeInactive, ct);
         }
 
+        if (type == LookupType.Supplier)
+        {
+            var suppliers = db.Suppliers.AsNoTracking().Where(s => includeInactive || s.IsActive);
+            if (!string.IsNullOrEmpty(k))
+            {
+                suppliers = suppliers.Where(s => s.Code.Contains(code) || s.Name.Contains(k) || (s.NameKana != null && s.NameKana.Contains(k)));
+            }
+
+            return await suppliers.OrderBy(s => s.Code)
+                .Select(s => new LookupItem(s.Id, s.Code, s.Name, null, null, null))
+                .ToPagedResultAsync(page, PageSize, ct);
+        }
+
         if (type == LookupType.Employee)
         {
             var employees = db.Employees.AsNoTracking().Where(e => includeInactive || e.IsActive);
@@ -241,6 +257,14 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             return await FindCodeMasterAsync<Department>(x => x.Code == normalized && (includeInactive || x.IsActive), ct);
         }
 
+        if (type == LookupType.Supplier)
+        {
+            return await db.Suppliers.AsNoTracking()
+                .Where(s => s.Code == normalized && (includeInactive || s.IsActive))
+                .Select(s => new LookupItem(s.Id, s.Code, s.Name, null, null, null))
+                .FirstOrDefaultAsync(ct);
+        }
+
         if (type == LookupType.Employee)
         {
             return await db.Employees.AsNoTracking()
@@ -306,6 +330,14 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
                 .Where(d => ids.Contains(d.Id))
                 .Select(d => new LookupItem(d.Id, d.Code, d.Name, null, null, null))
                 .ToDictionaryAsync(d => d.Id, ct);
+        }
+
+        if (type == LookupType.Supplier)
+        {
+            return await db.Suppliers.AsNoTracking()
+                .Where(s => ids.Contains(s.Id))
+                .Select(s => new LookupItem(s.Id, s.Code, s.Name, null, null, null))
+                .ToDictionaryAsync(s => s.Id, ct);
         }
 
         if (type == LookupType.Employee)

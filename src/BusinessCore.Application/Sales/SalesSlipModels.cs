@@ -169,10 +169,10 @@ public sealed record SalesSlipListItem(
 /// <summary>仕訳の1行の表示内容。</summary>
 /// <param name="AccountCode">勘定科目コード。</param>
 /// <param name="AccountName">勘定科目名。</param>
-/// <param name="CustomerName">補助の得意先名。</param>
+/// <param name="SubledgerName">補助の名称（売掛金は得意先、買掛金は仕入先。補助がなければ null）。</param>
 /// <param name="Debit">借方の金額。</param>
 /// <param name="Credit">貸方の金額。</param>
-public sealed record JournalLineView(string AccountCode, string AccountName, string? CustomerName, decimal Debit, decimal Credit);
+public sealed record JournalLineView(string AccountCode, string AccountName, string? SubledgerName, decimal Debit, decimal Credit);
 
 /// <summary>仕訳の表示内容。</summary>
 /// <param name="SourceType">仕訳の種別。</param>

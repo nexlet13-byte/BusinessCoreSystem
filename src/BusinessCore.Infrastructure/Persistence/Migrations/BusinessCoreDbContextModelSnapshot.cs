@@ -941,6 +941,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReceiptId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int")
+                        .HasComment("相殺する買掛金の仕入先（相殺のみ）");
+
                     b.Property<decimal>("TaxAmount")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)")
@@ -953,6 +957,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BankAccountId");
+
+                    b.HasIndex("SupplierId");
 
                     b.HasIndex("ReceiptId", "LineNo")
                         .IsUnique();
@@ -3506,6 +3512,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReceiptId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.UnmatchedReceipt", b =>

@@ -177,6 +177,10 @@ public sealed class ReceiptsController(ReceiptService service, UnmatchedReceiptS
         ViewBag.Unmatched = input.UnmatchedReceiptId is { } unmatchedId ? await unmatched.GetAsync(unmatchedId, ct) : null;
         ViewBag.LineCategories = await service.CategoriesAsync(ct);
         ViewBag.BankAccounts = await service.BankAccountOptionsAsync(ct);
+        var supplierIds = input.Lines.Select(l => l.SupplierId).OfType<int>().Distinct().ToList();
+        ViewBag.SupplierItems = supplierIds.Count == 0
+            ? new Dictionary<int, LookupItem>()
+            : await lookup.GetByIdsAsync(LookupType.Supplier, supplierIds, ct);
         return View("Create", input);
     }
 }

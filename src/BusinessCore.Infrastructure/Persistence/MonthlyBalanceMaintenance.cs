@@ -79,13 +79,18 @@ public sealed partial class MonthlyBalanceMaintenance(BusinessCoreDbContext db, 
             var customers = summary.First.Any(r => r.CustomerId != 0)
                 ? await db.Customers.AsNoTracking().Select(c => new { c.Id, c.Code, c.Name }).ToDictionaryAsync(c => c.Id, ct)
                 : [];
+            var suppliers = summary.First.Any(r => r.SupplierId != 0)
+                ? await db.Suppliers.AsNoTracking().Select(s => new { s.Id, s.Code, s.Name }).ToDictionaryAsync(s => s.Id, ct)
+                : [];
             var mismatches = summary.First.Select(r =>
             {
                 var account = accounts.GetValueOrDefault(r.AccountId);
                 var customer = customers.GetValueOrDefault(r.CustomerId);
+                var supplier = suppliers.GetValueOrDefault(r.SupplierId);
                 return new MonthlyBalanceMismatch(
                     r.MonthStart, account?.Code ?? $"(科目 {r.AccountId})", account?.Name ?? string.Empty,
-                    r.SupplierId != 0 ? $"(仕入先 {r.SupplierId})" : r.CustomerId == 0 ? null : customer?.Code ?? $"(得意先 {r.CustomerId})", customer?.Name,
+                    r.SupplierId != 0 ? supplier?.Code ?? $"(仕入先 {r.SupplierId})" : r.CustomerId == 0 ? null : customer?.Code ?? $"(得意先 {r.CustomerId})",
+                    r.SupplierId != 0 ? supplier?.Name : customer?.Name,
                     r.MonthlyDebit, r.MonthlyCredit, r.JournalDebit, r.JournalCredit);
             }).ToList();
             return new MonthlyBalanceCheck(monthlyRows, journalRows, summary.Count, mismatches);

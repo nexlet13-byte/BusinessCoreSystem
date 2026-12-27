@@ -5,6 +5,9 @@
     var taxed = category is not null && category.Behavior.HasTax();
     var badDebt = category?.Behavior == LineBehavior.BadDebt;
     var transfer = category?.Behavior == LineBehavior.BankTransfer;
+    var offset = category?.Behavior == LineBehavior.Offset;
+    var supplierItems = (IReadOnlyDictionary<int, BusinessCore.Application.Lookup.LookupItem>)ViewBag.SupplierItems;
+    var supplierField = new LookupFieldViewModel("仕入先", Model.SupplierId is { } supplierId ? supplierItems.GetValueOrDefault(supplierId) : null, Small: true);
     var bankAccounts = (IReadOnlyList<BusinessCore.Application.Billing.BankAccountOption>)ViewBag.BankAccounts;
 }
 
@@ -16,7 +19,7 @@
             <select asp-for="LineCategoryId" class="form-select js-category" aria-label="区分" tabindex="-1">
                 @foreach (var c in categories)
                 {
-                    <option value="@c.Id" data-code="@c.Code" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" data-baddebt="@(c.Behavior == LineBehavior.BadDebt ? "1" : "0")" data-transfer="@(c.Behavior == LineBehavior.BankTransfer ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
+                    <option value="@c.Id" data-code="@c.Code" data-taxed="@(c.Behavior.HasTax() ? "1" : "0")" data-baddebt="@(c.Behavior == LineBehavior.BadDebt ? "1" : "0")" data-transfer="@(c.Behavior == LineBehavior.BankTransfer ? "1" : "0")" data-offset="@(c.Behavior == LineBehavior.Offset ? "1" : "0")" selected="@(c.Id == category?.Id)">@c.Name</option>
                 }
             </select>
         </div>
@@ -39,6 +42,14 @@
             }
         </select>
         <span asp-validation-for="BankAccountId" class="text-danger small"></span>
+    </td>
+    <td>
+        @* 相殺のときだけ表示する（買掛金の仕入先。仕訳の補助になる）。 *@
+        <div class="js-lookup js-supplier @(offset ? "" : "invisible")" data-type="supplier">
+            <input type="hidden" asp-for="SupplierId" class="js-lookup-id" />
+            <partial name="_LookupField" model="supplierField" />
+        </div>
+        <span asp-validation-for="SupplierId" class="text-danger small"></span>
     </td>
     <td>
         <input asp-for="OccurredOn" type="date" class="form-control form-control-sm js-occurred-on @(badDebt ? "" : "invisible")" aria-label="売掛金の発生日" data-enter-skip="@(badDebt ? null : "")" />
