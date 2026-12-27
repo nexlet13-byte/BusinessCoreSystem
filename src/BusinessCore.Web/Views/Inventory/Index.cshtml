@@ -4,6 +4,8 @@
     ViewData["Title"] = "在庫一覧";
     var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
     var warehouseId = (int?)ViewBag.WarehouseId;
+    var grouping = (InventoryGrouping)ViewBag.Grouping;
+    var byProduct = grouping == InventoryGrouping.ByProduct;
     var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
 }
 
@@ -14,11 +16,18 @@
         <a class="btn btn-outline-primary" asp-controller="InventoryOpenings" asp-action="Index">開始在庫</a>
     }
 </div>
-<p class="text-muted small">商品 × 倉庫ごとの数量（基準単位）と評価額です。評価は移動平均法で、平均単価は評価額 ÷ 数量（表示用）です。</p>
+<p class="text-muted small">商品 × 倉庫ごと、または商品ごと（全倉庫の合計）の数量（基準単位）と評価額です。評価は移動平均法で、平均単価は評価額 ÷ 数量（表示用）です。</p>
 
 <form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <label class="form-label small mb-1" for="grouping">表示</label>
+        <select id="grouping" name="grouping" class="form-select">
+            <option value="@((int)InventoryGrouping.ByProductWarehouse)" selected="@(!byProduct)">商品 × 倉庫別</option>
+            <option value="@((int)InventoryGrouping.ByProduct)" selected="@byProduct">商品別（全倉庫の合計）</option>
+        </select>
+    </div>
     <div class="col-md-4">
-        <label class="form-label small mb-1" for="warehouseId">倉庫</label>
+        <label class="form-label small mb-1" for="warehouseId">倉庫（商品 × 倉庫別のとき）</label>
         <select id="warehouseId" name="warehouseId" class="form-select">
             <option value="">（すべて）</option>
             @foreach (var w in warehouses)
@@ -53,7 +62,7 @@
             {
                 <tr>
                     <td><span class="font-monospace small text-muted">@r.ProductCode</span> @r.ProductName</td>
-                    <td>@r.WarehouseName</td>
+                    <td>@(byProduct ? $"{r.WarehouseCount} 倉庫" : r.WarehouseName)</td>
                     <td>@r.UnitName</td>
                     <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
                     <td class="text-end">@r.Amount.ToString("N0")</td>

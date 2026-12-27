@@ -4,20 +4,34 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Inventory;
 
+/// <summary>在庫一覧の集計の単位。</summary>
+public enum InventoryGrouping
+{
+    /// <summary>商品 × 倉庫ごと。</summary>
+    ByProductWarehouse = 1,
+
+    /// <summary>商品ごと（全倉庫の合計）。</summary>
+    ByProduct = 2,
+}
+
 /// <summary>在庫一覧の検索条件。</summary>
-/// <param name="WarehouseId">倉庫の Id（空なら全倉庫）。</param>
+/// <param name="WarehouseId">倉庫の Id（空なら全倉庫。商品ごとの集計では使わない）。</param>
 /// <param name="ProductCode">商品コード（空なら全商品。前方一致）。</param>
 /// <param name="Page">ページ番号。</param>
-public sealed record InventorySearch(int? WarehouseId = null, string? ProductCode = null, int Page = 1);
+/// <param name="Grouping">集計の単位。</param>
+public sealed record InventorySearch(
+    int? WarehouseId = null, string? ProductCode = null, int Page = 1, InventoryGrouping Grouping = InventoryGrouping.ByProductWarehouse);
 
-/// <summary>在庫一覧の1行（商品 × 倉庫）。</summary>
+/// <summary>在庫一覧の1行（商品 × 倉庫、または商品ごとの全倉庫の合計）。</summary>
 /// <param name="ProductCode">商品コード。</param>
 /// <param name="ProductName">商品名。</param>
 /// <param name="UnitName">基準単位の名称。</param>
-/// <param name="WarehouseName">倉庫名（コード付き）。</param>
+/// <param name="WarehouseName">倉庫名（コード付き。商品ごとの集計では空）。</param>
 /// <param name="Quantity">数量（基準単位）。</param>
 /// <param name="Amount">評価額（円）。</param>
-public sealed record InventoryRow(string ProductCode, string ProductName, string UnitName, string WarehouseName, decimal Quantity, decimal Amount)
+/// <param name="WarehouseCount">在庫がある倉庫の数（商品ごとの集計で使う）。</param>
+public sealed record InventoryRow(
+    string ProductCode, string ProductName, string UnitName, string WarehouseName, decimal Quantity, decimal Amount, int WarehouseCount = 1)
 {
     /// <summary>平均単価（評価額 ÷ 数量。数量が0なら null）。表示用で、小数3桁に丸める。</summary>
     public decimal? AverageUnitCost
@@ -71,7 +85,8 @@ public sealed class InventoryService(IAppDbContext db)
                     join w in db.Warehouses.AsNoTracking() on b.WarehouseId equals w.Id
                     where b.Quantity != 0 || b.Amount != 0
                     select new { b, p, u, w };
-        if (search.WarehouseId is { } warehouseId)
+        var byProduct = search.Grouping == InventoryGrouping.ByProduct;
+        if (!byProduct && search.WarehouseId is { } warehouseId)
         {
             query = query.Where(x => x.b.WarehouseId == warehouseId);
         }
@@ -83,6 +98,16 @@ public sealed class InventoryService(IAppDbContext db)
         }
 
         var total = await query.SumAsync(x => (decimal?)x.b.Amount, ct) ?? 0;
+        if (byProduct)
+        {
+            var grouped = await query.GroupBy(x => new { x.p.Code, x.p.Name, UnitName = x.u.Name })
+                .Select(g => new { g.Key.Code, g.Key.Name, g.Key.UnitName, Quantity = g.Sum(x => x.b.Quantity), Amount = g.Sum(x => x.b.Amount), Count = g.Count() })
+                .OrderBy(r => r.Code)
+                .ToPagedResultAsync(search.Page, PageSize, ct);
+            var items = grouped.Items.Select(r => new InventoryRow(r.Code, r.Name, r.UnitName, string.Empty, r.Quantity, r.Amount, r.Count)).ToList();
+            return new InventoryListResult(new PagedResult<InventoryRow>(items, grouped.Page, grouped.PageSize, grouped.TotalCount), total);
+        }
+
         var rows = await query.OrderBy(x => x.p.Code).ThenBy(x => x.w.Code)
             .Select(x => new InventoryRow(x.p.Code, x.p.Name, x.u.Name, x.w.Code + " " + x.w.Name, x.b.Quantity, x.b.Amount))
             .ToPagedResultAsync(search.Page, PageSize, ct);
