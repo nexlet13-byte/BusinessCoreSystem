@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.LocalDate;
 import jp.businesscore.attendance.department.Department;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 
@@ -60,6 +61,10 @@ public class Employee {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id")
     private Department department;
+
+    /** 入社日（雇入れの日。年次有給休暇の付与の基準。登録されていなければ null で、有給の管理の対象外）。 */
+    @Column(name = "hired_on")
+    private LocalDate hiredOn;
 
     /** 有効か（無効な社員はログインできない）。 */
     @Column(nullable = false)
@@ -112,6 +117,15 @@ public class Employee {
      */
     public void assignDepartment(Department department) {
         this.department = department;
+    }
+
+    /**
+     * 入社日を変える。
+     *
+     * @param hiredOn 入社日（登録を外すなら null）
+     */
+    public void assignHiredOn(LocalDate hiredOn) {
+        this.hiredOn = hiredOn;
     }
 
     /**
@@ -193,6 +207,15 @@ public class Employee {
      */
     public Department getDepartment() {
         return department;
+    }
+
+    /**
+     * 入社日を返す。
+     *
+     * @return 入社日（登録されていなければ null）
+     */
+    public LocalDate getHiredOn() {
+        return hiredOn;
     }
 
     /**

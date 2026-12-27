@@ -11,6 +11,7 @@ import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
+import jp.businesscore.attendance.paidleave.PaidLeaveService;
 import jp.businesscore.attendance.punch.WorkSessionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,9 @@ public class LeaveService {
     /** 申請のサービス（提出の後半を使う）。 */
     private final RequestService requestService;
 
+    /** 年次有給休暇の付与・残日数（残日数の検査に使う）。 */
+    private final PaidLeaveService paidLeave;
+
     /** 時計。 */
     private final Clock clock;
 
@@ -61,15 +65,18 @@ public class LeaveService {
      * @param calendar       勤務日の判定
      * @param sessions       勤務の記録のリポジトリ
      * @param requestService 申請のサービス
+     * @param paidLeave      年次有給休暇の付与・残日数
      * @param clock          時計
      */
     public LeaveService(RequestRepository requests, EmployeeRepository employees, WorkCalendar calendar,
-                        WorkSessionRepository sessions, RequestService requestService, Clock clock) {
+                        WorkSessionRepository sessions, RequestService requestService, PaidLeaveService paidLeave,
+                        Clock clock) {
         this.requests = requests;
         this.employees = employees;
         this.calendar = calendar;
         this.sessions = sessions;
         this.requestService = requestService;
+        this.paidLeave = paidLeave;
         this.clock = clock;
     }
 
@@ -83,7 +90,7 @@ public class LeaveService {
      * @param end        期間の最後の日（半日は、なくてもよい。あれば最初の日と同じ）
      * @param reason     理由
      * @return 申請の主キー
-     * @throws BusinessRuleException 入力が規則に反するとき、承認者がいないとき
+     * @throws BusinessRuleException 入力が規則に反するとき、承認者がいないとき、年次有給休暇の残日数が足りないとき
      */
     public Long submit(String employeeNo, LeaveKind kind, LeaveUnit unit, LocalDate start, LocalDate end,
                        String reason) {
@@ -120,6 +127,10 @@ public class LeaveService {
             throw new BusinessRuleException("全日の休暇の勤務日に、申請中か承認済みの時間外・休日労働があります。日付を見直すか、半日の休暇にしてください。");
         }
         BigDecimal days = BigDecimal.valueOf(workDays.size()).multiply(unit.getDaysPerDay());
+        if (kind == LeaveKind.PAID) {
+            // 入社日が登録された社員は、年次有給休暇の残日数を超えて申請できない（社員の行のロックの後なので、同時の申請でも二重に使えない）
+            paidLeave.requireEnough(applicant, start, days);
+        }
         return requestService.submitNew(
                 AttendanceRequest.leave(applicant, kind, unit, start, last, days, text, clock.instant()), applicant);
     }

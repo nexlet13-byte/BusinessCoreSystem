@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('有給休暇の管理簿')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3" th:text="${status.employeeNo} + ' ' + ${status.employeeName} + ' の有給休暇'">1001 氏名 の有給休暇</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h2 class="h5">入社日</h2>
+      <form class="row g-2" th:action="@{/masters/paid-leave/employees/{id}/hired-on(id=${status.employeeId})}" method="post">
+        <div class="col-sm-5">
+          <label for="hiredOn" class="visually-hidden">入社日</label>
+          <input type="date" class="form-control" id="hiredOn" name="hiredOn" th:value="${status.hiredOn}">
+        </div>
+        <div class="col-sm-3"><button type="submit" class="btn btn-outline-primary w-100">保存</button></div>
+      </form>
+      <div class="form-text">雇入れの日。付与の基準日（6か月後、以後1年ごと）の計算に使います。空にすると、有給の管理の対象から外れます（付与済みの記録は変わりません）。</div>
+    </div>
+  </div>
+
+  <th:block th:replace="~{paidleave/parts :: status(${status})}"></th:block>
+
+  <div class="card shadow-sm mb-3" th:if="${status.hiredOn != null}">
+    <div class="card-body">
+      <h2 class="h5">日付と日数を指定して付与</h2>
+      <p class="text-muted small">前倒し付与・繰越分の移行・特別な付与に使います。法定の付与は、前の画面の「付与の候補」から行ってください。<strong>法定の基準日と同じ日にすると、その日の法定の付与は候補に出なくなります</strong>（同じ基準日の有効な付与は1つだけ）。</p>
+      <form class="row g-2" th:action="@{/masters/paid-leave/employees/{id}/grants(id=${status.employeeId})}" method="post">
+        <div class="col-sm-3">
+          <label for="grantedOn" class="form-label small mb-0">基準日</label>
+          <input type="date" class="form-control" id="grantedOn" name="grantedOn" th:max="${today}" required>
+        </div>
+        <div class="col-sm-2">
+          <label for="days" class="form-label small mb-0">日数</label>
+          <input type="number" class="form-control" id="days" name="days" min="0.5" max="40" step="0.5" required>
+        </div>
+        <div class="col-sm-5">
+          <label for="note" class="form-label small mb-0">理由（200文字まで）</label>
+          <input type="text" class="form-control" id="note" name="note" maxlength="200" required>
+        </div>
+        <div class="col-sm-2 d-flex align-items-end">
+          <button type="submit" class="btn btn-primary w-100" data-once>付与</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-3" th:if="${!#lists.isEmpty(history)}">
+    <div class="card-body pb-0"><h2 class="h5">付与の履歴（取り消したものを含む）</h2></div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">基準日</th><th scope="col">日数</th><th scope="col">種類</th><th scope="col">理由</th><th scope="col">実行</th><th scope="col"><span class="visually-hidden">操作</span></th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="g : ${history}" th:classappend="${g.revoked} ? 'text-muted'">
+            <td th:text="${#temporals.format(g.grantedOn, 'yyyy/M/d')}">2026/10/1</td>
+            <td th:text="${g.days.stripTrailingZeros().toPlainString()} + '日'">10日</td>
+            <td th:text="${g.kind.label}">法定の付与</td>
+            <td th:text="${g.note != null} ? ${g.note} : (${g.serviceMonths} + 'か月継続勤務')">理由</td>
+            <td class="small"><span th:text="${g.createdBy.name} + ' ' + ${#temporals.format(g.createdAt.atZone(zone), 'yyyy/M/d')}">管理者</span>
+              <span class="badge text-bg-secondary" th:if="${g.revoked}">取消済み</span></td>
+            <td class="text-end">
+              <form th:unless="${g.revoked}" th:action="@{/masters/paid-leave/grants/{id}/revoke(id=${g.id})}" method="post">
+                <input type="hidden" name="employeeId" th:value="${status.employeeId}">
+                <button type="submit" class="btn btn-sm btn-outline-danger"
+                        onclick="return confirm('この付与を取り消します。よろしいですか？')">取り消す</button>
+              </form>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <a class="btn btn-outline-secondary" th:href="@{/masters/paid-leave}">戻る</a>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

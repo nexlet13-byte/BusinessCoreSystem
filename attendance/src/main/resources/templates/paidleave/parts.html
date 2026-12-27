@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 年次有給休暇の状況（残日数・年5日・付与ごとの内訳＝管理簿）。本人の画面と、管理者の社員ごとの画面で共有する -->
+<th:block th:fragment="status(status)">
+  <div class="alert alert-warning" th:if="${status.hiredOn == null}">
+    入社日が登録されていないので、年次有給休暇の残日数は管理していません（申請の残日数の検査も行いません）。
+  </div>
+  <div class="row g-3 mb-3" th:if="${status.hiredOn != null}">
+    <div class="col-md-4">
+      <div class="card shadow-sm h-100"><div class="card-body">
+        <div class="text-muted small">いまの残日数</div>
+        <div class="display-6" th:text="${status.remainingToday.stripTrailingZeros().toPlainString()} + '日'">10日</div>
+        <div class="small text-muted">入社日 <span th:text="${#temporals.format(status.hiredOn, 'yyyy/M/d')}">2026/4/1</span></div>
+        <div class="small text-danger" th:if="${status.uncovered.signum() > 0}"
+             th:text="'付与を超えて取っている日数：' + ${status.uncovered.stripTrailingZeros().toPlainString()} + '日'">超過</div>
+      </div></div>
+    </div>
+    <div class="col-md-8">
+      <div class="card shadow-sm h-100"><div class="card-body">
+        <div class="text-muted small">年5日の取得義務（年10日以上の付与がある人が対象）</div>
+        <div th:each="f : ${status.fiveDays}" class="mb-2">
+          <div>
+            基準日 <span th:text="${#temporals.format(f.grantedOn, 'yyyy/M/d')}">2026/4/1</span>
+            から1年（期限 <strong th:text="${#temporals.format(f.deadline, 'yyyy/M/d')}">2027/3/31</strong>）：
+            取得 <strong th:text="${f.taken.stripTrailingZeros().toPlainString()} + '日'">0日</strong>
+          </div>
+          <div th:if="${f.shortage.signum() > 0}" th:classappend="${f.near} ? 'text-danger fw-bold' : ''">
+            あと <span th:text="${f.shortage.stripTrailingZeros().toPlainString()} + '日'">5日</span>
+            取得してください<span th:if="${f.near}">（期限が近づいています）</span>
+          </div>
+          <div class="text-success" th:unless="${f.shortage.signum() > 0}">取得済みです。</div>
+        </div>
+        <div class="small text-muted" th:unless="${#lists.isEmpty(status.fiveDays)}">承認された年次有給休暇だけを数えます（申請中・特別休暇・欠勤・代休は数えません）。</div>
+        <div class="text-muted" th:if="${#lists.isEmpty(status.fiveDays)}">いまの1年に、1回で10日以上の付与はありません（対象外。分割して付与した日数の合計は判定しません）。</div>
+      </div></div>
+    </div>
+  </div>
+  <div class="card shadow-sm mb-3" th:if="${status.hiredOn != null}">
+    <div class="card-body pb-0"><h2 class="h5">付与と使った日数（年次有給休暇管理簿）</h2></div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">基準日</th><th scope="col">付与</th><th scope="col">時効で消える日</th><th scope="col">使った</th><th scope="col">残り</th><th scope="col">使った休暇（時季）</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="l : ${status.lines}" th:classappend="${!l.valid} ? 'text-muted'">
+            <td><span th:text="${#temporals.format(l.grant.grantedOn, 'yyyy/M/d')}">2026/4/1</span>
+              <span class="badge text-bg-secondary" th:text="${l.grant.kind.label}">法定の付与</span></td>
+            <td th:text="${l.grant.days.stripTrailingZeros().toPlainString()} + '日'">10日</td>
+            <td th:text="${#temporals.format(l.grant.expiresOn, 'yyyy/M/d')}">2028/4/1</td>
+            <td th:text="${l.used.stripTrailingZeros().toPlainString()} + '日'">0日</td>
+            <td><strong th:text="${l.remaining.stripTrailingZeros().toPlainString()} + '日'">10日</strong>
+              <span class="badge text-bg-secondary" th:if="${!l.valid}">期限切れ</span></td>
+            <td>
+              <span th:each="u : ${l.uses}" class="d-block small">
+                <span th:text="${#temporals.format(u.leave.start, 'yyyy/M/d')}
+                  + (${u.leave.end != u.leave.start} ? '〜' + ${#temporals.format(u.leave.end, 'yyyy/M/d')} : '')">2026/5/1</span>
+                <span th:text="${u.days.stripTrailingZeros().toPlainString()} + '日'">1日</span>
+                <span class="badge text-bg-warning" th:if="${u.leave.pending}">申請中</span>
+              </span>
+              <span class="text-muted small" th:if="${#lists.isEmpty(l.uses)}">―</span>
+            </td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(status.lines)}"><td colspan="6" class="text-center text-muted">付与の記録がありません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</th:block>
+</body>
+</html>
