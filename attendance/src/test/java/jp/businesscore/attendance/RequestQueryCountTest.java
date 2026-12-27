@@ -140,6 +140,7 @@ class RequestQueryCountTest {
     /** 代理人が決裁した申請（代わった相手の読み込み）や、指定した社員の段が増えても、問い合わせの回数が増えない。 */
     @Test
     void delegatedDecisionsAndDesignatedStepsDoNotGrowQueries() {
+        clock.set(2026, 12, 25, 12, 0); // 共有の時計が、他の試験の日付のまま残っていても影響されないようにする
         RequestFixtures fx = new RequestFixtures(employeeService, patterns, punch, clock);
         Employee boss = fx.employee(Role.APPROVER, null);
         Employee deputy = fx.employee(Role.APPROVER, null);

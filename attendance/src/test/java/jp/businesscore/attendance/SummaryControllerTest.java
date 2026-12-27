@@ -85,6 +85,7 @@ class SummaryControllerTest {
     /** 設定を元に戻す。 */
     @AfterEach
     void restore() {
+        clock.set(2026, 12, 25, 12, 0); // 他の試験に、動かした時計を残さない
         labor.update(false, 1, java.time.LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
     }
 

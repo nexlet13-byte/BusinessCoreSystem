@@ -15,6 +15,7 @@ import jp.businesscore.attendance.summary.SummaryService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,6 +49,12 @@ class SummaryQueryCountTest {
     /** Hibernate の統計を取るためのファクトリ。 */
     @Autowired
     private EntityManagerFactory emf;
+
+    /** 他の試験に、動かした時計を残さない。 */
+    @AfterEach
+    void resetClock() {
+        clock.set(2026, 12, 25, 12, 0);
+    }
 
     /**
      * 処理に使った問い合わせの回数を数える。
