@@ -22,6 +22,7 @@
         <li class="nav-item"><a class="nav-link" th:href="@{/}">ホーム</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/punch}">打刻</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/requests}">申請</a></li>
+        <li class="nav-item"><a class="nav-link" th:href="@{/summary}">集計</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/paid-leave}">有給</a></li>
         <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/approvals}">承認</a></li>
         <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/delegations}">代理承認</a></li>
@@ -33,6 +34,8 @@
             <li><a class="dropdown-item" th:href="@{/masters/work-patterns}">勤務区分</a></li>
             <li><a class="dropdown-item" th:href="@{/masters/holidays}">会社の休日</a></li>
             <li><a class="dropdown-item" th:href="@{/masters/paid-leave}">有給休暇</a></li>
+            <li><a class="dropdown-item" th:href="@{/masters/summary}">月次の集計（全員）</a></li>
+            <li><a class="dropdown-item" th:href="@{/masters/labor-agreement}">集計の設定（36協定・日付の境界）</a></li>
           </ul>
         </li>
         <li class="nav-item"><a class="nav-link" th:href="@{/health}">動作確認</a></li>

@@ -232,4 +232,50 @@ class MigrationFromV1Test {
         }
         return sb.toString();
     }
+
+    /** V14 までの DB に V15 を適用しても社員の行は変わらず、36協定の設定が初期値の1行だけできる。2行目と範囲外の値は入らない。 */
+    @Test
+    void laborAgreementSettingsAreSeededAndConstrained() throws Exception {
+        String url = createDatabase("migration_v14_to_v15");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "14");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role, work_pattern_id) "
+                    + "select 'OLD-3', '旧社員3', 'hash', 'ADMIN', id from work_patterns limit 1");
+
+            migrate(url, "latest");
+
+            try (ResultSet rs = s.executeQuery("select id, has_special_clause, year_start_month, version, updated_by_id "
+                    + "from labor_agreement_settings")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("id")).isEqualTo(1);
+                assertThat(rs.getBoolean("has_special_clause")).isFalse();
+                assertThat(rs.getInt("year_start_month")).isEqualTo(1);
+                assertThat(rs.getLong("version")).isZero();
+                assertThat(rs.getObject("updated_by_id")).isNull();
+                assertThat(rs.next()).isFalse();
+            }
+            try (ResultSet rs = s.executeQuery("select count(*) as n from employees where employee_no = 'OLD-3'")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("n")).isEqualTo(1);
+            }
+            assertThatThrownBy(() -> s.execute("insert into labor_agreement_settings (id, updated_at) values (2, now())"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set year_start_month = 13"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set year_start_month = 0"))
+                    .isInstanceOf(SQLException.class);
+            try (ResultSet rs = s.executeQuery("select day_boundary::text as b from labor_agreement_settings")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString("b")).isEqualTo("05:00:00");
+            }
+            s.execute("update labor_agreement_settings set day_boundary = '12:00'");
+            s.execute("update labor_agreement_settings set day_boundary = '00:00'");
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set day_boundary = '12:01'"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set day_boundary = '05:00:30'"))
+                    .isInstanceOf(SQLException.class);
+        }
+    }
 }

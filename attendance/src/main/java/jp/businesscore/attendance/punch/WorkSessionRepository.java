@@ -71,4 +71,18 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
             + "and s.clockIn < :out and (s.clockOut is null or s.clockOut > :in)")
     boolean existsOverlapping(@Param("employeeNo") String employeeNo, @Param("excludeId") Long excludeId,
                               @Param("in") Instant in, @Param("out") Instant out);
+
+    /**
+     * 複数の社員の、出勤の時刻が範囲内の記録を、出勤の順で返す（月次の集計用。勤務日は集計の側が日付の境界で決めるので、
+     * 出勤した日ではなく時刻で絞る。社員の件数で問い合わせが増えないよう、社員も一緒に読む）。
+     *
+     * @param employeeIds 社員の主キー
+     * @param from        範囲の始め（含む）
+     * @param to          範囲の終わり（含まない）
+     * @return 記録の一覧
+     */
+    @Query("select s from WorkSession s join fetch s.employee where s.employee.id in :employeeIds "
+            + "and s.clockIn >= :from and s.clockIn < :to order by s.clockIn")
+    List<WorkSession> findForSummary(@Param("employeeIds") java.util.Collection<Long> employeeIds,
+                                     @Param("from") Instant from, @Param("to") Instant to);
 }

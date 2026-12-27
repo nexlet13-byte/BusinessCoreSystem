@@ -135,4 +135,13 @@ public class WorkSession {
     public Instant getClockOut() {
         return clockOut;
     }
+
+    /**
+     * 社員を返す（月次の集計で、記録を社員ごとに分けるのに使う）。
+     *
+     * @return 社員
+     */
+    public jp.businesscore.attendance.employee.Employee getEmployee() {
+        return employee;
+    }
 }

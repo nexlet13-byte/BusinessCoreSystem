@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('月次の集計（全員）')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0" th:text="${month.year} + '年' + ${month.monthValue} + '月の集計（全員）'">2026年12月の集計（全員）</h1>
+    <div class="btn-group">
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/summary(month=${prevMonth})}">&laquo; 前の月</a>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/summary(month=${nextMonth})}">次の月 &raquo;</a>
+    </div>
+  </div>
+  <p class="text-muted small">
+    有効な社員の分です。36協定の判定は、設定（<a th:href="@{/masters/labor-agreement}">集計の設定</a>）に従い、法定外の労働時間で出しています。名前から日ごとの内訳を開けます。
+  </p>
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">社員</th><th scope="col">労働</th><th scope="col">時間外</th><th scope="col">うち60h超</th>
+            <th scope="col">休日労働</th><th scope="col">深夜</th><th scope="col">36協定</th><th scope="col">申請が足りない日</th><th scope="col">退勤なし</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="s : ${list}">
+            <td><a th:href="@{/masters/summary/employees/{id}(id=${s.employeeId}, month=${month})}" th:text="${s.employeeNo} + ' ' + ${s.name}">1001 氏名</a></td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.workMinutes)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.overtime)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.over60)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.holiday)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.night)}">-</td>
+            <td>
+              <span class="badge"
+                    th:classappend="${s.limit.level.name() == 'VIOLATION'} ? 'text-bg-danger' : (${s.limit.level.name() == 'CAUTION'} ? 'text-bg-warning' : (${s.limit.level.name() == 'NEAR'} ? 'text-bg-info' : 'text-bg-success'))"
+                    th:text="${s.limit.level.label}"
+                    th:title="${#strings.listJoin(s.limit.messages, ' ')}">問題なし</span>
+            </td>
+            <td th:text="${s.totals.unapprovedDays} + '日'">0日</td>
+            <td><span class="text-danger" th:if="${s.totals.openDays > 0}" th:text="${s.totals.openDays} + '日'">1日</span>
+                <span th:unless="${s.totals.openDays > 0}">-</span></td>
+          </tr>
+          <tr th:if="${list.isEmpty()}"><td colspan="9" class="text-center text-muted">有効な社員がいません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

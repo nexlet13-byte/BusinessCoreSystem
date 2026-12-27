@@ -137,4 +137,38 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
             + "and r.proposedClockIn < :out and r.proposedClockOut > :in")
     boolean existsPendingOverlapping(@Param("employeeNo") String employeeNo, @Param("in") Instant in,
                                      @Param("out") Instant out);
+
+    /**
+     * 複数の社員の、申請中か承認済みで取り消されていない時間外・休日労働を、日付の範囲で返す（月次の集計の印用。
+     * 社員も一緒に読む）。
+     *
+     * @param employeeIds 社員の主キー
+     * @param from        最初の日（含む）
+     * @param to          最後の日（含む）
+     * @return 時間外・休日労働の一覧
+     */
+    @Query("select r from AttendanceRequest r join fetch r.employee where r.employee.id in :employeeIds "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "and r.overtimeDate between :from and :to")
+    List<AttendanceRequest> findActiveOvertimesForSummary(@Param("employeeIds") Collection<Long> employeeIds,
+                                                          @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
+     * 複数の社員の、申請中か承認済みで取り消されていない休暇のうち、日付の範囲に重なるものを返す
+     * （遅刻・早退を出さない日の判定用。社員も一緒に読む）。
+     *
+     * @param employeeIds 社員の主キー
+     * @param from        最初の日
+     * @param to          最後の日
+     * @return 休暇の一覧
+     */
+    @Query("select r from AttendanceRequest r join fetch r.employee where r.employee.id in :employeeIds "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "and r.leaveStart <= :to and r.leaveEnd >= :from")
+    List<AttendanceRequest> findActiveLeavesForSummary(@Param("employeeIds") Collection<Long> employeeIds,
+                                                       @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('月次の集計の設定')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 720px;">
+  <h1 class="h3 mb-3">月次の集計の設定（36協定・日付の境界）</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <p class="text-muted small">
+        月次の集計（時間外の警告）の判定に使います。警告だけで、打刻は止めません。
+        原則の上限は月45時間・年360時間です。特別条項がある場合は、年720時間以内・時間外＋休日労働が月100時間未満・
+        2〜6か月平均が80時間以内・月45時間超は年6回まで、を守る必要があります（厚生労働省「時間外労働の上限規制」）。
+      </p>
+      <form th:action="@{/masters/labor-agreement}" method="post">
+        <input type="hidden" name="version" th:value="${settings.version}">
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="specialClause" name="specialClause" value="true"
+                 th:checked="${settings.hasSpecialClause}">
+          <label class="form-check-label" for="specialClause">特別条項付きの36協定を結んでいる</label>
+        </div>
+        <div class="mb-3">
+          <label for="yearStartMonth" class="form-label">年（対象期間）の起算月</label>
+          <select class="form-select" id="yearStartMonth" name="yearStartMonth" style="max-width: 10rem;">
+            <option th:each="m : ${#numbers.sequence(1, 12)}" th:value="${m}" th:text="${m} + '月'"
+                    th:selected="${m == settings.yearStartMonth}">1月</option>
+          </select>
+          <div class="form-text">年360時間・年720時間・年6回は、この月から数えます。協定で定めた起算日の月にしてください。</div>
+        </div>
+        <div class="mb-3">
+          <label for="dayBoundary" class="form-label">日付の境界（勤務日を決める時刻）</label>
+          <input type="time" class="form-control" id="dayBoundary" name="dayBoundary" required style="max-width: 10rem;"
+                 th:value="${#temporals.format(settings.dayBoundary, 'HH:mm')}">
+          <div class="form-text">
+            出勤の時刻からこの時刻を引いた日付が、その勤務の日です（例 5:00 なら、翌日の4:59までの出勤は前日の勤務。5:00からは翌日の勤務）。
+            日をまたぐ勤務を1つの勤務日にまとめるための区切りで、1日8時間・週40時間・月の集計はこの日で数えます。
+            ただし、<strong>休日労働は暦日（0:00〜24:00）で判定</strong>します（法定休日の暦日の分が休日労働）。就業規則の定めに合わせてください。
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" data-once>保存する</button>
+      </form>
+      <p class="text-muted small mt-3 mb-0">
+        最終更新：<span th:text="${#temporals.format(settings.updatedAt.atZone(zone), 'yyyy/M/d HH:mm')}">2026/12/27 10:00</span>
+        <span th:if="${settings.updatedBy != null}" th:text="'（' + ${settings.updatedBy.name} + '）'">（管理者）</span>
+      </p>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

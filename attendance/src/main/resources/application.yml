@@ -29,3 +29,6 @@ attendance:
   demo:
     # デモ社員の作成と「デモユーザーでログイン」。ローカルで試す専用（公開する環境では true にしない）
     enabled: ${ATTENDANCE_DEMO_ENABLED:false}
+  summary:
+    # 月次の集計で、週40時間を数える週の起算の曜日（就業規則で定める。確認していない初期値は月曜日）
+    week-start: ${ATTENDANCE_WEEK_START:MONDAY}

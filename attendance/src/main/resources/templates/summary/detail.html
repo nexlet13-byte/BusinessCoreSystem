@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('月次の集計')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0">
+      <span th:text="${s.month.year} + '年' + ${s.month.monthValue} + '月の集計'">2026年12月の集計</span>
+      <small class="text-muted fs-6" th:if="${admin}" th:text="${s.employeeNo} + ' ' + ${s.name}">1001 氏名</small>
+    </h1>
+    <div class="btn-group">
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{${basePath}(month=${prevMonth})}">&laquo; 前の月</a>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{${basePath}(month=${nextMonth})}">次の月 &raquo;</a>
+    </div>
+  </div>
+  <a class="btn btn-link ps-0" th:if="${admin}" th:href="@{/masters/summary(month=${s.month})}">&laquo; 全員の一覧へ</a>
+
+  <div class="alert" role="status"
+       th:classappend="${s.limit.level.name() == 'VIOLATION'} ? 'alert-danger' : (${s.limit.level.name() == 'CAUTION'} ? 'alert-warning' : (${s.limit.level.name() == 'NEAR'} ? 'alert-info' : 'alert-success'))">
+    <strong>36協定の判定：<span th:text="${s.limit.level.label}">問題なし</span></strong>
+    <ul class="mb-0 mt-1" th:unless="${s.limit.messages.isEmpty()}">
+      <li th:each="m : ${s.limit.messages}" th:text="${m}">理由</li>
+    </ul>
+    <span class="small d-block text-muted">警告だけで、打刻は止めません。法定外の労働時間（時間外・休日労働）で判定しています。</span>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <h2 class="h5">月の合計</h2>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <tbody>
+            <tr><th scope="row">労働時間</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.workMinutes)}">160:00</td>
+                <th scope="row">所定内</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.scheduled)}">160:00</td>
+                <th scope="row">法定内残業（割増なし）</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.legalOvertime)}">-</td></tr>
+            <tr><th scope="row">時間外（25%）</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.overtimeUpTo60)}">-</td>
+                <th scope="row">時間外・60時間超（50%）</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.over60)}">-</td>
+                <th scope="row">休日労働（35%）</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.holiday)}">-</td></tr>
+            <tr><th scope="row">深夜（全体）</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.night)}">-</td>
+                <th scope="row">うち時間外と重なる</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.overtimeNight)}">-</td>
+                <th scope="row">うち休日労働と重なる</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.holidayNight)}">-</td></tr>
+            <tr><th scope="row">実際の休憩（隙間）</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.realBreak)}">-</td>
+                <th scope="row">自動控除した休憩</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.autoDeduct)}">-</td>
+                <th scope="row">出勤日数</th><td th:text="${s.totals.workedDays} + '日'">20日</td></tr>
+            <tr><th scope="row">遅刻</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.late)}">-</td>
+                <th scope="row">早退</th><td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.early)}">-</td>
+                <th scope="row">申請が足りない日</th><td th:text="${s.totals.unapprovedDays} + '日'">0日</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-muted small mt-2 mb-0">
+        割増の区分ごとの時間です（金額は給与の段階で計算します）。深夜は22:00〜5:00。時間外が深夜と重なる分は、深夜の割増（25%）が加わります。
+        <span th:if="${s.totals.openDays > 0}" class="text-danger" th:text="'退勤していない記録が' + ${s.totals.openDays} + '日あります（集計に入っていません）。'"></span>
+      </p>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">日付</th><th scope="col">種類</th><th scope="col">出勤・退勤</th><th scope="col">労働</th>
+            <th scope="col">所定内</th><th scope="col">法定内残業</th><th scope="col">時間外</th><th scope="col">深夜</th>
+            <th scope="col">休日労働</th><th scope="col">休憩（隙間/控除）</th><th scope="col">遅刻・早退</th><th scope="col">時間外の申請</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="row : ${s.days}" th:with="r=${row.result}"
+              th:classappend="${r.type.name() != 'WORK'} ? 'table-secondary'">
+            <td th:text="${#temporals.format(r.date, 'M/d (E)')}">12/1 (火)</td>
+            <td th:text="${r.type.label}">勤務日</td>
+            <td>
+              <span th:each="iv : ${row.intervals}" class="d-block"
+                    th:text="${#temporals.format(iv.in.atZone(zone), 'HH:mm')} + '〜' + ${#temporals.format(iv.out.atZone(zone), 'HH:mm')}">09:00〜18:00</span>
+              <span class="badge text-bg-warning" th:if="${r.open}">退勤なし</span>
+            </td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.workMinutes)}">8:00</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.scheduled)}">8:00</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.legalOvertime)}">-</td>
+            <td>
+              <span th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.overtime)}">-</span>
+              <span class="badge text-bg-danger" th:if="${r.over60 > 0}" th:text="'60h超 ' + ${T(jp.businesscore.attendance.summary.Minutes).format(r.over60)}"></span>
+            </td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.night)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.holiday)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.realBreak)} + ' / ' + ${T(jp.businesscore.attendance.summary.Minutes).format(r.autoDeduct)}">1:00 / -</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(r.late)} + ' / ' + ${T(jp.businesscore.attendance.summary.Minutes).format(r.early)}">- / -</td>
+            <td>
+              <span class="badge"
+                    th:if="${r.mark.name() != 'NONE'}"
+                    th:classappend="${r.mark.name() == 'UNAPPROVED'} ? 'text-bg-danger' : (${r.mark.name() == 'PENDING'} ? 'text-bg-warning' : 'text-bg-success')"
+                    th:text="${r.mark.label}">承認済み</span>
+              <span class="small text-muted" th:if="${r.approved > 0 or r.pending > 0}"
+                    th:text="'承認 ' + ${T(jp.businesscore.attendance.summary.Minutes).format(r.approved)} + ' / 申請中 ' + ${T(jp.businesscore.attendance.summary.Minutes).format(r.pending)}"></span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="text-muted small mt-2">
+    休憩は、打刻の隙間を実際の休憩として数え、6時間を超える日は不足分（8時間超は60分、6時間超は45分、または勤務区分の休憩の多いほう）を自動で控除します。
+    時間外は、1日8時間・週40時間を超えた分です。「時間外の申請」は、所定外の労働に対する承認済み・申請中の申請との照合で、集計の値は変えません。
+  </p>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>
