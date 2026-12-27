@@ -1,0 +1,256 @@
+package jp.businesscore.attendance.summary;
+
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import jp.businesscore.attendance.common.NotFoundException;
+import jp.businesscore.attendance.employee.Employee;
+import jp.businesscore.attendance.employee.EmployeeRepository;
+import jp.businesscore.attendance.holiday.HolidayKind;
+import jp.businesscore.attendance.labor.LaborAgreementService;
+import jp.businesscore.attendance.labor.LaborAgreementSettings;
+import jp.businesscore.attendance.punch.WorkSession;
+import jp.businesscore.attendance.punch.WorkSessionRepository;
+import jp.businesscore.attendance.request.AttendanceRequest;
+import jp.businesscore.attendance.request.RequestRepository;
+import jp.businesscore.attendance.request.RequestStatus;
+import jp.businesscore.attendance.request.WorkCalendar;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 月次の集計（読むだけ）。打刻・会社の休日・時間外／休日労働の申請を、期間でまとめて読み、
+ * {@link MonthlyCalculator} と {@link OvertimeLimits} で計算する。社員が増えても、問い合わせは増えない。
+ *
+ * <p>36協定の判定のため、対象の月の前（年の起算月から。2〜6か月平均のため最大5か月前まで）も計算する。
+ * 集計は、見るたびに計算し直す（締めた月の確定値は、月の締め〔J4b〕で持つ）。
+ */
+@Service
+@Transactional(readOnly = true)
+public class SummaryService {
+
+    /** 社員のリポジトリ。 */
+    private final EmployeeRepository employees;
+
+    /** 勤務の記録のリポジトリ。 */
+    private final WorkSessionRepository sessions;
+
+    /** 申請のリポジトリ。 */
+    private final RequestRepository requests;
+
+    /** 勤務日の判定。 */
+    private final WorkCalendar calendar;
+
+    /** 36協定の設定。 */
+    private final LaborAgreementService labor;
+
+    /** 時計（タイムゾーンに使う）。 */
+    private final Clock clock;
+
+    /** 週の起算の曜日（週40時間を数える週の始まり。既定は月曜）。 */
+    private final DayOfWeek weekStart;
+
+    /**
+     * サービスを作る。
+     *
+     * @param employees 社員のリポジトリ
+     * @param sessions  勤務の記録のリポジトリ
+     * @param requests  申請のリポジトリ
+     * @param calendar  勤務日の判定
+     * @param labor     36協定の設定
+     * @param clock     時計
+     * @param weekStart 週の起算の曜日（設定 {@code attendance.summary.week-start}。既定は MONDAY）
+     */
+    public SummaryService(EmployeeRepository employees, WorkSessionRepository sessions, RequestRepository requests,
+                          WorkCalendar calendar, LaborAgreementService labor, Clock clock,
+                          @Value("${attendance.summary.week-start:MONDAY}") DayOfWeek weekStart) {
+        this.employees = employees;
+        this.sessions = sessions;
+        this.requests = requests;
+        this.calendar = calendar;
+        this.labor = labor;
+        this.clock = clock;
+        this.weekStart = weekStart;
+    }
+
+    /**
+     * 本人の月次を返す。
+     *
+     * @param employeeNo 社員番号
+     * @param month      月
+     * @return 集計
+     */
+    public EmployeeSummary forEmployeeNo(String employeeNo, YearMonth month) {
+        Employee e = employees.findByEmployeeNo(employeeNo)
+                .orElseThrow(() -> new NotFoundException("社員が見つかりません"));
+        return compute(List.of(e), month).get(0);
+    }
+
+    /**
+     * 社員の月次を返す（管理者の画面用）。
+     *
+     * @param employeeId 社員の主キー
+     * @param month      月
+     * @return 集計
+     */
+    public EmployeeSummary forEmployeeId(Long employeeId, YearMonth month) {
+        Employee e = employees.findById(employeeId).orElseThrow(() -> new NotFoundException("社員が見つかりません"));
+        return compute(List.of(e), month).get(0);
+    }
+
+    /**
+     * 有効な全社員の月次を、社員番号の順で返す（管理者の一覧用）。
+     *
+     * @param month 月
+     * @return 集計の一覧
+     */
+    public List<EmployeeSummary> forAll(YearMonth month) {
+        List<Employee> active = new ArrayList<>();
+        for (Employee e : employees.findAllByOrderByEmployeeNo()) {
+            if (e.isActive()) {
+                active.add(e);
+            }
+        }
+        return compute(active, month);
+    }
+
+    /**
+     * 社員たちの月次を、まとめて読んで計算する。
+     *
+     * @param emps  社員（勤務区分を読み込み済み、または、トランザクション内で読める）
+     * @param month 月
+     * @return 集計（社員の順）
+     */
+    private List<EmployeeSummary> compute(List<Employee> emps, YearMonth month) {
+        if (emps.isEmpty()) {
+            return List.of();
+        }
+        LaborAgreementSettings settings = labor.current();
+        YearMonth yearStart = month.getMonthValue() >= settings.getYearStartMonth()
+                ? YearMonth.of(month.getYear(), settings.getYearStartMonth())
+                : YearMonth.of(month.getYear() - 1, settings.getYearStartMonth());
+        YearMonth first = yearStart.isBefore(month.minusMonths(5)) ? yearStart : month.minusMonths(5);
+        LocalDate from = first.atDay(1).with(TemporalAdjusters.previousOrSame(weekStart));
+        LocalDate to = month.atEndOfMonth();
+
+        Set<Long> ids = new HashSet<>();
+        for (Employee e : emps) {
+            ids.add(e.getId());
+        }
+        Map<Long, Map<LocalDate, List<WorkSession>>> sessionMap = groupSessions(sessions.findForSummary(ids, from, to));
+        Map<Long, Map<LocalDate, int[]>> overtimeMap = groupOvertimes(
+                requests.findActiveOvertimesForSummary(ids, from, to));
+        Map<Long, Set<LocalDate>> leaveMap = groupLeaves(requests.findActiveLeavesForSummary(ids, from, to), from, to);
+        Map<LocalDate, HolidayKind> holidayKinds = calendar.companyHolidayKinds(from, to);
+
+        DailyCalculator daily = new DailyCalculator(clock.getZone());
+        MonthlyCalculator monthly = new MonthlyCalculator(daily, weekStart);
+        List<EmployeeSummary> out = new ArrayList<>();
+        for (Employee e : emps) {
+            Map<LocalDate, DayType> types = calendar.dayTypes(e.getWorkPattern(), holidayKinds, from, to);
+            Map<LocalDate, List<WorkSession>> byDate = sessionMap.getOrDefault(e.getId(), Map.of());
+            Set<LocalDate> leaves = leaveMap.getOrDefault(e.getId(), Set.of());
+            Map<LocalDate, int[]> overtimes = overtimeMap.getOrDefault(e.getId(), Map.of());
+            List<DayInput> inputs = new ArrayList<>();
+            Map<LocalDate, List<Interval>> intervalsByDate = new HashMap<>();
+            Map<LocalDate, Integer> approved = new HashMap<>();
+            Map<LocalDate, Integer> pending = new HashMap<>();
+            for (Map.Entry<LocalDate, DayType> t : types.entrySet()) {
+                LocalDate d = t.getKey();
+                List<Interval> ivs = new ArrayList<>();
+                boolean open = false;
+                for (WorkSession s : byDate.getOrDefault(d, List.of())) {
+                    if (s.getClockOut() == null) {
+                        open = true;
+                    } else {
+                        ivs.add(new Interval(s.getClockIn(), s.getClockOut()));
+                    }
+                }
+                intervalsByDate.put(d, ivs);
+                inputs.add(new DayInput(d, t.getValue(), ivs, open, leaves.contains(d)));
+                int[] o = overtimes.get(d);
+                if (o != null) {
+                    approved.put(d, o[0]);
+                    pending.put(d, o[1]);
+                }
+            }
+            List<DayResult> results = monthly.calculate(inputs, WorkRule.of(e.getWorkPattern()), approved, pending);
+            Map<YearMonth, MonthTotals> totals = MonthlyCalculator.totals(results);
+            List<DayRow> rows = new ArrayList<>();
+            for (DayResult r : results) {
+                if (YearMonth.from(r.date()).equals(month)) {
+                    rows.add(new DayRow(r, intervalsByDate.get(r.date())));
+                }
+            }
+            LimitResult limit = OvertimeLimits.evaluate(totals, month, settings.isHasSpecialClause(),
+                    settings.getYearStartMonth());
+            out.add(new EmployeeSummary(e.getId(), e.getEmployeeNo(), e.getName(), month, rows,
+                    totals.getOrDefault(month, MonthTotals.empty(month)), limit));
+        }
+        return out;
+    }
+
+    /**
+     * 記録を、社員・出勤した日ごとに分ける。
+     *
+     * @param list 記録
+     * @return 社員の主キー → 日付 → 記録
+     */
+    private static Map<Long, Map<LocalDate, List<WorkSession>>> groupSessions(List<WorkSession> list) {
+        Map<Long, Map<LocalDate, List<WorkSession>>> map = new HashMap<>();
+        for (WorkSession s : list) {
+            map.computeIfAbsent(s.getEmployee().getId(), k -> new HashMap<>())
+                    .computeIfAbsent(s.getWorkDate(), k -> new ArrayList<>()).add(s);
+        }
+        return map;
+    }
+
+    /**
+     * 時間外・休日労働の申請を、社員・日付ごとに、承認済みと申請中の合計（分）にする。
+     *
+     * @param list 申請
+     * @return 社員の主キー → 日付 → [承認済み, 申請中]
+     */
+    private static Map<Long, Map<LocalDate, int[]>> groupOvertimes(List<AttendanceRequest> list) {
+        Map<Long, Map<LocalDate, int[]>> map = new HashMap<>();
+        for (AttendanceRequest r : list) {
+            int[] sums = map.computeIfAbsent(r.getEmployee().getId(), k -> new HashMap<>())
+                    .computeIfAbsent(r.getOvertimeDate(), k -> new int[2]);
+            int minutes = r.getOvertimeMinutes() == null ? 0 : r.getOvertimeMinutes();
+            sums[r.getStatus() == RequestStatus.APPROVED ? 0 : 1] += minutes;
+        }
+        return map;
+    }
+
+    /**
+     * 休暇の申請を、社員ごとの、休暇がある日の集合にする（期間の外の日は除く）。
+     *
+     * @param list 休暇の申請
+     * @param from 最初の日
+     * @param to   最後の日
+     * @return 社員の主キー → 休暇がある日
+     */
+    private static Map<Long, Set<LocalDate>> groupLeaves(Collection<AttendanceRequest> list, LocalDate from,
+                                                         LocalDate to) {
+        Map<Long, Set<LocalDate>> map = new HashMap<>();
+        for (AttendanceRequest r : list) {
+            Set<LocalDate> days = map.computeIfAbsent(r.getEmployee().getId(), k -> new HashSet<>());
+            LocalDate start = r.getLeaveStart().isBefore(from) ? from : r.getLeaveStart();
+            LocalDate end = r.getLeaveEnd().isAfter(to) ? to : r.getLeaveEnd();
+            for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                days.add(d);
+            }
+        }
+        return map;
+    }
+}

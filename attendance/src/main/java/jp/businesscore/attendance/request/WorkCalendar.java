@@ -3,10 +3,14 @@ package jp.businesscore.attendance.request;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.holiday.CompanyHoliday;
 import jp.businesscore.attendance.holiday.CompanyHolidayRepository;
+import jp.businesscore.attendance.holiday.HolidayKind;
+import jp.businesscore.attendance.summary.DayType;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 import org.springframework.stereotype.Component;
 
@@ -65,5 +69,59 @@ public class WorkCalendar {
      */
     public boolean isWorkDay(Employee employee, LocalDate day) {
         return !workDays(employee, day, day).isEmpty();
+    }
+
+    /**
+     * 期間の各日の種類（勤務日・所定休日・法定休日）を返す。法定休日は、勤務区分の法定休日の曜日、または
+     * 会社の休日で種類が「法定休日」の日。法定休日が、所定休日より優先する。
+     *
+     * @param employee 社員（勤務区分を持つ）
+     * @param start    最初の日
+     * @param end      最後の日
+     * @return 日付ごとの種類（日付の順）
+     */
+    public Map<LocalDate, DayType> dayTypes(Employee employee, LocalDate start, LocalDate end) {
+        return dayTypes(employee.getWorkPattern(), companyHolidayKinds(start, end), start, end);
+    }
+
+    /**
+     * 期間の会社の休日を、種類と一緒に読む（多くの社員の日の種類を出すとき、1回だけ読んで使い回す）。
+     *
+     * @param start 最初の日
+     * @param end   最後の日
+     * @return 日付ごとの休日の種類
+     */
+    public Map<LocalDate, HolidayKind> companyHolidayKinds(LocalDate start, LocalDate end) {
+        Map<LocalDate, HolidayKind> result = new TreeMap<>();
+        for (CompanyHoliday h : holidays.findByHolidayDateBetweenOrderByHolidayDate(start, end)) {
+            result.put(h.getHolidayDate(), h.getKind());
+        }
+        return result;
+    }
+
+    /**
+     * 期間の各日の種類を、読んでおいた会社の休日から求める（DB は読まない）。
+     *
+     * @param pattern         勤務区分
+     * @param companyHolidays 日付ごとの会社の休日の種類
+     * @param start           最初の日
+     * @param end             最後の日
+     * @return 日付ごとの種類（日付の順）
+     */
+    public Map<LocalDate, DayType> dayTypes(WorkPattern pattern, Map<LocalDate, HolidayKind> companyHolidays,
+                                            LocalDate start, LocalDate end) {
+        Set<DayOfWeek> scheduledOff = pattern.getScheduledOffDays();
+        Map<LocalDate, DayType> result = new TreeMap<>();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            HolidayKind company = companyHolidays.get(d);
+            if (d.getDayOfWeek() == pattern.getLegalHolidayDay() || company == HolidayKind.LEGAL) {
+                result.put(d, DayType.LEGAL_HOLIDAY);
+            } else if (scheduledOff.contains(d.getDayOfWeek()) || company == HolidayKind.SCHEDULED) {
+                result.put(d, DayType.SCHEDULED_OFF);
+            } else {
+                result.put(d, DayType.WORK);
+            }
+        }
+        return result;
     }
 }
