@@ -1,0 +1,92 @@
+@using BusinessCore.Application.Inventory
+@using BusinessCore.Domain.Inventory
+@model InventoryOpeningInput
+@{
+    ViewData["Title"] = "開始在庫のCSV取り込み";
+    var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
+    var errors = ViewBag.Errors as IReadOnlyList<InventoryOpeningImportError>;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">開始在庫のCSV取り込み</h1>
+    <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+</div>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+@if (errors is { Count: > 0 })
+{
+    <div class="alert alert-danger" role="alert">
+        @errors.Count 件の誤りがあるため、登録していません。直してから、もう一度取り込んでください。
+    </div>
+    <div class="table-responsive mb-4">
+        <table class="table table-sm">
+            <thead class="table-light">
+                <tr><th>行</th><th>商品コード</th><th>理由</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var error in errors)
+                {
+                    <tr>
+                        <td>@error.Line</td>
+                        <td class="font-monospace">@error.Code</td>
+                        <td>@error.Message</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5">1. 雛形をダウンロードする</h2>
+        <p class="small text-muted mb-2">
+            在庫を管理する（商品×倉庫）有効な商品が、コード順に入っています。
+            在庫がない商品の行は、数量と評価額を空のままにしてください（取り込みません）。
+        </p>
+        <a class="btn btn-outline-primary" asp-action="Template">雛形をダウンロード</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <h2 class="h5">2. 倉庫と基準日を決めて、数量と評価額を入れて取り込む</h2>
+        <p class="small text-muted mb-2">
+            数量は基準単位（小数5桁まで）、評価額は円です。評価額がない在庫は 0 と入力します。
+            CSV 全体で1つの開始在庫（1倉庫・1基準日）になり、@InventoryOpening.MaxLines 行まで取り込めます。
+            Excel で保存した CSV（Shift_JIS・UTF-8 のどちらでも）を取り込めます。誤りが1行でもあれば、登録しません。
+        </p>
+        <form asp-action="Import" method="post" enctype="multipart/form-data" class="row g-3 align-items-end">
+            <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
+            <div class="col-md-4">
+                <label asp-for="WarehouseId" class="form-label required"></label>
+                <select asp-for="WarehouseId" class="form-select">
+                    <option value="">選択してください</option>
+                    @foreach (var w in warehouses)
+                    {
+                        <option value="@w.Id" selected="@(w.Id == Model.WarehouseId)">@w.Label</option>
+                    }
+                </select>
+                <span asp-validation-for="WarehouseId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="OpeningDate" class="form-label required"></label>
+                <input asp-for="OpeningDate" class="form-control" />
+                <span asp-validation-for="OpeningDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-5">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" />
+                <span asp-validation-for="Note" class="text-danger small"></span>
+            </div>
+            <div class="col-md-8">
+                <label class="form-label required" for="file">CSV ファイル（1MB まで）</label>
+                <input type="file" id="file" name="file" accept=".csv,text/csv" class="form-control" required />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary" id="importButton" data-confirm="倉庫と基準日を確認しましたか？ この内容で開始在庫を登録します。">取り込む</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -25,8 +25,11 @@ public readonly record struct InventoryOpeningLineSpec(int ProductId, decimal Qu
 /// </summary>
 public class InventoryOpening : AuditableEntity
 {
-    /// <summary>明細の最大行数。</summary>
-    public const int MaxLines = 100;
+    /// <summary>明細の最大行数（CSV の取り込みの上限。画面の登録は <see cref="MaxFormLines"/> まで）。</summary>
+    public const int MaxLines = 1000;
+
+    /// <summary>画面で登録できる明細の行数（送信できる項目の数の上限に収まる範囲）。</summary>
+    public const int MaxFormLines = 100;
 
     /// <summary>備考の最大文字数。</summary>
     public const int NoteMaxLength = 200;
