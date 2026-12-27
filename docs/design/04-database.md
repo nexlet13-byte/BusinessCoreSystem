@@ -14,6 +14,11 @@ erDiagram
     DeliveryDestinations |o--o{ SalesOrders : "納入先"
     BankBranches ||--o{ BankAccounts : "口座を持つ"
     Warehouses |o--o{ CompanyProfiles : "既定の倉庫"
+    Warehouses ||--o{ InventoryOpenings : "開始在庫の倉庫"
+    InventoryOpenings ||--|{ InventoryOpeningLines : "開始在庫の明細"
+    Products ||--o{ InventoryBalances : "在庫"
+    Warehouses ||--o{ InventoryBalances : "在庫"
+    Products ||--o{ InventoryMovements : "受払"
     Suppliers |o--o{ JournalLines : "補助（買掛金）"
     Departments |o--o{ Employees : "所属"
     Departments ||--o{ DepartmentAccessRules : "部署の標準の権限"
@@ -73,7 +78,7 @@ erDiagram
 | 金額と数量 | 金額（円）は `decimal(18,0)`、単価は `decimal(18,3)`、換算数量は `decimal(18,3)`。数量は、受注の明細が `decimal(18,2)`、出荷・売上の明細と出荷済み・失注の数量が `decimal(18,5)` |
 | 日付と時刻 | 業務日付は `date`（日本時間で決める）。作成・更新日時は UTC |
 | 列挙値 | `int` で保存し、列のコメントに値の意味を書く |
-| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC` ＋数字8桁の固定桁。例：`SL00000123`）。欠番はありうる。桁を固定するのは、文字列として並べたときに番号の順になるようにするため（桁が増えると `SL1000000` が `SL999999` より前に並ぶ）。上限は1種類あたり 99,999,999 番で、超える番号は発行せずエラーにする（列は10文字）。主キー `Id`（int、約21億）とは別。以前の6桁の番号は、移行（`FixedWidthDocumentNumbers`）で8桁に直す（直すのは、番号の列と、アプリが書いた文章の番号＝取消・赤伝・現金売りの備考と仕訳の摘要。利用者が書いた備考は直さない。200文字ぎりぎりで、直すと列の長さを超える文章は直さずに残す。移行の間だけ、問い合わせの待ち時間を30分にする。仕訳60万件・売上伝票60万件のダミーデータで 2分33秒かかり、既定の30秒を超えた）。移行の前に外へ出した番号（印刷した納品書・請求書、PDF のファイル名、連携ツールが持つ伝票番号）は、直らない。画面の検索と元伝票番号の入力は、以前の6〜7桁の番号を入れても8桁に直して探す。連携ツール（`tools/sales-sender`）は、移行の後に同じ伝票を送り直すと、番号が変わっているので別の伝票として二重に登録される。移行の後は、送り直さない |
+| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC`、開始在庫 `IO` ＋数字8桁の固定桁。例：`SL00000123`）。欠番はありうる。桁を固定するのは、文字列として並べたときに番号の順になるようにするため（桁が増えると `SL1000000` が `SL999999` より前に並ぶ）。上限は1種類あたり 99,999,999 番で、超える番号は発行せずエラーにする（列は10文字）。主キー `Id`（int、約21億）とは別。以前の6桁の番号は、移行（`FixedWidthDocumentNumbers`）で8桁に直す（直すのは、番号の列と、アプリが書いた文章の番号＝取消・赤伝・現金売りの備考と仕訳の摘要。利用者が書いた備考は直さない。200文字ぎりぎりで、直すと列の長さを超える文章は直さずに残す。移行の間だけ、問い合わせの待ち時間を30分にする。仕訳60万件・売上伝票60万件のダミーデータで 2分33秒かかり、既定の30秒を超えた）。移行の前に外へ出した番号（印刷した納品書・請求書、PDF のファイル名、連携ツールが持つ伝票番号）は、直らない。画面の検索と元伝票番号の入力は、以前の6〜7桁の番号を入れても8桁に直して探す。連携ツール（`tools/sales-sender`）は、移行の後に同じ伝票を送り直すと、番号が変わっているので別の伝票として二重に登録される。移行の後は、送り直さない |
 | DB の制約 | CHECK 制約：得意先の入金日（1〜28 または 99）、受注明細の数量・換算数量（0より大きい）と出荷済数量（0〜数量×換算数量）、仕訳明細の借方・貸方（どちらか一方が0）と得意先・仕入先（NULL か 1以上。月次残高は補助なしを0で持つため）と補助は得意先か仕入先の一方だけ、月次残高の月（月の初日）と補助は一方だけ。一意制約は各テーブルの「一意制約」を参照（請求書と社員のログインユーザー名は、条件つきの一意制約） |
 
 ### 監査項目（明細と税の内訳のテーブル、月次残高を除く、すべての業務テーブル）
@@ -698,6 +703,35 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 
 一意制約：(CancelJournalEntryId)、(JournalEntryId)、(AsOfDate)（状態が「有効」のものだけ）
 
+#### InventoryOpenings（開始在庫の伝票）
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| OpeningNumber | nvarchar(10) |  |  | 伝票番号（`IO` ＋数字8桁） |
+| WarehouseId | int |  | FK → Warehouses | 倉庫（1伝票1倉庫） |
+| OpeningDate | date |  |  | 基準日（この日付で受払と仕訳を作る） |
+| TotalAmount | decimal(18,0) |  |  | 評価額の合計 |
+| Note | nvarchar(200) | ○ |  | 備考 |
+| Status | int |  |  | 状態（1=有効、2=取消） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 開始残高の仕訳（借方：商品／貸方：開始残高） |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 取消の赤仕訳 |
+| RowVersion | rowversion |  |  | 排他制御 |
+
+一意制約：(OpeningNumber)、(JournalEntryId)、(CancelJournalEntryId)
+
+#### InventoryOpeningLines（開始在庫の明細）
+
+商品、数量（基準単位、decimal(18,5)）、評価額（円。単価は持たない）。1伝票に最大100行、同じ商品は2行にできない。
+
+#### InventoryBalances（在庫）
+
+商品×倉庫×ロット（ロットなしは 0）ごとの数量と評価額。一意制約：(ProductId, WarehouseId, LotId)。CHECK 制約：数量・評価額は 0 以上、数量が 0 なら評価額も 0。更新は生 SQL（`UPDATE … WITH (UPDLOCK, SERIALIZABLE)`、行がなければ `INSERT`）で、受払と同じトランザクションの中で行う。
+
+#### InventoryMovements（受払）
+
+在庫の増減の履歴（追記のみ）。日付、商品、倉庫、ロット、種類（開始在庫・開始在庫の取消）、数量（±）、金額（±）、元の伝票番号と行。
+
 #### AllowanceOpeningBalances（貸倒引当金の開始残高）
 
 | 列 | 型 | NULL | キー | 説明 |
@@ -821,7 +855,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | 列 | 型 | NULL | キー | 説明 |
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
-| SourceType | int |  |  | 仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入）。取消の赤仕訳は元と同じ種別 |
+| SourceType | int |  |  | 仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫）。取消の赤仕訳は元と同じ種別 |
 | EntryNumber | nvarchar(10) |  |  | 仕訳番号 |
 | EntryDate | date |  |  | 仕訳の日付 |
 | Description | nvarchar(200) |  |  | 摘要 |

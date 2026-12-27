@@ -3,6 +3,7 @@ using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Billing;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Integration;
+using BusinessCore.Domain.Inventory;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Domain.Sales;
@@ -57,6 +58,15 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
 
     /// <inheritdoc/>
     public DbSet<AllowanceOpeningBalance> AllowanceOpeningBalances => Set<AllowanceOpeningBalance>();
+
+    /// <inheritdoc/>
+    public DbSet<InventoryOpening> InventoryOpenings => Set<InventoryOpening>();
+
+    /// <inheritdoc/>
+    public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>();
+
+    /// <inheritdoc/>
+    public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
 
     /// <inheritdoc/>
     public DbSet<SealImage> SealImages => Set<SealImage>();
@@ -150,6 +160,7 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.JournalSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.InvoiceSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.ReceiptSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.InventoryOpeningSequence);
         builder.ApplyConfigurationsFromAssembly(typeof(BusinessCoreDbContext).Assembly);
     }
 }

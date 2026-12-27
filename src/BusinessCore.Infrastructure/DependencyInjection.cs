@@ -42,6 +42,7 @@ public static class DependencyInjection
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<BusinessCoreDbContext>());
         services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
+        services.AddScoped<IInventoryLedger, InventoryLedger>();
         services.AddScoped<IMonthlyBalanceMaintenance, MonthlyBalanceMaintenance>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<IPostalAddressLookup, PostalAddressLookup>();

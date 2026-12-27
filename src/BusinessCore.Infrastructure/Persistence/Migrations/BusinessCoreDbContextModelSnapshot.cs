@@ -22,6 +22,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("InventoryOpeningNumbers");
+
             modelBuilder.HasSequence("InvoiceNumbers");
 
             modelBuilder.HasSequence("JournalNumbers");
@@ -135,7 +137,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("SourceType")
                         .HasColumnType("int")
-                        .HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入）");
+                        .HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -1276,6 +1278,264 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.ToTable("ApiClientAccessRules", null, t =>
                         {
                             t.HasComment("連携用アカウントの権限（機能ごと）。許可のない機能は行を持たない");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("評価額（円）");
+
+                    b.Property<int>("LotId")
+                        .HasColumnType("int")
+                        .HasComment("ロット（ロットなしは 0）");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int")
+                        .HasComment("商品");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("数量（基準単位）");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("倉庫");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ProductId", "WarehouseId", "LotId")
+                        .IsUnique();
+
+                    b.ToTable("InventoryBalances", null, t =>
+                        {
+                            t.HasComment("在庫の現在値（商品 × 倉庫 × ロット）。受払の加算で保つ集計で、更新は台帳（InventoryLedger）の SQL だけが行う。ロットなしは LotId = 0");
+
+                            t.HasCheckConstraint("CK_InventoryBalances_EmptyHasNoValue", "[Quantity] > 0 OR [Amount] = 0");
+
+                            t.HasCheckConstraint("CK_InventoryBalances_NonNegative", "[Quantity] >= 0 AND [Amount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryMovement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("評価額（円。入庫はプラス、払出はマイナス）");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("元になった伝票の番号");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int")
+                        .HasComment("種類（1=開始在庫、2=開始在庫の取消）");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasComment("元になった伝票の行番号");
+
+                    b.Property<int>("LotId")
+                        .HasColumnType("int")
+                        .HasComment("ロット（ロットなしは 0）");
+
+                    b.Property<DateOnly>("MovementDate")
+                        .HasColumnType("date")
+                        .HasComment("受払の日付");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int")
+                        .HasComment("商品");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("数量（基準単位。入庫はプラス、払出はマイナス）");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("倉庫");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentNumber");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ProductId", "WarehouseId", "MovementDate");
+
+                    b.ToTable("InventoryMovements", null, t =>
+                        {
+                            t.HasComment("在庫の受払（在庫の変動の記録。Id は登録の順。在庫は、これの合計と一致する）");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryOpening", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CancelJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("取消の仕訳");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("JournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("登録の仕訳");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("備考");
+
+                    b.Property<DateOnly>("OpeningDate")
+                        .HasColumnType("date")
+                        .HasComment("基準日（在庫を引き継ぐ日。仕訳の日付）");
+
+                    b.Property<string>("OpeningNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("開始在庫番号");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=有効、2=取消）");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("評価額の合計");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("倉庫");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CancelJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("JournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[JournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("OpeningNumber")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId", "OpeningDate");
+
+                    b.ToTable("InventoryOpenings", null, t =>
+                        {
+                            t.HasComment("開始在庫（前のシステムから引き継ぐ在庫。倉庫と基準日を決めて、複数の商品をまとめて登録する）");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryOpeningLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("評価額（円）");
+
+                    b.Property<int>("InventoryOpeningId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasComment("行番号");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int")
+                        .HasComment("商品");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("数量（基準単位）");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("InventoryOpeningId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("InventoryOpeningLines", null, t =>
+                        {
+                            t.HasComment("開始在庫の明細");
                         });
                 });
 
@@ -3546,6 +3806,74 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryBalance", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryMovement", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryOpening", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Inventory.InventoryOpening", "CancelJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "JournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Inventory.InventoryOpening", "JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CancelJournalEntry");
+
+                    b.Navigation("JournalEntry");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryOpeningLine", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Inventory.InventoryOpening", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("InventoryOpeningId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Masters.BankAccount", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Masters.BankBranch", null)
@@ -3833,6 +4161,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.Receipt", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryOpening", b =>
                 {
                     b.Navigation("Lines");
                 });

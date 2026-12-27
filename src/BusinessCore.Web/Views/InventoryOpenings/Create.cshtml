@@ -1,0 +1,93 @@
+@using BusinessCore.Application.Inventory
+@using BusinessCore.Domain.Inventory
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@model InventoryOpeningInput
+@{
+    ViewData["Title"] = "開始在庫の登録";
+    const string templatePrefix = "Lines[__index__]";
+    var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
+
+    ViewDataDictionary LineViewData(string prefix)
+        => new(ViewData) { TemplateInfo = { HtmlFieldPrefix = prefix } };
+}
+
+<h1 class="h3 mb-1">開始在庫の登録</h1>
+<p class="text-muted small mb-3">
+    前のシステムから引き継ぐ在庫を登録します。倉庫と基準日を決めて、商品ごとに数量（基準単位）と評価額（円）を入力してください。
+    登録すると、在庫と受払に入り、仕訳（借方 商品／貸方 開始残高）を作ります。在庫を管理する商品（商品×倉庫）だけ登録できます。
+</p>
+
+<form id="openingForm" asp-action="Create" method="post" data-enter-nav data-enter-lines="#openingLines tbody"
+      data-enter-add="#addLine" data-max-lines="@InventoryOpening.MaxLines">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <label asp-for="WarehouseId" class="form-label required"></label>
+            <select asp-for="WarehouseId" class="form-select">
+                <option value="">選択してください</option>
+                @foreach (var w in warehouses)
+                {
+                    <option value="@w.Id" selected="@(w.Id == Model.WarehouseId)">@w.Label</option>
+                }
+            </select>
+            <span asp-validation-for="WarehouseId" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="OpeningDate" class="form-label required"></label>
+            <input asp-for="OpeningDate" class="form-control" />
+            <span asp-validation-for="OpeningDate" class="text-danger small"></span>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-top" id="openingLines">
+            <thead class="table-light">
+                <tr>
+                    <th>商品（コード）</th>
+                    <th style="width: 12rem">数量（基準単位）</th>
+                    <th style="width: 14rem">評価額（円）</th>
+                    <th style="width: 3rem"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    var prefix = $"Lines[{i}]";
+                    <partial name="_LineRow" model="Model.Lines[i]" view-data="LineViewData(prefix)" />
+                }
+            </tbody>
+            <tfoot>
+                <tr><th colspan="2" class="text-end">評価額の合計</th><th class="text-end" data-total="opening">0 円</th><th></th></tr>
+            </tfoot>
+        </table>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addLine">＋ 行を追加</button>
+
+    <template id="lineTemplate">
+        <partial name="_LineRow" model="new InventoryOpeningLineInput()" view-data="LineViewData(templatePrefix)" />
+    </template>
+
+    <div class="mb-3">
+        <label asp-for="Note" class="form-label"></label>
+        <input asp-for="Note" class="form-control" />
+        <span asp-validation-for="Note" class="text-danger small"></span>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+<partial name="_LookupModal" />
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/inventory-opening-form.js" asp-append-version="true"></script>
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}

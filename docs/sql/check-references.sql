@@ -62,6 +62,42 @@ SELECT N'Invoices' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntri
 FROM [Invoices] AS x
 WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
 UNION ALL
+SELECT N'InventoryBalances' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
+FROM [InventoryBalances] AS x
+WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'InventoryBalances' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [InventoryBalances] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
+SELECT N'InventoryMovements' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
+FROM [InventoryMovements] AS x
+WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'InventoryMovements' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [InventoryMovements] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
+SELECT N'InventoryOpeningLines' AS TableName, N'InventoryOpeningId' AS ColumnName, N'InventoryOpenings' AS ReferencedTable, x.[Id], x.[InventoryOpeningId] AS MissingValue
+FROM [InventoryOpeningLines] AS x
+WHERE x.[InventoryOpeningId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [InventoryOpenings] AS r WHERE r.[Id] = x.[InventoryOpeningId])
+UNION ALL
+SELECT N'InventoryOpeningLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
+FROM [InventoryOpeningLines] AS x
+WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'InventoryOpenings' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
+FROM [InventoryOpenings] AS x
+WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
+UNION ALL
+SELECT N'InventoryOpenings' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
+FROM [InventoryOpenings] AS x
+WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
+UNION ALL
+SELECT N'InventoryOpenings' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [InventoryOpenings] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
 SELECT N'InvoiceTaxes' AS TableName, N'InvoiceId' AS ColumnName, N'Invoices' AS ReferencedTable, x.[Id], x.[InvoiceId] AS MissingValue
 FROM [InvoiceTaxes] AS x
 WHERE x.[InvoiceId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Invoices] AS r WHERE r.[Id] = x.[InvoiceId])

@@ -1,0 +1,15 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace BusinessCore.Domain.Inventory;
+
+/// <summary>在庫の受払の種類。値は DB に保存するので変更しない。新しい業務を足すときは、ここに種類を足す。</summary>
+public enum InventoryMovementKind
+{
+    /// <summary>開始在庫（前のシステムから引き継いだ在庫の登録）。</summary>
+    [Display(Name = "開始在庫")]
+    Opening = 1,
+
+    /// <summary>開始在庫の取消（登録した数量と評価額を戻す）。</summary>
+    [Display(Name = "開始在庫の取消")]
+    OpeningCancel = 2,
+}

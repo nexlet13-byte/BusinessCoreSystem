@@ -9,6 +9,8 @@ public enum SubmissionKind
     SalesSlip = 2,
     /// <summary>入金の登録。</summary>
     Receipt = 3,
+    /// <summary>開始在庫の登録。</summary>
+    InventoryOpening = 4,
 }
 
 /// <summary>
