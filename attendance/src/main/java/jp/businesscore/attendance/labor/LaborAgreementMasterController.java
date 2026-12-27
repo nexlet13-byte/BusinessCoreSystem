@@ -2,6 +2,8 @@ package jp.businesscore.attendance.labor;
 
 import java.security.Principal;
 import java.time.Clock;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -54,6 +56,7 @@ public class LaborAgreementMasterController {
      *
      * @param specialClause  特別条項があるか（チェックなしなら送られない）
      * @param yearStartMonth 年の起算月
+     * @param dayBoundary    日付の境界（{@code HH:mm}）
      * @param version        画面を開いたときの版
      * @param principal      変更する管理者
      * @param ra             メッセージの受け渡し
@@ -61,14 +64,30 @@ public class LaborAgreementMasterController {
      */
     @PostMapping
     public String save(@RequestParam(name = "specialClause", defaultValue = "false") boolean specialClause,
-                       @RequestParam int yearStartMonth, @RequestParam long version, Principal principal,
+                       @RequestParam int yearStartMonth, @RequestParam String dayBoundary,
+                       @RequestParam long version, Principal principal,
                        RedirectAttributes ra) {
         try {
-            service.update(specialClause, yearStartMonth, version, principal.getName());
-            ra.addFlashAttribute("message", "36協定の設定を保存しました。");
+            service.update(specialClause, yearStartMonth, parseTime(dayBoundary), version, principal.getName());
+            ra.addFlashAttribute("message", "設定を保存しました。");
         } catch (BusinessRuleException e) {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return INDEX;
+    }
+
+    /**
+     * 時刻（HH:mm）を読む。
+     *
+     * @param text 入力
+     * @return 時刻
+     * @throws BusinessRuleException 形式が正しくないとき
+     */
+    private static LocalTime parseTime(String text) {
+        try {
+            return LocalTime.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new BusinessRuleException("日付の境界の形式が正しくありません（例 05:00）。");
+        }
     }
 }

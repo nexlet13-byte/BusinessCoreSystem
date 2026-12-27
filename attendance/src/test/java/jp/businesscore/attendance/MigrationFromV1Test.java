@@ -266,6 +266,16 @@ class MigrationFromV1Test {
                     .isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> s.execute("update labor_agreement_settings set year_start_month = 0"))
                     .isInstanceOf(SQLException.class);
+            try (ResultSet rs = s.executeQuery("select day_boundary::text as b from labor_agreement_settings")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString("b")).isEqualTo("05:00:00");
+            }
+            s.execute("update labor_agreement_settings set day_boundary = '12:00'");
+            s.execute("update labor_agreement_settings set day_boundary = '00:00'");
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set day_boundary = '12:01'"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set day_boundary = '05:00:30'"))
+                    .isInstanceOf(SQLException.class);
         }
     }
 }

@@ -1,8 +1,12 @@
 package jp.businesscore.attendance.summary;
 
+import jp.businesscore.attendance.common.DayType;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.YearMonth;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
@@ -12,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import jp.businesscore.attendance.common.DayType;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
@@ -136,9 +141,7 @@ public class SummaryService {
             return List.of();
         }
         LaborAgreementSettings settings = labor.current();
-        YearMonth yearStart = month.getMonthValue() >= settings.getYearStartMonth()
-                ? YearMonth.of(month.getYear(), settings.getYearStartMonth())
-                : YearMonth.of(month.getYear() - 1, settings.getYearStartMonth());
+        YearMonth yearStart = OvertimeLimits.yearStart(month, settings.getYearStartMonth());
         YearMonth first = yearStart.isBefore(month.minusMonths(5)) ? yearStart : month.minusMonths(5);
         LocalDate from = first.atDay(1).with(TemporalAdjusters.previousOrSame(weekStart));
         LocalDate to = month.atEndOfMonth();
@@ -147,17 +150,21 @@ public class SummaryService {
         for (Employee e : emps) {
             ids.add(e.getId());
         }
-        Map<Long, Map<LocalDate, List<WorkSession>>> sessionMap = groupSessions(sessions.findForSummary(ids, from, to));
+        ZoneId zone = clock.getZone();
+        LocalTime boundary = settings.getDayBoundary();
+        Map<Long, Map<LocalDate, List<WorkSession>>> sessionMap = groupSessions(
+                sessions.findForSummary(ids, from.atTime(boundary).atZone(zone).toInstant(),
+                        to.plusDays(1).atTime(boundary).atZone(zone).toInstant()), boundary, zone);
         Map<Long, Map<LocalDate, int[]>> overtimeMap = groupOvertimes(
                 requests.findActiveOvertimesForSummary(ids, from, to));
         Map<Long, Set<LocalDate>> leaveMap = groupLeaves(requests.findActiveLeavesForSummary(ids, from, to), from, to);
         Map<LocalDate, HolidayKind> holidayKinds = calendar.companyHolidayKinds(from, to);
 
-        DailyCalculator daily = new DailyCalculator(clock.getZone());
+        DailyCalculator daily = new DailyCalculator(zone);
         MonthlyCalculator monthly = new MonthlyCalculator(daily, weekStart);
         List<EmployeeSummary> out = new ArrayList<>();
         for (Employee e : emps) {
-            Map<LocalDate, DayType> types = calendar.dayTypes(e.getWorkPattern(), holidayKinds, from, to);
+            Map<LocalDate, DayType> types = calendar.dayTypes(e.getWorkPattern(), holidayKinds, from, to.plusDays(1));
             Map<LocalDate, List<WorkSession>> byDate = sessionMap.getOrDefault(e.getId(), Map.of());
             Set<LocalDate> leaves = leaveMap.getOrDefault(e.getId(), Set.of());
             Map<LocalDate, int[]> overtimes = overtimeMap.getOrDefault(e.getId(), Map.of());
@@ -167,6 +174,9 @@ public class SummaryService {
             Map<LocalDate, Integer> pending = new HashMap<>();
             for (Map.Entry<LocalDate, DayType> t : types.entrySet()) {
                 LocalDate d = t.getKey();
+                if (d.isAfter(to)) {
+                    continue;
+                }
                 List<Interval> ivs = new ArrayList<>();
                 boolean open = false;
                 for (WorkSession s : byDate.getOrDefault(d, List.of())) {
@@ -177,7 +187,7 @@ public class SummaryService {
                     }
                 }
                 intervalsByDate.put(d, ivs);
-                inputs.add(new DayInput(d, t.getValue(), ivs, open, leaves.contains(d)));
+                inputs.add(new DayInput(d, t.getValue(), types.get(d.plusDays(1)), ivs, open, leaves.contains(d)));
                 int[] o = overtimes.get(d);
                 if (o != null) {
                     approved.put(d, o[0]);
@@ -201,16 +211,21 @@ public class SummaryService {
     }
 
     /**
-     * 記録を、社員・出勤した日ごとに分ける。
+     * 記録を、社員・勤務日ごとに分ける。勤務日は、出勤の時刻から日付の境界を引いた日付。
      *
-     * @param list 記録
-     * @return 社員の主キー → 日付 → 記録
+     * @param list     記録
+     * @param boundary 日付の境界
+     * @param zone     タイムゾーン
+     * @return 社員の主キー → 勤務日 → 記録
      */
-    private static Map<Long, Map<LocalDate, List<WorkSession>>> groupSessions(List<WorkSession> list) {
+    private static Map<Long, Map<LocalDate, List<WorkSession>>> groupSessions(List<WorkSession> list,
+                                                                              LocalTime boundary, ZoneId zone) {
         Map<Long, Map<LocalDate, List<WorkSession>>> map = new HashMap<>();
         for (WorkSession s : list) {
+            LocalDate workDate = LocalDateTime.ofInstant(s.getClockIn(), zone)
+                    .minusSeconds(boundary.toSecondOfDay()).toLocalDate();
             map.computeIfAbsent(s.getEmployee().getId(), k -> new HashMap<>())
-                    .computeIfAbsent(s.getWorkDate(), k -> new ArrayList<>()).add(s);
+                    .computeIfAbsent(workDate, k -> new ArrayList<>()).add(s);
         }
         return map;
     }

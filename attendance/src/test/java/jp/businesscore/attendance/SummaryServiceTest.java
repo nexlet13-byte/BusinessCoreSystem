@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 月次の集計のサービス（打刻・休日・申請を読んで計算する）を、DB を使って確かめる。 */
 @SpringBootTest
@@ -75,6 +76,14 @@ class SummaryServiceTest {
     @Autowired
     private WorkPatternRepository patterns;
 
+    /** 取消の申請のサービス。 */
+    @Autowired
+    private jp.businesscore.attendance.request.CancelService cancels;
+
+    /** 試験の打刻を直接入れるための JDBC。 */
+    @Autowired
+    private JdbcTemplate jdbc;
+
     /** 動かせる時計。 */
     @Autowired
     private MutableClock clock;
@@ -104,12 +113,13 @@ class SummaryServiceTest {
     /** 設定を元に戻す。 */
     @AfterEach
     void restoreSettings() {
-        labor.update(false, 1, labor.current().getVersion(), admin.getEmployeeNo());
+        labor.update(false, 1, java.time.LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
     }
 
     /**
      * 日本時間の日時を作る。
      *
+     * @param year  年
      * @param month 月
      * @param day   日
      * @param time  時刻
@@ -227,8 +237,86 @@ class SummaryServiceTest {
         assertThat(without.totals().overtime()).isEqualTo(20 * 180);
         assertThat(without.limit().level()).isEqualTo(LimitLevel.VIOLATION);
 
-        labor.update(true, 1, labor.current().getVersion(), admin.getEmployeeNo());
+        labor.update(true, 1, java.time.LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
         EmployeeSummary with = summary.forEmployeeNo(e.getEmployeeNo(), may);
         assertThat(with.limit().level()).isEqualTo(LimitLevel.CAUTION);
+    }
+
+    /** 日付の境界（5:00）：0時をまたぐ休憩のあとの打刻（3:00）は、前日の勤務に入る。境界を0:00にすると、日で分かれる。 */
+    @Test
+    void dayBoundaryGroupsOvernightWork() {
+        fx.closedSession(e.getEmployeeNo(), t(2027, 8, 9, "22:00"), t(2027, 8, 10, "02:00"));
+        fx.closedSession(e.getEmployeeNo(), t(2027, 8, 10, "03:00"), t(2027, 8, 10, "06:00"));
+        YearMonth aug = YearMonth.of(2027, 8);
+        EmployeeSummary s = summary.forEmployeeNo(e.getEmployeeNo(), aug);
+        assertThat(row(s, 9).result().workMinutes()).as("隙間60分が休憩になり、控除なし").isEqualTo(420);
+        assertThat(row(s, 9).result().realBreak()).isEqualTo(60);
+        assertThat(row(s, 9).intervals()).hasSize(2);
+        assertThat(row(s, 10).result().workMinutes()).isZero();
+        assertThat(s.totals().overtime()).isZero();
+
+        labor.update(false, 1, java.time.LocalTime.MIDNIGHT, labor.current().getVersion(), admin.getEmployeeNo());
+        EmployeeSummary split = summary.forEmployeeNo(e.getEmployeeNo(), aug);
+        assertThat(row(split, 9).result().workMinutes()).isEqualTo(240);
+        assertThat(row(split, 10).result().workMinutes()).isEqualTo(180);
+    }
+
+    /** 土曜（所定休日）22:00〜日曜（法定休日）2:00：勤務日は土曜で、日曜の暦日に入った2時間が休日労働になる。 */
+    @Test
+    void legalHolidayIsDecidedByCalendarDay() {
+        fx.closedSession(e.getEmployeeNo(), t(2027, 8, 7, "22:00"), t(2027, 8, 8, "02:00"));
+        EmployeeSummary s = summary.forEmployeeNo(e.getEmployeeNo(), YearMonth.of(2027, 8));
+        assertThat(row(s, 7).result().holiday()).isEqualTo(120);
+        assertThat(row(s, 7).result().legalOvertime()).isEqualTo(120);
+        assertThat(row(s, 8).result().workMinutes()).isZero();
+        assertThat(s.totals().holiday()).isEqualTo(120);
+    }
+
+    /** 前の月の打刻が、月初の週の40時間と、年の累計（起算月から）・年6回に入る。起算月が違えば入らない。 */
+    @Test
+    void lookbackIncludesPreviousMonths() {
+        for (int m = 4; m <= 9; m++) {
+            jdbc.update("insert into work_sessions (employee_id, work_date, clock_in, clock_out) "
+                    + "select ?, d::date, (d + time '09:00') at time zone 'Asia/Tokyo', (d + time '21:00') at time zone 'Asia/Tokyo' "
+                    + "from generate_series(timestamp '2028-0" + m + "-01', "
+                    + "timestamp '2028-0" + m + "-01' + interval '1 month' - interval '1 day', interval '1 day') d "
+                    + "where extract(isodow from d) < 6", e.getId());
+        }
+        jdbc.update("insert into work_sessions (employee_id, work_date, clock_in, clock_out) "
+                + "values (?, date '2029-02-05', timestamptz '2029-02-05 09:00+09', timestamptz '2029-02-05 21:00+09')",
+                e.getId());
+        labor.update(true, 4, java.time.LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
+        EmployeeSummary fromApril = summary.forEmployeeNo(e.getEmployeeNo(), YearMonth.of(2029, 2));
+        assertThat(fromApril.limit().messages()).as("2028-04 からの年に、前の月が入る")
+                .anyMatch(m -> m.contains("360時間"));
+        assertThat(fromApril.totals().overtime()).isEqualTo(180);
+
+        labor.update(true, 1, java.time.LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
+        EmployeeSummary fromJanuary = summary.forEmployeeNo(e.getEmployeeNo(), YearMonth.of(2029, 2));
+        assertThat(fromJanuary.limit().messages()).as("2029-01 からの年には、2028年の分は入らない")
+                .noneMatch(m -> m.contains("360時間"));
+    }
+
+    /** 申請中は「申請中」、承認されれば「承認済み」、取消が確定すれば「未承認」に戻る。 */
+    @Test
+    void marksFollowRequestLifecycle() {
+        fx.closedSession(e.getEmployeeNo(), t(2027, 9, 6, "09:00"), t(2027, 9, 6, "20:00"));
+        YearMonth sep = YearMonth.of(2027, 9);
+        assertThat(row(summary.forEmployeeNo(e.getEmployeeNo(), sep), 6).result().mark())
+                .isEqualTo(OvertimeMark.UNAPPROVED);
+        Long id = overtimes.submit(e.getEmployeeNo(), OvertimeKind.OVERTIME, LocalDate.of(2027, 9, 6),
+                LocalTime.of(18, 0), LocalTime.of(20, 0), "繁忙");
+        EmployeeSummary pending = summary.forEmployeeNo(e.getEmployeeNo(), sep);
+        assertThat(row(pending, 6).result().mark()).isEqualTo(OvertimeMark.PENDING);
+        assertThat(row(pending, 6).result().pending()).isEqualTo(120);
+
+        requests.approve(id, requests.get(id, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+        assertThat(row(summary.forEmployeeNo(e.getEmployeeNo(), sep), 6).result().mark())
+                .isEqualTo(OvertimeMark.APPROVED);
+
+        Long cancel = cancels.submit(e.getEmployeeNo(), id, "不要");
+        requests.approve(cancel, requests.get(cancel, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+        assertThat(row(summary.forEmployeeNo(e.getEmployeeNo(), sep), 6).result().mark())
+                .as("取り消された申請は数えない").isEqualTo(OvertimeMark.UNAPPROVED);
     }
 }

@@ -20,7 +20,7 @@ import java.time.YearMonth;
  * @param autoDeduct    自動控除した休憩の合計
  * @param late          遅刻の合計
  * @param early         早退の合計
- * @param workedDays    出勤した日数（記録のある日）
+ * @param workedDays    出勤した日数（労働のある日と、退勤していない記録がある日）
  * @param unapprovedDays 申請が足りない日数（印が未承認の日）
  * @param openDays      退勤していない記録がある日数
  */

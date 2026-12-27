@@ -1,4 +1,4 @@
-package jp.businesscore.attendance.summary;
+package jp.businesscore.attendance.common;
 
 /** 日の種類（勤務区分の曜日と、会社の休日から決まる）。 */
 public enum DayType {

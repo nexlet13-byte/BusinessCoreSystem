@@ -85,7 +85,7 @@ class SummaryControllerTest {
     /** 設定を元に戻す。 */
     @AfterEach
     void restore() {
-        labor.update(false, 1, labor.current().getVersion(), admin.getEmployeeNo());
+        labor.update(false, 1, java.time.LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
     }
 
     /**
@@ -155,25 +155,32 @@ class SummaryControllerTest {
         long v = labor.current().getVersion();
         for (Employee who : new Employee[] {approver, e}) {
             mvc.perform(post("/masters/labor-agreement").with(as(who)).with(csrf()).param("specialClause", "true")
-                    .param("yearStartMonth", "4").param("version", String.valueOf(v))).andExpect(status().isForbidden());
+                    .param("yearStartMonth", "4").param("dayBoundary", "05:00").param("version", String.valueOf(v))).andExpect(status().isForbidden());
         }
-        mvc.perform(post("/masters/labor-agreement").with(as(admin)).param("yearStartMonth", "4")
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).param("yearStartMonth", "4").param("dayBoundary", "05:00")
                 .param("version", String.valueOf(v))).andExpect(status().isForbidden());
         org.assertj.core.api.Assertions.assertThat(labor.current().getVersion()).isEqualTo(v);
 
         mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("specialClause", "true")
-                .param("yearStartMonth", "4").param("version", String.valueOf(v)))
+                .param("yearStartMonth", "4").param("dayBoundary", "05:00").param("version", String.valueOf(v)))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/masters/labor-agreement"))
-                .andExpect(flash().attribute("message", "36協定の設定を保存しました。"));
+                .andExpect(flash().attribute("message", "設定を保存しました。"));
         org.assertj.core.api.Assertions.assertThat(labor.current().isHasSpecialClause()).isTrue();
         org.assertj.core.api.Assertions.assertThat(labor.current().getYearStartMonth()).isEqualTo(4);
 
-        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "4")
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "4").param("dayBoundary", "05:00")
                 .param("version", String.valueOf(v))).andExpect(flash().attributeExists("error"));
-        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "13")
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "13").param("dayBoundary", "05:00")
                 .param("version", String.valueOf(labor.current().getVersion()))).andExpect(flash().attributeExists("error"));
         org.assertj.core.api.Assertions.assertThat(labor.current().getYearStartMonth()).isEqualTo(4);
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "4")
+                .param("dayBoundary", "abc").param("version", String.valueOf(labor.current().getVersion())))
+                .andExpect(flash().attributeExists("error"));
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "4")
+                .param("dayBoundary", "13:00").param("version", String.valueOf(labor.current().getVersion())))
+                .andExpect(flash().attributeExists("error"));
         mvc.perform(get("/masters/labor-agreement").with(as(admin))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("特別条項付きの36協定を結んでいる")));
+                .andExpect(content().string(containsString("特別条項付きの36協定を結んでいる")))
+                .andExpect(content().string(containsString("日付の境界")));
     }
 }

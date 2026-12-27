@@ -1,5 +1,6 @@
 package jp.businesscore.attendance.summary;
 
+import jp.businesscore.attendance.common.DayType;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -87,13 +88,15 @@ public final class MonthlyCalculator {
                     d.nightMinutes(), Seg.nightTotal(overtimeSeq), Seg.nightInTail(overtimeSeq, over60),
                     d.holidayMinutes(), Seg.nightTotal(d.holiday()), d.realBreak(), d.autoDeduct(),
                     d.lateMinutes(), d.earlyMinutes(), d.open(), appr, pend,
-                    mark(d.workMinutes() - scheduled, appr, pend)));
+                    mark(d.workMinutes() - (input.type() == DayType.WORK
+                            ? Math.min(inside, rule.scheduledMinutes()) : 0), appr, pend)));
         }
         return results;
     }
 
     /**
-     * 所定外の労働と、申請から、印を決める。
+     * 所定外の労働と、申請から、印を決める。所定外の労働は、週40時間の移し替えの前の値で数える
+     * （週の超過が移った所定の勤務日を、「未承認」にしないため）。
      *
      * @param nonScheduled 所定外の労働（分）
      * @param approved     承認済みの申請の合計（分）
@@ -121,7 +124,7 @@ public final class MonthlyCalculator {
         for (DayResult r : results) {
             YearMonth ym = YearMonth.from(r.date());
             MonthTotals t = map.getOrDefault(ym, MonthTotals.empty(ym));
-            boolean worked = r.workMinutes() > 0 || r.realBreak() > 0 || r.autoDeduct() > 0;
+            boolean worked = r.workMinutes() > 0 || r.realBreak() > 0 || r.autoDeduct() > 0 || r.open();
             map.put(ym, new MonthTotals(ym, t.workMinutes() + r.workMinutes(), t.scheduled() + r.scheduled(),
                     t.legalOvertime() + r.legalOvertime(), t.overtime() + r.overtime(), t.over60() + r.over60(),
                     t.night() + r.night(), t.overtimeNight() + r.overtimeNight(), t.over60Night() + r.over60Night(),

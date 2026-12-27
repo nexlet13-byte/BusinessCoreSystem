@@ -2,6 +2,7 @@ package jp.businesscore.attendance.labor;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
@@ -53,13 +54,19 @@ public class LaborAgreementService {
      *
      * @param hasSpecialClause 特別条項があるか
      * @param yearStartMonth   年の起算月（1〜12）
+     * @param dayBoundary      日付の境界（0:00〜12:00、分単位）
      * @param version          画面を開いたときの版
      * @param employeeNo       変更する管理者の社員番号
-     * @throws BusinessRuleException 起算月が範囲外のとき、他の人が先に変更したとき
+     * @throws BusinessRuleException 起算月・日付の境界が範囲外のとき、他の人が先に変更したとき
      */
-    public void update(boolean hasSpecialClause, int yearStartMonth, long version, String employeeNo) {
+    public void update(boolean hasSpecialClause, int yearStartMonth, LocalTime dayBoundary, long version,
+                       String employeeNo) {
         if (yearStartMonth < 1 || yearStartMonth > 12) {
             throw new BusinessRuleException("年の起算月は1〜12で指定してください。");
+        }
+        if (dayBoundary == null || dayBoundary.getSecond() != 0 || dayBoundary.getNano() != 0
+                || dayBoundary.isAfter(LocalTime.NOON)) {
+            throw new BusinessRuleException("日付の境界は、0:00〜12:00の、分単位の時刻で指定してください。");
         }
         LaborAgreementSettings s = current();
         if (s.getVersion() != version) {
@@ -67,7 +74,7 @@ public class LaborAgreementService {
         }
         Employee by = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません"));
-        s.update(hasSpecialClause, yearStartMonth, by, Instant.now(clock));
+        s.update(hasSpecialClause, yearStartMonth, dayBoundary, by, Instant.now(clock));
         settings.flush();
     }
 }

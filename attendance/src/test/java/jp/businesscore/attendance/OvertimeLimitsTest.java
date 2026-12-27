@@ -159,4 +159,53 @@ class OvertimeLimitsTest {
         assertThat(OvertimeLimits.evaluate(totals, YearMonth.of(2027, 2), false, 4).level())
                 .as("2027年2月は2026年4月からの年").isEqualTo(LimitLevel.OK);
     }
+
+    @Test
+    void 年6回を超えた月の翌月も違反が残る() {
+        for (int m = 1; m <= 7; m++) {
+            put(YearMonth.of(2026, m), 46 * 60, 0);
+        }
+        put(YearMonth.of(2026, 8), 0, 0);
+        LimitResult r = eval(YearMonth.of(2026, 8), true);
+        assertThat(r.level()).isEqualTo(LimitLevel.VIOLATION);
+        assertThat(r.messages()).anyMatch(m -> m.contains("7回"));
+        assertThat(eval(YearMonth.of(2026, 6), true).level()).as("6回目までは違反でない").isNotEqualTo(LimitLevel.VIOLATION);
+    }
+
+    @Test
+    void 平均80時間の境界_3か月() {
+        put(YearMonth.of(2026, 10), 99 * 60, 0);
+        put(YearMonth.of(2026, 11), 62 * 60, 0);
+        put(DEC, 80 * 60, 0);
+        // 2か月平均（11・12月）は71時間、3か月平均は80.33時間
+        LimitResult r = eval(DEC, true);
+        assertThat(r.messages()).anyMatch(m -> m.contains("3か月平均"));
+        assertThat(r.messages()).noneMatch(m -> m.contains("2か月平均"));
+        put(YearMonth.of(2026, 11), 61 * 60, 0);
+        assertThat(eval(DEC, true).messages()).as("ちょうど80時間").noneMatch(m -> m.contains("平均"));
+    }
+
+    @Test
+    void 平均80時間の境界_6か月だけが超える() {
+        for (int m = 7; m <= 10; m++) {
+            put(YearMonth.of(2026, m), 99 * 60, 0);
+        }
+        put(YearMonth.of(2026, 11), 45 * 60, 0);
+        put(DEC, 45 * 60, 0);
+        LimitResult r = eval(DEC, true);
+        assertThat(r.messages()).anyMatch(m -> m.contains("6か月平均"));
+        for (int k = 2; k <= 5; k++) {
+            int kk = k;
+            assertThat(r.messages()).noneMatch(m -> m.contains(kk + "か月平均"));
+        }
+        put(YearMonth.of(2026, 11), 42 * 60, 0);
+        put(DEC, 42 * 60, 0);
+        assertThat(eval(DEC, true).messages()).as("6か月の合計がちょうど480時間").noneMatch(m -> m.contains("平均"));
+    }
+
+    @Test
+    void 接近の文言は8割以上() {
+        put(DEC, 36 * 60, 0);
+        assertThat(eval(DEC, false).messages()).anyMatch(m -> m.contains("8割以上"));
+    }
 }

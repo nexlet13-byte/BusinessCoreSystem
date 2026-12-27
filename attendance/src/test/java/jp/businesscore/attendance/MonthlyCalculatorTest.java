@@ -14,7 +14,7 @@ import java.util.Map;
 import jp.businesscore.attendance.summary.DailyCalculator;
 import jp.businesscore.attendance.summary.DayInput;
 import jp.businesscore.attendance.summary.DayResult;
-import jp.businesscore.attendance.summary.DayType;
+import jp.businesscore.attendance.common.DayType;
 import jp.businesscore.attendance.summary.Interval;
 import jp.businesscore.attendance.summary.MonthTotals;
 import jp.businesscore.attendance.summary.MonthlyCalculator;
@@ -289,5 +289,91 @@ class MonthlyCalculatorTest {
         DayResult approved = calc.calculate(inputs, RULE, Map.of(d, 60), Map.of()).get(0);
         assertThat(approved.mark()).isEqualTo(OvertimeMark.APPROVED);
         assertThat(approved.approved()).isEqualTo(60);
+    }
+
+    @Test
+    void 週40時間_1日の一部だけが時間外に移る() {
+        // 月〜木 8h、金 4h（累計36h）、土 8h → 土の8hのうち4hだけが40hを超える
+        LocalDate mon = LocalDate.of(2026, 12, 7);
+        for (int i = 0; i < 4; i++) {
+            add(mon.plusDays(i), "09:00", "18:00");
+        }
+        add(mon.plusDays(4), "09:00", "13:00");
+        add(mon.plusDays(5), "09:00", "18:00");
+        DayResult sat = run(mon, mon.plusDays(6)).get(mon.plusDays(5));
+        assertThat(sat.workMinutes()).isEqualTo(480);
+        assertThat(sat.legalOvertime()).isEqualTo(240);
+        assertThat(sat.overtime()).isEqualTo(240);
+    }
+
+    @Test
+    void 週の超過が所定の勤務日に移っても_申請の印は未承認にならない() {
+        // 水曜が所定休日。月・火・水・木・金・土 を 8時間ずつ働くと、土曜（所定の勤務日）が週40時間を超える
+        LocalDate mon = LocalDate.of(2026, 12, 7);
+        List<DayInput> inputs = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            LocalDate d = mon.plusDays(i);
+            DayType type = i == 6 ? DayType.LEGAL_HOLIDAY : i == 2 ? DayType.SCHEDULED_OFF : DayType.WORK;
+            List<Interval> ivs = new ArrayList<>();
+            if (i < 6) {
+                ivs.add(new Interval(d.atTime(9, 0).atZone(ZONE).toInstant(), d.atTime(18, 0).atZone(ZONE).toInstant()));
+            }
+            inputs.add(new DayInput(d, type, ivs, false, false));
+        }
+        List<DayResult> r = calc.calculate(inputs, RULE, Map.of(), Map.of());
+        DayResult sat = r.get(5);
+        assertThat(sat.overtime()).as("週の超過は最後の勤務日に移る").isEqualTo(480);
+        assertThat(sat.scheduled()).isZero();
+        assertThat(sat.mark()).as("所定どおり働いた日は未承認にしない").isEqualTo(OvertimeMark.NONE);
+        assertThat(r.get(2).mark()).as("所定休日の労働は申請が要る").isEqualTo(OvertimeMark.UNAPPROVED);
+    }
+
+    @Test
+    void 月60時間超と深夜の重なり_深夜だけの分() {
+        List<LocalDate> days = workdaysOfDecember();
+        for (int i = 0; i < 20; i++) {
+            add(days.get(i), "09:00", "21:00");
+        }
+        add(days.get(20), "09:00", "23:00"); // 実働13時間: 時間外5時間（22:00〜23:00の1時間は深夜）。全部が60時間超
+        add(days.get(21), "17:00", "23:00"); // 6時間（控除なし）: 法定内のまま、深夜1時間
+        List<DayInput> inputs = new ArrayList<>();
+        for (LocalDate d = LocalDate.of(2026, 11, 30); !d.isAfter(LocalDate.of(2026, 12, 31)); d = d.plusDays(1)) {
+            DayType type = d.getDayOfWeek() == DayOfWeek.SUNDAY ? DayType.LEGAL_HOLIDAY
+                    : d.getDayOfWeek() == DayOfWeek.SATURDAY ? DayType.SCHEDULED_OFF : DayType.WORK;
+            inputs.add(new DayInput(d, type, work.getOrDefault(d, List.of()), false, false));
+        }
+        List<DayResult> results = calc.calculate(inputs, RULE, Map.of(), Map.of());
+        DayResult over = results.stream().filter(x -> x.date().equals(days.get(20))).findFirst().orElseThrow();
+        assertThat(over.overtime()).isEqualTo(300);
+        assertThat(over.over60()).isEqualTo(300);
+        assertThat(over.over60Night()).isEqualTo(60);
+        assertThat(over.overtimeNight()).isEqualTo(60);
+        MonthTotals t = MonthlyCalculator.totals(results).get(YearMonth.of(2026, 12));
+        assertThat(t.over60Night()).isEqualTo(60);
+        assertThat(t.night()).isEqualTo(120);
+        assertThat(t.nightOnly()).as("深夜だけ（時間外・休日労働と重ならない）の分").isEqualTo(60);
+        assertThat(t.overtimeUpTo60()).isEqualTo(3600);
+    }
+
+    @Test
+    void 月60時間の累計は月が変わると0に戻る() {
+        List<LocalDate> days = workdaysOfDecember();
+        for (int i = 0; i < 20; i++) {
+            add(days.get(i), "09:00", "21:00");
+        }
+        add(LocalDate.of(2027, 1, 4), "09:00", "18:01");
+        Map<LocalDate, DayResult> r = run(LocalDate.of(2026, 11, 30), LocalDate.of(2027, 1, 10));
+        assertThat(r.get(LocalDate.of(2027, 1, 4)).overtime()).isEqualTo(1);
+        assertThat(r.get(LocalDate.of(2027, 1, 4)).over60()).as("12月の累計を引き継がない").isZero();
+    }
+
+    @Test
+    void 勤務中の記録だけの日も出勤日数に数える() {
+        LocalDate d = LocalDate.of(2026, 12, 1);
+        List<DayInput> inputs = List.of(new DayInput(d, DayType.WORK, List.of(), true, false));
+        MonthTotals t = MonthlyCalculator.totals(calc.calculate(inputs, RULE, Map.of(), Map.of()))
+                .get(YearMonth.of(2026, 12));
+        assertThat(t.workedDays()).isEqualTo(1);
+        assertThat(t.openDays()).isEqualTo(1);
     }
 }

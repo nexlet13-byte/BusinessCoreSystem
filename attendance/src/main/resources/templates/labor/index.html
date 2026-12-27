@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<head th:replace="~{fragments :: head('36協定の設定')}"></head>
+<head th:replace="~{fragments :: head('月次の集計の設定')}"></head>
 <body class="bg-light">
 <nav th:replace="~{fragments :: header}"></nav>
 <main class="container py-4" style="max-width: 720px;">
-  <h1 class="h3 mb-3">36協定の設定</h1>
+  <h1 class="h3 mb-3">月次の集計の設定（36協定・日付の境界）</h1>
   <th:block th:replace="~{fragments :: messages}"></th:block>
   <div class="card shadow-sm">
     <div class="card-body">
@@ -27,6 +27,16 @@
                     th:selected="${m == settings.yearStartMonth}">1月</option>
           </select>
           <div class="form-text">年360時間・年720時間・年6回は、この月から数えます。協定で定めた起算日の月にしてください。</div>
+        </div>
+        <div class="mb-3">
+          <label for="dayBoundary" class="form-label">日付の境界（勤務日を決める時刻）</label>
+          <input type="time" class="form-control" id="dayBoundary" name="dayBoundary" required style="max-width: 10rem;"
+                 th:value="${#temporals.format(settings.dayBoundary, 'HH:mm')}">
+          <div class="form-text">
+            出勤の時刻からこの時刻を引いた日付が、その勤務の日です（例 5:00 なら、翌日の4:59までの出勤は前日の勤務。5:00からは翌日の勤務）。
+            日をまたぐ勤務を1つの勤務日にまとめるための区切りで、1日8時間・週40時間・月の集計はこの日で数えます。
+            ただし、<strong>休日労働は暦日（0:00〜24:00）で判定</strong>します（法定休日の暦日の分が休日労働）。就業規則の定めに合わせてください。
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" data-once>保存する</button>
       </form>

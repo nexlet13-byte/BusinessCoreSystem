@@ -1,5 +1,6 @@
 package jp.businesscore.attendance.summary;
 
+import jp.businesscore.attendance.common.DayType;
 import java.time.LocalDate;
 
 /**

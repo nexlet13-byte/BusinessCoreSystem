@@ -12,14 +12,14 @@
     </div>
   </div>
   <p class="text-muted small">
-    有効な社員の分です。36協定の判定は、設定（<a th:href="@{/masters/labor-agreement}">36協定の設定</a>）に従い、法定外の労働時間で出しています。名前から日ごとの内訳を開けます。
+    有効な社員の分です。36協定の判定は、設定（<a th:href="@{/masters/labor-agreement}">集計の設定</a>）に従い、法定外の労働時間で出しています。名前から日ごとの内訳を開けます。
   </p>
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
           <tr><th scope="col">社員</th><th scope="col">労働</th><th scope="col">時間外</th><th scope="col">うち60h超</th>
-            <th scope="col">休日労働</th><th scope="col">深夜</th><th scope="col">36協定</th><th scope="col">申請が足りない日</th></tr>
+            <th scope="col">休日労働</th><th scope="col">深夜</th><th scope="col">36協定</th><th scope="col">申請が足りない日</th><th scope="col">退勤なし</th></tr>
         </thead>
         <tbody>
           <tr th:each="s : ${list}">
@@ -36,8 +36,10 @@
                     th:title="${#strings.listJoin(s.limit.messages, ' ')}">問題なし</span>
             </td>
             <td th:text="${s.totals.unapprovedDays} + '日'">0日</td>
+            <td><span class="text-danger" th:if="${s.totals.openDays > 0}" th:text="${s.totals.openDays} + '日'">1日</span>
+                <span th:unless="${s.totals.openDays > 0}">-</span></td>
           </tr>
-          <tr th:if="${list.isEmpty()}"><td colspan="8" class="text-center text-muted">有効な社員がいません。</td></tr>
+          <tr th:if="${list.isEmpty()}"><td colspan="9" class="text-center text-muted">有効な社員がいません。</td></tr>
         </tbody>
       </table>
     </div>

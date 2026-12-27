@@ -10,7 +10,7 @@ import java.util.List;
 import jp.businesscore.attendance.summary.DailyCalculator;
 import jp.businesscore.attendance.summary.DailyResult;
 import jp.businesscore.attendance.summary.DayInput;
-import jp.businesscore.attendance.summary.DayType;
+import jp.businesscore.attendance.common.DayType;
 import jp.businesscore.attendance.summary.Interval;
 import jp.businesscore.attendance.summary.WorkRule;
 import org.junit.jupiter.api.Test;
@@ -124,17 +124,32 @@ class DailyCalculatorTest {
     }
 
     @Test
-    void 休憩の控除の境界_6時間ちょうどは控除なし_1分超で45分() {
+    void 休憩の控除の境界_6時間ちょうどは控除なし_1分超で1分_労働時間は減らない() {
         assertThat(calc.calculate(work(iv("09:00", "15:00")), NO_BREAK).autoDeduct()).isZero();
         DailyResult r = calc.calculate(work(iv("09:00", "15:01")), NO_BREAK);
-        assertThat(r.autoDeduct()).isEqualTo(45);
-        assertThat(r.workMinutes()).isEqualTo(361 - 45);
+        assertThat(r.autoDeduct()).as("6時間になるまでの1分だけ").isEqualTo(1);
+        assertThat(r.workMinutes()).isEqualTo(360);
+        assertThat(calc.calculate(work(iv("09:00", "15:45")), NO_BREAK).autoDeduct()).isEqualTo(45);
+        assertThat(calc.calculate(work(iv("09:00", "15:45")), NO_BREAK).workMinutes()).isEqualTo(360);
+        assertThat(calc.calculate(work(iv("09:00", "16:00")), NO_BREAK).workMinutes()).isEqualTo(375);
     }
 
     @Test
-    void 休憩の控除の境界_8時間ちょうどは45分_1分超で60分() {
+    void 休憩の控除の境界_8時間を超える境目も労働時間は減らない() {
+        // 記録525分（8:45）: 45分を引いてちょうど8時間
+        DailyResult s525 = calc.calculate(work(iv("09:00", "17:45")), NO_BREAK);
+        assertThat(s525.autoDeduct()).isEqualTo(45);
+        assertThat(s525.workMinutes()).isEqualTo(480);
+        // 526分: 労働時間が8時間を超えないよう、46分を引く
+        DailyResult s526 = calc.calculate(work(iv("09:00", "17:46")), NO_BREAK);
+        assertThat(s526.autoDeduct()).isEqualTo(46);
+        assertThat(s526.workMinutes()).isEqualTo(480);
+        // 540分（9:00）で60分
+        assertThat(calc.calculate(work(iv("09:00", "18:00")), NO_BREAK).autoDeduct()).isEqualTo(60);
+        assertThat(calc.calculate(work(iv("09:00", "18:01")), NO_BREAK).autoDeduct()).isEqualTo(60);
+        assertThat(calc.calculate(work(iv("09:00", "18:01")), NO_BREAK).workMinutes()).isEqualTo(481);
+        // 記録が8時間ちょうどでも、休憩は45分
         assertThat(calc.calculate(work(iv("09:00", "17:00")), NO_BREAK).autoDeduct()).isEqualTo(45);
-        assertThat(calc.calculate(work(iv("09:00", "17:01")), NO_BREAK).autoDeduct()).isEqualTo(60);
     }
 
     @Test
@@ -147,14 +162,29 @@ class DailyCalculatorTest {
     void 控除の計算式の表() {
         // bind, gap, 勤務区分の休憩 → 控除
         assertThat(DailyCalculator.autoDeduct(360, 0, 60)).isZero();
-        assertThat(DailyCalculator.autoDeduct(361, 0, 0)).isEqualTo(45);
-        assertThat(DailyCalculator.autoDeduct(361, 0, 60)).isEqualTo(60);
+        assertThat(DailyCalculator.autoDeduct(361, 0, 0)).isEqualTo(1);
+        assertThat(DailyCalculator.autoDeduct(361, 0, 60)).as("勤務区分の休憩も6時間を下回らない").isEqualTo(1);
+        assertThat(DailyCalculator.autoDeduct(420, 0, 60)).isEqualTo(60);
+        assertThat(DailyCalculator.autoDeduct(405, 0, 0)).isEqualTo(45);
         assertThat(DailyCalculator.autoDeduct(480, 0, 0)).isEqualTo(45);
-        assertThat(DailyCalculator.autoDeduct(481, 0, 0)).isEqualTo(60);
-        assertThat(DailyCalculator.autoDeduct(481, 44, 0)).isEqualTo(16);
-        assertThat(DailyCalculator.autoDeduct(481, 60, 0)).isZero();
-        assertThat(DailyCalculator.autoDeduct(481, 600, 0)).isZero();
-        assertThat(DailyCalculator.autoDeduct(400, 10, 1000)).as("記録の合計を超えない").isEqualTo(400);
+        assertThat(DailyCalculator.autoDeduct(525, 0, 0)).isEqualTo(45);
+        assertThat(DailyCalculator.autoDeduct(526, 0, 0)).isEqualTo(46);
+        assertThat(DailyCalculator.autoDeduct(540, 0, 0)).isEqualTo(60);
+        assertThat(DailyCalculator.autoDeduct(541, 0, 0)).isEqualTo(60);
+        assertThat(DailyCalculator.autoDeduct(526, 40, 0)).isEqualTo(6);
+        assertThat(DailyCalculator.autoDeduct(541, 60, 0)).isZero();
+        assertThat(DailyCalculator.autoDeduct(541, 600, 0)).isZero();
+        assertThat(DailyCalculator.autoDeduct(400, 10, 1000)).as("勤務区分の休憩は6時間を下回らない範囲").isEqualTo(30);
+    }
+
+    @Test
+    void 記録が長くなっても労働時間は減らない() {
+        int previous = 0;
+        for (int bind = 1; bind <= 700; bind++) {
+            int work = bind - DailyCalculator.autoDeduct(bind, 0, 60);
+            assertThat(work).as("記録%d分", bind).isGreaterThanOrEqualTo(previous);
+            previous = work;
+        }
     }
 
     @Test
@@ -240,6 +270,35 @@ class DailyCalculatorTest {
         assertThat(calc.calculate(onLeave, RULE).earlyMinutes()).isZero();
         assertThat(calc.calculate(work(iv("09:00", "18:00")), RULE).lateMinutes()).isZero();
         assertThat(calc.calculate(work(iv("08:50", "18:10")), RULE).earlyMinutes()).isZero();
+    }
+
+    @Test
+    void 暦日で見て翌日が法定休日なら_0時以降の分が休日労働() {
+        // 勤務日は平日、22:00〜翌2:00。0:00以降の2時間は翌日（法定休日）の暦日
+        DayInput in = new DayInput(DAY, DayType.WORK, DayType.LEGAL_HOLIDAY, List.of(iv(0, "22:00", 1, "02:00")),
+                false, false);
+        DailyResult r = calc.calculate(in, RULE);
+        assertThat(r.workMinutes()).isEqualTo(240);
+        assertThat(r.holidayMinutes()).isEqualTo(120);
+        assertThat(r.insideMinutes()).isEqualTo(120);
+        assertThat(r.nightMinutes()).isEqualTo(240);
+    }
+
+    @Test
+    void 暦日で見て翌日が平日なら_法定休日の0時以降の分は休日労働にならない() {
+        DayInput in = new DayInput(DAY, DayType.LEGAL_HOLIDAY, DayType.WORK, List.of(iv(0, "20:00", 1, "02:00")),
+                false, false);
+        DailyResult r = calc.calculate(in, RULE);
+        assertThat(r.workMinutes()).isEqualTo(360);
+        assertThat(r.holidayMinutes()).isEqualTo(240);
+        assertThat(r.insideMinutes()).isEqualTo(120);
+    }
+
+    @Test
+    void 勤務中の記録がある日は早退を出さない() {
+        DayInput in = new DayInput(DAY, DayType.WORK, List.of(iv("09:00", "12:00")), true, false);
+        assertThat(calc.calculate(in, RULE).earlyMinutes()).isZero();
+        assertThat(calc.calculate(in, RULE).lateMinutes()).isZero();
     }
 
     @Test

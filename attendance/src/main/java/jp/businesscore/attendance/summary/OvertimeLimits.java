@@ -59,9 +59,7 @@ public final class OvertimeLimits {
         int t = overtime(totals, target);
         int h = holiday(totals, target);
 
-        YearMonth yearStart = target.getMonthValue() >= yearStartMonth
-                ? YearMonth.of(target.getYear(), yearStartMonth)
-                : YearMonth.of(target.getYear() - 1, yearStartMonth);
+        YearMonth yearStart = yearStart(target, yearStartMonth);
         int yearT = 0;
         int exceedMonths = 0;
         for (YearMonth m = yearStart; !m.isAfter(target); m = m.plusMonths(1)) {
@@ -71,20 +69,21 @@ public final class OvertimeLimits {
             }
         }
 
+        if (hasSpecialClause && exceedMonths > SPECIAL_MONTHS) {
+            level = worst(level, LimitLevel.VIOLATION);
+            messages.add("この年に月45時間を超えた月が" + exceedMonths + "回になりました（特別条項でも年6回まで）。");
+        }
         if (t > MONTH_LIMIT) {
             if (!hasSpecialClause) {
                 level = worst(level, LimitLevel.VIOLATION);
                 messages.add("時間外が月45時間を超えています（特別条項がありません）。");
-            } else if (exceedMonths > SPECIAL_MONTHS) {
-                level = worst(level, LimitLevel.VIOLATION);
-                messages.add("月45時間を超えた月が、年" + exceedMonths + "回になりました（特別条項でも年6回まで）。");
-            } else {
+            } else if (exceedMonths <= SPECIAL_MONTHS) {
                 level = worst(level, LimitLevel.CAUTION);
                 messages.add("時間外が月45時間を超えています（特別条項が必要。年" + exceedMonths + "回目）。");
             }
         } else if (t >= MONTH_LIMIT * NEAR_RATIO) {
             level = worst(level, LimitLevel.NEAR);
-            messages.add("時間外が月45時間の8割を超えています。");
+            messages.add("時間外が月45時間の8割以上です。");
         }
 
         if (yearT > YEAR_SPECIAL_LIMIT) {
@@ -100,7 +99,7 @@ public final class OvertimeLimits {
             }
         } else if (yearT >= YEAR_LIMIT * NEAR_RATIO) {
             level = worst(level, LimitLevel.NEAR);
-            messages.add("年の時間外が360時間の8割を超えています。");
+            messages.add("年の時間外が360時間の8割以上です。");
         }
 
         if (t + h >= MONTH_COMBINED_LIMIT) {
@@ -120,6 +119,19 @@ public final class OvertimeLimits {
             }
         }
         return new LimitResult(level, messages);
+    }
+
+    /**
+     * 月が属する「年」（36協定の対象期間）の最初の月を返す。
+     *
+     * @param month          月
+     * @param yearStartMonth 年の起算月（1〜12）
+     * @return 年の最初の月
+     */
+    public static YearMonth yearStart(YearMonth month, int yearStartMonth) {
+        return month.getMonthValue() >= yearStartMonth
+                ? YearMonth.of(month.getYear(), yearStartMonth)
+                : YearMonth.of(month.getYear() - 1, yearStartMonth);
     }
 
     /**

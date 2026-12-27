@@ -10,7 +10,7 @@ import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.holiday.CompanyHoliday;
 import jp.businesscore.attendance.holiday.CompanyHolidayRepository;
 import jp.businesscore.attendance.holiday.HolidayKind;
-import jp.businesscore.attendance.summary.DayType;
+import jp.businesscore.attendance.common.DayType;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 import org.springframework.stereotype.Component;
 
@@ -69,19 +69,6 @@ public class WorkCalendar {
      */
     public boolean isWorkDay(Employee employee, LocalDate day) {
         return !workDays(employee, day, day).isEmpty();
-    }
-
-    /**
-     * 期間の各日の種類（勤務日・所定休日・法定休日）を返す。法定休日は、勤務区分の法定休日の曜日、または
-     * 会社の休日で種類が「法定休日」の日。法定休日が、所定休日より優先する。
-     *
-     * @param employee 社員（勤務区分を持つ）
-     * @param start    最初の日
-     * @param end      最後の日
-     * @return 日付ごとの種類（日付の順）
-     */
-    public Map<LocalDate, DayType> dayTypes(Employee employee, LocalDate start, LocalDate end) {
-        return dayTypes(employee.getWorkPattern(), companyHolidayKinds(start, end), start, end);
     }
 
     /**

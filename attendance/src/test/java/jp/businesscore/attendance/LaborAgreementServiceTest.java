@@ -56,14 +56,14 @@ class LaborAgreementServiceTest {
     /** 設定を初期値に戻す。 */
     @AfterEach
     void restore() {
-        service.update(false, 1, service.current().getVersion(), admin.getEmployeeNo());
+        service.update(false, 1, java.time.LocalTime.of(5, 0), service.current().getVersion(), admin.getEmployeeNo());
     }
 
     /** 変更が保存され、更新者と日時が記録され、版が進む。 */
     @Test
     void updateSavesAndRecordsWho() {
         long v = service.current().getVersion();
-        service.update(true, 4, v, admin.getEmployeeNo());
+        service.update(true, 4, java.time.LocalTime.of(5, 0), v, admin.getEmployeeNo());
         LaborAgreementSettings s = service.current();
         assertThat(s.isHasSpecialClause()).isTrue();
         assertThat(s.getYearStartMonth()).isEqualTo(4);
@@ -76,12 +76,12 @@ class LaborAgreementServiceTest {
     @Test
     void yearStartMonthMustBeInRange() {
         long v = service.current().getVersion();
-        assertThatThrownBy(() -> service.update(false, 0, v, admin.getEmployeeNo()))
+        assertThatThrownBy(() -> service.update(false, 0, java.time.LocalTime.of(5, 0), v, admin.getEmployeeNo()))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> service.update(false, 13, v, admin.getEmployeeNo()))
+        assertThatThrownBy(() -> service.update(false, 13, java.time.LocalTime.of(5, 0), v, admin.getEmployeeNo()))
                 .isInstanceOf(BusinessRuleException.class);
-        service.update(false, 1, v, admin.getEmployeeNo());
-        service.update(false, 12, service.current().getVersion(), admin.getEmployeeNo());
+        service.update(false, 1, java.time.LocalTime.of(5, 0), v, admin.getEmployeeNo());
+        service.update(false, 12, java.time.LocalTime.of(5, 0), service.current().getVersion(), admin.getEmployeeNo());
         assertThat(service.current().getYearStartMonth()).isEqualTo(12);
     }
 
@@ -89,9 +89,25 @@ class LaborAgreementServiceTest {
     @Test
     void staleVersionIsRejected() {
         long v = service.current().getVersion();
-        service.update(true, 1, v, admin.getEmployeeNo());
-        assertThatThrownBy(() -> service.update(false, 1, v, admin.getEmployeeNo()))
+        service.update(true, 1, java.time.LocalTime.of(5, 0), v, admin.getEmployeeNo());
+        assertThatThrownBy(() -> service.update(false, 1, java.time.LocalTime.of(5, 0), v, admin.getEmployeeNo()))
                 .isInstanceOf(BusinessRuleException.class);
         assertThat(service.current().isHasSpecialClause()).isTrue();
+    }
+
+    /** 日付の境界は、0:00〜12:00の分単位だけ。保存した値が読める。 */
+    @Test
+    void dayBoundaryIsValidatedAndSaved() {
+        long v = service.current().getVersion();
+        assertThatThrownBy(() -> service.update(false, 1, java.time.LocalTime.of(12, 1), v, admin.getEmployeeNo()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.update(false, 1, null, v, admin.getEmployeeNo()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.update(false, 1, java.time.LocalTime.of(5, 0, 30), v, admin.getEmployeeNo()))
+                .isInstanceOf(BusinessRuleException.class);
+        service.update(false, 1, java.time.LocalTime.NOON, v, admin.getEmployeeNo());
+        assertThat(service.current().getDayBoundary()).isEqualTo(java.time.LocalTime.NOON);
+        service.update(false, 1, java.time.LocalTime.MIDNIGHT, service.current().getVersion(), admin.getEmployeeNo());
+        assertThat(service.current().getDayBoundary()).isEqualTo(java.time.LocalTime.MIDNIGHT);
     }
 }
