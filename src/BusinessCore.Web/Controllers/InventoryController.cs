@@ -13,19 +13,28 @@ public sealed class InventoryController(InventoryService service) : AppControlle
     /// <summary>在庫一覧を表示する。</summary>
     /// <param name="warehouseId">倉庫の Id（空なら全倉庫）。</param>
     /// <param name="productCode">商品コード（前方一致）。</param>
+    /// <param name="grouping">集計の単位（商品 × 倉庫ごと／商品ごと）。</param>
     /// <param name="page">ページ番号。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>画面。</returns>
-    public async Task<IActionResult> Index(int? warehouseId, string? productCode, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(
+        int? warehouseId, string? productCode, InventoryGrouping grouping = InventoryGrouping.ByProductWarehouse, int page = 1, CancellationToken ct = default)
     {
-        var result = await service.SearchAsync(new InventorySearch(warehouseId, productCode, page), ct);
+        if (!Enum.IsDefined(grouping))
+        {
+            grouping = InventoryGrouping.ByProductWarehouse;
+        }
+
+        var result = await service.SearchAsync(new InventorySearch(warehouseId, productCode, page, grouping), ct);
         ViewBag.Warehouses = await service.WarehouseOptionsAsync(activeOnly: false, ct);
         ViewBag.WarehouseId = warehouseId;
         ViewBag.ProductCode = productCode;
+        ViewBag.Grouping = grouping;
         ViewBag.Pager = PagerViewModel.From(result.Rows, new Dictionary<string, string?>
         {
             ["warehouseId"] = warehouseId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["productCode"] = productCode,
+            ["grouping"] = ((int)grouping).ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
         return View(result);
     }
