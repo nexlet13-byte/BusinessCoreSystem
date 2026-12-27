@@ -85,4 +85,23 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
             + "and s.clockIn >= :from and s.clockIn < :to order by s.clockIn")
     List<WorkSession> findForSummary(@Param("employeeIds") java.util.Collection<Long> employeeIds,
                                      @Param("from") Instant from, @Param("to") Instant to);
+
+    /**
+     * 出勤の時刻が範囲にある記録を持つ社員の主キーを返す（月の締めで、無効な社員も含めるため）。
+     *
+     * @param from 範囲の始め（含む）
+     * @param to   範囲の終わり（含まない）
+     * @return 社員の主キー
+     */
+    @Query("select distinct s.employee.id from WorkSession s where s.clockIn >= :from and s.clockIn < :to")
+    List<Long> findEmployeeIdsWithSessions(@Param("from") Instant from, @Param("to") Instant to);
+
+    /**
+     * 出勤の時刻が指定の時刻より前で、退勤していない記録の数を返す（月の締めの前の検査）。
+     *
+     * @param before この時刻より前の出勤
+     * @return 件数
+     */
+    @Query("select count(s) from WorkSession s where s.clockOut is null and s.clockIn < :before")
+    long countOpenBefore(@Param("before") Instant before);
 }

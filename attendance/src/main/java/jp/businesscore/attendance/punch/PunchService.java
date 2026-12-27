@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import jp.businesscore.attendance.closing.ClosingGuard;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.DbConstraints;
 import jp.businesscore.attendance.common.NotFoundException;
@@ -38,17 +39,23 @@ public class PunchService {
     /** 現在時刻を得る時計。 */
     private final Clock clock;
 
+    /** 締めた月の変更を断る検査。 */
+    private final ClosingGuard closingGuard;
+
     /**
      * サービスを作る。
      *
      * @param sessions  勤務の記録のリポジトリ
      * @param employees 社員のリポジトリ
      * @param clock     時計
+     * @param closingGuard 締めた月の変更を断る検査
      */
-    public PunchService(WorkSessionRepository sessions, EmployeeRepository employees, Clock clock) {
+    public PunchService(WorkSessionRepository sessions, EmployeeRepository employees, Clock clock,
+                        ClosingGuard closingGuard) {
         this.sessions = sessions;
         this.employees = employees;
         this.clock = clock;
+        this.closingGuard = closingGuard;
     }
 
     /**
@@ -56,12 +63,13 @@ public class PunchService {
      *
      * @param employeeNo 社員番号（ログイン中の本人）
      * @return 記録
-     * @throws BusinessRuleException すでに勤務中のとき（同時の二重押しも含む）
+     * @throws BusinessRuleException すでに勤務中のとき（同時の二重押しも含む）、勤務日が締めた月のとき
      * @throws NotFoundException     社員がいないとき
      */
     public WorkSession clockIn(String employeeNo) {
         Employee e = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
+        closingGuard.requireOpenAt(clock.instant());
         if (sessions.findByEmployee_EmployeeNoAndClockOutIsNull(employeeNo).isPresent()) {
             throw alreadyWorking();
         }
@@ -85,12 +93,13 @@ public class PunchService {
      *
      * @param employeeNo 社員番号（ログイン中の本人）
      * @return 記録
-     * @throws BusinessRuleException 勤務中でないとき、出勤と同じ時刻のとき
+     * @throws BusinessRuleException 勤務中でないとき、出勤と同じ時刻のとき、勤務日が締めた月のとき
      */
     public WorkSession clockOut(String employeeNo) {
         WorkSession open = sessions.findByEmployee_EmployeeNoAndClockOutIsNull(employeeNo)
                 .orElseThrow(() -> new BusinessRuleException("出勤していません。先に出勤を打刻してください。"));
         Instant now = clock.instant();
+        closingGuard.requireOpenAt(open.getClockIn(), now);
         if (!now.isAfter(open.getClockIn())) {
             throw new BusinessRuleException("出勤と同じ時刻には退勤できません。少し待ってからやり直してください。");
         }
