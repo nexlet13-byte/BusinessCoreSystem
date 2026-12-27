@@ -16,7 +16,10 @@
    * @returns 表示中で入力できる項目。
    */
   function fields($form: JQuery): JQuery<HTMLElement> {
-    return $form.find(FIELDS).filter(":visible:enabled:not([readonly]):not([tabindex='-1'])");
+    // visibility:hidden の欄（Bootstrap の .invisible）は :visible に含まれるが、カーソルを置けないので除く。
+    return $form.find(FIELDS).filter(":visible:enabled:not([readonly]):not([tabindex='-1'])").filter(function () {
+      return window.getComputedStyle(this).visibility !== "hidden";
+    });
   }
 
   /**

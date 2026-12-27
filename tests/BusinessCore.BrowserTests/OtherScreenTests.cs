@@ -174,6 +174,11 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
         // 振込の行は、金額の次に振込先の口座を選ぶ。最終行の最後の項目（口座）で Enter：行が増える。
         await Assertions.Expect(rows.First.Locator(".js-bank-account")).ToBeFocusedAsync();
         await rows.First.Locator(".js-bank-account").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        // Shift+Enter：隠れている税区分の欄を飛ばして、金額に戻る（隠れた欄にはカーソルを置けない）。
+        await rows.First.Locator(".js-bank-account").PressAsync("Shift+Enter");
+        await Assertions.Expect(rows.First.Locator(".js-amount")).ToBeFocusedAsync();
+        await rows.First.Locator(".js-amount").PressAsync("Enter");
+        await Assertions.Expect(rows.First.Locator(".js-bank-account")).ToBeFocusedAsync();
         await rows.First.Locator(".js-bank-account").PressAsync("Enter");
         await Assertions.Expect(rows).ToHaveCountAsync(2);
         await rows.Nth(1).Locator(".js-category-code").FillAsync("02");
