@@ -11,7 +11,7 @@
     <div class="card-body pb-0">
       <h2 class="h5">付与の候補</h2>
       <p class="text-muted small mb-2">
-        入社日から6か月、以後1年ごとの基準日が来て、まだ付与していない人です（日数は、勤務区分と継続勤務の年数から、法定の表で計算しています）。
+        入社日から6か月、以後1年ごとの基準日が来て、まだ付与していない人です（日数は、<strong>いまの</strong>勤務区分と継続勤務の年数から、法定の表で計算しています。基準日のあとで勤務区分が変わった人は、手動で付与してください）。入社日を訂正した人・前倒しで付与した人は、近くにある付与が「確認」に出るので、二重にならないか見てください。
         <strong>全労働日の8割以上出勤したか</strong>は自動では判定しないので、確認して、満たす人だけにチェックを入れて付与してください。
       </p>
     </div>
@@ -20,7 +20,7 @@
         <table class="table align-middle mb-0">
           <thead class="table-light">
             <tr><th scope="col" style="width: 3rem;"><span class="visually-hidden">付与する</span></th>
-              <th scope="col">社員</th><th scope="col">入社日</th><th scope="col">基準日</th><th scope="col">継続勤務</th><th scope="col">付与する日数</th></tr>
+              <th scope="col">社員</th><th scope="col">入社日</th><th scope="col">基準日</th><th scope="col">継続勤務</th><th scope="col">付与する日数</th><th scope="col">確認</th></tr>
           </thead>
           <tbody>
             <tr th:each="c : ${candidates}">
@@ -31,8 +31,13 @@
               <td th:text="${#temporals.format(c.grantedOn, 'yyyy/M/d')}">2026/10/1</td>
               <td th:text="${c.serviceLabel()}">6か月</td>
               <td th:text="${c.days.stripTrailingZeros().toPlainString()} + '日'">10日</td>
+              <td class="small">
+                <span class="text-danger d-block" th:each="n : ${c.nearby}"
+                      th:text="'近くに付与あり：' + ${#temporals.format(n.grantedOn, 'yyyy/M/d')} + ' ' + ${n.days.stripTrailingZeros().toPlainString()} + '日（二重にならないか確認）'">近くに付与あり</span>
+                <span class="text-muted" th:if="${#lists.isEmpty(c.nearby)}">―</span>
+              </td>
             </tr>
-            <tr th:if="${#lists.isEmpty(candidates)}"><td colspan="6" class="text-center text-muted">付与の候補はありません。</td></tr>
+            <tr th:if="${#lists.isEmpty(candidates)}"><td colspan="7" class="text-center text-muted">付与の候補はありません。</td></tr>
           </tbody>
         </table>
       </div>
@@ -46,7 +51,7 @@
   <div class="card shadow-sm mb-4">
     <div class="card-body pb-0">
       <h2 class="h5">年5日の取得義務が未達の人</h2>
-      <p class="text-muted small mb-2">年10日以上の付与があり、基準日から1年のうちに、まだ5日取得していない人です（期限の近い順。承認された年次有給休暇だけを数えます）。</p>
+      <p class="text-muted small mb-2">年10日以上の付与があり、基準日から1年のうちに、まだ5日取得していない人です（期限の近い順。承認された年次有給休暇だけを数えます。付与が重なっていれば、それぞれの期間で出ます。期限を過ぎると一覧から消えます）。</p>
     </div>
     <div class="table-responsive">
       <table class="table align-middle mb-0">

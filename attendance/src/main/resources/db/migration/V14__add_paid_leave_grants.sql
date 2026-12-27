@@ -12,8 +12,11 @@ CREATE TABLE paid_leave_grants (
     granted_on     DATE          NOT NULL,
     -- 付与した日数（0.5日単位）
     days           NUMERIC(4, 1) NOT NULL CHECK (days > 0 AND days <= 40 AND days = trunc(days * 2) / 2),
-    -- 時効で消滅する日（基準日の2年後。この日の前日まで使える）
-    expires_on     DATE GENERATED ALWAYS AS ((granted_on::timestamp + INTERVAL '2 years')::date) STORED,
+    -- 時効で消滅する日（基準日の2年後。この日の前日まで使える）。2年後に応当する日がない（2/29）ときは、翌月の1日
+    expires_on     DATE GENERATED ALWAYS AS (
+        (granted_on::timestamp + INTERVAL '2 years')::date
+        + CASE WHEN EXTRACT(MONTH FROM granted_on) = 2 AND EXTRACT(DAY FROM granted_on) = 29 THEN 1 ELSE 0 END
+    ) STORED,
     -- AUTO = 法定の表から自動計算した日数を確認して付与 / MANUAL = 管理者が日付・日数を指定
     kind           VARCHAR(10)   NOT NULL CHECK (kind IN ('AUTO', 'MANUAL')),
     -- AUTO のときの継続勤務の月数（6, 18, 30, ...）。MANUAL では持たない

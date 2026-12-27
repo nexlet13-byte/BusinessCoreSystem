@@ -19,21 +19,20 @@
     <div class="col-md-8">
       <div class="card shadow-sm h-100"><div class="card-body">
         <div class="text-muted small">年5日の取得義務（年10日以上の付与がある人が対象）</div>
-        <th:block th:if="${status.fiveDay != null}">
+        <div th:each="f : ${status.fiveDays}" class="mb-2">
           <div>
-            基準日 <span th:text="${#temporals.format(status.fiveDay.grantedOn, 'yyyy/M/d')}">2026/4/1</span>
-            から1年（期限 <strong th:text="${#temporals.format(status.fiveDay.deadline, 'yyyy/M/d')}">2027/3/31</strong>）：
-            取得 <strong th:text="${status.fiveDay.taken.stripTrailingZeros().toPlainString()} + '日'">0日</strong>
+            基準日 <span th:text="${#temporals.format(f.grantedOn, 'yyyy/M/d')}">2026/4/1</span>
+            から1年（期限 <strong th:text="${#temporals.format(f.deadline, 'yyyy/M/d')}">2027/3/31</strong>）：
+            取得 <strong th:text="${f.taken.stripTrailingZeros().toPlainString()} + '日'">0日</strong>
           </div>
-          <div th:if="${status.fiveDay.shortage.signum() > 0}"
-               th:classappend="${status.fiveDay.near} ? 'text-danger fw-bold' : ''">
-            あと <span th:text="${status.fiveDay.shortage.stripTrailingZeros().toPlainString()} + '日'">5日</span>
-            取得してください<span th:if="${status.fiveDay.near}">（期限が近づいています）</span>
+          <div th:if="${f.shortage.signum() > 0}" th:classappend="${f.near} ? 'text-danger fw-bold' : ''">
+            あと <span th:text="${f.shortage.stripTrailingZeros().toPlainString()} + '日'">5日</span>
+            取得してください<span th:if="${f.near}">（期限が近づいています）</span>
           </div>
-          <div class="text-success" th:unless="${status.fiveDay.shortage.signum() > 0}">取得済みです。</div>
-          <div class="small text-muted mt-1">承認された年次有給休暇だけを数えます（申請中・特別休暇・欠勤・代休は数えません）。</div>
-        </th:block>
-        <div class="text-muted" th:if="${status.fiveDay == null}">いまの1年に、10日以上の付与はありません（対象外）。</div>
+          <div class="text-success" th:unless="${f.shortage.signum() > 0}">取得済みです。</div>
+        </div>
+        <div class="small text-muted" th:unless="${#lists.isEmpty(status.fiveDays)}">承認された年次有給休暇だけを数えます（申請中・特別休暇・欠勤・代休は数えません）。</div>
+        <div class="text-muted" th:if="${#lists.isEmpty(status.fiveDays)}">いまの1年に、1回で10日以上の付与はありません（対象外。分割して付与した日数の合計は判定しません）。</div>
       </div></div>
     </div>
   </div>

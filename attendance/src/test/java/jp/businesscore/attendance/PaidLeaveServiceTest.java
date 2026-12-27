@@ -42,6 +42,14 @@ class PaidLeaveServiceTest {
     @Autowired
     private PaidLeaveService paid;
 
+    /** 取消のサービス。 */
+    @Autowired
+    private jp.businesscore.attendance.request.CancelService cancels;
+
+    /** SQL を直接流すためのもの。 */
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     /** 休暇のサービス。 */
     @Autowired
     private LeaveService leaves;
@@ -376,7 +384,7 @@ class PaidLeaveServiceTest {
                 .isNotNull();
         Status s = paid.statusOf(e.getEmployeeNo());
         assertThat(s.hiredOn()).isNull();
-        assertThat(s.fiveDay()).isNull();
+        assertThat(s.fiveDays()).isEmpty();
     }
 
     /** 年次有給以外の休暇は、残日数の検査をしない（入社日が登録されていて、付与が0日でも申請できる）。 */
@@ -441,21 +449,21 @@ class PaidLeaveServiceTest {
         hireAndGrantAll(e, LocalDate.of(2026, 6, 1));
 
         Status start = paid.statusOf(e.getEmployeeNo());
-        assertThat(start.fiveDay().grantedOn()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(start.fiveDay().deadline()).isEqualTo(LocalDate.of(2027, 11, 30));
-        assertThat(start.fiveDay().taken()).isEqualByComparingTo("0");
-        assertThat(start.fiveDay().shortage()).isEqualByComparingTo("5");
-        assertThat(start.fiveDay().near()).isFalse();
+        assertThat(start.fiveDays().get(0).grantedOn()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(start.fiveDays().get(0).deadline()).isEqualTo(LocalDate.of(2027, 11, 30));
+        assertThat(start.fiveDays().get(0).taken()).isEqualByComparingTo("0");
+        assertThat(start.fiveDays().get(0).shortage()).isEqualByComparingTo("5");
+        assertThat(start.fiveDays().get(0).near()).isFalse();
 
         // 申請中は数えない
         Long pending = leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2027, 1, 4), null, "申請中");
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().taken()).isEqualByComparingTo("0");
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).taken()).isEqualByComparingTo("0");
         requests.approve(pending, requests.get(pending, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().taken()).isEqualByComparingTo("1");
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).taken()).isEqualByComparingTo("1");
 
         // 半日は 0.5
         approvedLeave(LeaveUnit.AM, LocalDate.of(2027, 1, 5), null);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().taken()).isEqualByComparingTo("1.5");
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).taken()).isEqualByComparingTo("1.5");
 
         // 特別休暇・欠勤は数えない
         Long special = leaves.submit(e.getEmployeeNo(), LeaveKind.SPECIAL, LeaveUnit.FULL, LocalDate.of(2027, 1, 6), null, "慶弔");
@@ -463,15 +471,15 @@ class PaidLeaveServiceTest {
         Long absence = leaves.submit(e.getEmployeeNo(), LeaveKind.ABSENCE, LeaveUnit.FULL, LocalDate.of(2027, 1, 7), null, "欠勤");
         requests.approve(absence, requests.get(absence, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
         Status s = paid.statusOf(e.getEmployeeNo());
-        assertThat(s.fiveDay().taken()).isEqualByComparingTo("1.5");
-        assertThat(s.fiveDay().shortage()).isEqualByComparingTo("3.5");
+        assertThat(s.fiveDays().get(0).taken()).isEqualByComparingTo("1.5");
+        assertThat(s.fiveDays().get(0).shortage()).isEqualByComparingTo("3.5");
 
         // 5日に達すれば、あとは 0
         approvedLeave(LeaveUnit.FULL, LocalDate.of(2027, 1, 12), LocalDate.of(2027, 1, 14));
         Status done = paid.statusOf(e.getEmployeeNo());
-        assertThat(done.fiveDay().taken()).isEqualByComparingTo("4.5");
+        assertThat(done.fiveDays().get(0).taken()).isEqualByComparingTo("4.5");
         approvedLeave(LeaveUnit.PM, LocalDate.of(2027, 1, 15), null);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().shortage()).isEqualByComparingTo("0");
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).shortage()).isEqualByComparingTo("0");
         assertThat(paid.fiveDayShortfalls()).extracting(r -> r.employeeId()).doesNotContain(e.getId());
     }
 
@@ -480,11 +488,11 @@ class PaidLeaveServiceTest {
     void fiveDayAppliesOnlyToGrantsOfTenDaysOrMore() {
         paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("9.5"), "9.5日", admin.getEmployeeNo());
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay()).isNull();
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays()).isEmpty();
         assertThat(paid.fiveDayShortfalls()).extracting(r -> r.employeeId()).doesNotContain(e.getId());
 
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 2), new BigDecimal("10"), "10日", admin.getEmployeeNo());
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().grantedOn()).isEqualTo(LocalDate.of(2026, 12, 2));
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).grantedOn()).isEqualTo(LocalDate.of(2026, 12, 2));
     }
 
     /** 期限が近い（90日以内）未達は印が付き、一覧は期限の近い順に並ぶ。期限を過ぎた1年は対象外（次の付与の1年になる）。 */
@@ -497,9 +505,9 @@ class PaidLeaveServiceTest {
         paid.grantManually(later.getId(), LocalDate.of(2026, 12, 2), new BigDecimal("10"), "試験", admin.getEmployeeNo());
 
         clock.set(2027, 9, 1, 12, 0);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().near()).isTrue();
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).near()).isTrue();
         clock.set(2027, 8, 31, 12, 0);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay().near()).isFalse();
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).near()).isFalse();
 
         List<PaidLeaveService.FiveDayRow> rows = paid.fiveDayShortfalls().stream()
                 .filter(r -> r.employeeId().equals(e.getId()) || r.employeeId().equals(later.getId())).toList();
@@ -507,8 +515,239 @@ class PaidLeaveServiceTest {
 
         // 期限（2027/11/30）の当日は、まだ対象。翌日は、その1年が終わっている
         clock.set(2027, 11, 30, 12, 0);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay()).isNotNull();
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays()).isNotEmpty();
         clock.set(2027, 12, 1, 12, 0);
-        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDay()).isNull();
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays()).isEmpty();
+    }
+
+    /** 入社日を訂正した、または前倒しで付与したとき、基準日の近くにある有効な付与が候補に添えられる。取消済みの付与は添えない。 */
+    @Test
+    void candidatesShowNearbyGrants() {
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("10"), "前倒し", admin.getEmployeeNo());
+        assertThat(candidatesOf(e)).singleElement().satisfies(c -> {
+            assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 10, 1));
+            assertThat(c.nearby()).singleElement().satisfies(n -> {
+                assertThat(n.grantedOn()).isEqualTo(LocalDate.of(2026, 4, 1));
+                assertThat(n.days()).isEqualByComparingTo("10");
+            });
+        });
+
+        // ちょうど1年離れた付与は近くに数えず、1日でも近ければ数える
+        Employee edge = fx.employee(Role.EMPLOYEE, boss);
+        paid.setHiredOn(edge.getId(), LocalDate.of(2025, 4, 1));
+        paid.grantManually(edge.getId(), LocalDate.of(2025, 10, 1), new BigDecimal("10"), "ちょうど1年前", admin.getEmployeeNo());
+        assertThat(candidatesOf(edge)).singleElement().satisfies(c -> {
+            assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 10, 1));
+            assertThat(c.nearby()).isEmpty();
+        });
+        paid.grantManually(edge.getId(), LocalDate.of(2025, 10, 2), new BigDecimal("1"), "1日だけ近い", admin.getEmployeeNo());
+        assertThat(candidatesOf(edge).get(0).nearby()).hasSize(1);
+
+        // 付与済みの基準日を入社日の訂正でずらすと、ずれた基準日が候補に出て、もとの付与が添えられ、変更時に知らせる（true）
+        Employee other = fx.employee(Role.EMPLOYEE, boss);
+        hireAndGrantAll(other, LocalDate.of(2026, 4, 1));
+        assertThat(paid.history(other.getId())).hasSize(1);
+        assertThat(paid.setHiredOn(other.getId(), LocalDate.of(2026, 4, 2))).isTrue();
+        assertThat(candidatesOf(other)).singleElement().satisfies(c -> {
+            assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 10, 2));
+            assertThat(c.nearby()).extracting(PaidLeaveService.NearbyGrant::grantedOn)
+                    .containsExactly(LocalDate.of(2026, 10, 1));
+        });
+        // 取り消した付与は添えない
+        paid.revoke(paid.history(other.getId()).get(0).getId(), admin.getEmployeeNo());
+        assertThat(candidatesOf(other).get(0).nearby()).isEmpty();
+    }
+
+    /** 入社日を変えても付与の記録がなければ知らせない（false）。変えていなければ false。 */
+    @Test
+    void hiredOnChangeWarnsOnlyWhenGrantsExist() {
+        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1))).isFalse();
+        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 2))).isFalse();
+        paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
+        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 2))).isFalse();
+        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 3))).isTrue();
+    }
+
+    /** 10日以上の付与が重なっていれば、それぞれの期間の義務が、期限の早い順に出る（早い期限の未達が隠れない）。 */
+    @Test
+    void overlappingFiveDayObligationsAreAllShown() {
+        paid.setHiredOn(e.getId(), LocalDate.of(2025, 6, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 1, 10), new BigDecimal("10"), "前の付与", admin.getEmployeeNo());
+        paid.grantManually(e.getId(), LocalDate.of(2026, 12, 20), new BigDecimal("10"), "後の付与", admin.getEmployeeNo());
+
+        Status s = paid.statusOf(e.getEmployeeNo());
+        assertThat(s.fiveDays()).extracting(PaidLeaveService.FiveDay::deadline)
+                .containsExactly(LocalDate.of(2027, 1, 9), LocalDate.of(2027, 12, 19));
+        assertThat(s.fiveDays().get(0).near()).isTrue();
+        assertThat(s.fiveDays().get(1).near()).isFalse();
+        // 一覧にも、2行出る（期限の早い順）
+        assertThat(paid.fiveDayShortfalls().stream().filter(r -> r.employeeId().equals(e.getId())).toList())
+                .extracting(r -> r.fiveDay().deadline())
+                .containsExactly(LocalDate.of(2027, 1, 9), LocalDate.of(2027, 12, 19));
+    }
+
+    /** 分割した付与（5日＋5日）は、1回で10日以上ではないので、年5日の対象にしない（合計は判定しない）。 */
+    @Test
+    void splitGrantsAreNotCombined() {
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("5"), "前倒し1", admin.getEmployeeNo());
+        paid.grantManually(e.getId(), LocalDate.of(2026, 7, 1), new BigDecimal("5"), "前倒し2", admin.getEmployeeNo());
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays()).isEmpty();
+    }
+
+    /** 年5日の取得の数え方の端：期間の前日に始まる休暇は数えず、初日・最終日（期限）は数え、期間の翌日は数えない。 */
+    @Test
+    void fiveDayPeriodEdges() {
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 1, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("30"), "試験", admin.getEmployeeNo());
+        // 試験の都合で、年次有給の承認済みの行を SQL で入れる（期間の端：2026/11/30、12/1、2027/11/30、12/1）
+        for (String day : new String[] {"2026-11-30", "2026-12-01", "2027-11-30", "2027-12-01"}) {
+            jdbc.update("insert into requests (type, employee_id, status, reason, leave_kind, leave_unit, leave_start, "
+                    + "leave_end, leave_days, created_at) values ('LEAVE', ?, 'APPROVED', 'x', 'PAID', 'FULL', "
+                    + "cast(? as date), cast(? as date), 1, now())", e.getId(), day, day);
+        }
+        clock.set(2027, 3, 1, 12, 0);
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).taken()).isEqualByComparingTo("2");
+        jdbc.update("delete from requests where employee_id = ?", e.getId());
+    }
+
+    /** 承認したあとに取り消した休暇は、年5日に数えない。 */
+    @Test
+    void cancelledLeaveIsNotCounted() {
+        hireAndGrantAll(e, LocalDate.of(2026, 6, 1));
+        Long leave = approvedLeave(LeaveUnit.FULL, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 5));
+        assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays().get(0).taken()).isEqualByComparingTo("2");
+
+        Long cancel = cancels.submit(e.getEmployeeNo(), leave, "予定が変わった");
+        requests.approve(cancel, requests.get(cancel, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+
+        Status s = paid.statusOf(e.getEmployeeNo());
+        assertThat(s.fiveDays().get(0).taken()).isEqualByComparingTo("0");
+        assertThat(s.remainingToday()).isEqualByComparingTo("10");
+    }
+
+    /** すでに付与を超えて取っている社員（入社日の登録前に取った分）でも、残りの範囲なら申請できる。超える分は断る。 */
+    @Test
+    void alreadyOverdrawnEmployeeCanStillRequestWithinBalance() {
+        // 入社日の登録前に、付与の前の日付で1日取っていた（超過 1日）
+        leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2026, 11, 30), null, "登録前");
+        hireAndGrantAll(e, LocalDate.of(2026, 6, 1));
+        Status s = paid.statusOf(e.getEmployeeNo());
+        assertThat(s.uncovered()).isEqualByComparingTo("1");
+        assertThat(s.remainingToday()).isEqualByComparingTo("10");
+
+        leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2027, 1, 4),
+                LocalDate.of(2027, 1, 14), "9日");
+        assertThatThrownBy(() -> leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL,
+                LocalDate.of(2027, 1, 15), LocalDate.of(2027, 1, 18), "2日")).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("年次有給休暇の残日数が足りません（残 1日、申請 2日）。");
+    }
+
+    /** 先の日付の休暇が残りを使い切っていても、前の日付の申請は、前の日付の付与で足りるなら通り、足りなければ断る。 */
+    @Test
+    void earlierRequestAfterLaterOneUsesBalance() {
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("2"), "A", admin.getEmployeeNo());
+        leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2027, 1, 18),
+                LocalDate.of(2027, 1, 19), "先の日付で使い切る");
+        assertThatThrownBy(() -> leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL,
+                LocalDate.of(2027, 1, 4), null, "前の日付")).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("年次有給休暇の残日数が足りません（残 0日、申請 1日）。");
+    }
+
+    /** 同時の申請：残 1日に、別の日の全日の申請を同時に4件出しても、通るのは1件だけ。 */
+    @Test
+    void concurrentRequestsCannotOverspend() throws Exception {
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("1"), "試験", admin.getEmployeeNo());
+        int n = 4;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(n);
+        List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            LocalDate day = LocalDate.of(2027, 1, 4).plusDays(i);
+            results.add(pool.submit(() -> {
+                barrier.await();
+                try {
+                    leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, day, null, "同時");
+                    return true;
+                } catch (BusinessRuleException ex) {
+                    return false;
+                }
+            }));
+        }
+        int ok = 0;
+        for (java.util.concurrent.Future<Boolean> f : results) {
+            if (f.get()) {
+                ok++;
+            }
+        }
+        pool.shutdown();
+        assertThat(ok).isEqualTo(1);
+        assertThat(paid.statusOf(e.getEmployeeNo()).uncovered()).isEqualByComparingTo("0");
+    }
+
+    /** 同じ候補を同時に2回付与しても、付与は1件だけ（もう一方は断られる）。 */
+    @Test
+    void concurrentGrantsDoNotDuplicate() throws Exception {
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        CandidateKey key = new CandidateKey(e.getId(), LocalDate.of(2026, 12, 1));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);
+        List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            results.add(pool.submit(() -> {
+                barrier.await();
+                try {
+                    paid.grantCandidates(List.of(key), admin.getEmployeeNo());
+                    return true;
+                } catch (BusinessRuleException ex) {
+                    return false;
+                }
+            }));
+        }
+        int ok = 0;
+        for (java.util.concurrent.Future<Boolean> f : results) {
+            if (f.get()) {
+                ok++;
+            }
+        }
+        pool.shutdown();
+        assertThat(ok).isEqualTo(1);
+        assertThat(paid.history(e.getId())).hasSize(1);
+        assertThat(paid.statusOf(e.getEmployeeNo()).remainingToday()).isEqualByComparingTo("10");
+    }
+
+    /** 付与の取消と同時の申請：どちらの順になっても、付与を取り消したうえで休暇が差し引かれた状態にはならない。 */
+    @Test
+    void revokeAndRequestDoNotBothSucceed() throws Exception {
+        hireAndGrantAll(e, LocalDate.of(2026, 6, 1));
+        Long grant = paid.history(e.getId()).get(0).getId();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Future<Boolean> revoke = pool.submit(() -> {
+            barrier.await();
+            try {
+                paid.revoke(grant, admin.getEmployeeNo());
+                return true;
+            } catch (BusinessRuleException ex) {
+                return false;
+            }
+        });
+        java.util.concurrent.Future<Boolean> submit = pool.submit(() -> {
+            barrier.await();
+            try {
+                leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2027, 1, 4), null, "同時");
+                return true;
+            } catch (BusinessRuleException ex) {
+                return false;
+            }
+        });
+        boolean revoked = revoke.get();
+        boolean submitted = submit.get();
+        pool.shutdown();
+        assertThat(revoked && submitted).as("取消と申請が両方成功してはいけない").isFalse();
+        assertThat(paid.statusOf(e.getEmployeeNo()).uncovered()).isEqualByComparingTo("0");
     }
 }

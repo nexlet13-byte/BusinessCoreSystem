@@ -108,16 +108,33 @@ class PaidLeaveRulesTest {
         assertThat(PaidLeaveRules.grantDate(hired, 0)).isEqualTo(LocalDate.of(2026, 10, 1));
         assertThat(PaidLeaveRules.grantDate(hired, 1)).isEqualTo(LocalDate.of(2027, 10, 1));
         assertThat(PaidLeaveRules.grantDate(hired, 2)).isEqualTo(LocalDate.of(2028, 10, 1));
-        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2026, 8, 31), 0)).isEqualTo(LocalDate.of(2027, 2, 28));
+        // 応当する日がない月（8/31 の6か月後の2月）は、2月の末日で満了するので、基準日は翌月1日
+        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2026, 8, 31), 0)).isEqualTo(LocalDate.of(2027, 3, 1));
+        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2026, 8, 29), 0)).isEqualTo(LocalDate.of(2027, 3, 1));
+        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2026, 8, 28), 0)).isEqualTo(LocalDate.of(2027, 2, 28));
+        // うるう年の2月29日は、応当日がある
+        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2027, 8, 29), 0)).isEqualTo(LocalDate.of(2028, 2, 29));
+        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2026, 12, 31), 0)).isEqualTo(LocalDate.of(2027, 7, 1));
+        assertThat(PaidLeaveRules.grantDate(LocalDate.of(2026, 1, 31), 0)).isEqualTo(LocalDate.of(2026, 7, 31));
         assertThat(PaidLeaveRules.serviceMonths(0)).isEqualTo(6);
         assertThat(PaidLeaveRules.serviceMonths(3)).isEqualTo(42);
     }
 
-    /** 時効は基準日から2年後（その日の前日まで使える）。うるう日は2年後の2月28日。 */
+    /** 時効は基準日から2年後（その日の前日まで使える）。うるう日（2/29）は応当日がないので、2年後の2月の末日まで使える（消滅する日は3月1日）。 */
     @Test
     void expiry() {
         assertThat(PaidLeaveRules.expiresOn(LocalDate.of(2026, 10, 1))).isEqualTo(LocalDate.of(2028, 10, 1));
-        assertThat(PaidLeaveRules.expiresOn(LocalDate.of(2028, 2, 29))).isEqualTo(LocalDate.of(2030, 2, 28));
+        assertThat(PaidLeaveRules.expiresOn(LocalDate.of(2028, 2, 29))).isEqualTo(LocalDate.of(2030, 3, 1));
+        assertThat(PaidLeaveRules.expiresOn(LocalDate.of(2028, 2, 28))).isEqualTo(LocalDate.of(2030, 2, 28));
+        assertThat(PaidLeaveRules.expiresOn(LocalDate.of(2028, 3, 1))).isEqualTo(LocalDate.of(2030, 3, 1));
+    }
+
+    /** 年5日の期間は基準日から1年。期間の次の日は1年後の同じ日（2/29 は翌年の3月1日）。期限はその前日。 */
+    @Test
+    void fiveDayPeriodEnd() {
+        assertThat(PaidLeaveRules.fiveDayPeriodEnd(LocalDate.of(2026, 12, 1))).isEqualTo(LocalDate.of(2027, 12, 1));
+        assertThat(PaidLeaveRules.fiveDayPeriodEnd(LocalDate.of(2028, 2, 29))).isEqualTo(LocalDate.of(2029, 3, 1));
+        assertThat(PaidLeaveRules.fiveDayPeriodEnd(LocalDate.of(2027, 2, 28))).isEqualTo(LocalDate.of(2028, 2, 28));
     }
 
     /** 勤務区分から、週の日数・時間を求める（所定休日と法定休日の曜日の種類数を、7日から引く）。 */

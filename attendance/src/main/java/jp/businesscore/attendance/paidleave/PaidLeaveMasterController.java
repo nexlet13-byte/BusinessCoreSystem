@@ -91,6 +91,7 @@ public class PaidLeaveMasterController {
         model.addAttribute("status", service.statusById(id));
         model.addAttribute("history", service.history(id));
         model.addAttribute("today", LocalDate.now(clock));
+        model.addAttribute("zone", clock.getZone());
         return "paidleave/employee";
     }
 
@@ -106,8 +107,12 @@ public class PaidLeaveMasterController {
     public String setHiredOn(@PathVariable Long id, @RequestParam(defaultValue = "") String hiredOn,
                              RedirectAttributes ra) {
         try {
-            service.setHiredOn(id, hiredOn.isBlank() ? null : parseDate(hiredOn, "入社日の形式が正しくありません。"));
-            ra.addFlashAttribute("message", "入社日を保存しました。");
+            boolean grantsExist = service.setHiredOn(id,
+                    hiredOn.isBlank() ? null : parseDate(hiredOn, "入社日の形式が正しくありません。"));
+            ra.addFlashAttribute("message", grantsExist
+                    ? "入社日を保存しました。付与の記録がある社員の入社日を変えたので、付与の候補の基準日が変わります。"
+                    + "二重に付与しないよう、付与の候補の画面で、近くにある付与を確認してください。"
+                    : "入社日を保存しました。");
         } catch (BusinessRuleException e) {
             ra.addFlashAttribute("error", e.getMessage());
         }

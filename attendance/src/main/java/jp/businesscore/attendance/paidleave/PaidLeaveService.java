@@ -87,9 +87,10 @@ public class PaidLeaveService {
      * @param grantedOn      基準日
      * @param serviceMonths  継続勤務の月数
      * @param days           付与する日数（法定の表から計算）
+     * @param nearby         基準日の前後1年以内にある、有効な付与（二重付与の確認用。入社日を訂正した、前倒しで付与した、などで出る）
      */
     public record Candidate(Long employeeId, String employeeNo, String employeeName, LocalDate hiredOn,
-                            LocalDate grantedOn, int serviceMonths, BigDecimal days) {
+                            LocalDate grantedOn, int serviceMonths, BigDecimal days, List<NearbyGrant> nearby) {
 
         /**
          * 継続勤務を、画面に出す文字にする（月数は 6、18、30、… なので、6か月、1年6か月、2年6か月、…になる）。
@@ -100,6 +101,15 @@ public class PaidLeaveService {
             int years = serviceMonths / 12;
             return years == 0 ? "6か月" : years + "年6か月";
         }
+    }
+
+    /**
+     * 候補の近くにある、有効な付与。
+     *
+     * @param grantedOn 基準日
+     * @param days      日数
+     */
+    public record NearbyGrant(LocalDate grantedOn, BigDecimal days) {
     }
 
     /**
@@ -158,10 +168,10 @@ public class PaidLeaveService {
      * @param lines          付与ごとの状況（基準日の新しい順。取り消した付与は含まない）
      * @param remainingToday 今日、使える残日数（有効期間内の付与の残りの合計）
      * @param uncovered      付与を超えて取っている日数
-     * @param fiveDay        年5日の状況（10日以上の付与が、いま有効でなければ null）
+     * @param fiveDays       年5日の状況（10日以上の付与の、いま基準日から1年の中にあるもの。期限の早い順。なければ空）
      */
     public record Status(Long employeeId, String employeeNo, String employeeName, LocalDate hiredOn,
-                         List<GrantLine> lines, BigDecimal remainingToday, BigDecimal uncovered, FiveDay fiveDay) {
+                         List<GrantLine> lines, BigDecimal remainingToday, BigDecimal uncovered, List<FiveDay> fiveDays) {
     }
 
     /**
@@ -178,8 +188,12 @@ public class PaidLeaveService {
             return List.of();
         }
         Map<Long, Set<LocalDate>> recorded = new HashMap<>();
+        Map<Long, List<PaidLeaveGrant>> activeBy = new HashMap<>();
         for (PaidLeaveGrant g : grants.findAllByEmployees(targets.stream().map(Employee::getId).toList())) {
             recorded.computeIfAbsent(g.getEmployee().getId(), k -> new HashSet<>()).add(g.getGrantedOn());
+            if (!g.isRevoked()) {
+                activeBy.computeIfAbsent(g.getEmployee().getId(), k -> new ArrayList<>()).add(g);
+            }
         }
         List<Candidate> result = new ArrayList<>();
         for (Employee e : targets) {
@@ -192,8 +206,13 @@ public class PaidLeaveService {
                 BigDecimal days = PaidLeaveRules.grantDays(weeklyDays, weeklyHours, months);
                 boolean alive = PaidLeaveRules.expiresOn(on).isAfter(today);
                 if (alive && !done.contains(on) && days.signum() > 0) {
+                    List<NearbyGrant> nearby = activeBy.getOrDefault(e.getId(), List.of()).stream()
+                            .filter(g -> g.getGrantedOn().isAfter(on.minusYears(1))
+                                    && g.getGrantedOn().isBefore(on.plusYears(1)))
+                            .sorted(Comparator.comparing(PaidLeaveGrant::getGrantedOn))
+                            .map(g -> new NearbyGrant(g.getGrantedOn(), g.getDays())).toList();
                     result.add(new Candidate(e.getId(), e.getEmployeeNo(), e.getName(), e.getHiredOn(), on, months,
-                            days));
+                            days, nearby));
                 }
             }
         }
@@ -308,15 +327,18 @@ public class PaidLeaveService {
      *
      * @param employeeId 社員の主キー
      * @param hiredOn    入社日（なければ null）
+     * @return 入社日を変えて、有効な付与の記録がある（付与の候補がずれうる）なら true
      * @throws BusinessRuleException 日付が範囲外のとき
      */
-    public void setHiredOn(Long employeeId, LocalDate hiredOn) {
+    public boolean setHiredOn(Long employeeId, LocalDate hiredOn) {
         Employee e = employees.findById(employeeId).orElseThrow(() -> new NotFoundException("社員 " + employeeId));
         if (hiredOn != null && (hiredOn.isBefore(EARLIEST_HIRED_ON)
                 || hiredOn.isAfter(LocalDate.now(clock).plusYears(1)))) {
             throw new BusinessRuleException("入社日は、" + EARLIEST_HIRED_ON.getYear() + "年から、1年先までの日付にしてください。");
         }
+        boolean changed = e.getHiredOn() != null && !e.getHiredOn().equals(hiredOn);
         e.assignHiredOn(hiredOn);
+        return changed && !grants.findActiveByEmployee(employeeId).isEmpty();
     }
 
     /**
@@ -402,10 +424,11 @@ public class PaidLeaveService {
                 .collect(Collectors.groupingBy(r -> r.getEmployee().getId()));
         List<FiveDayRow> rows = new ArrayList<>();
         for (Employee e : targets) {
-            FiveDay f = fiveDay(grantsBy.getOrDefault(e.getId(), List.of()),
-                    leavesBy.getOrDefault(e.getId(), List.of()), today);
-            if (f != null && f.shortage().signum() > 0) {
-                rows.add(new FiveDayRow(e.getId(), e.getEmployeeNo(), e.getName(), f));
+            for (FiveDay f : fiveDays(grantsBy.getOrDefault(e.getId(), List.of()),
+                    leavesBy.getOrDefault(e.getId(), List.of()), today)) {
+                if (f.shortage().signum() > 0) {
+                    rows.add(new FiveDayRow(e.getId(), e.getEmployeeNo(), e.getName(), f));
+                }
             }
         }
         rows.sort(Comparator.comparing((FiveDayRow r) -> r.fiveDay().deadline()).thenComparing(FiveDayRow::employeeNo));
@@ -439,35 +462,41 @@ public class PaidLeaveService {
         lines.sort(Comparator.comparing((GrantLine l) -> l.grant().getGrantedOn()).reversed()
                 .thenComparing(l -> l.grant().getId(), Comparator.reverseOrder()));
         return new Status(e.getId(), e.getEmployeeNo(), e.getName(), e.getHiredOn(), lines, remainingToday,
-                result.uncovered(), fiveDay(active, leaves, today));
+                result.uncovered(), fiveDays(active, leaves, today));
     }
 
     /**
-     * 今日が基準日から1年の中にある、10日以上の付与について、年5日の状況を返す（複数あれば、基準日が新しいもの）。
-     * 取得に数えるのは、期間の中に開始する、承認済みの年次有給休暇だけ（申請中・特別休暇・欠勤・代休は数えない）。
+     * 今日が基準日から1年の中にある、10日以上の付与のそれぞれについて、年5日の状況を返す
+     * （付与が重なっていれば、それぞれの期間で5日が要る。期間の按分はしない）。
+     * 取得に数えるのは、期間の中に開始する、承認済みの年次有給休暇だけ（申請中・特別休暇・欠勤・代休・取り消された休暇は数えない）。
+     * 付与が10日未満のものは、合計しても判定しない（分割した前倒し付与の合計は見ない）。
      *
      * @param active 社員の、取り消されていない付与
      * @param leaves 社員の、申請中か承認済みの年次有給休暇
      * @param today  今日
-     * @return 状況（対象の付与がなければ null）
+     * @return 状況（期限の早い順。対象がなければ空）
      */
-    private static FiveDay fiveDay(List<PaidLeaveGrant> active, List<AttendanceRequest> leaves, LocalDate today) {
-        PaidLeaveGrant target = active.stream()
-                .filter(g -> g.getDays().compareTo(PaidLeaveRules.FIVE_DAY_TARGET_GRANT) >= 0)
-                .filter(g -> !g.getGrantedOn().isAfter(today) && g.getGrantedOn().plusYears(1).isAfter(today))
-                .max(Comparator.comparing(PaidLeaveGrant::getGrantedOn)).orElse(null);
-        if (target == null) {
-            return null;
+    private static List<FiveDay> fiveDays(List<PaidLeaveGrant> active, List<AttendanceRequest> leaves,
+                                          LocalDate today) {
+        List<FiveDay> result = new ArrayList<>();
+        for (PaidLeaveGrant g : active) {
+            LocalDate from = g.getGrantedOn();
+            LocalDate until = PaidLeaveRules.fiveDayPeriodEnd(from);
+            boolean target = g.getDays().compareTo(PaidLeaveRules.FIVE_DAY_TARGET_GRANT) >= 0
+                    && !from.isAfter(today) && until.isAfter(today);
+            if (!target) {
+                continue;
+            }
+            BigDecimal taken = leaves.stream().filter(r -> r.getStatus() == RequestStatus.APPROVED)
+                    .filter(r -> !r.getLeaveStart().isBefore(from) && r.getLeaveStart().isBefore(until))
+                    .map(AttendanceRequest::getLeaveDays).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal shortage = PaidLeaveRules.FIVE_DAYS.subtract(taken).max(BigDecimal.ZERO);
+            LocalDate deadline = until.minusDays(1);
+            boolean near = shortage.signum() > 0 && ChronoUnit.DAYS.between(today, deadline) <= NEAR_DEADLINE_DAYS;
+            result.add(new FiveDay(from, deadline, taken, shortage, near));
         }
-        LocalDate from = target.getGrantedOn();
-        LocalDate until = from.plusYears(1);
-        BigDecimal taken = leaves.stream().filter(r -> r.getStatus() == RequestStatus.APPROVED)
-                .filter(r -> !r.getLeaveStart().isBefore(from) && r.getLeaveStart().isBefore(until))
-                .map(AttendanceRequest::getLeaveDays).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal shortage = PaidLeaveRules.FIVE_DAYS.subtract(taken).max(BigDecimal.ZERO);
-        LocalDate deadline = until.minusDays(1);
-        boolean near = shortage.signum() > 0 && ChronoUnit.DAYS.between(today, deadline) <= NEAR_DEADLINE_DAYS;
-        return new FiveDay(from, deadline, taken, shortage, near);
+        result.sort(Comparator.comparing(FiveDay::deadline));
+        return result;
     }
 
     /**

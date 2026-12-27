@@ -260,4 +260,33 @@ class PaidLeaveControllerTest {
                 .andExpect(content().string(not(containsString("<img src=x>"))))
                 .andExpect(content().string(containsString("&lt;img src=x&gt;")));
     }
+
+    /** 付与を実行した日は、JVM の時間帯によらず日本時間で出る（UTC の環境で、日本時間 12/25 朝の付与が 12/24 にならない）。 */
+    @Test
+    void grantDateIsShownInJapanTime() throws Exception {
+        java.util.TimeZone original = java.util.TimeZone.getDefault();
+        try {
+            clock.set(2026, 12, 25, 8, 0);
+            paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+            paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+            mvc.perform(get("/masters/paid-leave/employees/" + e.getId()).with(as(admin))).andExpect(status().isOk())
+                    .andExpect(content().string(containsString("2026/12/25")))
+                    .andExpect(content().string(not(containsString("2026/12/24"))));
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
+    /** 付与の記録がある社員の入社日を変えると、候補が変わることを知らせるメッセージが出る。候補の行には近くの付与が出る。 */
+    @Test
+    void hiredOnChangeWarnsAndCandidateShowsNearbyGrant() throws Exception {
+        String page = "/masters/paid-leave/employees/" + e.getId();
+        paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("10"), "前倒し", admin.getEmployeeNo());
+        mvc.perform(post(page + "/hired-on").with(as(admin)).with(csrf()).param("hiredOn", "2026-04-02"))
+                .andExpect(flash().attribute("message", containsString("二重に付与しないよう")));
+        mvc.perform(get("/masters/paid-leave").with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("近くに付与あり：2026/4/1 10日")));
+    }
 }

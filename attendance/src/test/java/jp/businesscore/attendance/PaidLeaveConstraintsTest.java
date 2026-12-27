@@ -126,7 +126,7 @@ class PaidLeaveConstraintsTest {
         assertThat(grant("2027-04-01", "11", "AUTO", 18, null, false)).isNotNull();
     }
 
-    /** 時効の日（expires_on）は、基準日の2年後。うるう日の基準日は、2年後の2月28日。 */
+    /** 時効の日（expires_on）は、基準日の2年後。うるう日（2/29）の基準日は、翌月の1日（2月の末日まで使える）。 */
     @Test
     void expiresOnIsTwoYearsAfter() {
         Long a = grant("2026-10-01", "10", "AUTO", 6, null, false);
@@ -134,7 +134,7 @@ class PaidLeaveConstraintsTest {
         assertThat(jdbc.queryForObject("select expires_on from paid_leave_grants where id = ?", LocalDate.class, a))
                 .isEqualTo(LocalDate.of(2028, 10, 1));
         assertThat(jdbc.queryForObject("select expires_on from paid_leave_grants where id = ?", LocalDate.class, b))
-                .isEqualTo(LocalDate.of(2030, 2, 28));
+                .isEqualTo(LocalDate.of(2030, 3, 1));
         // 生成列には直接書けない
         assertThatThrownBy(() -> jdbc.update("update paid_leave_grants set expires_on = '2030-01-01' where id = ?", a))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class);

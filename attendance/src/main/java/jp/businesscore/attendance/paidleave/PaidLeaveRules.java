@@ -128,7 +128,19 @@ public final class PaidLeaveRules {
      * @return 基準日
      */
     public static LocalDate grantDate(LocalDate hiredOn, int n) {
-        return hiredOn.plusMonths(serviceMonths(n));
+        return carry(hiredOn, hiredOn.plusMonths(serviceMonths(n)));
+    }
+
+    /**
+     * 応当する日がない月（例：8/31 の6か月後の2月、2/29 の2年後）は、期間がその月の末日に満了するので、
+     * 次の期間の始まりを、翌月の1日にそろえる（民法143条2項の考え方。条文は原典では確認していない）。
+     *
+     * @param origin 起点の日付
+     * @param result 起点に月・年を足した日付（日が月末に丸められている）
+     * @return 丸められていれば翌日（翌月1日）、そうでなければそのまま
+     */
+    private static LocalDate carry(LocalDate origin, LocalDate result) {
+        return origin.getDayOfMonth() > result.getDayOfMonth() ? result.plusDays(1) : result;
     }
 
     /**
@@ -142,12 +154,22 @@ public final class PaidLeaveRules {
     }
 
     /**
-     * 基準日から時効で消滅する日（2年後）を返す。この日の前日まで使える。
+     * 基準日から時効で消滅する日（2年後。応当日がなければ翌月1日）を返す。この日の前日まで使える。
      *
      * @param grantedOn 基準日
      * @return 消滅する日
      */
     public static LocalDate expiresOn(LocalDate grantedOn) {
-        return grantedOn.plusYears(EXPIRY_YEARS);
+        return carry(grantedOn, grantedOn.plusYears(EXPIRY_YEARS));
+    }
+
+    /**
+     * 年5日の期間（基準日から1年）が終わったあとの最初の日を返す。期限（最後の日）はこの日の前日。
+     *
+     * @param grantedOn 基準日
+     * @return 期間の次の日
+     */
+    public static LocalDate fiveDayPeriodEnd(LocalDate grantedOn) {
+        return carry(grantedOn, grantedOn.plusYears(1));
     }
 }
