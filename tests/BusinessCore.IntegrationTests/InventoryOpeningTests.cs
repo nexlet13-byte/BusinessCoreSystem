@@ -84,15 +84,26 @@ public class InventoryOpeningTests(BusinessCoreWebFactory factory) : Integration
     }
 
     [Fact]
-    public async Task 開始在庫を重ねて登録すると_在庫が足し合わさる()
+    public async Task 有効な開始在庫がある商品と倉庫の組み合わせは_二重になるので断り_取消せば登録できる()
     {
         var warehouse = await WarehouseIdAsync("T-OP-W1");
+        var otherWarehouse = await WarehouseIdAsync("T-OP-W3");
         var product = await StockProductIdAsync("T-OP-D");
+        var other = await StockProductIdAsync("T-OP-D2");
 
-        await ServiceAsync(s => s.CreateAsync(Input(warehouse, (product, 1, 100))));
+        var first = await ServiceAsync(s => s.CreateAsync(Input(warehouse, (product, 1, 100))));
+        var ex = await Assert.ThrowsAsync<DomainException>(() => ServiceAsync(s => s.CreateAsync(Input(warehouse, (other, 1, 1), (product, 2, 300)))));
+        Assert.Contains("2行目", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("二重", ex.Message, StringComparison.Ordinal);
+        Assert.Equal((1m, 100m), await BalanceAsync(product, warehouse));
+        Assert.Equal((0m, 0m), await BalanceAsync(other, warehouse));
+
+        // 別の倉庫なら登録できる。取り消したあとは、同じ倉庫にも登録できる。
+        await ServiceAsync(s => s.CreateAsync(Input(otherWarehouse, (product, 5, 500))));
+        var detail = await ServiceAsync(s => s.GetAsync(first));
+        await ServiceAsync(s => s.CancelAsync(first, detail.RowVersion));
         await ServiceAsync(s => s.CreateAsync(Input(warehouse, (product, 2, 300))));
-
-        Assert.Equal((3m, 400m), await BalanceAsync(product, warehouse));
+        Assert.Equal((2m, 300m), await BalanceAsync(product, warehouse));
     }
 
     [Fact]

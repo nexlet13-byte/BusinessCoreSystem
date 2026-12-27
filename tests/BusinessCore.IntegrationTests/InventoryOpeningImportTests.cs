@@ -138,6 +138,19 @@ public class InventoryOpeningImportTests(BusinessCoreWebFactory factory) : Integ
     }
 
     [Fact]
+    public async Task 有効な開始在庫がある商品の行は誤りにする()
+    {
+        var warehouse = await WarehouseIdAsync("T-IM-W1");
+        await StockProductIdAsync("T-IM-X1");
+        await StockProductIdAsync("T-IM-X2");
+        await ImportAsync(warehouse, Csv("T-IM-X1,,1,100"));
+
+        var result = await ImportAsync(warehouse, Csv("T-IM-X2,,1,100", "T-IM-X1,,2,200"));
+        Assert.Equal([3], result.Errors.Select(e => e.Line).ToArray());
+        Assert.Contains("二重", result.Errors[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 同じ送信番号で別のCSVを送っても_登録済みを返し_何も登録しない()
     {
         var warehouseA = await WarehouseIdAsync("T-IM-W1");

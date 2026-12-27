@@ -195,6 +195,12 @@ public sealed class InventoryOpeningService(
         }
 
         var specs = await SpecsAsync(input, maxLines, ct);
+        var duplicated = await ActiveOpeningNumbersAsync(warehouseId, specs.Select(s => s.ProductId).ToList(), ct);
+        if (specs.FindIndex(s => duplicated.ContainsKey(s.ProductId)) is >= 0 and var at)
+        {
+            throw new DomainException($"{at + 1}行目：この商品は、この倉庫に有効な開始在庫（{duplicated[specs[at].ProductId]}）があります。二重になるので、先に取り消してください。");
+        }
+
         var accounts = await AccountsAsync(ct);
         var openingNumber = await numbers.NextAsync(DocumentType.InventoryOpening, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
@@ -320,6 +326,9 @@ public sealed class InventoryOpeningService(
         var lines = new List<InventoryOpeningLineInput>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var skipped = 0;
+        var existing = input.WarehouseId is { } warehouseId
+            ? await ActiveOpeningNumbersAsync(warehouseId, products.Values.Select(p => p.Id).ToList(), ct)
+            : [];
 
         for (var i = 1; i < rows.Count; i++)
         {
@@ -343,9 +352,13 @@ public sealed class InventoryOpeningService(
             {
                 errors.Add(new InventoryOpeningImportError(i + 1, code, error));
             }
+            else if (existing.TryGetValue(line!.ProductId!.Value, out var openingNumber))
+            {
+                errors.Add(new InventoryOpeningImportError(i + 1, code, $"この商品は、この倉庫に有効な開始在庫（{openingNumber}）があります。二重になるので、先に取り消してください。"));
+            }
             else
             {
-                lines.Add(line!);
+                lines.Add(line);
             }
         }
 
@@ -482,6 +495,21 @@ public sealed class InventoryOpeningService(
         }
 
         return rows;
+    }
+
+    /// <summary>倉庫に、有効な開始在庫がすでにある商品を調べる（同じ商品をもう一度登録すると、在庫と仕訳が二重になる）。</summary>
+    /// <param name="warehouseId">倉庫の Id。</param>
+    /// <param name="productIds">調べる商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>商品の Id と、その有効な開始在庫の番号。</returns>
+    private async Task<Dictionary<int, string>> ActiveOpeningNumbersAsync(int warehouseId, List<int> productIds, CancellationToken ct)
+    {
+        var found = await db.InventoryOpenings.AsNoTracking()
+            .Where(o => o.WarehouseId == warehouseId && o.Status == InventoryOpeningStatus.Active)
+            .SelectMany(o => o.Lines.Select(l => new { l.ProductId, o.OpeningNumber }))
+            .Where(x => productIds.Contains(x.ProductId))
+            .ToListAsync(ct);
+        return found.GroupBy(x => x.ProductId).ToDictionary(g => g.Key, g => g.Min(x => x.OpeningNumber)!);
     }
 
     /// <summary>入力の明細を、登録できる形（空の行を除き、商品を確かめたもの）にする。</summary>
