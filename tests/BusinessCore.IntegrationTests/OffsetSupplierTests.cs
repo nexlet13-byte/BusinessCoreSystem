@@ -128,7 +128,7 @@ public class OffsetSupplierTests(BusinessCoreWebFactory factory) : IntegrationTe
         await client.DemoLoginAsync("accounting@demo.local");
         var (html, _) = await client.GetFormAsync("/Receipts/Create");
         Assert.Contains("js-supplier", html, StringComparison.Ordinal);
-        Assert.Contains("T-OFS5 テスト仕入先T-OFS5", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.Contains("data-type=\"supplier\"", html, StringComparison.Ordinal);
 
         var id = await RegisterAsync(customerId, supplierId);
         var (details, _) = await client.GetFormAsync($"/Receipts/Details/{id}");
@@ -242,10 +242,49 @@ public class OffsetSupplierTests(BusinessCoreWebFactory factory) : IntegrationTe
         });
         var html = await response.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains($"<option value=\"{supplierId}\" selected=\"selected\">", html, StringComparison.Ordinal);
+        var decoded = WebUtility.HtmlDecode(html);
+        // 選んだ仕入先の Id・コード・名称が、再表示された1行目に残る。
+        Assert.Matches($"name=\"Lines\\[0\\]\\.SupplierId\"[^>]*value=\"{supplierId}\"|value=\"{supplierId}\"[^>]*name=\"Lines\\[0\\]\\.SupplierId\"", decoded);
+        Assert.Contains("value=\"T-OFSA\"", decoded, StringComparison.Ordinal);
+        Assert.Contains("テスト仕入先T-OFSA", decoded, StringComparison.Ordinal);
         // 行の追加用の雛形には invisible が付くので、1行目の欄だけを取り出して確かめる。
-        var field = System.Text.RegularExpressions.Regex.Match(html, "<select[^>]*name=\"Lines\\[0\\]\\.SupplierId\"[^>]*>").Value;
+        var field = System.Text.RegularExpressions.Regex.Match(html, "<div class=\"js-lookup js-supplier[^\"]*\"").Value;
         Assert.NotEmpty(field);
         Assert.DoesNotContain("invisible", field, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 仕入先の虫眼鏡は有効な仕入先だけを検索し_コードで確定する()
+    {
+        var active = await SupplierIdAsync("T-OFSB");
+        var inactive = await SupplierIdAsync("T-OFSC");
+        await DbAsync(async db =>
+        {
+            (await db.Suppliers.SingleAsync(s => s.Id == inactive)).IsActive = false;
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        await WithAsync(async sp =>
+        {
+            var lookup = sp.GetRequiredService<BusinessCore.Application.Lookup.MasterLookupService>();
+            var found = await lookup.SearchAsync(BusinessCore.Application.Lookup.LookupType.Supplier, "T-OFS", 1);
+            Assert.Contains(found.Items, i => i.Id == active);
+            Assert.DoesNotContain(found.Items, i => i.Id == inactive);
+            var all = await lookup.SearchAsync(BusinessCore.Application.Lookup.LookupType.Supplier, "T-OFS", 1, includeInactive: true);
+            Assert.Contains(all.Items, i => i.Id == inactive);
+            // 名称でも探せる。
+            Assert.Contains((await lookup.SearchAsync(BusinessCore.Application.Lookup.LookupType.Supplier, "テスト仕入先T-OFSB", 1)).Items, i => i.Id == active);
+
+            Assert.Equal(active, (await lookup.FindByCodeAsync(BusinessCore.Application.Lookup.LookupType.Supplier, "t-ofsb"))?.Id);
+            Assert.Null(await lookup.FindByCodeAsync(BusinessCore.Application.Lookup.LookupType.Supplier, "T-OFSC"));
+            Assert.Equal(inactive, (await lookup.FindByCodeAsync(BusinessCore.Application.Lookup.LookupType.Supplier, "T-OFSC", includeInactive: true))?.Id);
+            return 0;
+        });
+
+        // 経理は入金を登録するので、仕入先を検索できる（検索の権限は、伝票・入金の入力画面を使える人に開いている）。
+        var accounting = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await accounting.DemoLoginAsync("accounting@demo.local");
+        Assert.Equal(HttpStatusCode.OK, (await accounting.GetAsync(new Uri("/Lookup/Search?type=Supplier&keyword=T-OFS", UriKind.Relative))).StatusCode);
     }
 }

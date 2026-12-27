@@ -85,11 +85,6 @@ public sealed class ReceiptLineInput
 /// <param name="Label">表示する文字。</param>
 public sealed record BankAccountOption(int Id, string Label);
 
-/// <summary>入金画面で、相殺の仕入先に選べる仕入先の選択肢。</summary>
-/// <param name="Id">仕入先の Id。</param>
-/// <param name="Label">表示名（コードと名称）。</param>
-public sealed record SupplierOption(int Id, string Label);
-
 /// <summary>入金一覧の1行。</summary>
 /// <param name="Id">主キー。</param>
 /// <param name="ReceiptNumber">入金番号。</param>
@@ -193,15 +188,6 @@ public sealed class ReceiptService(
             .Where(c => c.SlipKind == SlipKind.Receipt && c.IsActive)
             .OrderBy(c => c.Code)
             .ToListAsync(ct);
-
-    /// <summary>入金画面で相殺の仕入先に選べる、有効な仕入先を返す。</summary>
-    /// <param name="ct">キャンセル通知。</param>
-    /// <returns>仕入先の選択肢（コード順）。</returns>
-    public async Task<IReadOnlyList<SupplierOption>> SupplierOptionsAsync(CancellationToken ct = default)
-    {
-        var suppliers = await db.Suppliers.AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name }).ToListAsync(ct);
-        return suppliers.Select(s => new SupplierOption(s.Id, $"{s.Code} {s.Name}")).ToList();
-    }
 
     /// <summary>入金画面で振込先に選べる、有効な自社の銀行口座を返す。</summary>
     /// <param name="ct">キャンセル通知。</param>

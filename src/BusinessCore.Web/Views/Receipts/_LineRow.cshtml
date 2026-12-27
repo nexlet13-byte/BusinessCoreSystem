@@ -6,7 +6,8 @@
     var badDebt = category?.Behavior == LineBehavior.BadDebt;
     var transfer = category?.Behavior == LineBehavior.BankTransfer;
     var offset = category?.Behavior == LineBehavior.Offset;
-    var suppliers = (IReadOnlyList<BusinessCore.Application.Billing.SupplierOption>)ViewBag.Suppliers;
+    var supplierItems = (IReadOnlyDictionary<int, BusinessCore.Application.Lookup.LookupItem>)ViewBag.SupplierItems;
+    var supplierField = new LookupFieldViewModel("仕入先", Model.SupplierId is { } supplierId ? supplierItems.GetValueOrDefault(supplierId) : null, Small: true);
     var bankAccounts = (IReadOnlyList<BusinessCore.Application.Billing.BankAccountOption>)ViewBag.BankAccounts;
 }
 
@@ -44,13 +45,10 @@
     </td>
     <td>
         @* 相殺のときだけ表示する（買掛金の仕入先。仕訳の補助になる）。 *@
-        <select asp-for="SupplierId" class="form-select form-select-sm js-supplier @(offset ? "" : "invisible")" aria-label="相殺する買掛金の仕入先" data-enter-skip="@(offset ? null : "")">
-            <option value="">選択してください</option>
-            @foreach (var s in suppliers)
-            {
-                <option value="@s.Id" selected="@(s.Id == Model.SupplierId)">@s.Label</option>
-            }
-        </select>
+        <div class="js-lookup js-supplier @(offset ? "" : "invisible")" data-type="supplier">
+            <input type="hidden" asp-for="SupplierId" class="js-lookup-id" />
+            <partial name="_LookupField" model="supplierField" />
+        </div>
         <span asp-validation-for="SupplierId" class="text-danger small"></span>
     </td>
     <td>

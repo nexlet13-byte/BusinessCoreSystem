@@ -48,6 +48,7 @@
     $body.append($.parseHTML($("#lineTemplate").html().replace(/__index__/g, String(index)).trim()));
     $body.children("tr").last().find(".js-tax-select").val(defaultTax);
     reindex();
+    applyCategory($body.children("tr").last(), false);
     $body.children("tr").last().find(".js-category-code").trigger("focus").trigger("select");
   });
 
@@ -82,9 +83,13 @@
       $bankAccount.val("");
     }
     // 相殺の仕入先も同じ。
-    const $supplier = $row.find(".js-supplier").toggleClass("invisible", !offset).attr("data-enter-skip", offset ? null : "");
+    // 虫眼鏡の欄なので、欄全体を隠し、コード欄を Enter の移動から外す。選んだ仕入先は Id・コード・名称とも消す。
+    const $supplier = $row.find(".js-supplier").toggleClass("invisible", !offset);
+    $supplier.find(".js-lookup-code").attr("data-enter-skip", offset ? null : "");
     if (!offset && clear) {
-      $supplier.val("");
+      $supplier.find(".js-lookup-id, .js-lookup-code").val("");
+      $supplier.find(".js-lookup-name").text("").removeAttr("title");
+      $supplier.find(".js-lookup-message").addClass("d-none").text("");
     }
   }
 

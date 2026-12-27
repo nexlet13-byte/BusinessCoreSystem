@@ -67,7 +67,7 @@
 
 | URL | 内容 |
 |---|---|
-| `GET /Lookup/Search` | 虫眼鏡の検索（`type`、`keyword`、`page`、`includeInactive`、`parentId`）。その種類のマスタの照会権限、または受注・出荷売上・入金・請求の登録・変更の権限があれば使える |
+| `GET /Lookup/Search` | 虫眼鏡の検索（`type`＝得意先・商品・単位・部署・社員・納入先・仕入先など、`keyword`、`page`、`includeInactive`、`parentId`）。その種類のマスタの照会権限、または受注・出荷売上・入金・請求の登録・変更の権限があれば使える |
 | `GET /Lookup/ByCode` | コードを指定して1件を取得（該当なしは 404）。権限は Search と同じ |
 | `GET /Lookup/ConvertedPrice` | 換算数量を変えたときの単価（サーバーで計算。商品の検索と同じ権限） |
 | `POST /SalesOrders/PreviewTotals` | 入力中の受注の合計欄（HTML） |

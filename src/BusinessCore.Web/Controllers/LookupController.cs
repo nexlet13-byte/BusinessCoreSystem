@@ -152,6 +152,7 @@ public sealed class LookupController(
             LookupType.Product => PermissionFeature.Products,
             LookupType.SalesOrder => PermissionFeature.SalesOrders,
             LookupType.Unit => PermissionFeature.Units,
+            LookupType.Supplier => PermissionFeature.Suppliers,
             _ => PermissionFeature.OrganizationMasters,
         };
         return HttpContext.Can(feature, PermissionLevel.View)
