@@ -376,4 +376,46 @@ class MonthlyCalculatorTest {
         assertThat(t.workedDays()).isEqualTo(1);
         assertThat(t.openDays()).isEqualTo(1);
     }
+
+    @Test
+    void 週40時間_超えたあとの日は全部が時間外() {
+        // 7日とも勤務日（法定休日が別にある会社）：土・日の8時間はどちらも全部が時間外
+        LocalDate mon = LocalDate.of(2026, 12, 7);
+        List<DayInput> inputs = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            LocalDate d = mon.plusDays(i);
+            inputs.add(new DayInput(d, DayType.WORK, List.of(new Interval(d.atTime(9, 0).atZone(ZONE).toInstant(),
+                    d.atTime(18, 0).atZone(ZONE).toInstant())), false, false));
+        }
+        List<DayResult> r = calc.calculate(inputs, RULE, Map.of(), Map.of());
+        assertThat(r.get(5).overtime()).isEqualTo(480);
+        assertThat(r.get(6).overtime()).isEqualTo(480);
+        assertThat(r.get(6).legalOvertime()).isZero();
+        assertThat(r.get(6).scheduled()).isZero();
+    }
+
+    @Test
+    void 月60時間を超える分の深夜は_時間外の並びの後ろから数える() {
+        List<LocalDate> days = workdaysOfDecember();
+        for (int i = 0; i < 19; i++) {
+            add(days.get(i), "09:00", "21:00"); // 時間外3時間 × 19 = 57時間
+        }
+        add(days.get(19), "09:00", "20:00"); // 時間外2時間 → 59時間
+        // 18:00〜翌6:00: 実働11時間。法定内8時間のあと、時間外は 深夜2時間 → 昼間1時間 の順
+        LocalDate d = days.get(20);
+        work.computeIfAbsent(d, k -> new ArrayList<>()).add(new Interval(d.atTime(18, 0).atZone(ZONE).toInstant(),
+                d.plusDays(1).atTime(6, 0).atZone(ZONE).toInstant()));
+        List<DayInput> inputs = new ArrayList<>();
+        for (LocalDate x = LocalDate.of(2026, 11, 30); !x.isAfter(LocalDate.of(2026, 12, 31)); x = x.plusDays(1)) {
+            DayType type = x.getDayOfWeek() == DayOfWeek.SUNDAY ? DayType.LEGAL_HOLIDAY
+                    : x.getDayOfWeek() == DayOfWeek.SATURDAY ? DayType.SCHEDULED_OFF : DayType.WORK;
+            inputs.add(new DayInput(x, type, work.getOrDefault(x, List.of()), false, false));
+        }
+        DayResult night = calc.calculate(inputs, RULE, Map.of(), Map.of()).stream()
+                .filter(x -> x.date().equals(d)).findFirst().orElseThrow();
+        assertThat(night.overtime()).isEqualTo(180);
+        assertThat(night.overtimeNight()).isEqualTo(120);
+        assertThat(night.over60()).isEqualTo(120);
+        assertThat(night.over60Night()).as("60時間を超えた後ろの120分のうち、深夜は60分").isEqualTo(60);
+    }
 }

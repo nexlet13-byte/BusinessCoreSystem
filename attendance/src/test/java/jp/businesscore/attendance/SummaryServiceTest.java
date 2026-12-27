@@ -319,4 +319,21 @@ class SummaryServiceTest {
         assertThat(row(summary.forEmployeeNo(e.getEmployeeNo(), sep), 6).result().mark())
                 .as("取り消された申請は数えない").isEqualTo(OvertimeMark.UNAPPROVED);
     }
+
+    /** 月の最終日の勤務が0時をまたいで、翌月1日（法定休日）に入った分も、休日労働になる。 */
+    @Test
+    void holidayAfterMidnightOnLastDayOfMonth() {
+        fx.closedSession(e.getEmployeeNo(), t(2027, 7, 31, "22:00"), t(2027, 8, 1, "02:00"));
+        EmployeeSummary s = summary.forEmployeeNo(e.getEmployeeNo(), YearMonth.of(2027, 7));
+        assertThat(row(s, 31).result().holiday()).isEqualTo(120);
+    }
+
+    /** 無効にした社員は、全員の一覧に出ない。 */
+    @Test
+    void inactiveEmployeesAreNotListed() {
+        Employee gone = fx.employee(Role.EMPLOYEE, boss);
+        employeeService.setActive(gone.getId(), false, admin.getEmployeeNo());
+        assertThat(summary.forAll(YearMonth.of(2026, 12))).extracting(EmployeeSummary::employeeNo)
+                .contains(e.getEmployeeNo()).doesNotContain(gone.getEmployeeNo());
+    }
 }

@@ -208,4 +208,34 @@ class OvertimeLimitsTest {
         put(DEC, 36 * 60, 0);
         assertThat(eval(DEC, false).messages()).anyMatch(m -> m.contains("8割以上"));
     }
+
+    @Test
+    void 年360時間の8割の境界() {
+        for (int m = 4; m <= 11; m++) {
+            put(YearMonth.of(2026, m), 32 * 60, 0);
+        }
+        put(DEC, 32 * 60, 0);
+        assertThat(eval(DEC, false).messages()).anyMatch(m -> m.contains("年の時間外が360時間の8割以上"));
+        put(DEC, 32 * 60 - 1, 0);
+        assertThat(eval(DEC, false).messages()).noneMatch(m -> m.contains("年の時間外が360時間の8割以上"));
+    }
+
+    @Test
+    void 月45時間ちょうどの月は年6回に数えない() {
+        for (int m = 1; m <= 7; m++) {
+            put(YearMonth.of(2026, m), 45 * 60, 0);
+        }
+        assertThat(eval(YearMonth.of(2026, 7), true).level()).isNotEqualTo(LimitLevel.VIOLATION);
+        assertThat(eval(YearMonth.of(2026, 7), true).messages()).noneMatch(m -> m.contains("年6回"));
+    }
+
+    @Test
+    void 年の起算月の当月は前の年に入れない() {
+        put(YearMonth.of(2027, 3), 300 * 60, 0);
+        put(YearMonth.of(2027, 4), 20 * 60, 0);
+        assertThat(OvertimeLimits.evaluate(totals, YearMonth.of(2027, 4), false, 4).messages())
+                .as("3月は前の年。年の累計に入らない").noneMatch(m -> m.contains("年の時間外"));
+        assertThat(OvertimeLimits.yearStart(YearMonth.of(2027, 4), 4)).isEqualTo(YearMonth.of(2027, 4));
+        assertThat(OvertimeLimits.yearStart(YearMonth.of(2027, 3), 4)).isEqualTo(YearMonth.of(2026, 4));
+    }
 }
