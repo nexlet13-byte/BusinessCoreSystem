@@ -18,7 +18,7 @@
 </p>
 
 <form id="openingForm" asp-action="Create" method="post" data-enter-nav data-enter-lines="#openingLines tbody"
-      data-enter-add="#addLine" data-max-lines="@InventoryOpening.MaxLines">
+      data-enter-add="#addLine" data-max-lines="@InventoryOpening.MaxFormLines">
     <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <div class="row g-3 mb-3">

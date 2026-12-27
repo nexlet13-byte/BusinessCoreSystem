@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
@@ -162,11 +164,20 @@ public sealed class InventoryOpeningService(
     /// <returns>登録した（または登録済みの）開始在庫の Id。</returns>
     /// <exception cref="DomainException">倉庫・商品・数量・評価額・基準日が正しくないとき。</exception>
     public async Task<int> CreateAsync(InventoryOpeningInput input, CancellationToken ct = default)
+        => (await CreateAsync(input, InventoryOpening.MaxFormLines, ct)).Id;
+
+    /// <summary>開始在庫を登録する（明細の行数の上限を指定する）。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="maxLines">明細の最大行数。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>開始在庫の Id と、同じ送信番号で登録済みだったか（このときは何も登録していない）。</returns>
+    /// <exception cref="DomainException">倉庫・商品・数量・評価額・基準日が正しくないとき。</exception>
+    private async Task<(int Id, bool AlreadyRegistered)> CreateAsync(InventoryOpeningInput input, int maxLines, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (await submissions.FindAsync(input.SubmissionToken, SubmissionKind.InventoryOpening, ct) is { } existing)
         {
-            return existing;
+            return (existing, true);
         }
 
         var warehouseId = input.WarehouseId ?? throw new DomainException("倉庫を選択してください。");
@@ -183,14 +194,20 @@ public sealed class InventoryOpeningService(
             throw new DomainException("選択した倉庫は使えません。");
         }
 
-        var specs = await SpecsAsync(input, ct);
+        var specs = await SpecsAsync(input, maxLines, ct);
+        var duplicated = await ActiveOpeningNumbersAsync(warehouseId, specs.Select(s => s.ProductId).ToList(), ct);
+        if (specs.FindIndex(s => duplicated.ContainsKey(s.ProductId)) is >= 0 and var at)
+        {
+            throw new DomainException($"{at + 1}行目：この商品は、この倉庫に有効な開始在庫（{duplicated[specs[at].ProductId]}）があります。二重になるので、先に取り消してください。");
+        }
+
         var accounts = await AccountsAsync(ct);
         var openingNumber = await numbers.NextAsync(DocumentType.InventoryOpening, ct);
         var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
         var note = input.Note;
         InventoryOpening? saved = null;
 
-        return await submissions.SaveAsync(
+        var id = await submissions.SaveAsync(
             async () => await db.ExecuteInTransactionAsync(
                 async token =>
                 {
@@ -218,6 +235,8 @@ public sealed class InventoryOpeningService(
                 async token => await db.JournalEntries.AnyAsync(j => j.EntryNumber == journalNumber, token),
                 ct),
             input.SubmissionToken, SubmissionKind.InventoryOpening, () => saved!.Id, ct);
+        // 同時の送信に負けたときは、先に登録された Id が返る（この処理の登録は取り消されている）。
+        return (id, saved is null || saved.Id != id);
     }
 
     /// <summary>開始在庫を取り消す。登録した数量と評価額を在庫から引き、仕訳の赤仕訳を作る。</summary>
@@ -270,17 +289,241 @@ public sealed class InventoryOpeningService(
         }
     }
 
+    /// <summary>取り込み用の雛形の CSV を作る。在庫を管理する（商品×倉庫）有効な商品を、コード順に並べる。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>CSV ファイルの中身。</returns>
+    public async Task<byte[]> TemplateAsync(CancellationToken ct = default)
+    {
+        var products = await db.Products.AsNoTracking()
+            .Where(p => p.IsActive && p.InventoryControl == InventoryControl.ByWarehouse)
+            .OrderBy(p => p.Code)
+            .Select(p => new { p.Code, p.Name })
+            .ToListAsync(ct);
+        var rows = products.Select(p => (IEnumerable<string>)[Csv.Text(p.Code), Csv.Text(p.Name), string.Empty, string.Empty]);
+        return Csv.Write(rows.Prepend(InventoryOpeningCsv.Header));
+    }
+
+    /// <summary>
+    /// CSV の開始在庫を、1伝票で登録する。すべての行を確かめ、誤りが1行でもあれば登録しない。
+    /// 数量と評価額が両方とも空（または0）の行は飛ばす。
+    /// </summary>
+    /// <param name="input">倉庫・基準日・備考・送信番号（明細は空でよい）。</param>
+    /// <param name="content">CSV ファイルの中身。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>取り込みの結果。</returns>
+    /// <exception cref="DomainException">ファイルの形式が正しくないとき、倉庫や基準日が正しくないとき、取り込む行がないとき。</exception>
+    public async Task<InventoryOpeningImportResult> ImportAsync(InventoryOpeningInput input, byte[] content, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(content);
+        var rows = ReadRows(content);
+        var codes = rows.Skip(1)
+            .Select(r => r.Count > 0 ? MasterLookupService.NormalizeCode(r[0]).TrimStart('\'') : string.Empty)
+            .Where(c => c.Length > 0).Distinct().ToList();
+        var products = await db.Products.AsNoTracking().Where(p => codes.Contains(p.Code))
+            .Select(p => new { p.Id, p.Code, p.Name, p.InventoryControl, p.IsActive }).ToDictionaryAsync(p => p.Code, ct);
+        var errors = new List<InventoryOpeningImportError>();
+        var lines = new List<InventoryOpeningLineInput>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var skipped = 0;
+        var existing = input.WarehouseId is { } warehouseId
+            ? await ActiveOpeningNumbersAsync(warehouseId, products.Values.Select(p => p.Id).ToList(), ct)
+            : [];
+
+        for (var i = 1; i < rows.Count; i++)
+        {
+            var values = rows[i];
+            // Excel で行を消すと、区切りだけの行が残ることがある。
+            if (values.All(string.IsNullOrWhiteSpace))
+            {
+                continue;
+            }
+
+            string Field(int index) => index < values.Count ? values[index] : string.Empty;
+            var code = MasterLookupService.NormalizeCode(Field(0)).TrimStart('\'');
+            var error = CheckRow(values, rows[0].Count, code, Field(1), Field(2), Field(3), products.GetValueOrDefault(code) is { } prod
+                ? (prod.Id, prod.Name, prod.IsActive, prod.InventoryControl == InventoryControl.ByWarehouse)
+                : null, seen, out var line, out var skip);
+            if (skip)
+            {
+                skipped++;
+            }
+            else if (error is not null)
+            {
+                errors.Add(new InventoryOpeningImportError(i + 1, code, error));
+            }
+            else if (existing.TryGetValue(line!.ProductId!.Value, out var openingNumber))
+            {
+                errors.Add(new InventoryOpeningImportError(i + 1, code, $"この商品は、この倉庫に有効な開始在庫（{openingNumber}）があります。二重になるので、先に取り消してください。"));
+            }
+            else
+            {
+                lines.Add(line);
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return new InventoryOpeningImportResult(null, 0, skipped, errors, false);
+        }
+
+        if (lines.Count == 0)
+        {
+            throw new DomainException("取り込む行がありません。数量と評価額を入力してください。");
+        }
+
+        input.Lines = lines;
+        var (id, already) = await CreateAsync(input, InventoryOpening.MaxLines, ct);
+        return new InventoryOpeningImportResult(id, already ? 0 : lines.Count, skipped, errors, already);
+    }
+
+    /// <summary>CSV の1行を確かめて、明細にする。</summary>
+    /// <param name="values">行の欄。</param>
+    /// <param name="headerCount">見出しの欄の数。</param>
+    /// <param name="code">商品コード。</param>
+    /// <param name="nameText">商品名の欄（空でなければ、マスタの名称と照らす）。</param>
+    /// <param name="quantityText">数量の欄。</param>
+    /// <param name="amountText">評価額の欄。</param>
+    /// <param name="product">商品（なければ null）。</param>
+    /// <param name="seen">これまでに出た商品コード。</param>
+    /// <param name="line">確かめられた明細（誤りや飛ばす行は null）。</param>
+    /// <param name="skip">数量も評価額も空で、飛ばす行なら true。</param>
+    /// <returns>誤りの理由。誤りがなければ null。</returns>
+    private static string? CheckRow(
+        IReadOnlyList<string> values, int headerCount, string code, string nameText, string quantityText, string amountText,
+        (int Id, string Name, bool IsActive, bool ByWarehouse)? product, HashSet<string> seen, out InventoryOpeningLineInput? line, out bool skip)
+    {
+        line = null;
+        skip = false;
+        // 桁区切りのカンマが引用符で囲まれていないと、列がずれて違う金額になる。
+        if (values.Count < InventoryOpeningCsv.Header.Count || values.Count > headerCount
+            || values.Skip(InventoryOpeningCsv.Header.Count).Any(v => !string.IsNullOrWhiteSpace(v)))
+        {
+            return "列の数が見出しと違います。数量や評価額の桁区切りのカンマがある場合は、取り除いてください。";
+        }
+
+        if (!InventoryOpeningCsv.TryParseQuantity(quantityText, out var quantity))
+        {
+            return $"数量は数値（小数{MovingAverage.QuantityDecimalPlaces}桁まで）で入力してください。";
+        }
+
+        if (!OpeningBalanceCsv.TryParseAmount(amountText, out var amount))
+        {
+            return "評価額は数値で入力してください。";
+        }
+
+        if ((quantity ?? 0) == 0 && (amount ?? 0) == 0)
+        {
+            skip = true;
+            return null;
+        }
+
+        if (!seen.Add(code))
+        {
+            return "同じ商品の行が、ファイルの中に2つあります。";
+        }
+
+        if (product is not { } found)
+        {
+            return "このコードの商品はありません（Excel で先頭の0が消えたり、日付に変わったりしていないか確認してください）。";
+        }
+
+        // Excel が 001 を 1 に直すなど、コードが別の商品に変わると、同じコードの別の商品に入ってしまう。商品名で気づけるようにする。
+        var name = nameText.Trim().TrimStart('\'');
+        if (name.Length > 0 && !string.Equals(name, found.Name, StringComparison.Ordinal))
+        {
+            return $"商品名がマスタと違います（マスタは「{found.Name}」）。Excel で商品コードが変わっていないか確認してください。";
+        }
+
+        if (!found.IsActive)
+        {
+            return "この商品は使えません。";
+        }
+
+        if (!found.ByWarehouse)
+        {
+            return "在庫を管理する商品（商品×倉庫）ではありません。";
+        }
+
+        if (quantity is not > 0 || !MovingAverage.IsValidQuantity(quantity.Value))
+        {
+            return $"数量は0より大きく、小数{MovingAverage.QuantityDecimalPlaces}桁までで入力してください。";
+        }
+
+        if (amount is null)
+        {
+            return "評価額を入力してください（評価額がない在庫は 0 と入力します）。";
+        }
+
+        if (!MovingAverage.IsValidAmount(amount.Value))
+        {
+            return "評価額は0以上の円単位で入力してください。";
+        }
+
+        line = new InventoryOpeningLineInput { ProductId = found.Id, Quantity = quantity, Amount = amount };
+        return null;
+    }
+
+    /// <summary>CSV を行に分けて、ファイル全体の形式を確かめる。</summary>
+    /// <param name="content">CSV ファイルの中身。</param>
+    /// <returns>見出しを含む行の一覧。</returns>
+    private static IReadOnlyList<IReadOnlyList<string>> ReadRows(byte[] content)
+    {
+        if (content.Length == 0)
+        {
+            throw new DomainException("取り込む CSV ファイルを選んでください。");
+        }
+
+        if (content.Length > InventoryOpeningCsv.MaxBytes)
+        {
+            throw new DomainException("ファイルが大きすぎます（1MB まで）。");
+        }
+
+        var rows = Csv.Parse(Csv.Decode(content));
+        // Excel で右の列に触れてから保存すると、見出しの後ろに空の列が付く。
+        var header = rows.Count == 0
+            ? []
+            : rows[0].Select(v => v.Trim()).Reverse().SkipWhile(v => v.Length == 0).Reverse();
+        if (!header.SequenceEqual(InventoryOpeningCsv.Header))
+        {
+            throw new DomainException($"1行目の見出しが違います。雛形の見出し（{string.Join(",", InventoryOpeningCsv.Header)}）のまま取り込んでください。");
+        }
+
+        if (rows.Count - 1 > InventoryOpeningCsv.MaxRows)
+        {
+            throw new DomainException($"行が多すぎます（{InventoryOpeningCsv.MaxRows:N0}行まで）。ファイルを分けてください。");
+        }
+
+        return rows;
+    }
+
+    /// <summary>倉庫に、有効な開始在庫がすでにある商品を調べる（同じ商品をもう一度登録すると、在庫と仕訳が二重になる）。</summary>
+    /// <param name="warehouseId">倉庫の Id。</param>
+    /// <param name="productIds">調べる商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>商品の Id と、その有効な開始在庫の番号。</returns>
+    private async Task<Dictionary<int, string>> ActiveOpeningNumbersAsync(int warehouseId, List<int> productIds, CancellationToken ct)
+    {
+        var found = await db.InventoryOpenings.AsNoTracking()
+            .Where(o => o.WarehouseId == warehouseId && o.Status == InventoryOpeningStatus.Active)
+            .SelectMany(o => o.Lines.Select(l => new { l.ProductId, o.OpeningNumber }))
+            .Where(x => productIds.Contains(x.ProductId))
+            .ToListAsync(ct);
+        return found.GroupBy(x => x.ProductId).ToDictionary(g => g.Key, g => g.Min(x => x.OpeningNumber)!);
+    }
+
     /// <summary>入力の明細を、登録できる形（空の行を除き、商品を確かめたもの）にする。</summary>
     /// <param name="input">入力内容。</param>
+    /// <param name="maxLines">明細の最大行数。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>明細。</returns>
     /// <exception cref="DomainException">商品がない・在庫を管理しない・無効、数量や評価額が空のとき。</exception>
-    private async Task<List<InventoryOpeningLineSpec>> SpecsAsync(InventoryOpeningInput input, CancellationToken ct)
+    private async Task<List<InventoryOpeningLineSpec>> SpecsAsync(InventoryOpeningInput input, int maxLines, CancellationToken ct)
     {
         var lines = input.Lines.Where(l => !l.IsBlank).ToList();
-        if (lines.Count is 0 or > InventoryOpening.MaxLines)
+        if (lines.Count == 0 || lines.Count > maxLines)
         {
-            throw new DomainException($"開始在庫の明細は1〜{InventoryOpening.MaxLines}行で入力してください。");
+            throw new DomainException($"開始在庫の明細は1〜{maxLines:N0}行で入力してください（いまは{lines.Count:N0}行です）。CSV の場合は、ファイルを分けてください。");
         }
 
         var ids = lines.Where(l => l.ProductId is not null).Select(l => l.ProductId!.Value).Distinct().ToList();

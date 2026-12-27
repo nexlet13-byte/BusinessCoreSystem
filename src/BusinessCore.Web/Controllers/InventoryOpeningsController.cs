@@ -13,6 +13,8 @@ namespace BusinessCore.Web.Controllers;
 public sealed class InventoryOpeningsController(
     InventoryOpeningService service, InventoryService inventory, MasterLookupService lookup, TimeProvider timeProvider) : AppController
 {
+    private const int ImportRequestLimit = 2 * 1024 * 1024;
+
     /// <summary>開始在庫の一覧を表示する。</summary>
     /// <param name="page">ページ番号。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -63,6 +65,59 @@ public sealed class InventoryOpeningsController(
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>CSV の取り込み画面を表示する。倉庫は会社マスタの既定の倉庫、基準日は今日が初期値。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
+    [RequirePermission(PermissionFeature.Inventory, PermissionLevel.Edit)]
+    [HttpGet]
+    public async Task<IActionResult> Import(CancellationToken ct)
+        => await ImportViewAsync(
+            new InventoryOpeningInput { WarehouseId = await inventory.DefaultWarehouseIdAsync(ct), OpeningDate = timeProvider.Today() }, null, ct);
+
+    /// <summary>取り込み用の雛形の CSV を返す。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>CSV ファイル。</returns>
+    [RequirePermission(PermissionFeature.Inventory, PermissionLevel.Edit)]
+    [HttpGet]
+    public async Task<IActionResult> Template(CancellationToken ct)
+        => File(await service.TemplateAsync(ct), "text/csv", "inventory-opening.csv");
+
+    /// <summary>CSV の開始在庫を、1伝票で取り込む。</summary>
+    /// <param name="input">倉庫・基準日・備考・送信番号。</param>
+    /// <param name="file">CSV ファイル。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>成功したら詳細、誤りがあれば取り込み画面。</returns>
+    [RequirePermission(PermissionFeature.Inventory, PermissionLevel.Edit)]
+    [HttpPost]
+    [RequestSizeLimit(ImportRequestLimit)]
+    public async Task<IActionResult> Import(InventoryOpeningInput input, IFormFile? file, CancellationToken ct)
+    {
+        byte[] content = [];
+        if (file is not null)
+        {
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream, ct);
+            content = stream.ToArray();
+        }
+
+        InventoryOpeningImportResult? result = null;
+        if (!ModelState.IsValid || !await TryExecuteAsync(async () => result = await service.ImportAsync(input, content, ct)) || result!.Errors.Count > 0)
+        {
+            return await ImportViewAsync(input, result?.Errors, ct);
+        }
+
+        if (result.AlreadyRegistered)
+        {
+            TempData["Error"] = "この画面からの取り込みは、登録済みです（今回の CSV は登録していません）。続けて取り込むときは、取り込み画面を開き直してください。";
+        }
+        else
+        {
+            SetSuccessMessage($"{result.Lines} 行を取り込みました（数量も評価額も空の行 {result.Skipped} 件は飛ばしました）。");
+        }
+
+        return RedirectToAction(nameof(Details), new { id = result.OpeningId });
+    }
+
     /// <summary>開始在庫を取り消す。</summary>
     /// <param name="id">対象の Id。</param>
     /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
@@ -82,6 +137,18 @@ public sealed class InventoryOpeningsController(
         }
 
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>選択肢を用意して取り込み画面を表示する。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="errors">取り込めなかった行。なければ null。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>画面。</returns>
+    private async Task<IActionResult> ImportViewAsync(InventoryOpeningInput input, IReadOnlyList<InventoryOpeningImportError>? errors, CancellationToken ct)
+    {
+        ViewBag.Warehouses = await inventory.WarehouseOptionsAsync(activeOnly: true, ct);
+        ViewBag.Errors = errors;
+        return View("Import", input);
     }
 
     /// <summary>選択肢を用意して登録画面を表示する。選んだ商品は、画面に出す名称を引いておく。</summary>

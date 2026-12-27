@@ -12,6 +12,7 @@
         <a class="btn btn-outline-secondary" asp-controller="Inventory" asp-action="Index">在庫一覧</a>
         @if (canEdit)
         {
+            <a class="btn btn-outline-primary" asp-action="Import">CSVで取り込む</a>
             <a class="btn btn-primary" asp-action="Create">開始在庫の登録</a>
         }
     </div>
