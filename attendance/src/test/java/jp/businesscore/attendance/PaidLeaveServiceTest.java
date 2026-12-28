@@ -117,7 +117,7 @@ class PaidLeaveServiceTest {
      * @param hiredOn 入社日
      */
     private void hireAndGrantAll(Employee who, LocalDate hiredOn) {
-        paid.setHiredOn(who.getId(), hiredOn);
+        employeeService.setHiredOn(who.getId(), hiredOn);
         List<CandidateKey> keys = candidatesOf(who).stream()
                 .map(c -> new CandidateKey(c.employeeId(), c.grantedOn())).toList();
         paid.grantCandidates(keys, admin.getEmployeeNo());
@@ -140,7 +140,7 @@ class PaidLeaveServiceTest {
     /** 基準日（入社日の6か月後）が来た社員が候補になり、日数は通常の表で10日。まだ来ていない社員・入社日がない社員は出ない。 */
     @Test
     void candidateAppearsWhenGrantDateIsReached() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 25));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 25));
         assertThat(candidatesOf(e)).hasSize(1);
         Candidate c = candidatesOf(e).get(0);
         assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 12, 25));
@@ -149,9 +149,9 @@ class PaidLeaveServiceTest {
         assertThat(c.days()).isEqualByComparingTo("10");
         assertThat(c.hiredOn()).isEqualTo(LocalDate.of(2026, 6, 25));
 
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 26));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 26));
         assertThat(candidatesOf(e)).isEmpty();
-        paid.setHiredOn(e.getId(), null);
+        employeeService.setHiredOn(e.getId(), null);
         assertThat(candidatesOf(e)).isEmpty();
     }
 
@@ -159,7 +159,7 @@ class PaidLeaveServiceTest {
     @Test
     void onlyUnexpiredGrantDatesAreCandidates() {
         // 基準日：2023/6/1（消滅 2025/6/1）、2024/6/1（消滅 2026/6/1）、2025/6/1（12日）、2026/6/1（14日）
-        paid.setHiredOn(e.getId(), LocalDate.of(2022, 12, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2022, 12, 1));
         List<Candidate> list = candidatesOf(e);
         assertThat(list).extracting(Candidate::grantedOn)
                 .containsExactly(LocalDate.of(2025, 6, 1), LocalDate.of(2026, 6, 1));
@@ -172,11 +172,11 @@ class PaidLeaveServiceTest {
     @Test
     void grantExpiringTodayIsNotCandidate() {
         // 基準日 2024/12/25 は、消滅が 2026/12/25（今日）なので候補にならない（2025/12/25・2026/12/25 は候補）
-        paid.setHiredOn(e.getId(), LocalDate.of(2024, 6, 25));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2024, 6, 25));
         assertThat(candidatesOf(e)).extracting(Candidate::grantedOn)
                 .containsExactly(LocalDate.of(2025, 12, 25), LocalDate.of(2026, 12, 25));
         // 基準日 2024/12/26 は、消滅が 2026/12/26（明日）なので、まだ候補になる
-        paid.setHiredOn(e.getId(), LocalDate.of(2024, 6, 26));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2024, 6, 26));
         assertThat(candidatesOf(e)).extracting(Candidate::grantedOn)
                 .containsExactly(LocalDate.of(2024, 12, 26), LocalDate.of(2025, 12, 26));
     }
@@ -184,7 +184,7 @@ class PaidLeaveServiceTest {
     /** 無効な社員は候補に出ない。 */
     @Test
     void inactiveEmployeeIsNotCandidate() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         assertThat(candidatesOf(e)).hasSize(1);
         employeeService.setActive(e.getId(), false, admin.getEmployeeNo());
         assertThat(candidatesOf(e)).isEmpty();
@@ -197,7 +197,7 @@ class PaidLeaveServiceTest {
                 Set.of(DayOfWeek.SATURDAY, DayOfWeek.WEDNESDAY), DayOfWeek.SUNDAY);
         Employee part = employeeService.register(TestSupport.uniqueEmployeeNo(),
                 new EmployeeService.Details("週4", Role.EMPLOYEE, p.getId(), null), "password-1");
-        paid.setHiredOn(part.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(part.getId(), LocalDate.of(2026, 6, 1));
         assertThat(candidatesOf(part)).singleElement().satisfies(c -> assertThat(c.days()).isEqualByComparingTo("7"));
     }
 
@@ -205,8 +205,8 @@ class PaidLeaveServiceTest {
     @Test
     void grantsOnlyChosenCandidates() {
         Employee other = fx.employee(Role.EMPLOYEE, boss);
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
-        paid.setHiredOn(other.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(other.getId(), LocalDate.of(2026, 6, 1));
         Candidate mine = candidatesOf(e).get(0);
 
         int n = paid.grantCandidates(List.of(new CandidateKey(mine.employeeId(), mine.grantedOn())),
@@ -232,7 +232,7 @@ class PaidLeaveServiceTest {
     /** 何も選ばなければ断る。候補にない指定（日付違い）は付与されない。 */
     @Test
     void nothingChosenOrNotACandidateIsRefused() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         assertThatThrownBy(() -> paid.grantCandidates(List.of(), admin.getEmployeeNo()))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("選んでください");
         assertThatThrownBy(() -> paid.grantCandidates(List.of(new CandidateKey(e.getId(), LocalDate.of(2026, 11, 1))),
@@ -247,7 +247,7 @@ class PaidLeaveServiceTest {
         LocalDate d = LocalDate.of(2026, 12, 1);
         assertThatThrownBy(() -> paid.grantManually(e.getId(), d, new BigDecimal("5"), "前倒し", admNo))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("入社日");
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 10, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 10, 1));
 
         assertThatThrownBy(() -> paid.grantManually(e.getId(), LocalDate.of(2026, 9, 30), new BigDecimal("5"), "x", admNo))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("入社日より前");
@@ -276,14 +276,14 @@ class PaidLeaveServiceTest {
     /** 入社日の範囲外（1950年より前、1年より先）は断る。空にすれば登録を外せる。 */
     @Test
     void hiredOnRange() {
-        assertThatThrownBy(() -> paid.setHiredOn(e.getId(), LocalDate.of(1949, 12, 31)))
+        assertThatThrownBy(() -> employeeService.setHiredOn(e.getId(), LocalDate.of(1949, 12, 31)))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> paid.setHiredOn(e.getId(), LocalDate.of(2027, 12, 26)))
+        assertThatThrownBy(() -> employeeService.setHiredOn(e.getId(), LocalDate.of(2027, 12, 26)))
                 .isInstanceOf(BusinessRuleException.class);
-        paid.setHiredOn(e.getId(), LocalDate.of(1950, 1, 1));
-        paid.setHiredOn(e.getId(), LocalDate.of(2027, 12, 25));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(1950, 1, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2027, 12, 25));
         assertThat(paid.statusOf(e.getEmployeeNo()).hiredOn()).isEqualTo(LocalDate.of(2027, 12, 25));
-        paid.setHiredOn(e.getId(), null);
+        employeeService.setHiredOn(e.getId(), null);
         assertThat(paid.statusOf(e.getEmployeeNo()).hiredOn()).isNull();
     }
 
@@ -390,7 +390,7 @@ class PaidLeaveServiceTest {
     /** 年次有給以外の休暇は、残日数の検査をしない（入社日が登録されていて、付与が0日でも申請できる）。 */
     @Test
     void otherKindsAreNotChecked() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 26));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 26));
         for (LeaveKind kind : new LeaveKind[] {LeaveKind.ABSENCE, LeaveKind.COMPENSATORY, LeaveKind.SPECIAL}) {
             LocalDate day = LocalDate.of(2027, 1, 4).plusDays(kind.ordinal());
             assertThat(leaves.submit(e.getEmployeeNo(), kind, LeaveUnit.FULL, day, null, "私用")).isNotNull();
@@ -486,7 +486,7 @@ class PaidLeaveServiceTest {
     /** 年5日の対象は、付与が10日以上のとき。10日未満の付与（比例付与や手動の9.5日）は対象外。 */
     @Test
     void fiveDayAppliesOnlyToGrantsOfTenDaysOrMore() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("9.5"), "9.5日", admin.getEmployeeNo());
         assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays()).isEmpty();
         assertThat(paid.fiveDayShortfalls()).extracting(r -> r.employeeId()).doesNotContain(e.getId());
@@ -501,7 +501,7 @@ class PaidLeaveServiceTest {
         Employee later = fx.employee(Role.EMPLOYEE, boss);
         hireAndGrantAll(e, LocalDate.of(2026, 6, 1));
         // 基準日 2026/12/1 → 期限 2027/11/30。90日前は 2027/9/1
-        paid.setHiredOn(later.getId(), LocalDate.of(2026, 6, 2));
+        employeeService.setHiredOn(later.getId(), LocalDate.of(2026, 6, 2));
         paid.grantManually(later.getId(), LocalDate.of(2026, 12, 2), new BigDecimal("10"), "試験", admin.getEmployeeNo());
 
         clock.set(2027, 9, 1, 12, 0);
@@ -523,7 +523,7 @@ class PaidLeaveServiceTest {
     /** 入社日を訂正した、または前倒しで付与したとき、基準日の近くにある有効な付与が候補に添えられる。取消済みの付与は添えない。 */
     @Test
     void candidatesShowNearbyGrants() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("10"), "前倒し", admin.getEmployeeNo());
         assertThat(candidatesOf(e)).singleElement().satisfies(c -> {
             assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 10, 1));
@@ -535,7 +535,7 @@ class PaidLeaveServiceTest {
 
         // ちょうど1年離れた付与は近くに数えず、1日でも近ければ数える
         Employee edge = fx.employee(Role.EMPLOYEE, boss);
-        paid.setHiredOn(edge.getId(), LocalDate.of(2025, 4, 1));
+        employeeService.setHiredOn(edge.getId(), LocalDate.of(2025, 4, 1));
         paid.grantManually(edge.getId(), LocalDate.of(2025, 10, 1), new BigDecimal("10"), "ちょうど1年前", admin.getEmployeeNo());
         assertThat(candidatesOf(edge)).singleElement().satisfies(c -> {
             assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 10, 1));
@@ -548,7 +548,7 @@ class PaidLeaveServiceTest {
         Employee other = fx.employee(Role.EMPLOYEE, boss);
         hireAndGrantAll(other, LocalDate.of(2026, 4, 1));
         assertThat(paid.history(other.getId())).hasSize(1);
-        assertThat(paid.setHiredOn(other.getId(), LocalDate.of(2026, 4, 2))).isTrue();
+        assertThat(employeeService.setHiredOn(other.getId(), LocalDate.of(2026, 4, 2))).isTrue();
         assertThat(candidatesOf(other)).singleElement().satisfies(c -> {
             assertThat(c.grantedOn()).isEqualTo(LocalDate.of(2026, 10, 2));
             assertThat(c.nearby()).extracting(PaidLeaveService.NearbyGrant::grantedOn)
@@ -562,17 +562,17 @@ class PaidLeaveServiceTest {
     /** 入社日を変えても付与の記録がなければ知らせない（false）。変えていなければ false。 */
     @Test
     void hiredOnChangeWarnsOnlyWhenGrantsExist() {
-        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1))).isFalse();
-        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 2))).isFalse();
+        assertThat(employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1))).isFalse();
+        assertThat(employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 2))).isFalse();
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
-        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 2))).isFalse();
-        assertThat(paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 3))).isTrue();
+        assertThat(employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 2))).isFalse();
+        assertThat(employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 3))).isTrue();
     }
 
     /** 10日以上の付与が重なっていれば、それぞれの期間の義務が、期限の早い順に出る（早い期限の未達が隠れない）。 */
     @Test
     void overlappingFiveDayObligationsAreAllShown() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2025, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2025, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 1, 10), new BigDecimal("10"), "前の付与", admin.getEmployeeNo());
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 20), new BigDecimal("10"), "後の付与", admin.getEmployeeNo());
 
@@ -590,7 +590,7 @@ class PaidLeaveServiceTest {
     /** 分割した付与（5日＋5日）は、1回で10日以上ではないので、年5日の対象にしない（合計は判定しない）。 */
     @Test
     void splitGrantsAreNotCombined() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("5"), "前倒し1", admin.getEmployeeNo());
         paid.grantManually(e.getId(), LocalDate.of(2026, 7, 1), new BigDecimal("5"), "前倒し2", admin.getEmployeeNo());
         assertThat(paid.statusOf(e.getEmployeeNo()).fiveDays()).isEmpty();
@@ -599,7 +599,7 @@ class PaidLeaveServiceTest {
     /** 年5日の取得の数え方の端：期間の前日に始まる休暇は数えず、初日・最終日（期限）は数え、期間の翌日は数えない。 */
     @Test
     void fiveDayPeriodEdges() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 1, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 1, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("30"), "試験", admin.getEmployeeNo());
         // 試験の都合で、年次有給の承認済みの行を SQL で入れる（期間の端：2026/11/30、12/1、2027/11/30、12/1）
         for (String day : new String[] {"2026-11-30", "2026-12-01", "2027-11-30", "2027-12-01"}) {
@@ -647,7 +647,7 @@ class PaidLeaveServiceTest {
     /** 先の日付の休暇が残りを使い切っていても、前の日付の申請は、前の日付の付与で足りるなら通り、足りなければ断る。 */
     @Test
     void earlierRequestAfterLaterOneUsesBalance() {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("2"), "A", admin.getEmployeeNo());
         leaves.submit(e.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2027, 1, 18),
                 LocalDate.of(2027, 1, 19), "先の日付で使い切る");
@@ -659,7 +659,7 @@ class PaidLeaveServiceTest {
     /** 同時の申請：残 1日に、別の日の全日の申請を同時に4件出しても、通るのは1件だけ。 */
     @Test
     void concurrentRequestsCannotOverspend() throws Exception {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("1"), "試験", admin.getEmployeeNo());
         int n = 4;
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
@@ -691,7 +691,7 @@ class PaidLeaveServiceTest {
     /** 同じ候補を同時に2回付与しても、付与は1件だけ（もう一方は断られる）。 */
     @Test
     void concurrentGrantsDoNotDuplicate() throws Exception {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         CandidateKey key = new CandidateKey(e.getId(), LocalDate.of(2026, 12, 1));
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);

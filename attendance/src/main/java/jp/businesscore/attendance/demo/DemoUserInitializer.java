@@ -1,5 +1,6 @@
 package jp.businesscore.attendance.demo;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -72,6 +73,21 @@ public class DemoUserInitializer implements ApplicationRunner {
             }
         }
         linkDemoManager();
+        seedHiredOn();
+    }
+
+    /**
+     * 入社日が空のデモ社員に、入社日（2年前の同じ日）を入れる。デモ社員は社員マスタから変更できないので、
+     * 有給休暇（入社日が基準）を試せるように、起動時に初期値を入れる。
+     */
+    private void seedHiredOn() {
+        LocalDate hiredOn = LocalDate.now().minusYears(2);
+        for (DemoUser d : DEMO_USERS) {
+            employees.findByEmployeeNo(d.employeeNo()).filter(e -> e.getHiredOn() == null).ifPresent(e -> {
+                e.assignHiredOn(hiredOn);
+                employees.save(e);
+            });
+        }
     }
 
     /**

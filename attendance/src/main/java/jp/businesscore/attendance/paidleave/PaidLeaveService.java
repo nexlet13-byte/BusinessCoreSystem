@@ -46,9 +46,6 @@ public class PaidLeaveService {
     /** 理由・メモの最大の長さ。 */
     private static final int MAX_NOTE_LENGTH = 200;
 
-    /** 入社日として受け付ける最も古い日。 */
-    private static final LocalDate EARLIEST_HIRED_ON = LocalDate.of(1950, 1, 1);
-
     /** 付与のリポジトリ。 */
     private final PaidLeaveGrantRepository grants;
 
@@ -320,25 +317,6 @@ public class PaidLeaveService {
             throw new BusinessRuleException("この付与から差し引かれた休暇があります。先に、その休暇を取り消してください。");
         }
         g.revoke(admin, clock.instant());
-    }
-
-    /**
-     * 入社日を登録・変更する（空にすれば、有給の管理の対象から外れる。付与済みの記録は変わらない）。
-     *
-     * @param employeeId 社員の主キー
-     * @param hiredOn    入社日（なければ null）
-     * @return 入社日を変えて、有効な付与の記録がある（付与の候補がずれうる）なら true
-     * @throws BusinessRuleException 日付が範囲外のとき
-     */
-    public boolean setHiredOn(Long employeeId, LocalDate hiredOn) {
-        Employee e = employees.findById(employeeId).orElseThrow(() -> new NotFoundException("社員 " + employeeId));
-        if (hiredOn != null && (hiredOn.isBefore(EARLIEST_HIRED_ON)
-                || hiredOn.isAfter(LocalDate.now(clock).plusYears(1)))) {
-            throw new BusinessRuleException("入社日は、" + EARLIEST_HIRED_ON.getYear() + "年から、1年先までの日付にしてください。");
-        }
-        boolean changed = e.getHiredOn() != null && !e.getHiredOn().equals(hiredOn);
-        e.assignHiredOn(hiredOn);
-        return changed && !grants.findActiveByEmployee(employeeId).isEmpty();
     }
 
     /**

@@ -24,6 +24,9 @@ public class EmployeeForm {
     /** 部署の主キー（なければ null）。 */
     private Long departmentId;
 
+    /** 入社日（{@code yyyy-MM-dd}。空なら未登録）。 */
+    private String hiredOn;
+
     /** 初期パスワード（登録のときだけ入力）。 */
     private String password;
 
@@ -44,6 +47,7 @@ public class EmployeeForm {
         f.workPatternId = e.getWorkPattern().getId();
         f.managerId = e.getManager() == null ? null : e.getManager().getId();
         f.departmentId = e.getDepartment() == null ? null : e.getDepartment().getId();
+        f.hiredOn = e.getHiredOn() == null ? "" : e.getHiredOn().toString();
         f.version = e.getVersion();
         return f;
     }
@@ -154,6 +158,24 @@ public class EmployeeForm {
      */
     public void setDepartmentId(Long departmentId) {
         this.departmentId = departmentId;
+    }
+
+    /**
+     * 入社日を返す。
+     *
+     * @return 入社日（{@code yyyy-MM-dd}。空なら未登録）
+     */
+    public String getHiredOn() {
+        return hiredOn;
+    }
+
+    /**
+     * 入社日を設定する。
+     *
+     * @param hiredOn 入社日（{@code yyyy-MM-dd}。空なら未登録）
+     */
+    public void setHiredOn(String hiredOn) {
+        this.hiredOn = hiredOn;
     }
 
     /**

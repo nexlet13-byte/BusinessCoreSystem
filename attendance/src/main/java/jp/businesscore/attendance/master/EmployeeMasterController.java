@@ -1,6 +1,8 @@
 package jp.businesscore.attendance.master;
 
 import java.security.Principal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.department.DepartmentService;
 import jp.businesscore.attendance.employee.Employee;
@@ -129,8 +131,15 @@ public class EmployeeMasterController {
                          Model model, Principal principal, RedirectAttributes ra) {
         if (!result.hasErrors()) {
             try {
-                employees.update(id, form.getVersion(), details(form), principal.getName());
-                ra.addFlashAttribute("message", "社員を更新しました。");
+                LocalDate before = employees.get(id).getHiredOn();
+                EmployeeService.Details details = details(form);
+                employees.update(id, form.getVersion(), details, principal.getName());
+                // 入社日を変えると、付与の候補の基準日が変わる。付与の記録がある社員なら、二重に付与しないよう知らせる
+                boolean hiredOnChanged = before != null && !before.equals(details.hiredOn());
+                ra.addFlashAttribute("message", hiredOnChanged && employees.hasActiveGrants(id)
+                        ? "社員を更新しました。付与の記録がある社員の入社日を変えたので、付与の候補の基準日が変わります。"
+                        + "二重に付与しないよう、有給休暇の付与の候補の画面で、近くにある付与を確認してください。"
+                        : "社員を更新しました。");
                 return LIST;
             } catch (BusinessRuleException e) {
                 model.addAttribute("error", e.getMessage());
@@ -187,6 +196,24 @@ public class EmployeeMasterController {
     }
 
     /**
+     * 入社日（yyyy-MM-dd）を読む。空なら未登録（null）。
+     *
+     * @param text 入力
+     * @return 入社日（未登録なら null）
+     * @throws BusinessRuleException 形式が正しくないとき
+     */
+    private static LocalDate parseHiredOn(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text.strip());
+        } catch (DateTimeParseException e) {
+            throw new BusinessRuleException("入社日の形式が正しくありません。");
+        }
+    }
+
+    /**
      * 入力から、サービスに渡す内容を作る。
      *
      * @param form 入力
@@ -194,7 +221,7 @@ public class EmployeeMasterController {
      */
     private static EmployeeService.Details details(EmployeeForm form) {
         return new EmployeeService.Details(form.getName(), form.getRole(), form.getWorkPatternId(),
-                form.getManagerId(), form.getDepartmentId());
+                form.getManagerId(), form.getDepartmentId(), parseHiredOn(form.getHiredOn()));
     }
 
     /**

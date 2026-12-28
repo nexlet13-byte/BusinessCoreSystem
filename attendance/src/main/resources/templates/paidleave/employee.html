@@ -10,14 +10,10 @@
   <div class="card shadow-sm mb-3">
     <div class="card-body">
       <h2 class="h5">入社日</h2>
-      <form class="row g-2" th:action="@{/masters/paid-leave/employees/{id}/hired-on(id=${status.employeeId})}" method="post">
-        <div class="col-sm-5">
-          <label for="hiredOn" class="visually-hidden">入社日</label>
-          <input type="date" class="form-control" id="hiredOn" name="hiredOn" th:value="${status.hiredOn}">
-        </div>
-        <div class="col-sm-3"><button type="submit" class="btn btn-outline-primary w-100">保存</button></div>
-      </form>
-      <div class="form-text">雇入れの日。付与の基準日（6か月後、以後1年ごと）の計算に使います。空にすると、有給の管理の対象から外れます（付与済みの記録は変わりません）。</div>
+      <p class="mb-1" th:if="${status.hiredOn != null}" th:text="${#temporals.format(status.hiredOn, 'yyyy/M/d')}">2026/4/1</p>
+      <p class="mb-1 text-danger" th:if="${status.hiredOn == null}">未登録です。有給の管理の対象外です。</p>
+      <div class="form-text">雇入れの日。付与の基準日（6か月後、以後1年ごと）の計算に使います。入社日は、社員マスタの
+        <a th:href="@{/masters/employees/{id}/edit(id=${status.employeeId})}">社員の編集</a>で登録・変更します。</div>
     </div>
   </div>
 

@@ -457,4 +457,48 @@ class MastersControllerTest {
                 .andExpect(content().string(containsString("<span class=\"visually-hidden\">操作</span>")))
                 .andExpect(content().string(containsString("confirm(")));
     }
+
+    /** 編集画面に入社日の欄が出て、登録・変更・空にするができる。形式が正しくないときは、保存しないでメッセージを出す。一覧にも出る。 */
+    @Test
+    void hiredOnIsEditedOnEmployeeForm() throws Exception {
+        Employee e = register(Role.EMPLOYEE, "password-1");
+        mvc.perform(get("/masters/employees/" + e.getId() + "/edit").with(admin()))
+                .andExpect(content().string(containsString("name=\"hiredOn\"")));
+
+        mvc.perform(post("/masters/employees/" + e.getId()).with(admin()).with(csrf())
+                .param("name", "入社日").param("role", "EMPLOYEE").param("workPatternId", String.valueOf(standardId()))
+                .param("version", String.valueOf(e.getVersion())).param("hiredOn", "2024-04-01"))
+                .andExpect(redirectedUrl("/masters/employees"));
+        Employee saved = employees.findById(e.getId()).orElseThrow();
+        assertThat(saved.getHiredOn()).isEqualTo(java.time.LocalDate.of(2024, 4, 1));
+        mvc.perform(get("/masters/employees/" + e.getId() + "/edit").with(admin()))
+                .andExpect(content().string(containsString("value=\"2024-04-01\"")));
+        mvc.perform(get("/masters/employees").with(admin()))
+                .andExpect(content().string(containsString("2024/4/1")));
+
+        mvc.perform(post("/masters/employees/" + e.getId()).with(admin()).with(csrf())
+                .param("name", "入社日").param("role", "EMPLOYEE").param("workPatternId", String.valueOf(standardId()))
+                .param("version", String.valueOf(saved.getVersion())).param("hiredOn", "いつか"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("入社日の形式が正しくありません")));
+        assertThat(employees.findById(e.getId()).orElseThrow().getHiredOn())
+                .isEqualTo(java.time.LocalDate.of(2024, 4, 1));
+
+        mvc.perform(post("/masters/employees/" + e.getId()).with(admin()).with(csrf())
+                .param("name", "入社日").param("role", "EMPLOYEE").param("workPatternId", String.valueOf(standardId()))
+                .param("version", String.valueOf(saved.getVersion())).param("hiredOn", ""))
+                .andExpect(redirectedUrl("/masters/employees"));
+        assertThat(employees.findById(e.getId()).orElseThrow().getHiredOn()).isNull();
+    }
+
+    /** 登録の画面でも、入社日を入れて登録できる。 */
+    @Test
+    void hiredOnCanBeSetOnRegistration() throws Exception {
+        String no = TestSupport.uniqueEmployeeNo();
+        mvc.perform(post("/masters/employees").with(admin()).with(csrf()).param("employeeNo", no)
+                .param("name", "新入社").param("role", "EMPLOYEE").param("workPatternId", String.valueOf(standardId()))
+                .param("password", "password-1").param("hiredOn", "2026-04-01"))
+                .andExpect(redirectedUrl("/masters/employees"));
+        assertThat(employees.findByEmployeeNo(no).orElseThrow().getHiredOn())
+                .isEqualTo(java.time.LocalDate.of(2026, 4, 1));
+    }
 }

@@ -1,6 +1,8 @@
 package jp.businesscore.attendance.employee;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -8,6 +10,7 @@ import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.department.Department;
 import jp.businesscore.attendance.department.DepartmentRepository;
+import jp.businesscore.attendance.paidleave.PaidLeaveGrantRepository;
 import jp.businesscore.attendance.workpattern.WorkPattern;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -31,6 +34,9 @@ public class EmployeeService {
     /** デモ社員の社員番号の接頭辞。本物の社員には使わせず、デモ社員は画面から変更できない。 */
     public static final String DEMO_PREFIX = "DEMO-";
 
+    /** 入社日として受け付ける最も古い日付。 */
+    private static final LocalDate EARLIEST_HIRED_ON = LocalDate.of(1950, 1, 1);
+
     /** 社員番号の形（英数字とハイフン、20文字以内）。 */
     private static final Pattern EMPLOYEE_NO = Pattern.compile("^[A-Za-z0-9-]{1,20}$");
 
@@ -49,6 +55,12 @@ public class EmployeeService {
     /** パスワードのエンコーダー。 */
     private final PasswordEncoder passwordEncoder;
 
+    /** 有給休暇の付与のリポジトリ（入社日を変えたときの注意の判定に使う）。 */
+    private final PaidLeaveGrantRepository grants;
+
+    /** 時計（入社日の範囲の検査に使う）。 */
+    private final Clock clock;
+
     /**
      * サービスを作る。
      *
@@ -56,13 +68,18 @@ public class EmployeeService {
      * @param patterns        勤務区分のリポジトリ
      * @param departments     部署のリポジトリ
      * @param passwordEncoder パスワードのエンコーダー
+     * @param grants          有給休暇の付与のリポジトリ
+     * @param clock           時計
      */
     public EmployeeService(EmployeeRepository employees, WorkPatternRepository patterns,
-                           DepartmentRepository departments, PasswordEncoder passwordEncoder) {
+                           DepartmentRepository departments, PasswordEncoder passwordEncoder,
+                           PaidLeaveGrantRepository grants, Clock clock) {
         this.employees = employees;
         this.patterns = patterns;
         this.departments = departments;
         this.passwordEncoder = passwordEncoder;
+        this.grants = grants;
+        this.clock = clock;
     }
 
     /**
@@ -73,11 +90,26 @@ public class EmployeeService {
      * @param workPatternId 勤務区分の主キー
      * @param managerId     上長の主キー（いなければ null）
      * @param departmentId  部署の主キー（なければ null）
+     * @param hiredOn       入社日（雇入れの日。有給休暇の付与の基準になる。なければ null。更新では、null なら入社日の登録を外す）
      */
-    public record Details(String name, Role role, Long workPatternId, Long managerId, Long departmentId) {
+    public record Details(String name, Role role, Long workPatternId, Long managerId, Long departmentId,
+                          LocalDate hiredOn) {
 
         /**
-         * 部署なしの内容を作る。
+         * 入社日なしの内容を作る。
+         *
+         * @param name          氏名
+         * @param role          ロール
+         * @param workPatternId 勤務区分の主キー
+         * @param managerId     上長の主キー（いなければ null）
+         * @param departmentId  部署の主キー（なければ null）
+         */
+        public Details(String name, Role role, Long workPatternId, Long managerId, Long departmentId) {
+            this(name, role, workPatternId, managerId, departmentId, null);
+        }
+
+        /**
+         * 部署・入社日なしの内容を作る。
          *
          * @param name          氏名
          * @param role          ロール
@@ -85,7 +117,7 @@ public class EmployeeService {
          * @param managerId     上長の主キー（いなければ null）
          */
         public Details(String name, Role role, Long workPatternId, Long managerId) {
-            this(name, role, workPatternId, managerId, null);
+            this(name, role, workPatternId, managerId, null, null);
         }
     }
 
@@ -139,6 +171,7 @@ public class EmployeeService {
         Employee e = new Employee(no, name, passwordEncoder.encode(rawPassword), role, pattern);
         e.update(name, role, pattern, manager);
         e.assignDepartment(selectableDepartment(details.departmentId(), null));
+        e.assignHiredOn(validHiredOn(details.hiredOn()));
         return employees.save(e);
     }
 
@@ -167,7 +200,52 @@ public class EmployeeService {
         Employee manager = selectableManager(details.managerId(), e);
         e.update(name, role, pattern, manager);
         e.assignDepartment(selectableDepartment(details.departmentId(), e.getDepartment()));
+        // 入社日を変えないときは、範囲を検査しない（以前に登録した値で、ほかの項目の更新を止めない）
+        if (!java.util.Objects.equals(e.getHiredOn(), details.hiredOn())) {
+            e.assignHiredOn(validHiredOn(details.hiredOn()));
+        }
         return employees.saveAndFlush(e);
+    }
+
+    /**
+     * 入社日だけを登録・変更する（空にすれば、有給の管理の対象から外れる。付与済みの記録は変わらない）。
+     *
+     * @param employeeId 社員の主キー
+     * @param hiredOn    入社日（なければ null）
+     * @return 入社日を変えて、有効な付与の記録がある（付与の候補がずれうる）なら true
+     * @throws BusinessRuleException 日付が範囲外のとき
+     */
+    public boolean setHiredOn(Long employeeId, LocalDate hiredOn) {
+        Employee e = get(employeeId);
+        boolean changed = e.getHiredOn() != null && !e.getHiredOn().equals(hiredOn);
+        e.assignHiredOn(validHiredOn(hiredOn));
+        return changed && hasActiveGrants(employeeId);
+    }
+
+    /**
+     * 有効な付与の記録があるかを返す（入社日を変えると、付与の候補の基準日がずれるため、変えるときの注意に使う）。
+     *
+     * @param employeeId 社員の主キー
+     * @return あれば true
+     */
+    @Transactional(readOnly = true)
+    public boolean hasActiveGrants(Long employeeId) {
+        return !grants.findActiveByEmployee(employeeId).isEmpty();
+    }
+
+    /**
+     * 入社日の範囲を検査して返す（1950年から、1年先まで）。
+     *
+     * @param hiredOn 入社日（なければ null）
+     * @return 検査した入社日
+     * @throws BusinessRuleException 範囲外のとき
+     */
+    private LocalDate validHiredOn(LocalDate hiredOn) {
+        if (hiredOn != null && (hiredOn.isBefore(EARLIEST_HIRED_ON)
+                || hiredOn.isAfter(LocalDate.now(clock).plusYears(1)))) {
+            throw new BusinessRuleException("入社日は、" + EARLIEST_HIRED_ON.getYear() + "年から、1年先までの日付にしてください。");
+        }
+        return hiredOn;
     }
 
     /**

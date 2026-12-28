@@ -75,7 +75,7 @@ class PaidLeaveQueryCountTest {
         Employee admin = fx.employee(Role.ADMIN, null);
         Employee boss = fx.employee(Role.APPROVER, null);
         Employee first = fx.employee(Role.EMPLOYEE, boss);
-        paid.setHiredOn(first.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(first.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(first.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
 
         long candidatesFew = statements(() -> paid.candidates());
@@ -84,7 +84,7 @@ class PaidLeaveQueryCountTest {
 
         for (int i = 0; i < 5; i++) {
             Employee more = fx.employee(Role.EMPLOYEE, boss);
-            paid.setHiredOn(more.getId(), LocalDate.of(2025, 6, 1));
+            employeeService.setHiredOn(more.getId(), LocalDate.of(2025, 6, 1));
             paid.grantManually(more.getId(), LocalDate.of(2026, 6, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
             paid.grantManually(more.getId(), LocalDate.of(2025, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
             leaves.submit(more.getEmployeeNo(), LeaveKind.PAID, LeaveUnit.FULL, LocalDate.of(2027, 1, 4), null, "私用");
