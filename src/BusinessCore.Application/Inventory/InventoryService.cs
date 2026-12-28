@@ -30,8 +30,10 @@ public sealed record InventorySearch(
 /// <param name="Quantity">数量（基準単位）。</param>
 /// <param name="Amount">評価額（円）。</param>
 /// <param name="WarehouseCount">在庫がある倉庫の数（商品ごとの集計で使う）。</param>
+/// <param name="WarehouseId">倉庫の Id（商品ごとの集計では null。受払簿へのリンク用）。</param>
 public sealed record InventoryRow(
-    string ProductCode, string ProductName, string UnitName, string WarehouseName, decimal Quantity, decimal Amount, int WarehouseCount = 1)
+    string ProductCode, string ProductName, string UnitName, string WarehouseName, decimal Quantity, decimal Amount, int WarehouseCount = 1,
+    int? WarehouseId = null)
 {
     /// <summary>平均単価（評価額 ÷ 数量。数量が0なら null）。表示用で、小数3桁に丸める。</summary>
     public decimal? AverageUnitCost
@@ -109,7 +111,7 @@ public sealed class InventoryService(IAppDbContext db)
         }
 
         var rows = await query.OrderBy(x => x.p.Code).ThenBy(x => x.w.Code)
-            .Select(x => new InventoryRow(x.p.Code, x.p.Name, x.u.Name, x.w.Code + " " + x.w.Name, x.b.Quantity, x.b.Amount))
+            .Select(x => new InventoryRow(x.p.Code, x.p.Name, x.u.Name, x.w.Code + " " + x.w.Name, x.b.Quantity, x.b.Amount, 1, x.b.WarehouseId))
             .ToPagedResultAsync(search.Page, PageSize, ct);
         return new InventoryListResult(rows, total);
     }

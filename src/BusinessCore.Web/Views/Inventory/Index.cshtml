@@ -7,6 +7,7 @@
     var grouping = (InventoryGrouping)ViewBag.Grouping;
     var byProduct = grouping == InventoryGrouping.ByProduct;
     var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
+    var productField = new LookupFieldViewModel("商品", null, InputName: "productCode", Value: (string?)ViewBag.ProductCode, ShowName: false);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -36,9 +37,11 @@
             }
         </select>
     </div>
-    <div class="col-md-3">
-        <label class="form-label small mb-1" for="productCode">商品コード（前方一致）</label>
-        <input type="text" id="productCode" name="productCode" value="@ViewBag.ProductCode" class="form-control font-monospace" />
+    <div class="col-md-4">
+        <span class="form-label small mb-1 d-block">商品（コードは前方一致。虫眼鏡で選べます）</span>
+        <div class="js-lookup js-product" data-type="product" data-free data-include-inactive>
+            <partial name="_LookupField" model="productField" />
+        </div>
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-outline-secondary">検索</button>
@@ -55,6 +58,7 @@
                 <th class="text-end">数量</th>
                 <th class="text-end">評価額</th>
                 <th class="text-end">平均単価</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -67,11 +71,12 @@
                     <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
                     <td class="text-end">@r.Amount.ToString("N0")</td>
                     <td class="text-end">@(r.AverageUnitCost?.ToString("#,0.###") ?? "-")</td>
+                    <td class="text-end"><a asp-controller="InventoryMovements" asp-action="Index" asp-route-productCode="@r.ProductCode" asp-route-warehouseId="@r.WarehouseId" class="small">受払</a></td>
                 </tr>
             }
             @if (Model.Rows.Items.Count == 0)
             {
-                <tr><td colspan="6" class="text-center text-muted py-4">在庫はありません。開始在庫を登録すると、ここに表示されます。</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">在庫はありません。開始在庫を登録すると、ここに表示されます。</td></tr>
             }
         </tbody>
         <tfoot>
@@ -79,9 +84,15 @@
                 <th colspan="4" class="text-end">評価額の合計（条件に合う全件）</th>
                 <th class="text-end">@Model.TotalAmount.ToString("N0")</th>
                 <th></th>
+                <th></th>
             </tr>
         </tfoot>
     </table>
 </div>
 
 <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

@@ -257,6 +257,38 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 在庫一覧の商品は_コードの前方一致を打つか_虫眼鏡で選べる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Inventory");
+        var code = page.Locator(".js-product .js-lookup-code");
+
+        // 虫眼鏡で選ぶと、商品コードが欄に入る。
+        await page.Locator(".js-product .js-lookup-open").ClickAsync();
+        await Assertions.Expect(page.Locator("#lookupModal")).ToBeVisibleAsync();
+        await page.Locator("#lookupKeyword").FillAsync("P-1001");
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator("#lookupModal")).ToBeHiddenAsync();
+        await Assertions.Expect(code).ToHaveValueAsync("P-1001");
+
+        // 途中までのコードは、そのまま前方一致の条件として検索に使える（商品が決まらなくてもエラーにしない）。
+        await code.FillAsync("P-1");
+        await code.PressAsync("Enter");
+        await page.WaitForURLAsync("**/Inventory?*productCode=P-1*");
+        await Assertions.Expect(page.Locator(".js-product .js-lookup-code")).ToHaveValueAsync("P-1");
+
+        // 受払簿の商品も、虫眼鏡で選べる（コードを決めて表示する）。
+        await page.GotoAsync(app.BaseUrl + "/InventoryMovements");
+        await page.Locator(".js-product .js-lookup-open").ClickAsync();
+        await page.Locator("#lookupKeyword").FillAsync("P-1001");
+        await Assertions.Expect(page.Locator("#lookupResults tr[data-index]")).ToHaveCountAsync(1);
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".js-product .js-lookup-code")).ToHaveValueAsync("P-1001");
+        await Assertions.Expect(page.Locator(".js-product .js-lookup-name")).ToContainTextAsync("コーヒー豆");
+    }
+
+    [Fact]
     public async Task 開始在庫の明細を追加して消して_商品を選び評価額の合計が出る()
     {
         var page = await app.OpenAsAsync();

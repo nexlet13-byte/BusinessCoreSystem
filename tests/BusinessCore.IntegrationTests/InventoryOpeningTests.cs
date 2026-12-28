@@ -107,6 +107,32 @@ public class InventoryOpeningTests(BusinessCoreWebFactory factory) : Integration
     }
 
     [Fact]
+    public async Task 同時に取り消しても_片方は取り消し済みか競合の案内になり_在庫は1回だけ戻る()
+    {
+        var warehouse = await WarehouseIdAsync("T-OP-W1");
+        var product = await StockProductIdAsync("T-OP-CC");
+        var id = await ServiceAsync(s => s.CreateAsync(Input(warehouse, (product, 4, 400))));
+        var rowVersion = (await ServiceAsync(s => s.GetAsync(id))).RowVersion;
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            try
+            {
+                await ServiceAsync(s => s.CancelAsync(id, rowVersion));
+                return string.Empty;
+            }
+            catch (Exception ex) when (ex is DomainException or ConcurrencyException)
+            {
+                return ex.Message;
+            }
+        }));
+
+        Assert.Single(results, string.Empty);
+        Assert.DoesNotContain(results, m => m.Contains("出荷や払出", StringComparison.Ordinal));
+        Assert.Equal((0m, 0m), await BalanceAsync(product, warehouse));
+    }
+
+    [Fact]
     public async Task 入力の誤りは断り_在庫も仕訳も変わらない()
     {
         var warehouse = await WarehouseIdAsync("T-OP-W1");

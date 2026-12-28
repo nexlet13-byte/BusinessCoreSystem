@@ -1,0 +1,162 @@
+@using BusinessCore.Application.Inventory
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Domain.Inventory
+@model InventoryMovementResult?
+@{
+    ViewData["Title"] = "受払簿";
+    var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+    var product = (LookupItem?)ViewBag.Product;
+    var productField = new LookupFieldViewModel("商品", product, InputName: "productCode", Value: (string?)ViewBag.ProductCode);
+    var order = (InventoryMovementOrder)ViewBag.Order;
+    var from = (DateOnly?)ViewBag.From;
+    var to = (DateOnly?)ViewBag.To;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">受払簿</h1>
+    <a class="btn btn-outline-secondary" asp-controller="Inventory" asp-action="Index">在庫一覧</a>
+</div>
+<p class="text-muted small">
+    商品ごとの在庫の受払（数量は基準単位、評価額は円）です。残は、表示の順に積み上げます。
+    倉庫を選ばないときは、全倉庫の合計の残になります。
+    並び順を「登録順」にして期間で絞ったときの途中の残は、その登録の時点の在庫とは限りません（期間の外の受払は、前残にだけ入るため）。
+</p>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-lg-4">
+        <span class="form-label small mb-1 d-block">商品</span>
+        <div class="js-lookup js-product" data-type="product" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@product?.Id" />
+            <partial name="_LookupField" model="productField" />
+        </div>
+    </div>
+    <div class="col-lg-3">
+        <label class="form-label small mb-1" for="warehouseId">倉庫</label>
+        <select id="warehouseId" name="warehouseId" class="form-select">
+            <option value="">（全倉庫の合計）</option>
+            @foreach (var w in warehouses)
+            {
+                <option value="@w.Id" selected="@(w.Id == warehouseId)">@w.Label</option>
+            }
+        </select>
+    </div>
+    <div class="col-lg-2">
+        <label class="form-label small mb-1" for="from">期間（から）</label>
+        <input type="date" id="from" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-lg-2">
+        <label class="form-label small mb-1" for="to">期間（まで）</label>
+        <input type="date" id="to" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-lg-2">
+        <label class="form-label small mb-1" for="order">並び順</label>
+        <select id="order" name="order" class="form-select">
+            <option value="@((int)InventoryMovementOrder.ByDate)" selected="@(order == InventoryMovementOrder.ByDate)">日付順</option>
+            <option value="@((int)InventoryMovementOrder.ByRegistration)" selected="@(order == InventoryMovementOrder.ByRegistration)">登録順</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">表示</button>
+    </div>
+</form>
+
+@if (Model is null)
+{
+    <div class="text-muted py-4 text-center">
+        @if (product is not null)
+        {
+            <span>期間の指定を直して、表示してください。</span>
+        }
+        else if ((bool)ViewBag.Searched)
+        {
+            <span class="text-danger">このコードの商品はありません。</span>
+        }
+        else
+        {
+            <span>商品を選んで、表示してください。</span>
+        }
+    </div>
+}
+else
+{
+    <h2 class="h5"><span class="font-monospace small text-muted">@Model.ProductCode</span> @Model.ProductName <span class="small text-muted">（単位：@Model.UnitName）</span></h2>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>日付</th>
+                    <th>倉庫</th>
+                    <th>種類</th>
+                    <th>伝票番号</th>
+                    <th class="text-end">受入数量</th>
+                    <th class="text-end">払出数量</th>
+                    <th class="text-end">受入額</th>
+                    <th class="text-end">払出額</th>
+                    <th class="text-end">残数量</th>
+                    <th class="text-end">残評価額</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Rows.Page == 1)
+                {
+                    <tr class="table-secondary">
+                        <td colspan="8" class="text-end">前残@(from is null ? "（期間の指定なし）" : $"（{from:yyyy-MM-dd} より前）")</td>
+                        <td class="text-end">@Model.CarryQuantity.ToString("#,0.#####")</td>
+                        <td class="text-end">@Model.CarryAmount.ToString("N0")</td>
+                    </tr>
+                }
+                @foreach (var r in Model.Rows.Items)
+                {
+                    <tr>
+                        <td>@r.Date.ToString("yyyy-MM-dd")</td>
+                        <td>@r.WarehouseName</td>
+                        <td>@r.Kind.DisplayName()</td>
+                        <td>
+                            @if (r.OpeningId is { } openingId)
+                            {
+                                <a asp-controller="InventoryOpenings" asp-action="Details" asp-route-id="@openingId" class="font-monospace">@r.DocumentNumber</a>
+                            }
+                            else
+                            {
+                                <span class="font-monospace">@r.DocumentNumber</span>
+                            }
+                            <span class="text-muted small">（@r.LineNo 行目）</span>
+                        </td>
+                        <td class="text-end">@(r.Quantity > 0 ? r.Quantity.ToString("#,0.#####") : "")</td>
+                        <td class="text-end text-danger">@(r.Quantity < 0 ? (-r.Quantity).ToString("#,0.#####") : "")</td>
+                        <td class="text-end">@(r.Quantity > 0 ? r.Amount.ToString("N0") : "")</td>
+                        <td class="text-end text-danger">@(r.Quantity < 0 ? (-r.Amount).ToString("N0") : "")</td>
+                        <td class="text-end">@r.BalanceQuantity.ToString("#,0.#####")</td>
+                        <td class="text-end">@r.BalanceAmount.ToString("N0")</td>
+                    </tr>
+                }
+                @if (Model.Rows.Items.Count == 0)
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">この条件の受払はありません。</td></tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr class="table-light">
+                    <th colspan="4" class="text-end">期間の合計（全ページ）</th>
+                    <th class="text-end">@Model.InQuantity.ToString("#,0.#####")</th>
+                    <th class="text-end text-danger">@((-Model.OutQuantity).ToString("#,0.#####"))</th>
+                    <th class="text-end">@Model.InAmount.ToString("N0")</th>
+                    <th class="text-end text-danger">@((-Model.OutAmount).ToString("N0"))</th>
+                    <th class="text-end">@Model.EndQuantity.ToString("#,0.#####")</th>
+                    <th class="text-end">@Model.EndAmount.ToString("N0")</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+}
+
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}
