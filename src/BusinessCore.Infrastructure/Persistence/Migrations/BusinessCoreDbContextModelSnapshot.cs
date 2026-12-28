@@ -1403,7 +1403,9 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WarehouseId");
 
-                    b.HasIndex("ProductId", "WarehouseId", "MovementDate");
+                    b.HasIndex("ProductId", "MovementDate", "Id");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ProductId", "MovementDate", "Id"), new[] { "WarehouseId", "Quantity", "Amount" });
 
                     b.ToTable("InventoryMovements", null, t =>
                         {

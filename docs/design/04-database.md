@@ -734,6 +734,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 
 在庫の増減の履歴（追記のみ）。日付、商品、倉庫、ロット、種類（開始在庫・開始在庫の取消）、数量（±）、金額（±）、元の伝票番号と行。
 
+索引：(ProductId, MovementDate, Id) に WarehouseId・Quantity・Amount を含める（受払簿が、商品ごとに日付と登録の順で読み、前残と残を積み上げるため。測定は [08-purchasing-inventory.md](08-purchasing-inventory.md) の「測定の結果」）、(DocumentNumber)。
+
 #### AllowanceOpeningBalances（貸倒引当金の開始残高）
 
 | 列 | 型 | NULL | キー | 説明 |
