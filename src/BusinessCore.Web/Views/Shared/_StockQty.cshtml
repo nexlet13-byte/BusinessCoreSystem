@@ -1,0 +1,6 @@
+@using BusinessCore.Application.Sales
+@model QtyCell
+@* 在庫単位での数量。小数第3位までで表示し（1.583箱）、スイッチで「1箱14本」の形に切り替える（stock-quantity.js）。 *@
+<span class="js-stock-qty" data-base="@Model.BaseQuantity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)"
+      data-conversion="@Model.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+      data-unit="@Model.Unit" data-base-unit="@Model.BaseUnit">@QuantityText.InStockUnit(Model.BaseQuantity, Model.ConversionQuantity, Model.Unit)</span>

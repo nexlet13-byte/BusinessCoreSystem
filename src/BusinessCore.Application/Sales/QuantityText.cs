@@ -43,6 +43,23 @@ public static class QuantityText
     public static string InBase(decimal baseQuantity, decimal conversionQuantity, string baseUnit)
         => conversionQuantity == 1 ? Number(baseQuantity) : $"{Number(baseQuantity)}{baseUnit}";
 
+    /// <summary>在庫単位の小数の桁数（表示用。4桁目を四捨五入する）。</summary>
+    public const int StockUnitDecimalPlaces = 3;
+
+    /// <summary>
+    /// 在庫単位での表示（小数）。換算数量が1ならそのままの数値。
+    /// それ以外は、在庫単位の数量を小数第3位に四捨五入して「1.583箱」のように表す。表示用で、在庫の数量は丸めない。
+    /// </summary>
+    /// <param name="baseQuantity">基準単位の数量。</param>
+    /// <param name="conversionQuantity">換算数量。</param>
+    /// <param name="unit">在庫単位。</param>
+    /// <returns>表示する文字列。</returns>
+    public static string InStockUnit(decimal baseQuantity, decimal conversionQuantity, string unit)
+        => conversionQuantity == 1
+            ? Number(baseQuantity)
+            : Math.Round(baseQuantity / conversionQuantity, StockUnitDecimalPlaces, MidpointRounding.AwayFromZero)
+                .ToString("#,##0.###", CultureInfo.InvariantCulture) + unit;
+
     /// <summary>数値を表示形式の文字列にする。</summary>
     /// <param name="value">数値。</param>
     /// <returns>表示する文字列。</returns>

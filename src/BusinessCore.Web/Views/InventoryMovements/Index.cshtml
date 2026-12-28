@@ -85,7 +85,7 @@ else
     <h2 class="h5"><span class="font-monospace small text-muted">@Model.ProductCode</span> @Model.ProductName <span class="small text-muted">（基準単位：@Model.UnitName）</span></h2>
     @if (Model.StockUnit.Conversion != 1)
     {
-        <partial name="_QuantityToggle" />
+        <partial name="_StockQuantityToggle" />
     }
     <div class="table-responsive">
         <table class="table table-hover table-sm align-middle">
@@ -108,7 +108,7 @@ else
                 {
                     <tr class="table-secondary">
                         <td colspan="8" class="text-end">前残@(from is null ? "（期間の指定なし）" : $"（{from:yyyy-MM-dd} より前）")</td>
-                        <td class="text-end"><partial name="_Qty" model="new QtyCell(Model.CarryQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></td>
+                        <td class="text-end"><partial name="_StockQty" model="new QtyCell(Model.CarryQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></td>
                         <td class="text-end">@Model.CarryAmount.ToString("N0")</td>
                     </tr>
                 }
@@ -129,11 +129,11 @@ else
                             }
                             <span class="text-muted small">（@r.LineNo 行目）</span>
                         </td>
-                        <td class="text-end">@if (r.Quantity > 0) {<partial name="_Qty" model="new QtyCell(r.Quantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" />}</td>
-                        <td class="text-end text-danger">@if (r.Quantity < 0) {<partial name="_Qty" model="new QtyCell(-r.Quantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" />}</td>
+                        <td class="text-end">@if (r.Quantity > 0) {<partial name="_StockQty" model="new QtyCell(r.Quantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" />}</td>
+                        <td class="text-end text-danger">@if (r.Quantity < 0) {<partial name="_StockQty" model="new QtyCell(-r.Quantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" />}</td>
                         <td class="text-end">@(r.Quantity > 0 ? r.Amount.ToString("N0") : "")</td>
                         <td class="text-end text-danger">@(r.Quantity < 0 ? (-r.Amount).ToString("N0") : "")</td>
-                        <td class="text-end"><partial name="_Qty" model="new QtyCell(r.BalanceQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></td>
+                        <td class="text-end"><partial name="_StockQty" model="new QtyCell(r.BalanceQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></td>
                         <td class="text-end">@r.BalanceAmount.ToString("N0")</td>
                     </tr>
                 }
@@ -145,11 +145,11 @@ else
             <tfoot>
                 <tr class="table-light">
                     <th colspan="4" class="text-end">期間の合計（全ページ）</th>
-                    <th class="text-end"><partial name="_Qty" model="new QtyCell(Model.InQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></th>
-                    <th class="text-end text-danger"><partial name="_Qty" model="new QtyCell(-Model.OutQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></th>
+                    <th class="text-end"><partial name="_StockQty" model="new QtyCell(Model.InQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></th>
+                    <th class="text-end text-danger"><partial name="_StockQty" model="new QtyCell(-Model.OutQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></th>
                     <th class="text-end">@Model.InAmount.ToString("N0")</th>
                     <th class="text-end text-danger">@((-Model.OutAmount).ToString("N0"))</th>
-                    <th class="text-end"><partial name="_Qty" model="new QtyCell(Model.EndQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></th>
+                    <th class="text-end"><partial name="_StockQty" model="new QtyCell(Model.EndQuantity, Model.StockUnit.Conversion, Model.StockUnit.Name, Model.UnitName)" /></th>
                     <th class="text-end">@Model.EndAmount.ToString("N0")</th>
                 </tr>
             </tfoot>
@@ -163,5 +163,5 @@ else
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
-    <script src="~/js/quantity-toggle.js" asp-append-version="true"></script>
+    <script src="~/js/stock-quantity.js" asp-append-version="true"></script>
 }

@@ -490,6 +490,51 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 在庫単位の数量は小数第3位に四捨五入して表示し_スイッチで整数と端数の形に切り替わる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Inventory");
+        await page.EvaluateAsync("localStorage.removeItem('stockQuantitySplit')");
+
+        // 在庫単位のある商品がないときは、スイッチも出ないので、スイッチと数量を画面に足してから、スクリプトを読み込む。
+        await page.EvaluateAsync("""
+            () => {
+              const toggle = document.createElement('input');
+              toggle.type = 'checkbox'; toggle.id = 'stockSplitToggle';
+              document.body.appendChild(toggle);
+              // [基準単位の数量, 換算数量]（在庫単位は「箱」、基準単位は「本」）。
+              const cases = [[38, 24], [-38, 24], [1, 3], [2, 3], [12, 24], [0.012, 24], [-0.012, 24], [0.01, 24], [-0.01, 24], [0, 24], [7, 1], [48, 24]];
+              for (const [base, conversion] of cases) {
+                const span = document.createElement('span');
+                span.className = 'js-stock-qty test-qty';
+                span.dataset.base = base; span.dataset.conversion = conversion;
+                span.dataset.unit = '箱'; span.dataset.baseUnit = '本';
+                document.body.appendChild(span);
+              }
+            }
+            """);
+        await page.AddScriptTagAsync(new PageAddScriptTagOptions { Url = app.BaseUrl + "/js/stock-quantity.js" });
+
+        Task<string[]> TextsAsync() => page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('.test-qty')].map(e => e.textContent)");
+        var toggleBox = page.Locator("#stockSplitToggle");
+
+        // 小数：第4位を四捨五入（0.5 は絶対値が大きいほうへ）。丸めて0になる数量に「-」は付けない。
+        await toggleBox.CheckAsync();
+        await toggleBox.UncheckAsync();
+        Assert.Equal(
+            ["1.583箱", "-1.583箱", "0.333箱", "0.667箱", "0.5箱", "0.001箱", "-0.001箱", "0箱", "0箱", "0箱", "7", "2箱"],
+            await TextsAsync());
+
+        // 整数の単位と端数の基準単位（丸めない）。
+        await toggleBox.CheckAsync();
+        Assert.Equal(
+            ["1箱14本", "-1箱14本", "1本", "2本", "12本", "0.012本", "-0.012本", "0.01本", "-0.01本", "0箱", "7", "2箱"],
+            await TextsAsync());
+        Assert.Equal("1", await page.EvaluateAsync<string>("localStorage.getItem('stockQuantitySplit')"));
+        await page.EvaluateAsync("localStorage.removeItem('stockQuantitySplit')");
+    }
+
+    [Fact]
     public async Task 数量の表示は負の数や端数のある数量も正しく切り替える()
     {
         var orderId = await app.MultiUnitOrderIdAsync();

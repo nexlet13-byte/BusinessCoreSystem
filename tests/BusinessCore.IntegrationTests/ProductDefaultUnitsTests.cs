@@ -154,16 +154,19 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         var html = Decode(await client.GetStringAsync(new Uri("/Inventory?productCode=T-DU-6", UriKind.Relative)));
-        // 38本は、在庫単位（箱）では「1箱14本」。基準単位に切り替えるスイッチも出る。
-        Assert.Contains(">1箱14本<", html, StringComparison.Ordinal);
-        Assert.Contains("qtyBaseToggle", html, StringComparison.Ordinal);
+        // 38本は、在庫単位（箱）では小数第3位までの「1.583箱」。基準単位（バラ）の数量の列と、「1箱14本」の形に切り替えるスイッチも出る。
+        Assert.Contains(">1.583箱<", html, StringComparison.Ordinal);
+        Assert.Contains("stockSplitToggle", html, StringComparison.Ordinal);
+        Assert.Contains("バラ数量", html, StringComparison.Ordinal);
+        Assert.Contains("data-base=\"38\"", html, StringComparison.Ordinal);
         var movements = Decode(await client.GetStringAsync(new Uri("/InventoryMovements?productCode=T-DU-6", UriKind.Relative)));
-        Assert.Contains(">1箱14本<", movements, StringComparison.Ordinal);
-        Assert.Contains("qtyBaseToggle", movements, StringComparison.Ordinal);
+        Assert.Contains(">1.583箱<", movements, StringComparison.Ordinal);
+        Assert.Contains("stockSplitToggle", movements, StringComparison.Ordinal);
 
         // 在庫単位がない商品は、スイッチを出さず、数量をそのまま出す。
         var plain = Decode(await client.GetStringAsync(new Uri("/Inventory?productCode=T-DU-7", UriKind.Relative)));
-        Assert.DoesNotContain("qtyBaseToggle", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("stockSplitToggle", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("バラ数量", plain, StringComparison.Ordinal);
         Assert.Contains(">38<", plain, StringComparison.Ordinal);
     }
 
@@ -189,6 +192,18 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
         Assert.Matches("name=\"StockUnitSlot\" value=\"1\"[^>]*checked", edit);
         Assert.DoesNotMatch("name=\"PrimaryUnitSlot\" value=\"0\"[^>]*checked", edit);
     }
+
+    [Theory]
+    [InlineData(38, 24, "1.583箱")]
+    [InlineData(-38, 24, "-1.583箱")]
+    [InlineData(12, 24, "0.5箱")]
+    [InlineData(0.012, 24, "0.001箱")]
+    [InlineData(-0.012, 24, "-0.001箱")]
+    [InlineData(0.01, 24, "0箱")]
+    [InlineData(48, 24, "2箱")]
+    [InlineData(1234.5, 1, "1,234.5")]
+    public void 在庫単位の小数は第3位に四捨五入し_ちょうど半分は絶対値が大きいほうへ丸める(double quantity, double conversion, string expected)
+        => Assert.Equal(expected, BusinessCore.Application.Sales.QuantityText.InStockUnit((decimal)quantity, (decimal)conversion, "箱"));
 
     private static string Decode(string html) => WebUtility.HtmlDecode(html);
 }
