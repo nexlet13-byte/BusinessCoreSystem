@@ -79,6 +79,30 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
         return result;
     }
 
+    /// <summary>
+    /// 在庫が、受払の合計と一致しているかを調べる（docs/sql/check-inventory.sql）。
+    /// </summary>
+    /// <returns>食い違った行の説明。一致していれば空。</returns>
+    public async Task<List<string>> InventoryMismatchesAsync()
+    {
+        using var stream = typeof(BusinessCoreWebFactory).Assembly.GetManifestResourceStream("check-inventory.sql")!;
+        using var reader = new StreamReader(stream);
+        var sql = await reader.ReadToEndAsync();
+
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        var result = new List<string>();
+        await using var rows = await command.ExecuteReaderAsync();
+        while (await rows.ReadAsync())
+        {
+            result.Add($"商品{rows["ProductId"]} 倉庫{rows["WarehouseId"]} ロット{rows["LotId"]}: 在庫 {rows["BalanceQuantity"]}個/{rows["BalanceAmount"]}円、受払の合計 {rows["MovementQuantity"]}個/{rows["MovementAmount"]}円");
+        }
+
+        return result;
+    }
+
     /// <summary>参照切れを調べる（docs/sql/check-references.sql）。</summary>
     /// <returns>参照切れの行の説明。なければ空。</returns>
     public async Task<List<string>> BrokenReferencesAsync()
@@ -111,6 +135,7 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
             try
             {
                 mismatches = await MonthlyBalanceMismatchesAsync();
+                mismatches.AddRange((await InventoryMismatchesAsync()).Select(m => "在庫：" + m));
             }
             catch (SqlException e) when (e.Number == 4060)
             {
@@ -148,7 +173,7 @@ public sealed class BusinessCoreWebFactory : WebApplicationFactory<Program>, IAs
     {
         if (mismatches.Count > 0)
         {
-            throw new InvalidOperationException("月次残高が仕訳と一致しません:\n" + string.Join('\n', mismatches.Take(20)));
+            throw new InvalidOperationException("月次残高が仕訳と、または在庫が受払と一致しません:\n" + string.Join('\n', mismatches.Take(20)));
         }
     }
 }
