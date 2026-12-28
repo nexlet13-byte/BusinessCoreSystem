@@ -89,7 +89,7 @@ public sealed partial class InventoryMaintenance(BusinessCoreDbContext db, ICurr
                 async token =>
                 {
                     // 排他ロックを最初に取る。在庫を動かす処理（と仕訳の保存）は、共有ロックを先に取るので、待ち合いが循環しない。
-                    await MonthlyBalanceLock.AcquireExclusiveAsync(db, token);
+                    await MonthlyBalanceLock.AcquireExclusiveAsync(db, token, "在庫");
                     var before = await db.InventoryBalances.CountAsync(token);
                     var fixedRows = (await ReadCheckAsync(0, token)).Count;
                     await db.Database.ExecuteSqlRawAsync("DELETE FROM [InventoryBalances];", token);
@@ -112,7 +112,7 @@ public sealed partial class InventoryMaintenance(BusinessCoreDbContext db, ICurr
             // タイムアウトや、受払の合計がマイナスで在庫の制約に反したとき。トランザクションは巻き戻されるので、在庫は変わっていない。
             LogRebuildFailed(currentUser.UserName, ex.Message);
             throw new DomainException(
-                "在庫を作り直せませんでした（データベースのエラー。受払の合計がマイナスになる商品がある場合も、ここで止まります）。在庫は変更されていません。照合の結果を確かめてください。");
+                "在庫を作り直せませんでした（データベースのエラー。受払の合計がマイナスになる組や、数量の合計が0なのに金額が残る組がある場合も、ここで止まります）。在庫は変更されていません。照合の結果を確かめてください。");
         }
         finally
         {

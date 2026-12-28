@@ -3,6 +3,7 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Inventory;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Inventory;
 using BusinessCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -226,6 +227,163 @@ public class InventoryMaintenanceTests(BusinessCoreWebFactory factory) : Integra
         Assert.Equal(11m, (await BalancesAsync(seed.A)).Single().Quantity);
         await RebuildAsync();
         Assert.Empty(await Factory.InventoryMismatchesAsync());
+    }
+
+    /// <summary>別の接続で、トランザクションの中でアプリケーションロックを取って返す（コミットか巻き戻すまで持ち続ける）。</summary>
+    /// <param name="mode">Shared か Exclusive。</param>
+    private async Task<SqlTransaction> HoldLockAsync(string mode)
+    {
+        var connection = new SqlConnection(Factory.ConnectionString);
+        await connection.OpenAsync();
+        var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"DECLARE @r int; EXEC @r = sp_getapplock 'MonthlyBalances', '{mode}', 'Transaction', 0; IF @r < 0 THROW 50000, 'lock failed', 1;";
+        await command.ExecuteNonQueryAsync();
+        return transaction;
+    }
+
+    [Fact]
+    public async Task 作り直し中は開始在庫の登録も取消も待たされ_待ちきれなければ再計算中のエラーになり何も残らない()
+    {
+        var warehouse = await WarehouseIdAsync($"T-M{Guid.NewGuid():N}"[..8]);
+        var product = await StockProductIdAsync($"T-ML{Guid.NewGuid():N}"[..10]);
+        var (_, a, _) = await SeedAsync();
+        var openingId = await DbAsync(db => db.InventoryOpenings.AsNoTracking().OrderByDescending(o => o.Id).Select(o => o.Id).FirstAsync());
+        var rowVersion = Convert.ToBase64String(await DbAsync(db => db.InventoryOpenings.AsNoTracking().Where(o => o.Id == openingId).Select(o => o.RowVersion).SingleAsync()));
+        var movementsBefore = await DbAsync(db => db.InventoryMovements.CountAsync());
+        MonthlyBalanceLock.SharedTimeoutMilliseconds = 500;
+        try
+        {
+            await using var rebuilding = await HoldLockAsync("Exclusive");
+            var register = await Assert.ThrowsAsync<DomainException>(() => RegisterAsync(warehouse, (product, 1, 100)));
+            Assert.Contains("再計算中", register.Message, StringComparison.Ordinal);
+            var cancel = await Assert.ThrowsAsync<DomainException>(() => WithAsync(async sp =>
+            {
+                await sp.GetRequiredService<InventoryOpeningService>().CancelAsync(openingId, rowVersion);
+                return 0;
+            }));
+            Assert.Contains("再計算中", cancel.Message, StringComparison.Ordinal);
+            await rebuilding.RollbackAsync();
+        }
+        finally
+        {
+            MonthlyBalanceLock.ResetTimeouts();
+        }
+
+        // 登録も取消も、在庫と受払に何も残していない。
+        Assert.Empty(await BalancesAsync(product));
+        Assert.Equal(movementsBefore, await DbAsync(db => db.InventoryMovements.CountAsync()));
+        Assert.Equal(10m, (await BalancesAsync(a)).Single().Quantity);
+        Assert.Empty(await Factory.InventoryMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 作り直しと開始在庫の登録が同時に走っても_在庫は受払の合計と一致する()
+    {
+        var warehouse = await WarehouseIdAsync($"T-M{Guid.NewGuid():N}"[..8]);
+        var products = new List<int>();
+        for (var i = 0; i < 10; i++)
+        {
+            products.Add(await StockProductIdAsync($"T-MP{Guid.NewGuid():N}"[..10]));
+        }
+
+        using var cts = new CancellationTokenSource();
+        var rebuilds = Task.Run(async () =>
+        {
+            var count = 0;
+            while (!cts.IsCancellationRequested)
+            {
+                await RebuildAsync();
+                count++;
+            }
+
+            return count;
+        });
+
+        // 作り直しの最中に、開始在庫を登録し続ける。登録は作り直しを待つだけで、失敗しない（待ち時間は25秒）。
+        await Task.WhenAll(products.Select((product, i) => Task.Run(() => RegisterAsync(warehouse, (product, i + 1, (i + 1) * 100)))));
+        await cts.CancelAsync();
+        Assert.True(await rebuilds > 0);
+
+        Assert.Equal(10, (await BalancesAsync([.. products])).Count);
+        await RebuildAsync();
+        Assert.Equal(products.Select((p, i) => (p, (decimal)(i + 1), (decimal)((i + 1) * 100))).OrderBy(x => x.p).ToList(), await BalancesAsync([.. products]));
+        Assert.Empty(await Factory.InventoryMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 数量の合計が0なのに金額が残る組があるときも作り直さずエラーにし_在庫は変わらない()
+    {
+        var seed = await SeedAsync();
+        var movement = await DbAsync(db => db.InventoryMovements.AsNoTracking().FirstAsync(m => m.ProductId == seed.B));
+        // 受払の合計は 数量 2.5 − 2.5 = 0、金額 700 − 600 = 100 になる。
+        await SqlAsync(
+            $"INSERT INTO [InventoryMovements] ([MovementDate], [ProductId], [WarehouseId], [LotId], [Kind], [Quantity], [Amount], [DocumentNumber], [LineNo], [CreatedAt], [CreatedBy], [UpdatedAt], [UpdatedBy]) " +
+            $"SELECT [MovementDate], [ProductId], [WarehouseId], [LotId], [Kind], -2.5, -600, 'TESTRES', 1, [CreatedAt], [CreatedBy], [UpdatedAt], [UpdatedBy] FROM [InventoryMovements] WHERE [Id] = {movement.Id}");
+        try
+        {
+            var ex = await Assert.ThrowsAsync<DomainException>(RebuildAsync);
+            Assert.Contains("在庫を作り直せません", ex.Message, StringComparison.Ordinal);
+            Assert.Equal([(seed.A, 10m, 1_000m), (seed.B, 2.5m, 700m)], await BalancesAsync(seed.A, seed.B));
+        }
+        finally
+        {
+            await SqlAsync("DELETE FROM [InventoryMovements] WHERE [DocumentNumber] = 'TESTRES'");
+        }
+
+        await RebuildAsync();
+        Assert.Empty(await Factory.InventoryMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task ロットごとに照合し作り直す_評価額が0円の在庫の行も作る()
+    {
+        var warehouse = await WarehouseIdAsync($"T-M{Guid.NewGuid():N}"[..8]);
+        var product = await StockProductIdAsync($"T-MQ{Guid.NewGuid():N}"[..10]);
+        // 同じ商品・倉庫で、ロットなし（0）、ロット 5、評価額が0円の在庫（ロット 6）。
+        await DbAsync(async db =>
+        {
+            foreach (var (lot, quantity, amount) in new[] { (0, 4m, 400m), (5, 3m, 300m), (6, 7m, 0m) })
+            {
+                db.InventoryMovements.Add(new InventoryMovement
+                {
+                    MovementDate = Today, ProductId = product, WarehouseId = warehouse, LotId = lot, Kind = InventoryMovementKind.Opening,
+                    Quantity = quantity, Amount = amount, DocumentNumber = "IO90000001", LineNo = lot + 1,
+                });
+                db.InventoryBalances.Add(new InventoryBalance { ProductId = product, WarehouseId = warehouse, LotId = lot, Quantity = quantity, Amount = amount });
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        Assert.Empty(await Factory.InventoryMismatchesAsync());
+
+        // ロット 5 の在庫を直接ずらし、ロット 6 の行を消す。ロットなしは合っている。
+        await SqlAsync($"UPDATE [InventoryBalances] SET [Quantity] = 99 WHERE [ProductId] = {product} AND [LotId] = 5");
+        await SqlAsync($"DELETE FROM [InventoryBalances] WHERE [ProductId] = {product} AND [LotId] = 6");
+        var check = await CheckAsync();
+        Assert.Equal([5, 6], check.Mismatches.Where(m => m.ProductCode.StartsWith("T-MQ", StringComparison.Ordinal)).Select(m => m.LotId).Order().ToList());
+
+        await RebuildAsync();
+        var rows = await DbAsync(db => db.InventoryBalances.AsNoTracking().Where(b => b.ProductId == product).OrderBy(b => b.LotId).ToListAsync());
+        Assert.Equal([(0, 4m, 400m), (5, 3m, 300m), (6, 7m, 0m)], rows.Select(r => (r.LotId, r.Quantity, r.Amount)));
+        Assert.Empty(await Factory.InventoryMismatchesAsync());
+    }
+
+    [Fact]
+    public async Task 管理者以外は在庫の作り直しを実行できない()
+    {
+        var seed = await SeedAsync();
+        await SqlAsync($"UPDATE [InventoryBalances] SET [Quantity] = [Quantity] + 1 WHERE [ProductId] = {seed.A}");
+        var sales = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        await sales.DemoLoginAsync("sales@demo.local");
+        var (_, token) = await sales.GetFormAsync("/");
+
+        var response = await sales.PostFormAsync("/MonthlyBalanceRebuild/RebuildInventory", token, new Dictionary<string, string>());
+
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(11m, (await BalancesAsync(seed.A)).Single().Quantity);
+        await RebuildAsync();
     }
 
     [Fact]
