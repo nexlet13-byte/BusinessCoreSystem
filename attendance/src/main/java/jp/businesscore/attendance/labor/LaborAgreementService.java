@@ -57,7 +57,7 @@ public class LaborAgreementService {
     }
 
     /**
-     * 設定を変更する。
+     * 設定を変更する（代休の期限は、いまの値のまま）。
      *
      * @param hasSpecialClause 特別条項があるか
      * @param yearStartMonth   年の起算月（1〜12）
@@ -68,6 +68,26 @@ public class LaborAgreementService {
      */
     public void update(boolean hasSpecialClause, int yearStartMonth, LocalTime dayBoundary, long version,
                        String employeeNo) {
+        update(hasSpecialClause, yearStartMonth, dayBoundary, current().getCompensatoryDeadlineMonths(), version,
+                employeeNo);
+    }
+
+    /**
+     * 設定を変更する。
+     *
+     * @param hasSpecialClause 特別条項があるか
+     * @param yearStartMonth   年の起算月（1〜12）
+     * @param dayBoundary      日付の境界（0:00〜12:00、分単位）
+     * @param deadlineMonths   代休を取れる期限（休日労働の日から何か月以内か。0〜12、0 は期限なし）
+     * @param version          画面を開いたときの版
+     * @param employeeNo       変更する管理者の社員番号
+     * @throws BusinessRuleException 起算月・日付の境界・期限が範囲外のとき、他の人が先に変更したとき、締めた月があるのに日付の境界を変えるとき
+     */
+    public void update(boolean hasSpecialClause, int yearStartMonth, LocalTime dayBoundary, int deadlineMonths,
+                       long version, String employeeNo) {
+        if (deadlineMonths < 0 || deadlineMonths > 12) {
+            throw new BusinessRuleException("代休の期限は、0〜12か月で指定してください（0は期限なし）。");
+        }
         if (yearStartMonth < 1 || yearStartMonth > 12) {
             throw new BusinessRuleException("年の起算月は1〜12で指定してください。");
         }
@@ -86,7 +106,7 @@ public class LaborAgreementService {
         }
         Employee by = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません"));
-        s.update(hasSpecialClause, yearStartMonth, dayBoundary, by, Instant.now(clock));
+        s.update(hasSpecialClause, yearStartMonth, dayBoundary, deadlineMonths, by, Instant.now(clock));
         settings.flush();
     }
 }

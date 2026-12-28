@@ -5,12 +5,15 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
+import jp.businesscore.attendance.labor.LaborAgreementService;
 import jp.businesscore.attendance.paidleave.PaidLeaveService;
 import jp.businesscore.attendance.punch.WorkSessionRepository;
 import org.springframework.stereotype.Service;
@@ -26,6 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class LeaveService {
+
+    /** 日付の表示の形式。 */
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d");
 
     /** 1回の申請の期間の最大（暦日）。確認せずに置いた初期値。 */
     public static final int MAX_PERIOD_DAYS = 31;
@@ -54,6 +60,9 @@ public class LeaveService {
     /** 年次有給休暇の付与・残日数（残日数の検査に使う）。 */
     private final PaidLeaveService paidLeave;
 
+    /** 設定（代休の期限）。 */
+    private final LaborAgreementService labor;
+
     /** 時計。 */
     private final Clock clock;
 
@@ -66,18 +75,69 @@ public class LeaveService {
      * @param sessions       勤務の記録のリポジトリ
      * @param requestService 申請のサービス
      * @param paidLeave      年次有給休暇の付与・残日数
+     * @param labor          設定（代休の期限）
      * @param clock          時計
      */
     public LeaveService(RequestRepository requests, EmployeeRepository employees, WorkCalendar calendar,
                         WorkSessionRepository sessions, RequestService requestService, PaidLeaveService paidLeave,
-                        Clock clock) {
+                        LaborAgreementService labor, Clock clock) {
         this.requests = requests;
         this.employees = employees;
         this.calendar = calendar;
         this.sessions = sessions;
         this.requestService = requestService;
         this.paidLeave = paidLeave;
+        this.labor = labor;
         this.clock = clock;
+    }
+
+    /** 1件の休日労働にひもづけられる代休の日数の合計の上限（1日分）。 */
+    static final BigDecimal COMPENSATORY_LIMIT = BigDecimal.ONE;
+
+    /**
+     * 代休をひもづけられる休日労働の候補（画面の選択肢）。
+     *
+     * @param id            休日労働の申請の主キー
+     * @param text          休日労働の内容の表示
+     * @param remainingDays あと取れる日数
+     * @param deadline      期限の日（期限なしなら null）
+     */
+    public record Candidate(Long id, String text, BigDecimal remainingDays, LocalDate deadline) {
+    }
+
+    /**
+     * 代休をひもづけられる休日労働を、新しい順に返す（本人の、承認済みで取り消されておらず、申請中の取消がなく、
+     * 代休の残りがあるもの。最大50件）。
+     *
+     * @param employeeNo 社員番号
+     * @return 候補の一覧
+     */
+    @Transactional(readOnly = true)
+    public List<Candidate> candidates(String employeeNo) {
+        Employee applicant = employees.findByEmployeeNo(employeeNo)
+                .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
+        List<AttendanceRequest> works = requests.findHolidayWorksApproved(applicant.getId(),
+                org.springframework.data.domain.PageRequest.of(0, 50));
+        if (works.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = works.stream().map(AttendanceRequest::getId).toList();
+        Set<Long> pendingCancel = requests.findPendingCancelTargetIds(ids);
+        Map<Long, BigDecimal> used = new HashMap<>();
+        for (AttendanceRequest c : requests.findActiveCompensatories(ids)) {
+            used.merge(c.getCompensatesRequestId(), c.getLeaveDays(), BigDecimal::add);
+        }
+        int months = labor.current().getCompensatoryDeadlineMonths();
+        List<Candidate> result = new java.util.ArrayList<>();
+        for (AttendanceRequest w : works) {
+            BigDecimal remaining = COMPENSATORY_LIMIT.subtract(used.getOrDefault(w.getId(), BigDecimal.ZERO));
+            if (pendingCancel.contains(w.getId()) || remaining.signum() <= 0) {
+                continue;
+            }
+            LocalDate deadline = months == 0 ? null : w.getOvertimeDate().plusMonths(months);
+            result.add(new Candidate(w.getId(), OvertimeService.overtimeText(w, clock.getZone()), remaining, deadline));
+        }
+        return result;
     }
 
     /**
@@ -94,6 +154,25 @@ public class LeaveService {
      */
     public Long submit(String employeeNo, LeaveKind kind, LeaveUnit unit, LocalDate start, LocalDate end,
                        String reason) {
+        return submit(employeeNo, kind, unit, start, end, reason, null);
+    }
+
+    /**
+     * 休暇を申請する（代休は、代わりにする休日労働を指定する）。
+     *
+     * @param employeeNo    申請者の社員番号（ログイン中の本人）
+     * @param kind          種類
+     * @param unit          単位
+     * @param start         期間の最初の日
+     * @param end           期間の最後の日（半日は、なくてもよい。あれば最初の日と同じ）
+     * @param reason        理由
+     * @param compensatesId 代休が代わりにする休日労働の申請の主キー（代休だけ。代休以外は null）
+     * @return 申請の主キー
+     * @throws BusinessRuleException 入力が規則に反するとき、承認者がいないとき、年次有給休暇の残日数が足りないとき、
+     *                               代休のひもづけが規則に反するとき
+     */
+    public Long submit(String employeeNo, LeaveKind kind, LeaveUnit unit, LocalDate start, LocalDate end,
+                       String reason, Long compensatesId) {
         // 同じ社員の時間外・休日労働の提出と直列にする（種類をまたぐ矛盾の検査が、同時の提出ですり抜けないように）
         employees.lockByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
@@ -104,6 +183,9 @@ public class LeaveService {
         }
         if (unit == null) {
             throw new BusinessRuleException("単位（全日・午前休・午後休）を選んでください。");
+        }
+        if (kind != LeaveKind.COMPENSATORY && compensatesId != null) {
+            throw new BusinessRuleException("休日労働をひもづけられるのは、代休だけです。");
         }
         if (start == null) {
             throw new BusinessRuleException("開始日を入力してください。");
@@ -131,8 +213,59 @@ public class LeaveService {
             // 入社日が登録された社員は、年次有給休暇の残日数を超えて申請できない（社員の行のロックの後なので、同時の申請でも二重に使えない）
             paidLeave.requireEnough(applicant, start, days);
         }
+        if (kind == LeaveKind.COMPENSATORY) {
+            requireCompensatoryLink(applicant, compensatesId, start, last, days);
+            return requestService.submitNew(AttendanceRequest.compensatoryLeave(applicant, unit, start, last, days,
+                    compensatesId, text, clock.instant()), applicant);
+        }
         return requestService.submitNew(
                 AttendanceRequest.leave(applicant, kind, unit, start, last, days, text, clock.instant()), applicant);
+    }
+
+    /**
+     * 代休が代わりにする休日労働の検査（本人の、承認済みで取り消されていない休日労働であること、休日労働の日より後で
+     * 期限の内であること、ひもづく代休の日数が合計1日を超えないこと）。休日労働の行をロックして読むので、同じ休日労働への
+     * 同時の提出や、その休日労働の取消の提出と競合しない。
+     *
+     * @param applicant     申請者
+     * @param compensatesId 休日労働の申請の主キー
+     * @param start         代休の最初の日
+     * @param last          代休の最後の日
+     * @param days          代休の日数
+     * @throws BusinessRuleException 規則に反するとき
+     */
+    private void requireCompensatoryLink(Employee applicant, Long compensatesId, LocalDate start, LocalDate last,
+                                         BigDecimal days) {
+        if (compensatesId == null) {
+            throw new BusinessRuleException("代休は、どの休日労働の代わりかを選んでください。");
+        }
+        AttendanceRequest work = requests.findByIdForUpdate(compensatesId).orElse(null);
+        // 他人の申請・休日労働でない申請は、存在しないのと同じ応答にする
+        if (work == null || work.getType() != RequestType.OVERTIME || work.getOvertimeKind() != OvertimeKind.HOLIDAY
+                || !work.getEmployee().getId().equals(applicant.getId())) {
+            throw new BusinessRuleException("ひもづける休日労働が見つかりません。");
+        }
+        if (work.getStatus() != RequestStatus.APPROVED || work.getCancelledById() != null) {
+            throw new BusinessRuleException("ひもづけられるのは、承認済みで、取り消されていない休日労働だけです。");
+        }
+        if (!requests.findPendingCancelTargetIds(Set.of(compensatesId)).isEmpty()) {
+            throw new BusinessRuleException("この休日労働には、申請中の取消があります。");
+        }
+        LocalDate workDate = work.getOvertimeDate();
+        if (!start.isAfter(workDate)) {
+            throw new BusinessRuleException("代休は、休日労働の日（" + workDate.format(DAY) + "）より後の日で申請してください。");
+        }
+        int months = labor.current().getCompensatoryDeadlineMonths();
+        if (months > 0 && last.isAfter(workDate.plusMonths(months))) {
+            throw new BusinessRuleException("代休の期限を過ぎています（休日労働の日から" + months + "か月以内、"
+                    + workDate.plusMonths(months).format(DAY) + "まで）。");
+        }
+        BigDecimal used = requests.sumActiveCompensatoryDays(compensatesId);
+        if (used.add(days).compareTo(COMPENSATORY_LIMIT) > 0) {
+            throw new BusinessRuleException("この休日労働に取れる代休は、あと"
+                    + COMPENSATORY_LIMIT.subtract(used).stripTrailingZeros().toPlainString() + "日分です（申請は"
+                    + days.stripTrailingZeros().toPlainString() + "日）。");
+        }
     }
 
     /**

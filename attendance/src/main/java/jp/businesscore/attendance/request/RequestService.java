@@ -84,6 +84,9 @@ public class RequestService {
     /** 締めた月の変更を断る検査。 */
     private final ClosingGuard closingGuard;
 
+    /** 代休と休日労働のひもづけの説明。 */
+    private final CompensatoryNotes compensatoryNotes;
+
     /**
      * サービスを作る。
      *
@@ -96,11 +99,12 @@ public class RequestService {
      * @param approvers 承認者の判定
      * @param clock     時計
      * @param closingGuard 締めた月の変更を断る検査
+     * @param compensatoryNotes 代休と休日労働のひもづけの説明
      */
     public RequestService(RequestRepository requests, RequestEventRepository events, EmployeeRepository employees,
                           WorkSessionRepository sessions, WorkSessionRevisionRepository revisions,
                           RouteProvider routes, ApproverResolver approvers, Clock clock,
-                          ClosingGuard closingGuard) {
+                          ClosingGuard closingGuard, CompensatoryNotes compensatoryNotes) {
         this.requests = requests;
         this.events = events;
         this.employees = employees;
@@ -110,6 +114,7 @@ public class RequestService {
         this.approvers = approvers;
         this.clock = clock;
         this.closingGuard = closingGuard;
+        this.compensatoryNotes = compensatoryNotes;
     }
 
     /**
@@ -512,6 +517,10 @@ public class RequestService {
             if (target.getStatus() != RequestStatus.APPROVED || target.getCancelledById() != null) {
                 throw new BusinessRuleException("取り消す申請が、すでに取り消されています。差戻ししてください。");
             }
+            if (request.getType() == RequestType.OVERTIME_CANCEL
+                    && requests.sumActiveCompensatoryDays(target.getId()).signum() > 0) {
+                throw new BusinessRuleException("この休日労働には、有効な代休がひもづいています。差戻しして、先に代休を取り消してください。");
+            }
             target.markCancelledBy(request.getId());
             requests.flush();
         } catch (DataIntegrityViolationException e) {
@@ -796,11 +805,12 @@ public class RequestService {
                 .collect(Collectors.toSet());
         Set<Long> pendingCancel = cancellableIds.isEmpty() ? Set.of()
                 : requests.findPendingCancelTargetIds(cancellableIds);
+        Map<Long, String> notes = compensatoryNotes.notesFor(rs);
         List<RequestView> result = new ArrayList<>();
         for (AttendanceRequest r : rs) {
             boolean canCancel = cancellableIds.contains(r.getId()) && !pendingCancel.contains(r.getId());
             result.add(toView(r, actor, ctx, withEvents, decisions, targets, revisionByRequest, cancelTargets,
-                    canCancel));
+                    canCancel, notes.get(r.getId())));
         }
         return result;
     }
@@ -817,12 +827,14 @@ public class RequestService {
      * @param revisionByRequest 先に読んだ、確定した申請の修正の履歴
      * @param cancelTargets     先に読んだ、取消の申請が指す元の申請
      * @param canCancel         見ている人が、この申請の取消を申請できるか
+     * @param compensatoryNote  代休と休日労働のひもづけの説明（なければ null）
      * @return 表示
      */
     private RequestView toView(AttendanceRequest r, Employee actor, ApproverResolver.Context ctx, boolean withEvents,
                                boolean decisions, Map<Long, WorkSession> targets,
                                Map<Long, WorkSessionRevision> revisionByRequest,
-                               Map<Long, AttendanceRequest> cancelTargets, boolean canCancel) {
+                               Map<Long, AttendanceRequest> cancelTargets, boolean canCancel,
+                               String compensatoryNote) {
         boolean pending = r.getStatus() == RequestStatus.PENDING;
         ApproverResolver.Candidate viewer = decisions && pending
                 ? approvers.qualificationOf(actor, r, r.currentStepEntity(), ctx).orElse(null) : null;
@@ -890,7 +902,7 @@ public class RequestService {
                 r.getEmployee().getEmployeeNo(), r.getEmployee().getName(), r.getReason(), summary, currentRecord,
                 currentRecordLabel, proposed, format(r.getCreatedAt()), r.getCurrentStep(), currentLabel, canDecide,
                 canWithdraw, viewerCapacity, r.getTargetRequestId(), targetSummary, r.getCancelledById() != null,
-                canCancel, steps, eventViews, withEvents ? punchCheck(r) : null);
+                canCancel, steps, eventViews, withEvents ? punchCheck(r) : null, compensatoryNote);
     }
 
     /**

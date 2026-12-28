@@ -127,6 +127,10 @@ public class AttendanceRequest {
     @Column(name = "cancelled_by_id")
     private Long cancelledById;
 
+    /** 代休の申請が、代わりにする休日労働の申請の主キー（代休だけ。V17 より前の代休は null）。 */
+    @Column(name = "compensates_request_id")
+    private Long compensatesRequestId;
+
     /** 申請した時刻。 */
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -196,6 +200,26 @@ public class AttendanceRequest {
         r.reason = reason;
         r.createdAt = now;
         r.currentStep = 1;
+        return r;
+    }
+
+    /**
+     * 代休の申請を作る（申請中。承認ルートの段は {@link #addStep} で足す）。休日労働のひもづけつき。
+     *
+     * @param employee     申請者
+     * @param unit         単位
+     * @param start        期間の最初の日
+     * @param end          期間の最後の日（半日は最初の日と同じ）
+     * @param days         日数（所定の勤務日の数）
+     * @param compensatesId 代わりにする休日労働の申請の主キー
+     * @param reason       理由
+     * @param now          申請した時刻
+     * @return 申請
+     */
+    static AttendanceRequest compensatoryLeave(Employee employee, LeaveUnit unit, LocalDate start, LocalDate end,
+                                               BigDecimal days, Long compensatesId, String reason, Instant now) {
+        AttendanceRequest r = leave(employee, LeaveKind.COMPENSATORY, unit, start, end, days, reason, now);
+        r.compensatesRequestId = compensatesId;
         return r;
     }
 
@@ -523,6 +547,15 @@ public class AttendanceRequest {
      */
     public Long getTargetRequestId() {
         return targetRequestId;
+    }
+
+    /**
+     * 代休が代わりにする、休日労働の申請の主キーを返す。
+     *
+     * @return 主キー（代休でない、またはひもづけのない古い代休なら null）
+     */
+    public Long getCompensatesRequestId() {
+        return compensatesRequestId;
     }
 
     /**

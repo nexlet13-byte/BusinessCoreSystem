@@ -100,6 +100,47 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
     List<AttendanceRequest> findActivePaidLeaves(@Param("employeeIds") Collection<Long> employeeIds);
 
     /**
+     * 休日労働にひもづく、有効な（申請中か承認済みで、取り消されていない）代休の日数の合計を返す。
+     *
+     * @param workId 休日労働の申請の主キー
+     * @return 日数の合計（なければ 0）
+     */
+    @Query("select coalesce(sum(r.leaveDays), 0) from AttendanceRequest r where r.compensatesRequestId = :workId "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null")
+    java.math.BigDecimal sumActiveCompensatoryDays(@Param("workId") Long workId);
+
+    /**
+     * 休日労働にひもづく、有効な代休を、まとめて返す（画面の表示と、取れる残りの計算用）。
+     *
+     * @param workIds 休日労働の申請の主キー
+     * @return 有効な代休の一覧（開始日の順）
+     */
+    @Query("select r from AttendanceRequest r where r.compensatesRequestId in :workIds "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and r.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and r.cancelledById is null "
+            + "order by r.leaveStart, r.id")
+    List<AttendanceRequest> findActiveCompensatories(@Param("workIds") Collection<Long> workIds);
+
+    /**
+     * 本人の、承認済みで取り消されていない休日労働を、日付の新しい順に返す（代休をひもづける候補。
+     * 申請中の取消があるか、残りの日数があるかは、呼び出し側が見る）。
+     *
+     * @param employeeId 社員の主キー
+     * @param page       件数の上限
+     * @return 休日労働の一覧
+     */
+    @Query("select r from AttendanceRequest r where r.employee.id = :employeeId "
+            + "and r.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
+            + "and r.overtimeKind = jp.businesscore.attendance.request.OvertimeKind.HOLIDAY "
+            + "and r.status = jp.businesscore.attendance.request.RequestStatus.APPROVED and r.cancelledById is null "
+            + "order by r.overtimeDate desc, r.id desc")
+    List<AttendanceRequest> findHolidayWorksApproved(@Param("employeeId") Long employeeId,
+                                                     org.springframework.data.domain.Pageable page);
+
+    /**
      * 同じ社員の、申請中か承認済みで取り消されていない時間外・休日労働のうち、指定の時間帯と重なるものを返す。
      *
      * @param employeeId 社員の主キー

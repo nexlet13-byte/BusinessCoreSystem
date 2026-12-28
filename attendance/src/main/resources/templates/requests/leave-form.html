@@ -28,6 +28,17 @@
             <option th:each="u : ${units}" th:value="${u.name()}" th:text="${u.label}" th:selected="${u.name() == unit}">全日</option>
           </select>
         </div>
+        <div class="mb-3">
+          <label for="compensates" class="form-label">代わりにする休日労働（種類が代休のときだけ選びます）</label>
+          <select class="form-select" id="compensates" name="compensates">
+            <option value="">選んでください</option>
+            <option th:each="c : ${candidates}" th:value="${c.id}" th:selected="${c.id == compensates}"
+                    th:text="${c.text} + '（あと' + ${c.remainingDays.stripTrailingZeros().toPlainString()} + '日分'
+                      + (${c.deadline} != null ? '・期限 ' + ${#temporals.format(c.deadline, 'yyyy/M/d')} : '・期限なし') + '）'">休日労働 2026/12/20</option>
+          </select>
+          <div class="form-text" th:if="${#lists.isEmpty(candidates)}">代休をひもづけられる休日労働（承認済みで、取り消されておらず、代休の残りがあるもの）がありません。</div>
+          <div class="form-text">代休は、休日労働の日より後の日で、1件の休日労働に合計1日分まで取れます。代休を取っても、休日労働の割増賃金はなくなりません。</div>
+        </div>
         <div class="row">
           <div class="col-sm-6 mb-3">
             <label for="start" class="form-label">開始日</label>
