@@ -1,6 +1,7 @@
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Home;
 using BusinessCore.Application.Integration;
 using BusinessCore.Application.Inventory;
 using BusinessCore.Application.Lookup;
@@ -84,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<SalesDashboardService>();
         services.AddScoped<SalesDetailListService>();
         services.AddScoped<OrderBacklogService>();
+        services.AddScoped<HomeDashboardService>();
         services.AddScoped<CustomerLedgerService>();
         services.AddScoped<PaymentDueEstimator>();
         services.AddScoped<CustomerBalanceService>();

@@ -1,0 +1,23 @@
+﻿@using System.Globalization
+@using BusinessCore.Application.Sales
+@model IReadOnlyList<SalesDashboardMonth>
+@{
+    // 12か月の売上を、小さな棒グラフ（SVG）にする。高さは、期間内でいちばん大きい月を100%とする。マイナスの月は棒を出さない。
+    const int width = 240;
+    const int height = 56;
+    var max = Model.Count == 0 ? 0 : Model.Max(m => m.Amount);
+    var slot = Model.Count == 0 ? width : (double)width / Model.Count;
+    var summary = string.Join("、", Model.Select(m => $"{m.Month} {m.Amount.ToString("N0", CultureInfo.CurrentCulture)}円"));
+}
+<svg class="d-block w-100 mb-2" viewBox="0 0 @width @height" role="img" aria-label="直近12か月の売上の推移" preserveAspectRatio="none" style="height:3.5rem">
+    <title>@summary</title>
+    @for (var i = 0; i < Model.Count; i++)
+    {
+        var amount = Model[i].Amount;
+        var h = max > 0 && amount > 0 ? Math.Max(1, (double)(amount / max) * (height - 2)) : 0;
+        var isCurrent = i == Model.Count - 1;
+        <rect x="@((i * slot + 2).ToString("0.##", CultureInfo.InvariantCulture))" y="@((height - h).ToString("0.##", CultureInfo.InvariantCulture))"
+              width="@((slot - 4).ToString("0.##", CultureInfo.InvariantCulture))" height="@h.ToString("0.##", CultureInfo.InvariantCulture)"
+              fill="@(isCurrent ? "var(--bs-primary)" : "var(--bs-secondary-bg-subtle, #ced4da)")" data-month="@Model[i].Month"><title>@Model[i].Month：@amount.ToString("N0", CultureInfo.CurrentCulture)円</title></rect>
+    }
+</svg>
