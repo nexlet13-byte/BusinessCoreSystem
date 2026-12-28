@@ -125,8 +125,8 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
     List<AttendanceRequest> findActiveCompensatories(@Param("workIds") Collection<Long> workIds);
 
     /**
-     * 本人の、承認済みで取り消されていない休日労働を、日付の新しい順に返す（代休をひもづける候補。
-     * 申請中の取消があるか、残りの日数があるかは、呼び出し側が見る）。
+     * 本人の、承認済みで取り消されておらず、申請中の取消がなく、代休の残り（合計1日まで）がある休日労働を、
+     * 日付の新しい順に返す（代休をひもづける候補）。
      *
      * @param employeeId 社員の主キー
      * @param page       件数の上限
@@ -136,8 +136,15 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
             + "and r.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
             + "and r.overtimeKind = jp.businesscore.attendance.request.OvertimeKind.HOLIDAY "
             + "and r.status = jp.businesscore.attendance.request.RequestStatus.APPROVED and r.cancelledById is null "
+            + "and not exists (select 1 from AttendanceRequest k where k.targetRequestId = r.id "
+            + "and k.type = jp.businesscore.attendance.request.RequestType.OVERTIME_CANCEL "
+            + "and k.status = jp.businesscore.attendance.request.RequestStatus.PENDING) "
+            + "and (select coalesce(sum(c.leaveDays), 0) from AttendanceRequest c where c.compensatesRequestId = r.id "
+            + "and c.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and c.status in (jp.businesscore.attendance.request.RequestStatus.PENDING, "
+            + "jp.businesscore.attendance.request.RequestStatus.APPROVED) and c.cancelledById is null) < 1 "
             + "order by r.overtimeDate desc, r.id desc")
-    List<AttendanceRequest> findHolidayWorksApproved(@Param("employeeId") Long employeeId,
+    List<AttendanceRequest> findCompensableHolidayWorks(@Param("employeeId") Long employeeId,
                                                      org.springframework.data.domain.Pageable page);
 
     /**

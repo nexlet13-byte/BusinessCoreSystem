@@ -66,21 +66,36 @@ public class LaborAgreementMasterController {
     @PostMapping
     public String save(@RequestParam(name = "specialClause", defaultValue = "false") boolean specialClause,
                        @RequestParam int yearStartMonth, @RequestParam String dayBoundary,
-                       @RequestParam(required = false) Integer deadlineMonths,
+                       @RequestParam(required = false) String deadlineMonths,
                        @RequestParam long version, Principal principal,
                        RedirectAttributes ra) {
         try {
             if (deadlineMonths == null) {
                 service.update(specialClause, yearStartMonth, parseTime(dayBoundary), version, principal.getName());
             } else {
-                service.update(specialClause, yearStartMonth, parseTime(dayBoundary), deadlineMonths, version,
-                        principal.getName());
+                service.update(specialClause, yearStartMonth, parseTime(dayBoundary), parseMonths(deadlineMonths),
+                        version, principal.getName());
             }
             ra.addFlashAttribute("message", "設定を保存しました。");
         } catch (BusinessRuleException e) {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return INDEX;
+    }
+
+    /**
+     * 代休の期限（か月）を読む。
+     *
+     * @param text 入力
+     * @return 月数
+     * @throws BusinessRuleException 空か、整数でないとき
+     */
+    private static int parseMonths(String text) {
+        try {
+            return Integer.parseInt(text.strip());
+        } catch (NumberFormatException e) {
+            throw new BusinessRuleException("代休の期限は、0〜12の整数で指定してください（0は期限なし）。");
+        }
     }
 
     /**

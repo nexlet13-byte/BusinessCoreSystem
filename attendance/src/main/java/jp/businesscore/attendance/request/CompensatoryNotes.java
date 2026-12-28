@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import jp.businesscore.attendance.employee.Employee;
+import jp.businesscore.attendance.employee.Role;
 import jp.businesscore.attendance.labor.LaborAgreementService;
 import org.springframework.stereotype.Component;
 
@@ -49,11 +51,14 @@ class CompensatoryNotes {
 
     /**
      * 申請ごとの説明を作る。代休と、承認済みで取り消されていない休日労働の申請にだけ作る（ほかは、含めない）。
+     * 休日労働の説明のうち、ひもづいた代休の日付・単位・状態は、申請者本人と管理者にだけ出す
+     * （承認した人などには、あと取れる日数と期限だけを出す）。
      *
-     * @param rs 表示する申請
+     * @param rs    表示する申請
+     * @param actor 見ている社員
      * @return 申請の主キーごとの説明
      */
-    Map<Long, String> notesFor(List<AttendanceRequest> rs) {
+    Map<Long, String> notesFor(List<AttendanceRequest> rs, Employee actor) {
         Set<Long> workIds = rs.stream().filter(CompensatoryNotes::isLinkableWork).map(AttendanceRequest::getId)
                 .collect(Collectors.toSet());
         Set<Long> linkedIds = rs.stream().filter(CompensatoryNotes::isCompensatory)
@@ -64,7 +69,9 @@ class CompensatoryNotes {
         }
         Map<Long, List<AttendanceRequest>> byWork = new HashMap<>();
         int months = 0;
+        Set<Long> pendingCancel = Set.of();
         if (!workIds.isEmpty()) {
+            pendingCancel = requests.findPendingCancelTargetIds(workIds);
             requests.findActiveCompensatories(workIds)
                     .forEach(c -> byWork.computeIfAbsent(c.getCompensatesRequestId(), k -> new java.util.ArrayList<>())
                             .add(c));
@@ -75,7 +82,9 @@ class CompensatoryNotes {
             if (isCompensatory(r)) {
                 result.put(r.getId(), compensatoryNote(r, linked.get(r.getCompensatesRequestId())));
             } else if (workIds.contains(r.getId())) {
-                result.put(r.getId(), workNote(r, byWork.getOrDefault(r.getId(), List.of()), months));
+                boolean detailed = actor.getRole() == Role.ADMIN || r.getEmployee().getId().equals(actor.getId());
+                result.put(r.getId(), workNote(r, byWork.getOrDefault(r.getId(), List.of()), months,
+                        pendingCancel.contains(r.getId()), detailed));
             }
         }
         return result;
@@ -101,18 +110,30 @@ class CompensatoryNotes {
      * @param work   承認済みで取り消されていない休日労働
      * @param comps  ひもづいた、有効な代休
      * @param months 代休の期限（か月。0 は期限なし）
+     * @param cancelling 休日労働に申請中の取消があるか
+     * @param detailed ひもづいた代休の一覧まで出すか（申請者本人・管理者）
      * @return 説明
      */
-    private String workNote(AttendanceRequest work, List<AttendanceRequest> comps, int months) {
+    private String workNote(AttendanceRequest work, List<AttendanceRequest> comps, int months, boolean cancelling,
+                            boolean detailed) {
         BigDecimal used = comps.stream().map(AttendanceRequest::getLeaveDays).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal remaining = LeaveService.COMPENSATORY_LIMIT.subtract(used);
         String taken = comps.isEmpty() ? "代休は、まだ申請されていません"
+                : !detailed ? "代休：" + used.stripTrailingZeros().toPlainString() + "日分が申請されています"
                 : comps.stream().map(c -> RequestService.leaveText(c) + "・" + c.getStatus().getLabel())
                         .collect(Collectors.joining("、", "代休：", ""));
         LocalDate deadline = months == 0 ? null : work.getOvertimeDate().plusMonths(months);
-        String rest = remaining.signum() == 0 ? "（これ以上は取れません）"
-                : "（あと" + remaining.stripTrailingZeros().toPlainString() + "日分"
-                        + (deadline == null ? "・期限なし" : "・期限 " + deadline.format(DAY)) + "）";
+        String until = deadline == null ? "期限なし" : "期限 " + deadline.format(DAY);
+        String rest;
+        if (remaining.signum() == 0) {
+            rest = "（これ以上は取れません）";
+        } else if (cancelling) {
+            rest = "（取消の申請中のため、代休はひもづけられません）";
+        } else if (deadline != null && deadline.isBefore(LocalDate.now(clock))) {
+            rest = "（" + until + "を過ぎています）";
+        } else {
+            rest = "（あと" + remaining.stripTrailingZeros().toPlainString() + "日分・" + until + "）";
+        }
         return taken + rest + "。" + PREMIUM_NOTE;
     }
 

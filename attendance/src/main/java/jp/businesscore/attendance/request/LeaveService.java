@@ -30,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class LeaveService {
 
+    /** 1件の休日労働にひもづけられる代休の日数の合計の上限（1日分）。 */
+    static final BigDecimal COMPENSATORY_LIMIT = BigDecimal.ONE;
+
     /** 日付の表示の形式。 */
     private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("yyyy/M/d");
 
@@ -91,9 +94,6 @@ public class LeaveService {
         this.clock = clock;
     }
 
-    /** 1件の休日労働にひもづけられる代休の日数の合計の上限（1日分）。 */
-    static final BigDecimal COMPENSATORY_LIMIT = BigDecimal.ONE;
-
     /**
      * 代休をひもづけられる休日労働の候補（画面の選択肢）。
      *
@@ -107,7 +107,7 @@ public class LeaveService {
 
     /**
      * 代休をひもづけられる休日労働を、新しい順に返す（本人の、承認済みで取り消されておらず、申請中の取消がなく、
-     * 代休の残りがあるもの。最大50件）。
+     * 代休の残りがあるもの。最大50件。使えないものを除いてから50件に絞る）。
      *
      * @param employeeNo 社員番号
      * @return 候補の一覧
@@ -116,13 +116,12 @@ public class LeaveService {
     public List<Candidate> candidates(String employeeNo) {
         Employee applicant = employees.findByEmployeeNo(employeeNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません: " + employeeNo));
-        List<AttendanceRequest> works = requests.findHolidayWorksApproved(applicant.getId(),
+        List<AttendanceRequest> works = requests.findCompensableHolidayWorks(applicant.getId(),
                 org.springframework.data.domain.PageRequest.of(0, 50));
         if (works.isEmpty()) {
             return List.of();
         }
         List<Long> ids = works.stream().map(AttendanceRequest::getId).toList();
-        Set<Long> pendingCancel = requests.findPendingCancelTargetIds(ids);
         Map<Long, BigDecimal> used = new HashMap<>();
         for (AttendanceRequest c : requests.findActiveCompensatories(ids)) {
             used.merge(c.getCompensatesRequestId(), c.getLeaveDays(), BigDecimal::add);
@@ -131,9 +130,6 @@ public class LeaveService {
         List<Candidate> result = new java.util.ArrayList<>();
         for (AttendanceRequest w : works) {
             BigDecimal remaining = COMPENSATORY_LIMIT.subtract(used.getOrDefault(w.getId(), BigDecimal.ZERO));
-            if (pendingCancel.contains(w.getId()) || remaining.signum() <= 0) {
-                continue;
-            }
             LocalDate deadline = months == 0 ? null : w.getOvertimeDate().plusMonths(months);
             result.add(new Candidate(w.getId(), OvertimeService.overtimeText(w, clock.getZone()), remaining, deadline));
         }
@@ -252,8 +248,10 @@ public class LeaveService {
             throw new BusinessRuleException("この休日労働には、申請中の取消があります。");
         }
         LocalDate workDate = work.getOvertimeDate();
-        if (!start.isAfter(workDate)) {
-            throw new BusinessRuleException("代休は、休日労働の日（" + workDate.format(DAY) + "）より後の日で申請してください。");
+        // 日をまたぐ休日労働は、触れる最後の日（終了の直前の日。終了がちょうど 0:00 なら前の日）より後にする
+        LocalDate workLastDay = work.getOvertimeEnd().minusNanos(1).atZone(clock.getZone()).toLocalDate();
+        if (!start.isAfter(workLastDay)) {
+            throw new BusinessRuleException("代休は、休日労働の最後の日（" + workLastDay.format(DAY) + "）より後の日で申請してください。");
         }
         int months = labor.current().getCompensatoryDeadlineMonths();
         if (months > 0 && last.isAfter(workDate.plusMonths(months))) {

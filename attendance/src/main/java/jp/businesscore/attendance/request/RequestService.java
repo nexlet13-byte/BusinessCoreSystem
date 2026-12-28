@@ -805,7 +805,8 @@ public class RequestService {
                 .collect(Collectors.toSet());
         Set<Long> pendingCancel = cancellableIds.isEmpty() ? Set.of()
                 : requests.findPendingCancelTargetIds(cancellableIds);
-        Map<Long, String> notes = compensatoryNotes.notesFor(rs);
+        // ひもづけの説明は詳細の画面だけに出す（一覧では読まない）
+        Map<Long, String> notes = withEvents ? compensatoryNotes.notesFor(rs, actor) : Map.of();
         List<RequestView> result = new ArrayList<>();
         for (AttendanceRequest r : rs) {
             boolean canCancel = cancellableIds.contains(r.getId()) && !pendingCancel.contains(r.getId());

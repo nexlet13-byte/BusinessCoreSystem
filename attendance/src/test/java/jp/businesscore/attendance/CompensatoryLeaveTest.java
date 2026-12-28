@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
@@ -304,6 +305,128 @@ class CompensatoryLeaveTest {
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("あと1日分");
     }
 
+    /** 日をまたぐ休日労働（日曜22:00〜月曜10:00）の代休は、触れる最後の日（月曜）より後から。終了がちょうど 0:00 なら、その前の日の翌日から。 */
+    @Test
+    void overnightWorkUsesItsLastDay() {
+        LocalDate sun = LocalDate.of(2075, 1, 6);
+        Long overnight = approvedOvernight(sun, LocalTime.of(22, 0), LocalTime.of(10, 0));
+        assertThatThrownBy(() -> compensatory(e, LeaveUnit.AM, MON, null, overnight))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("最後の日（2075/1/7）より後");
+        assertThat(compensatory(e, LeaveUnit.FULL, MON.plusDays(1), null, overnight)).isNotNull();
+        Long untilMidnight = approvedOvernight(sun.plusDays(7), LocalTime.of(22, 0), LocalTime.MIDNIGHT);
+        assertThat(compensatory(e, LeaveUnit.FULL, MON.plusDays(7), null, untilMidnight)).isNotNull();
+    }
+
+    /**
+     * 日をまたぐ休日労働を申請して、上長が承認する。
+     *
+     * @param date  開始の日（休日）
+     * @param start 開始の時刻
+     * @param end   終了の時刻（開始以前なら翌日）
+     * @return 申請の主キー
+     */
+    private Long approvedOvernight(LocalDate date, LocalTime start, LocalTime end) {
+        Long id = overtimes.submit(e.getEmployeeNo(), OvertimeKind.HOLIDAY, date, start, end, "障害対応");
+        approve(id);
+        return id;
+    }
+
+    /** 期間が休日労働の日から始まる全日（土〜月）は、日数が1日でも「より後」の検査で断る。 */
+    @Test
+    void periodStartingOnTheWorkDayIsRefused() {
+        assertThatThrownBy(() -> compensatory(e, LeaveUnit.FULL, SAT, MON, work))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("より後の日");
+    }
+
+    /** 差し戻された代休は、数えない。 */
+    @Test
+    void rejectedLeaveIsNotCounted() {
+        Long leave = compensatory(e, LeaveUnit.FULL, MON, null, work);
+        requests.reject(leave, requests.get(leave, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), "別の日に");
+        assertThat(compensatory(e, LeaveUnit.FULL, MON.plusDays(1), null, work)).isNotNull();
+    }
+
+    /** 月末の期限：11/30 の3か月後は 2/28（月末にそろえる）。 */
+    @Test
+    void deadlineClampsToMonthEnd() {
+        clock.set(2080, 11, 25, 12, 0);
+        Long w = approvedHolidayWork(e, LocalDate.of(2080, 11, 30));
+        assertThatThrownBy(() -> compensatory(e, LeaveUnit.FULL, LocalDate.of(2081, 3, 3), null, w))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("2081/2/28まで");
+        assertThat(compensatory(e, LeaveUnit.FULL, LocalDate.of(2081, 2, 28), null, w)).isNotNull();
+    }
+
+    /** 取消の確定の直前に、有効な代休が見つかれば、取り消さずに断る（取消の提出のあとに代休がひもづいた場合）。 */
+    @Test
+    void approvingWorkCancelRechecksLinks() {
+        Long leave = compensatory(e, LeaveUnit.FULL, MON, null, work);
+        jdbc.update("update requests set compensates_request_id = null where id = ?", leave);
+        Long cancel = cancels.submit(e.getEmployeeNo(), work, "やめる");
+        jdbc.update("update requests set compensates_request_id = ? where id = ?", work, leave);
+        assertThatThrownBy(() -> approve(cancel)).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("有効な代休がひもづいています");
+        assertThat(requests.get(work, e.getEmployeeNo()).cancelled()).isFalse();
+    }
+
+    /** 代休の提出と、その休日労働の取消の提出を同時に出すと、片方だけが通る（休日労働の行のロックで守る）。 */
+    @Test
+    void leaveAndWorkCancelCannotBothSucceed() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            Callable<Boolean> leave = () -> {
+                go.await();
+                try {
+                    compensatory(e, LeaveUnit.FULL, MON, null, work);
+                    return true;
+                } catch (BusinessRuleException ex) {
+                    return false;
+                }
+            };
+            Callable<Boolean> cancel = () -> {
+                go.await();
+                try {
+                    cancels.submit(e.getEmployeeNo(), work, "やめる");
+                    return true;
+                } catch (BusinessRuleException ex) {
+                    return false;
+                }
+            };
+            Future<Boolean> a = pool.submit(leave);
+            Future<Boolean> b = pool.submit(cancel);
+            go.countDown();
+            assertThat((a.get() ? 1 : 0) + (b.get() ? 1 : 0)).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** 説明：休日労働を承認した人には、代休の一覧ではなく日数だけが出る。管理者・本人には一覧が出る。 */
+    @Test
+    void approverSeesOnlyTheTotal() throws Exception {
+        compensatory(e, LeaveUnit.AM, MON, null, work);
+        mvc.perform(get("/requests/" + work).with(as(boss))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("代休：0.5日分が申請されています")))
+                .andExpect(content().string(not(containsString("代休 2075/1/7"))));
+        mvc.perform(get("/requests/" + work).with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("代休 2075/1/7 午前休（0.5日）・申請中")));
+    }
+
+    /** 説明：期限を過ぎた休日労働、取消の申請中の休日労働、取り消された休日労働。 */
+    @Test
+    void notesShowExpiredAndCancelling() throws Exception {
+        clock.set(2075, 4, 10, 12, 0);
+        mvc.perform(get("/requests/" + work).with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("期限 2075/4/5を過ぎています")));
+        clock.set(2075, 1, 2, 12, 0);
+        Long cancel = cancels.submit(e.getEmployeeNo(), work, "やめる");
+        mvc.perform(get("/requests/" + work).with(as(e))).andExpect(content().string(
+                containsString("取消の申請中のため、代休はひもづけられません")));
+        approve(cancel);
+        mvc.perform(get("/requests/" + work).with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("代休のひもづけ"))));
+    }
+
     /** 休日労働の取消は、有効な代休（申請中を含む）があれば断る。代休を取り下げれば、取り消せる。 */
     @Test
     void workCannotBeCancelledWhileLinked() {
@@ -437,6 +560,24 @@ class CompensatoryLeaveTest {
         assertThat(labor.current().getCompensatoryDeadlineMonths()).isEqualTo(12);
         labor.update(true, 1, LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
         assertThat(labor.current().getCompensatoryDeadlineMonths()).isEqualTo(12);
+    }
+
+    /** 設定の画面：期限を省略した送信は、いまの値のまま。空や整数でない値は、保存せずにメッセージを出す。 */
+    @Test
+    void settingsScreenHandlesOmittedAndInvalidDeadline() throws Exception {
+        long v = labor.current().getVersion();
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "1")
+                .param("dayBoundary", "05:00").param("version", String.valueOf(v)))
+                .andExpect(status().is3xxRedirection());
+        assertThat(labor.current().getCompensatoryDeadlineMonths()).isEqualTo(3);
+        v = labor.current().getVersion();
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "1")
+                .param("dayBoundary", "05:00").param("deadlineMonths", "").param("version", String.valueOf(v)))
+                .andExpect(flash().attribute("error", containsString("0〜12")));
+        mvc.perform(post("/masters/labor-agreement").with(as(admin)).with(csrf()).param("yearStartMonth", "1")
+                .param("dayBoundary", "05:00").param("deadlineMonths", "99").param("version", String.valueOf(v)))
+                .andExpect(flash().attribute("error", containsString("0〜12")));
+        assertThat(labor.current().getCompensatoryDeadlineMonths()).isEqualTo(3);
     }
 
     /** 設定の画面：期限を保存できる。 */
