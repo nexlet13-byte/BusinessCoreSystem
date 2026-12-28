@@ -66,10 +66,11 @@
   function format(el: HTMLElement, split: boolean): string {
     const base = Math.round(Number(el.dataset["base"]) * SCALE);
     const conversion = Math.round(Number(el.dataset["conversion"]) * SCALE);
-    if (conversion === SCALE) {
+    const unit = el.dataset["unit"] ?? "";
+    // 在庫単位がない（換算数量が1で単位名が空）なら、基準単位の数量をそのまま出す。
+    if (conversion === SCALE && unit === "") {
       return number(base);
     }
-    const unit = el.dataset["unit"] ?? "";
     return split ? splitText(base, conversion, unit, el.dataset["baseUnit"] ?? "") : decimalText(base, conversion, unit);
   }
 

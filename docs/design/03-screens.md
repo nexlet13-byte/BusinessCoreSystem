@@ -56,8 +56,8 @@
 | 入金集計（画面／CSV／PDF） | `/ReceiptSummary`、`/ReceiptSummary/Csv`、`/ReceiptSummary/Pdf` | 入金の照会 |
 | 入金残一覧（画面／CSV／PDF） | `/ReceiptBalanceList`、`/ReceiptBalanceList/Csv`、`/ReceiptBalanceList/Pdf` | 請求の照会 |
 | 貸倒引当金 一覧／設定／開始残高 | `/AllowanceProvisions`、`/AllowanceProvisions/Create`、`/AllowanceProvisions/Opening` | 請求の照会（設定と開始残高の登録は登録・変更、取消は請求の取消） |
-| 受払簿 | `/InventoryMovements` | 在庫の照会（商品ごと。倉庫・期間・並び順［日付順／登録順］。前残と残を積み上げる。在庫一覧の各行から開ける） |
-| 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。数量・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
+| 受払簿 | `/InventoryMovements` | 在庫の照会（商品ごと。倉庫・期間・並び順［日付順／登録順］。前残と残を積み上げる。在庫単位の数量は小数第3位まで表示し、スイッチで「1箱14本」の形に切り替える。在庫一覧の各行から開ける） |
+| 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。在庫単位の数量（小数第3位まで。スイッチで「1箱14本」の形）・バラ数量（基準単位）・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
 | 開始在庫 CSV 取り込み（雛形・取り込み） | `/InventoryOpenings/Import`、`/InventoryOpenings/Template` | 在庫の登録/変更 |
 | 開始在庫 一覧／登録／詳細／取消 | `/InventoryOpenings`、`/InventoryOpenings/Create`、`/InventoryOpenings/Details/{id}`、`/InventoryOpenings/Cancel/{id}`（POST） | 在庫の照会（登録と取消は登録/変更） |
 | 残高再計算（照合と作り直し） | `/MonthlyBalanceRebuild`、`/MonthlyBalanceRebuild/Rebuild`（POST） | 管理者だけ（権限設定の機能ではない。管理者以外はアクセス拒否の画面へ転送） |

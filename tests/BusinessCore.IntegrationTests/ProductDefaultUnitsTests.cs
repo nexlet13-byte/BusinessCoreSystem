@@ -79,6 +79,21 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
     }
 
     [Fact]
+    public async Task 空の行を飛ばして入力した単位も_保存すると詰めた位置で読み戻せる()
+    {
+        var units = await DbAsync(db => db.Units.ToDictionaryAsync(u => u.Name, u => u.Id));
+        var input = await InputAsync("T-DU-9", primarySlot: 2, stockSlot: 2);
+        // 1行目は空、2行目に単位。保存すると1行目に詰まるので、読み戻した位置は1になる。
+        input.Units = [new ProductUnitInput(), new ProductUnitInput { UnitId = units["箱"], ConversionQuantity = 24 }];
+        var id = await ProductsAsync(s => s.CreateAsync(input));
+
+        var saved = await DbAsync(db => db.Products.AsNoTracking().SingleAsync(p => p.Id == id));
+        Assert.Equal((units["箱"], units["箱"]), (saved.PrimaryUnitId, saved.StockUnitId));
+        var edit = await ProductsAsync(s => s.GetForEditAsync(id));
+        Assert.Equal((1, 1), (edit.PrimaryUnitSlot, edit.StockUnitSlot));
+    }
+
+    [Fact]
     public async Task 主要単位にした単位の行を空にして保存することはできない()
     {
         var idInput = await InputAsync("T-DU-3", primarySlot: 2);
@@ -120,7 +135,7 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
     }
 
     [Fact]
-    public async Task 在庫一覧と受払簿は在庫単位を返し_画面は在庫単位で表示して基準単位に切り替えられる()
+    public async Task 在庫一覧と受払簿は在庫単位を返し_画面は在庫単位を小数で表示して_端数の形に切り替えられる()
     {
         var withUnitInput = await InputAsync("T-DU-6", stockSlot: 1);
         var withUnit = await ProductsAsync(s => s.CreateAsync(withUnitInput));
@@ -163,10 +178,9 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
         Assert.Contains(">1.583箱<", movements, StringComparison.Ordinal);
         Assert.Contains("stockSplitToggle", movements, StringComparison.Ordinal);
 
-        // 在庫単位がない商品は、スイッチを出さず、数量をそのまま出す。
+        // 在庫単位がない商品は、数量をそのまま出す（単位名は付けない）。
         var plain = Decode(await client.GetStringAsync(new Uri("/Inventory?productCode=T-DU-7", UriKind.Relative)));
-        Assert.DoesNotContain("stockSplitToggle", plain, StringComparison.Ordinal);
-        Assert.DoesNotContain("バラ数量", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.583箱", plain, StringComparison.Ordinal);
         Assert.Contains(">38<", plain, StringComparison.Ordinal);
     }
 
@@ -201,9 +215,15 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
     [InlineData(-0.012, 24, "-0.001箱")]
     [InlineData(0.01, 24, "0箱")]
     [InlineData(48, 24, "2箱")]
-    [InlineData(1234.5, 1, "1,234.5")]
+    [InlineData(-0.01, 24, "0箱")]
+    [InlineData(38, 1, "38箱")]
+    [InlineData(1234.5, 1, "1,234.5箱")]
     public void 在庫単位の小数は第3位に四捨五入し_ちょうど半分は絶対値が大きいほうへ丸める(double quantity, double conversion, string expected)
         => Assert.Equal(expected, BusinessCore.Application.Sales.QuantityText.InStockUnit((decimal)quantity, (decimal)conversion, "箱"));
+
+    [Fact]
+    public void 在庫単位がない数量は単位名を付けずにそのまま表示する()
+        => Assert.Equal("1,234.5", BusinessCore.Application.Sales.QuantityText.InStockUnit(1234.5m, 1, string.Empty));
 
     private static string Decode(string html) => WebUtility.HtmlDecode(html);
 }

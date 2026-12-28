@@ -7,9 +7,8 @@
     var warehouseId = (int?)ViewBag.WarehouseId;
     var grouping = (InventoryGrouping)ViewBag.Grouping;
     var byProduct = grouping == InventoryGrouping.ByProduct;
-    // 在庫単位を決めた商品が1つでもあれば、在庫単位の数量の列と、基準単位（バラ）の数量の列を分けて出す。
-    var anyStock = Model.Rows.Items.Any(r => r.StockUnit.Conversion != 1);
-    var columns = anyStock ? 8 : 7;
+    // ページごとに列が変わらないよう、在庫単位の数量の列と、基準単位（バラ）の数量の列は、いつも分けて出す。
+    const int columns = 8;
     var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
     var productField = new LookupFieldViewModel("商品", null, InputName: "productCode", Value: (string?)ViewBag.ProductCode, ShowName: false);
 }
@@ -23,10 +22,7 @@
 </div>
 <p class="text-muted small">商品 × 倉庫ごと、または商品ごと（全倉庫の合計）の数量（基準単位）と評価額です。評価は移動平均法で、平均単価は評価額 ÷ 数量（表示用）です。</p>
 
-@if (anyStock)
-{
-    <partial name="_StockQuantityToggle" />
-}
+<partial name="_StockQuantityToggle" />
 
 <form method="get" class="row g-2 align-items-end mb-3">
     <div class="col-md-3">
@@ -63,16 +59,9 @@
             <tr>
                 <th>商品</th>
                 <th>倉庫</th>
-                <th>@(anyStock ? "基準単位" : "単位")</th>
-                @if (anyStock)
-                {
-                    <th class="text-end">在庫単位の数量</th>
-                    <th class="text-end">バラ数量（基準単位）</th>
-                }
-                else
-                {
-                    <th class="text-end">数量</th>
-                }
+                <th>基準単位</th>
+                <th class="text-end">在庫単位の数量</th>
+                <th class="text-end">バラ数量（基準単位）</th>
                 <th class="text-end">評価額</th>
                 <th class="text-end">平均単価</th>
                 <th></th>
@@ -85,11 +74,7 @@
                     <td><span class="font-monospace small text-muted">@r.ProductCode</span> @r.ProductName</td>
                     <td>@(byProduct ? $"{r.WarehouseCount} 倉庫" : r.WarehouseName)</td>
                     <td>@r.UnitName</td>
-                    @if (anyStock)
-                    {
-                        <td class="text-end"><partial name="_StockQty" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
-                    }
-
+                    <td class="text-end"><partial name="_StockQty" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
                     <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
                     <td class="text-end">@r.Amount.ToString("N0")</td>
                     <td class="text-end">@(r.AverageUnitCost?.ToString("#,0.###") ?? "-")</td>

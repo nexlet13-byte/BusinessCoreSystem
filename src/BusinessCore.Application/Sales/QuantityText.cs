@@ -2,7 +2,10 @@ using System.Globalization;
 
 namespace BusinessCore.Application.Sales;
 
-/// <summary>数量の表示。基準単位の数量を、伝票の単位（端数は基準単位）か基準単位で表す。丸めない。</summary>
+/// <summary>
+/// 数量の表示。基準単位の数量を、伝票の単位（端数は基準単位）か基準単位で表す（丸めない）。
+/// 在庫単位の小数での表示（<see cref="InStockUnit"/>）だけは、小数第3位に丸める（表示用）。
+/// </summary>
 public static class QuantityText
 {
     /// <summary>数量の表示形式。</summary>
@@ -47,7 +50,7 @@ public static class QuantityText
     public const int StockUnitDecimalPlaces = 3;
 
     /// <summary>
-    /// 在庫単位での表示（小数）。換算数量が1ならそのままの数値。
+    /// 在庫単位での表示（小数）。在庫単位がない（換算数量が1で単位名が空）ならそのままの数値。
     /// それ以外は、在庫単位の数量を小数第3位に四捨五入して「1.583箱」のように表す。表示用で、在庫の数量は丸めない。
     /// </summary>
     /// <param name="baseQuantity">基準単位の数量。</param>
@@ -55,7 +58,7 @@ public static class QuantityText
     /// <param name="unit">在庫単位。</param>
     /// <returns>表示する文字列。</returns>
     public static string InStockUnit(decimal baseQuantity, decimal conversionQuantity, string unit)
-        => conversionQuantity == 1
+        => conversionQuantity == 1 && unit.Length == 0
             ? Number(baseQuantity)
             : Math.Round(baseQuantity / conversionQuantity, StockUnitDecimalPlaces, MidpointRounding.AwayFromZero)
                 .ToString("#,##0.###", CultureInfo.InvariantCulture) + unit;
