@@ -25,7 +25,7 @@ class OvertimeLimitsTest {
      * @param holiday  休日労働
      */
     private void put(YearMonth m, int overtime, int holiday) {
-        totals.put(m, new MonthTotals(m, 0, 0, 0, overtime, 0, 0, 0, 0, holiday, 0, 0, 0, 0, 0, 0, 0, 0));
+        totals.put(m, new MonthTotals(m, 0, 0, 0, overtime, 0, 0, 0, 0, holiday, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     }
 
     /**

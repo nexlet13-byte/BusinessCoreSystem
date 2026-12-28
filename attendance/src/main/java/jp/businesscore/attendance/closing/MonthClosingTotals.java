@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.io.Serializable;
 import java.time.YearMonth;
 import jp.businesscore.attendance.summary.EmployeeSummary;
@@ -66,6 +67,22 @@ public class MonthClosingTotals {
     /** 時間外のうち月60時間を超えた分（分）。 */
     @Column(name = "over60", nullable = false)
     private int over60;
+
+    /** 週40時間超で時間外に移った、所定内の分（V18 より前に締めた月は null）。 */
+    @Column(name = "shifted_scheduled")
+    private Integer shiftedScheduled;
+
+    /** 所定労働日数（V18 より前に締めた月は null）。 */
+    @Column(name = "scheduled_days")
+    private Integer scheduledDays;
+
+    /** 承認済みの欠勤の日数（V18 より前に締めた月は null）。 */
+    @Column(name = "absence_days")
+    private BigDecimal absenceDays;
+
+    /** 承認済みの代休の日数（V18 より前に締めた月は null）。 */
+    @Column(name = "compensatory_days")
+    private BigDecimal compensatoryDays;
 
     /** 深夜の合計（分）。 */
     @Column(name = "night", nullable = false)
@@ -156,6 +173,7 @@ public class MonthClosingTotals {
         this.workedDays = t.workedDays();
         this.unapprovedDays = t.unapprovedDays();
         this.openDays = t.openDays();
+        this.shiftedScheduled = t.shiftedScheduled();
         this.limitLevel = s.limit().level().name();
         this.limitMessages = String.join("\n", s.limit().messages());
     }
@@ -169,7 +187,63 @@ public class MonthClosingTotals {
     public MonthTotals toTotals(YearMonth month) {
         return new MonthTotals(month, workMinutes, scheduled, legalOvertime, overtime, over60, night, overtimeNight,
                 over60Night, holiday, holidayNight, realBreak, autoDeduct, late, early, workedDays, unapprovedDays,
-                openDays);
+                openDays, shiftedScheduled == null ? 0 : shiftedScheduled);
+    }
+
+    /**
+     * 給与の計算に使う日数（所定労働日数・欠勤・代休）を記録する。
+     *
+     * @param counts 日数
+     */
+    void recordDays(ClosingDayCounter.Counts counts) {
+        this.scheduledDays = counts.scheduledDays();
+        this.absenceDays = counts.absenceDays();
+        this.compensatoryDays = counts.compensatoryDays();
+    }
+
+    /**
+     * 給与の計算に使う値がそろっているかを返す（V18 より前に締めた月は、そろっていない）。
+     *
+     * @return そろっていれば true
+     */
+    public boolean hasPayrollBasis() {
+        return shiftedScheduled != null && scheduledDays != null && absenceDays != null && compensatoryDays != null;
+    }
+
+    /**
+     * 所定労働日数を返す。
+     *
+     * @return 日数（{@link #hasPayrollBasis()} が true のときだけ使う）
+     */
+    public int getScheduledDays() {
+        return scheduledDays;
+    }
+
+    /**
+     * 承認済みの欠勤の日数を返す。
+     *
+     * @return 日数（{@link #hasPayrollBasis()} が true のときだけ使う）
+     */
+    public BigDecimal getAbsenceDays() {
+        return absenceDays;
+    }
+
+    /**
+     * 承認済みの代休の日数を返す。
+     *
+     * @return 日数（{@link #hasPayrollBasis()} が true のときだけ使う）
+     */
+    public BigDecimal getCompensatoryDays() {
+        return compensatoryDays;
+    }
+
+    /**
+     * 週40時間超で時間外に移った、所定内の分を返す。
+     *
+     * @return 分（{@link #hasPayrollBasis()} が true のときだけ使う）
+     */
+    public int getShiftedScheduled() {
+        return shiftedScheduled;
     }
 
     /**

@@ -26,9 +26,10 @@ import java.time.LocalDate;
  * @param approved       承認済みの時間外・休日労働の申請の合計（分）
  * @param pending        申請中の時間外・休日労働の申請の合計（分）
  * @param mark           申請の状況の印
+ * @param shiftedScheduled 週40時間を超えた分として時間外に移った、所定内の分（月給に含まれる分）
  */
 public record DayResult(LocalDate date, DayType type, int workMinutes, int scheduled, int legalOvertime,
                         int overtime, int over60, int night, int overtimeNight, int over60Night, int holiday,
                         int holidayNight, int realBreak, int autoDeduct, int late, int early, boolean open,
-                        int approved, int pending, OvertimeMark mark) {
+                        int approved, int pending, OvertimeMark mark, int shiftedScheduled) {
 }

@@ -15,18 +15,10 @@ import jp.businesscore.attendance.closing.MonthClosingRepository;
 import jp.businesscore.attendance.closing.MonthClosingService;
 import jp.businesscore.attendance.closing.MonthClosingTotals;
 import jp.businesscore.attendance.common.BusinessRuleException;
-import jp.businesscore.attendance.common.DayType;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
-import jp.businesscore.attendance.holiday.HolidayKind;
-import jp.businesscore.attendance.request.AttendanceRequest;
-import jp.businesscore.attendance.request.LeaveKind;
-import jp.businesscore.attendance.request.RequestRepository;
-import jp.businesscore.attendance.request.RequestStatus;
-import jp.businesscore.attendance.request.WorkCalendar;
 import jp.businesscore.attendance.summary.MonthTotals;
-import jp.businesscore.attendance.workpattern.WorkPattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,12 +51,6 @@ public class PayrollService {
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
-    /** 申請のリポジトリ（欠勤・代休の日数を読む）。 */
-    private final RequestRepository requests;
-
-    /** 勤務日の判定。 */
-    private final WorkCalendar calendar;
-
     /** 時計。 */
     private final Clock clock;
 
@@ -86,8 +72,9 @@ public class PayrollService {
      * @param run     給与計算（まだなければ null）
      * @param slips   社員ごとの結果（社員番号の順）
      * @param totals  合計
+     * @param stale   下書きを計算したあとに、給与の設定か社員の設定が変えられているか（変わっていれば、計算し直す）
      */
-    public record View(MonthClosing closing, PayrollRun run, List<PayrollSlip> slips, Totals totals) {
+    public record View(MonthClosing closing, PayrollRun run, List<PayrollSlip> slips, Totals totals, boolean stale) {
     }
 
     /**
@@ -100,15 +87,12 @@ public class PayrollService {
      * @param profiles        社員ごとの給与の設定のリポジトリ
      * @param settingsService 給与の設定のサービス
      * @param employees       社員のリポジトリ
-     * @param requests        申請のリポジトリ
-     * @param calendar        勤務日の判定
      * @param clock           時計
      */
     public PayrollService(MonthClosingService closingService, MonthClosingRepository closings,
                           PayrollRunRepository runs, PayrollSlipRepository slips,
                           EmployeePayrollProfileRepository profiles, PayrollSettingsService settingsService,
-                          EmployeeRepository employees, RequestRepository requests, WorkCalendar calendar,
-                          Clock clock) {
+                          EmployeeRepository employees, Clock clock) {
         this.closingService = closingService;
         this.closings = closings;
         this.runs = runs;
@@ -116,8 +100,6 @@ public class PayrollService {
         this.profiles = profiles;
         this.settingsService = settingsService;
         this.employees = employees;
-        this.requests = requests;
-        this.calendar = calendar;
         this.clock = clock;
     }
 
@@ -144,7 +126,8 @@ public class PayrollService {
             employer += s.getHealthEmployer() + s.getPensionEmployer() + s.getEmploymentEmployer()
                     + s.getWorkersCompEmployer();
         }
-        return new View(closing, run, rows, new Totals(gross, deductions, net, employer));
+        return new View(closing, run, rows, new Totals(gross, deductions, net, employer),
+                run != null && !run.isConfirmed() && isStale(run, rows));
     }
 
     /**
@@ -169,9 +152,24 @@ public class PayrollService {
         }
         // 下書きを先に消す（消したあとに読み込むので、あとの処理は切り離された行を使わない）
         existing.ifPresent(r -> runs.discardDraft(closing.getId()));
-        List<MonthClosingTotals> totals = closingService.totalsOf(closing.getId());
+        LocalDate monthEnd = month.atEndOfMonth();
+        List<MonthClosingTotals> all = closingService.totalsOf(closing.getId());
+        Map<Long, Employee> employeeById = new HashMap<>();
+        employees.findAllById(all.stream().map(MonthClosingTotals::getEmployeeId).toList())
+                .forEach(e -> employeeById.put(e.getId(), e));
+        // 入社日が月末より後の社員は、その月の給与の対象にしない（締めは、締めた時点で有効な全社員を含むため）
+        List<MonthClosingTotals> totals = all.stream().filter(t -> {
+            LocalDate hired = employeeById.get(t.getEmployeeId()).getHiredOn();
+            return hired == null || !hired.isAfter(monthEnd);
+        }).toList();
         if (totals.isEmpty()) {
-            throw new BusinessRuleException("この月には、記録のある社員がいません。");
+            throw new BusinessRuleException("この月には、給与の対象になる社員がいません。");
+        }
+        String legacy = totals.stream().filter(t -> !t.hasPayrollBasis())
+                .map(t -> t.getEmployeeNo() + " " + t.getEmployeeName()).collect(Collectors.joining("、"));
+        if (!legacy.isEmpty()) {
+            throw new BusinessRuleException("この月は、給与の計算に使う値を保存する前に締められています。月の締めを再開して、"
+                    + "締め直してください（対象：" + legacy + "）。");
         }
         List<Long> ids = totals.stream().map(MonthClosingTotals::getEmployeeId).toList();
         Map<Long, EmployeePayrollProfile> profileById = new HashMap<>();
@@ -183,19 +181,17 @@ public class PayrollService {
         }
         PayrollSettings settings = settingsService.current();
         PayrollRules rules = settingsService.rules();
-        Map<Long, Employee> employeeById = new HashMap<>();
-        employees.findAllById(ids).forEach(e -> employeeById.put(e.getId(), e));
-        Days days = days(month, ids, employeeById, settings.isCompensatoryPaid());
 
         PayrollRun run = runs.saveAndFlush(new PayrollRun(closing.getId(), month.atDay(1), actor.getId(),
                 Instant.now(clock)));
         for (MonthClosingTotals t : totals) {
             EmployeePayrollProfile p = profileById.get(t.getEmployeeId());
             MonthTotals m = t.toTotals(month);
-            Employee e = employeeById.get(t.getEmployeeId());
+            BigDecimal unpaidCompensatory = settings.isCompensatoryPaid() ? BigDecimal.ZERO : t.getCompensatoryDays();
             PayrollInput in = new PayrollInput(p.getBaseSalary(), p.getFixedAllowance(), p.getCommuteAllowance(),
                     p.getResidentTax(), m.legalOvertime(), m.overtimeUpTo60(), m.over60(), m.holiday(), m.night(),
-                    m.late() + m.early(), days.scheduled(e), days.absence(e.getId()), days.compensatory(e.getId()));
+                    m.late() + m.early(), t.getScheduledDays(), t.getAbsenceDays(), unpaidCompensatory,
+                    t.getShiftedScheduled());
             PayrollResult result;
             try {
                 result = PayrollCalculator.calculate(in, rules);
@@ -223,7 +219,8 @@ public class PayrollService {
         Employee actor = employees.findByEmployeeNo(actorNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません"));
         closings.lockExclusive();
-        PayrollRun run = runs.findById(runId).orElseThrow(() -> new NotFoundException("給与計算が見つかりません"));
+        PayrollRun run = runs.findById(runId).orElseThrow(() -> new BusinessRuleException(
+                "この給与計算は、計算し直されたか、破棄されました。画面を開き直してください。"));
         if (run.getVersion() != version) {
             throw new BusinessRuleException("他の人が先に更新しました。開き直してからやり直してください。");
         }
@@ -233,148 +230,36 @@ public class PayrollService {
         if (paymentDate == null) {
             throw new BusinessRuleException("支給日を入力してください。");
         }
-        if (paymentDate.isBefore(run.getMonth())) {
-            throw new BusinessRuleException("支給日は、対象の月の初日以後にしてください。");
+        if (paymentDate.isBefore(run.getMonth()) || paymentDate.isAfter(run.getMonth().plusYears(1))) {
+            throw new BusinessRuleException("支給日は、対象の月の初日から1年以内にしてください。");
         }
         MonthClosing closing = closings.findById(run.getClosingId())
                 .orElseThrow(() -> new NotFoundException("締めが見つかりません"));
         if (!closing.isActive()) {
             throw new BusinessRuleException("この月の締めは再開されています。");
         }
+        if (isStale(run, slips.findByRunIdOrderByEmployeeNo(run.getId()))) {
+            throw new BusinessRuleException("計算したあとに、給与の設定か社員の給与設定が変えられています。計算し直してから確定してください。");
+        }
         run.confirm(paymentDate, actor.getId(), Instant.now(clock));
         runs.flush();
     }
 
     /**
-     * 月の所定労働日数と、欠勤・無給の代休の日数を、社員ごとにまとめて数える（社員の数で問い合わせが増えないように、
-     * 会社の休日と欠勤・代休は月で1回ずつ読む）。
+     * 下書きを計算したあとに、会社の給与の設定か、対象の社員の給与設定が変えられたかを返す。
      *
-     * @param month          月
-     * @param ids            社員の主キー
-     * @param employeeById   社員
-     * @param compensatoryPaid 代休を有給にするか（有給なら代休は数えない）
-     * @return 日数
+     * @param run  給与計算
+     * @param rows 社員ごとの結果
+     * @return 変えられていれば true
      */
-    private Days days(YearMonth month, List<Long> ids, Map<Long, Employee> employeeById, boolean compensatoryPaid) {
-        LocalDate first = month.atDay(1);
-        LocalDate last = month.atEndOfMonth();
-        Map<LocalDate, HolidayKind> companyHolidays = calendar.companyHolidayKinds(first, last);
-        Days days = new Days(calendar, companyHolidays, first, last);
-        for (AttendanceRequest r : requests.findActiveLeavesForSummary(ids, first, last)) {
-            boolean absence = r.getLeaveKind() == LeaveKind.ABSENCE;
-            boolean compensatory = r.getLeaveKind() == LeaveKind.COMPENSATORY && !compensatoryPaid;
-            if (r.getStatus() != RequestStatus.APPROVED || !(absence || compensatory)) {
-                continue;
-            }
-            Employee e = employeeById.get(r.getEmployee().getId());
-            LocalDate from = r.getLeaveStart().isBefore(first) ? first : r.getLeaveStart();
-            LocalDate to = r.getLeaveEnd().isAfter(last) ? last : r.getLeaveEnd();
-            BigDecimal count = BigDecimal.valueOf(days.workDays(e, from, to)).multiply(r.getLeaveUnit().getDaysPerDay());
-            days.add(e.getId(), count, compensatory);
+    private boolean isStale(PayrollRun run, List<PayrollSlip> rows) {
+        if (settingsService.current().getUpdatedAt().isAfter(run.getCalculatedAt())) {
+            return true;
         }
-        return days;
-    }
-
-    /** 月の日数の集計（所定労働日数は勤務区分ごとに数えて使い回す）。 */
-    private static final class Days {
-
-        /** 会社の休日。 */
-        private final Map<LocalDate, HolidayKind> companyHolidays;
-
-        /** 月の最初の日。 */
-        private final LocalDate first;
-
-        /** 月の最後の日。 */
-        private final LocalDate last;
-
-        /** 勤務区分ごとの、日の種類。 */
-        private final Map<Long, Map<LocalDate, DayType>> typesByPattern = new HashMap<>();
-
-        /** 社員ごとの欠勤の日数。 */
-        private final Map<Long, BigDecimal> absence = new HashMap<>();
-
-        /** 社員ごとの無給の代休の日数。 */
-        private final Map<Long, BigDecimal> compensatory = new HashMap<>();
-
-        /** 勤務日の判定（日の種類を作る）。 */
-        private final WorkCalendar calendar;
-
-        /**
-         * 集計を作る。
-         *
-         * @param calendar        勤務日の判定（日の種類を作る）
-         * @param companyHolidays 会社の休日
-         * @param first           月の最初の日
-         * @param last            月の最後の日
-         */
-        private Days(WorkCalendar calendar, Map<LocalDate, HolidayKind> companyHolidays, LocalDate first,
-                     LocalDate last) {
-            this.calendar = calendar;
-            this.companyHolidays = companyHolidays;
-            this.first = first;
-            this.last = last;
+        if (rows.isEmpty()) {
+            return false;
         }
-
-        /**
-         * 社員の、月の所定労働日数を返す。
-         *
-         * @param e 社員
-         * @return 日数
-         */
-        int scheduled(Employee e) {
-            return workDays(e, first, last);
-        }
-
-        /**
-         * 社員の、期間の勤務日（所定休日・法定休日・会社の休日を除く日）の数を返す。
-         *
-         * @param e    社員
-         * @param from 最初の日
-         * @param to   最後の日
-         * @return 日数
-         */
-        int workDays(Employee e, LocalDate from, LocalDate to) {
-            WorkPattern pattern = e.getWorkPattern();
-            Map<LocalDate, DayType> types = typesByPattern.computeIfAbsent(pattern.getId(),
-                    k -> calendar.dayTypes(pattern, companyHolidays, first, last));
-            int n = 0;
-            for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-                if (types.get(d) == DayType.WORK) {
-                    n++;
-                }
-            }
-            return n;
-        }
-
-        /**
-         * 欠勤か無給の代休の日数を足す。
-         *
-         * @param employeeId   社員の主キー
-         * @param count        日数
-         * @param isCompensatory 代休なら true
-         */
-        void add(Long employeeId, BigDecimal count, boolean isCompensatory) {
-            (isCompensatory ? compensatory : absence).merge(employeeId, count, BigDecimal::add);
-        }
-
-        /**
-         * 社員の欠勤の日数を返す。
-         *
-         * @param employeeId 社員の主キー
-         * @return 日数
-         */
-        BigDecimal absence(Long employeeId) {
-            return absence.getOrDefault(employeeId, BigDecimal.ZERO);
-        }
-
-        /**
-         * 社員の無給の代休の日数を返す。
-         *
-         * @param employeeId 社員の主キー
-         * @return 日数
-         */
-        BigDecimal compensatory(Long employeeId) {
-            return compensatory.getOrDefault(employeeId, BigDecimal.ZERO);
-        }
+        return profiles.findByEmployeeIdIn(rows.stream().map(PayrollSlip::getEmployeeId).toList()).stream()
+                .anyMatch(p -> p.getUpdatedAt().isAfter(run.getCalculatedAt()));
     }
 }

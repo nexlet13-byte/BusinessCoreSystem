@@ -150,6 +150,8 @@ class PayrollFlowTest {
     void cleanUp() {
         jdbc.update("delete from payroll_slips where run_id in (select id from payroll_runs where month >= '2077-01-01')");
         jdbc.update("delete from payroll_runs where month >= '2077-01-01'");
+        // 試験で時計を進めて保存した設定が、他の試験で「計算のあとに変えられた」と見えないようにする
+        jdbc.update("update employee_payroll_profiles set updated_at = '2000-01-01T00:00:00Z'");
         clock.set(2077, 12, 31, 12, 0);
         routes.reset();
         closing.history().stream().filter(c -> c.isActive() && c.getMonth().getYear() >= 2077)
@@ -262,7 +264,7 @@ class PayrollFlowTest {
         assertThatThrownBy(() -> payroll.confirm(second.getId(), second.getVersion(), null, admin.getEmployeeNo()))
                 .hasMessageContaining("支給日を入力");
         assertThatThrownBy(() -> payroll.confirm(second.getId(), second.getVersion(), m.atDay(1).minusDays(1),
-                admin.getEmployeeNo())).hasMessageContaining("初日以後");
+                admin.getEmployeeNo())).hasMessageContaining("1年以内");
         assertThatThrownBy(() -> payroll.confirm(second.getId(), second.getVersion() + 1, m.atEndOfMonth(),
                 admin.getEmployeeNo())).hasMessageContaining("他の人が先に");
         payroll.confirm(second.getId(), second.getVersion(), m.plusMonths(1).atDay(25), admin.getEmployeeNo());
@@ -283,13 +285,21 @@ class PayrollFlowTest {
         giveProfiles();
         YearMonth m = YearMonth.of(2077, 6);
         Long id = closeMonth(m);
-        payroll.calculate(m, admin.getEmployeeNo());
+        Long runId = payroll.calculate(m, admin.getEmployeeNo()).getId();
+        assertThat(jdbc.queryForObject("select count(*) from payroll_slips where run_id = ?", Integer.class, runId))
+                .isPositive();
         MonthClosing c = payroll.view(m).closing();
         closing.reopen(id, c.getVersion(), "直す", admin.getEmployeeNo());
         assertThat(jdbc.queryForObject("select count(*) from payroll_runs where month = ?", Integer.class,
                 java.sql.Date.valueOf(m.atDay(1)))).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from payroll_slips s join payroll_runs r on r.id = s.run_id "
-                + "where r.month = ?", Integer.class, java.sql.Date.valueOf(m.atDay(1)))).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payroll_slips where run_id = ?", Integer.class, runId))
+                .isZero();
+        // 締めは実際に再開され、締め直して計算し直せる
+        assertThat(jdbc.queryForObject("select reopened_at is not null from month_closings where id = ?",
+                Boolean.class, id)).isTrue();
+        closeMonth(m);
+        payroll.calculate(m, admin.getEmployeeNo());
+        assertThat(payroll.view(m).slips()).isNotEmpty();
     }
 
     /** 承認済みの欠勤は、日割りで控除される。無給の代休は、設定で控除に入る。 */
@@ -393,5 +403,179 @@ class PayrollFlowTest {
                 .param("version", String.valueOf(p.getVersion() + 5))).andExpect(flash().attributeExists("error"));
         assertThat(profiles.rows().stream().filter(r -> r.employee().getId().equals(e.getId())).findFirst()
                 .orElseThrow().profile().getBaseSalary()).isEqualTo(250_000);
+    }
+
+    /**
+     * 欠勤・代休の申請を、承認済みなどの状態で直接入れる（日数の数え方を、申請の画面を通さずに確かめるため）。
+     *
+     * @param kind   種類（ABSENCE か COMPENSATORY）
+     * @param unit   単位（FULL・AM・PM）
+     * @param status 状態
+     * @param from   最初の日
+     * @param to     最後の日
+     */
+    private void insertLeave(String kind, String unit, String status, LocalDate from, LocalDate to) {
+        jdbc.update("insert into requests (type, employee_id, status, reason, leave_kind, leave_unit, leave_start, "
+                + "leave_end, leave_days, created_at) values ('LEAVE', ?, ?, 'x', ?, ?, ?, ?, ?, now())",
+                e.getId(), status, kind, unit, java.sql.Date.valueOf(from), java.sql.Date.valueOf(to),
+                "FULL".equals(unit) ? java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1 : 0.5);
+    }
+
+    /**
+     * 期間の平日（月〜金）の数を返す（会社の休日のない遠い年なので、これが所定労働日数に当たる）。
+     *
+     * @param from 最初の日
+     * @param to   最後の日
+     * @return 日数
+     */
+    private static int weekdays(LocalDate from, LocalDate to) {
+        int n = 0;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            if (d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 入社日が対象月の末日より後の社員は、給与の対象にならない（給与の設定がなくても断られない）。 */
+    @Test
+    void employeeHiredAfterMonthEndIsExcluded() {
+        giveProfiles();
+        Employee newcomer = fx.employee(Role.EMPLOYEE, boss);
+        jdbc.update("update employees set hired_on = ? where id = ?", java.sql.Date.valueOf("2077-11-15"),
+                newcomer.getId());
+        YearMonth m = YearMonth.of(2077, 10);
+        closeMonth(m);
+        payroll.calculate(m, admin.getEmployeeNo());
+        assertThat(payroll.view(m).slips()).noneMatch(x -> x.getEmployeeId().equals(newcomer.getId()));
+        assertThat(payroll.view(m).slips()).anyMatch(x -> x.getEmployeeId().equals(e.getId()));
+    }
+
+    /** 無効な社員も、給与の設定の一覧に出て、設定を入れられる（記録のある月の計算が、設定がなくて止まらないように）。 */
+    @Test
+    void inactiveEmployeeAppearsInProfileListAndCanBeSaved() {
+        Employee gone = fx.employee(Role.EMPLOYEE, boss);
+        employeeService.setActive(gone.getId(), false, admin.getEmployeeNo());
+        assertThat(profiles.rows()).anyMatch(r -> r.employee().getId().equals(gone.getId()) && r.profile() == null);
+        profiles.save(gone.getId(), 100_000, 0, 0, 0, null, admin.getEmployeeNo());
+        assertThat(profiles.rows()).anyMatch(r -> r.employee().getId().equals(gone.getId()) && r.profile() != null);
+    }
+
+    /** 計算したあとに設定を変えると、下書きは「古い」と示され、確定できない。計算し直せば確定できる。 */
+    @Test
+    void staleDraftCannotBeConfirmed() {
+        giveProfiles();
+        YearMonth m = YearMonth.of(2077, 11);
+        closeMonth(m);
+        PayrollRun run = payroll.calculate(m, admin.getEmployeeNo());
+        assertThat(payroll.view(m).stale()).isFalse();
+        // 時計を進めて、社員の設定を変える
+        clock.set(2077, 12, 5, 13, 0);
+        var row = profiles.rows().stream().filter(r -> r.employee().getId().equals(e.getId())).findFirst().orElseThrow();
+        profiles.save(e.getId(), 330_000, 0, 10_000, 10_000, row.profile().getVersion(), admin.getEmployeeNo());
+        assertThat(payroll.view(m).stale()).isTrue();
+        assertThatThrownBy(() -> payroll.confirm(run.getId(), run.getVersion(), LocalDate.of(2077, 12, 25),
+                admin.getEmployeeNo())).hasMessageContaining("計算し直して");
+        PayrollRun again = payroll.calculate(m, admin.getEmployeeNo());
+        assertThat(payroll.view(m).stale()).isFalse();
+        assertThat(slip(m).getBaseSalary()).isEqualTo(330_000);
+        // 会社の設定を変えても同じ
+        clock.set(2077, 12, 6, 13, 0);
+        PayrollSettings.Values v = new PayrollSettings.Values(new BigDecimal("150"), originalValues.healthEmployee(),
+                originalValues.pensionEmployee(), originalValues.employmentEmployee(), originalValues.healthEmployer(),
+                originalValues.pensionEmployer(), originalValues.employmentEmployer(), originalValues.workersComp(),
+                originalValues.commuteNontaxableLimit(), originalValues.compensatoryPaid());
+        settings.update(v, settings.bracketsText(), settings.current().getVersion(), admin.getEmployeeNo());
+        assertThat(payroll.view(m).stale()).isTrue();
+        assertThatThrownBy(() -> payroll.confirm(again.getId(), again.getVersion(), LocalDate.of(2077, 12, 25),
+                admin.getEmployeeNo())).hasMessageContaining("計算し直して");
+    }
+
+    /** 計算し直されて消えた下書きの確定は、見つからないではなく、計算し直されたと断る。支給日は1年以内。 */
+    @Test
+    void confirmingDiscardedRunOrFarPaymentDateIsRefused() {
+        giveProfiles();
+        YearMonth m = YearMonth.of(2077, 12);
+        closeMonth(m);
+        PayrollRun first = payroll.calculate(m, admin.getEmployeeNo());
+        PayrollRun second = payroll.calculate(m, admin.getEmployeeNo());
+        assertThatThrownBy(() -> payroll.confirm(first.getId(), first.getVersion(), LocalDate.of(2078, 1, 25),
+                admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("計算し直された");
+        assertThatThrownBy(() -> payroll.confirm(second.getId(), second.getVersion(), m.atDay(1).plusYears(1).plusDays(1),
+                admin.getEmployeeNo())).hasMessageContaining("1年以内");
+        assertThatThrownBy(() -> payroll.confirm(second.getId(), second.getVersion(),
+                LocalDate.parse("+999999999-12-31"), admin.getEmployeeNo())).hasMessageContaining("1年以内");
+    }
+
+    /** 月をまたぐ欠勤はその月の分だけ、半日は0.5、差戻しの申請は数えない。代休は、設定が無給のときだけ控除に入る。日数は締めのときに保存される。 */
+    @Test
+    void absenceCountsAreStoredAtCloseAndCompensatoryDependsOnSetting() {
+        giveProfiles();
+        YearMonth m = YearMonth.of(2079, 1);
+        LocalDate half = LocalDate.of(2079, 1, 9);
+        LocalDate comp = LocalDate.of(2079, 1, 16);
+        insertLeave("ABSENCE", "FULL", "APPROVED", LocalDate.of(2078, 12, 28), LocalDate.of(2079, 1, 3));
+        insertLeave("ABSENCE", "AM", "APPROVED", half, half);
+        insertLeave("ABSENCE", "FULL", "REJECTED", LocalDate.of(2079, 1, 22), LocalDate.of(2079, 1, 22));
+        insertLeave("COMPENSATORY", "FULL", "APPROVED", comp, comp);
+        closeMonth(m);
+
+        // 締めた時点の日数が、確定値として保存されている
+        assertThat(jdbc.queryForObject("select scheduled_days from month_closing_totals t join month_closings c "
+                + "on c.id = t.closing_id where c.month = ? and c.reopened_at is null and t.employee_id = ?",
+                Integer.class, java.sql.Date.valueOf(m.atDay(1)), e.getId()))
+                .isEqualTo(weekdays(m.atDay(1), m.atEndOfMonth()));
+
+        int scheduled = weekdays(m.atDay(1), m.atEndOfMonth());
+        BigDecimal absenceDays = BigDecimal.valueOf(weekdays(m.atDay(1), LocalDate.of(2079, 1, 3))).add(new BigDecimal("0.5"));
+        payroll.calculate(m, admin.getEmployeeNo());
+        PayrollSlip paid = slip(m);
+        assertThat(paid.getScheduledDays()).isEqualTo(scheduled);
+        assertThat(paid.getAbsenceDays()).isEqualByComparingTo(absenceDays);
+        assertThat(paid.getCompensatoryDays()).as("有給の設定では、代休は控除しない").isZero();
+        BigDecimal basis = new BigDecimal(320_000);
+        assertThat(paid.getAbsenceDeduction()).isEqualTo(basis.multiply(absenceDays)
+                .divide(BigDecimal.valueOf(scheduled), 10, java.math.RoundingMode.HALF_UP)
+                .setScale(0, java.math.RoundingMode.HALF_UP).intValue());
+
+        PayrollSettings.Values v = new PayrollSettings.Values(originalValues.avgMonthlyHours(),
+                originalValues.healthEmployee(), originalValues.pensionEmployee(), originalValues.employmentEmployee(),
+                originalValues.healthEmployer(), originalValues.pensionEmployer(), originalValues.employmentEmployer(),
+                originalValues.workersComp(), originalValues.commuteNontaxableLimit(), false);
+        settings.update(v, settings.bracketsText(), settings.current().getVersion(), admin.getEmployeeNo());
+        payroll.calculate(m, admin.getEmployeeNo());
+        PayrollSlip unpaid = slip(m);
+        assertThat(unpaid.getCompensatoryDays()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(unpaid.getAbsenceDeduction()).isEqualTo(basis.multiply(absenceDays.add(BigDecimal.ONE))
+                .divide(BigDecimal.valueOf(scheduled), 10, java.math.RoundingMode.HALF_UP)
+                .setScale(0, java.math.RoundingMode.HALF_UP).intValue());
+        jdbc.update("delete from requests where employee_id = ? and type = 'LEAVE'", e.getId());
+    }
+
+    /** V18 より前に締めた月（日数が保存されていない）は、締め直すよう案内して断る。 */
+    @Test
+    void closingBeforeDayCountsWereSavedIsRefused() {
+        giveProfiles();
+        YearMonth m = YearMonth.of(2079, 2);
+        Long id = closeMonth(m);
+        jdbc.update("update month_closing_totals set scheduled_days = null where closing_id = ?", id);
+        assertThatThrownBy(() -> payroll.calculate(m, admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("締め直");
+    }
+
+    /** 同時に計算しても、競合せず、有効な給与計算は1つだけ残る。 */
+    @Test
+    void concurrentCalculationsLeaveOneRun() throws Exception {
+        giveProfiles();
+        YearMonth m = YearMonth.of(2079, 4);
+        closeMonth(m);
+        var f1 = java.util.concurrent.CompletableFuture.runAsync(() -> payroll.calculate(m, admin.getEmployeeNo()));
+        var f2 = java.util.concurrent.CompletableFuture.runAsync(() -> payroll.calculate(m, admin.getEmployeeNo()));
+        f1.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        f2.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(jdbc.queryForObject("select count(*) from payroll_runs where month = ?", Integer.class,
+                java.sql.Date.valueOf(m.atDay(1)))).isEqualTo(1);
+        assertThat(payroll.view(m).slips()).isNotEmpty();
     }
 }

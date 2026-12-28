@@ -191,4 +191,27 @@ class PayrollCalculatorTest {
         assertThat(r.employmentEmployer()).isEqualTo(2805);
         assertThat(r.workersCompEmployer()).isEqualTo(990);
     }
+
+    /** 週40時間超で所定内から時間外に移った分は、月給に含まれているので、×1.00 の分を差し引き、割増の0.25だけを払う。 */
+    @Test
+    void shiftedScheduledMinutesArePaidOnlyThePremium() {
+        // 時間単価2000円。所定内から移った8時間（480分）が、時間外 ×1.25 に入っている
+        PayrollInput in = new PayrollInput(300000, 20000, 0, 0, 0, 480, 0, 0, 0, 0, 20, BigDecimal.ZERO,
+                BigDecimal.ZERO, 480);
+        PayrollResult r = PayrollCalculator.calculate(in, rules());
+        assertThat(r.overtimePay()).isEqualTo(20000);
+        assertThat(r.shiftedOffset()).isEqualTo(16000);
+        assertThat(r.grossPay()).isEqualTo(320000 + 4000);
+        // 移った分がなければ、差引はない
+        assertThat(PayrollCalculator.calculate(minutes(0, 480, 0, 0, 0), rules()).shiftedOffset()).isZero();
+    }
+
+    /** 桁あふれは、500ではなく業務のエラーで断る。 */
+    @Test
+    void overflowIsRefusedAsBusinessError() {
+        PayrollInput in = new PayrollInput(Integer.MAX_VALUE, Integer.MAX_VALUE, 0, 0, 0, 100000, 0, 0, 0, 0, 20,
+                BigDecimal.ZERO, BigDecimal.ZERO);
+        assertThatThrownBy(() -> PayrollCalculator.calculate(in, rules())).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("大きすぎ");
+    }
 }

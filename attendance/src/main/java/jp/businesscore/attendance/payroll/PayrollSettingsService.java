@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import jp.businesscore.attendance.closing.MonthClosingRepository;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
@@ -32,6 +33,9 @@ public class PayrollSettingsService {
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
+    /** 月の締めのリポジトリ（給与の計算・確定と同じ排他ロックを取る）。 */
+    private final MonthClosingRepository closings;
+
     /** 時計。 */
     private final Clock clock;
 
@@ -41,13 +45,15 @@ public class PayrollSettingsService {
      * @param settings  給与の設定のリポジトリ
      * @param brackets  区間表のリポジトリ
      * @param employees 社員のリポジトリ
+     * @param closings  月の締めのリポジトリ
      * @param clock     時計
      */
     public PayrollSettingsService(PayrollSettingsRepository settings, PayrollTaxBracketRepository brackets,
-                                  EmployeeRepository employees, Clock clock) {
+                                  EmployeeRepository employees, MonthClosingRepository closings, Clock clock) {
         this.settings = settings;
         this.brackets = brackets;
         this.employees = employees;
+        this.closings = closings;
         this.clock = clock;
     }
 
@@ -110,6 +116,8 @@ public class PayrollSettingsService {
     public void update(PayrollSettings.Values v, String bracketsText, long version, String employeeNo) {
         validate(v);
         List<PayrollRules.Bracket> parsed = parseBrackets(bracketsText);
+        // 給与の計算・確定が、率と区間表を読んでいる間に、書き換えない
+        closings.lockExclusive();
         PayrollSettings s = current();
         if (s.getVersion() != version) {
             throw new BusinessRuleException("他の人が先に変更しました。開き直してからやり直してください。");
@@ -129,9 +137,9 @@ public class PayrollSettingsService {
      * @throws BusinessRuleException 範囲外のとき
      */
     private static void validate(PayrollSettings.Values v) {
-        if (v.avgMonthlyHours() == null || v.avgMonthlyHours().signum() <= 0
+        if (v.avgMonthlyHours() == null || v.avgMonthlyHours().compareTo(BigDecimal.ONE) < 0
                 || v.avgMonthlyHours().compareTo(MAX_HOURS) > 0 || v.avgMonthlyHours().scale() > 1) {
-            throw new BusinessRuleException("月平均所定労働時間は、0より大きく300以下で、小数第1位までで指定してください。");
+            throw new BusinessRuleException("月平均所定労働時間は、1以上300以下で、小数第1位までで指定してください。");
         }
         for (BigDecimal rate : new BigDecimal[] {v.healthEmployee(), v.pensionEmployee(), v.employmentEmployee(),
             v.healthEmployer(), v.pensionEmployer(), v.employmentEmployer(), v.workersComp()}) {

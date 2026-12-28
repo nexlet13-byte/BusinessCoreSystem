@@ -1,11 +1,21 @@
 -- J5a：簡易な給与計算（設定・計算・確定）。V17 までは適用済みの環境があるので書き換えず、ここで足す。
 -- 率・税額表の値は「サンプルの初期値」で、年度ごとの改定は管理者が設定で変える（確認できていないものは設計書に書く）。
 
+-- 0) 月の締めの確定値に、給与の計算に使う値を足す（締めたあとに勤務区分・会社の休日を変えても、給与が変わらないようにする）。
+-- NULL は、V18 より前に締めた月（給与を計算するには、月の締めを再開して締め直す）。
+--   shifted_scheduled：週40時間を超えた分として時間外に移った、所定内の分（月給に含まれているので、二重に払わない）
+--   scheduled_days：所定労働日数、absence_days：承認済みの欠勤の日数、compensatory_days：承認済みの代休の日数
+ALTER TABLE month_closing_totals
+    ADD COLUMN shifted_scheduled INTEGER CHECK (shifted_scheduled >= 0),
+    ADD COLUMN scheduled_days INTEGER CHECK (scheduled_days >= 0),
+    ADD COLUMN absence_days NUMERIC(5, 1) CHECK (absence_days >= 0),
+    ADD COLUMN compensatory_days NUMERIC(5, 1) CHECK (compensatory_days >= 0);
+
 -- 1) 会社の給与の設定（1行だけ。主キーは常に 1）。率は 0〜1 の小数（例：0.05 は 5%）。
 CREATE TABLE payroll_settings (
     id                          SMALLINT      PRIMARY KEY CHECK (id = 1),
     -- 月平均所定労働時間（時間単価の分母）
-    avg_monthly_hours           NUMERIC(5, 1) NOT NULL DEFAULT 160 CHECK (avg_monthly_hours > 0 AND avg_monthly_hours <= 300),
+    avg_monthly_hours           NUMERIC(5, 1) NOT NULL DEFAULT 160 CHECK (avg_monthly_hours >= 1 AND avg_monthly_hours <= 300),
     -- 本人負担率（社会保険料の対象額に掛ける）
     health_employee_rate        NUMERIC(6, 5) NOT NULL DEFAULT 0.05000 CHECK (health_employee_rate BETWEEN 0 AND 1),
     pension_employee_rate       NUMERIC(6, 5) NOT NULL DEFAULT 0.09150 CHECK (pension_employee_rate BETWEEN 0 AND 1),
@@ -84,6 +94,8 @@ CREATE TABLE payroll_slips (
     holiday_min           INTEGER      NOT NULL,
     night_min             INTEGER      NOT NULL,
     late_early_min        INTEGER      NOT NULL,
+    -- 週40時間超で、所定内から時間外に移った分（分）と、月給に含まれるため差し引く額
+    shifted_scheduled_min INTEGER      NOT NULL,
     scheduled_days        INTEGER      NOT NULL,
     absence_days          NUMERIC(4, 1) NOT NULL,
     compensatory_days     NUMERIC(4, 1) NOT NULL,
@@ -95,6 +107,7 @@ CREATE TABLE payroll_slips (
     night_pay             INTEGER      NOT NULL,
     absence_deduction     INTEGER      NOT NULL,
     late_early_deduction  INTEGER      NOT NULL,
+    shifted_offset        INTEGER      NOT NULL,
     gross_pay             INTEGER      NOT NULL CHECK (gross_pay >= 0),
     -- 控除（本人）
     health_employee       INTEGER      NOT NULL,

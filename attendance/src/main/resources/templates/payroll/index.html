@@ -27,6 +27,8 @@
           <span class="badge text-bg-success">締め済み</span>
           <span class="badge" th:if="${view.run != null}"
                 th:classappend="${view.run.confirmed} ? 'text-bg-primary' : 'text-bg-warning'" th:text="${view.run.status.label}">下書き</span>
+          <span class="text-muted small" th:if="${view.run != null}"
+                th:text="'計算 ' + ${#temporals.format(view.run.calculatedAt.atZone(zone), 'yyyy/M/d H:mm')}">計算日時</span>
           <span class="text-muted small" th:if="${view.run != null and view.run.confirmed}"
                 th:text="'支給日 ' + ${#temporals.format(view.run.paymentDate, 'yyyy/M/d')}">支給日</span>
           <form th:action="@{/masters/payroll/calculate}" method="post" th:if="${view.run == null or !view.run.confirmed}" class="ms-auto">
@@ -34,6 +36,7 @@
             <button type="submit" class="btn btn-primary btn-sm" data-once th:text="${view.run == null} ? '給与を計算する' : '計算し直す'">給与を計算する</button>
           </form>
         </div>
+        <div class="alert alert-warning py-2 mt-2 mb-0" th:if="${view.stale}">計算したあとに、給与の設定か社員の給与設定が変えられています。「計算し直す」を押してから確定してください。</div>
         <form th:action="@{/masters/payroll/{id}/confirm(id=${view.run.id})}" method="post"
               th:if="${view.run != null and !view.run.confirmed}" class="row g-2 align-items-end mt-2">
           <input type="hidden" name="month" th:value="${month}">
@@ -51,7 +54,7 @@
       <table class="table table-sm align-middle mb-0 text-end">
         <thead class="table-light"><tr>
           <th scope="col" class="text-start">社員</th><th scope="col">基本給</th><th scope="col">固定手当</th><th scope="col">通勤手当</th>
-          <th scope="col">割増・手当</th><th scope="col">欠勤・遅刻早退</th><th scope="col">総支給額</th>
+          <th scope="col">割増・手当</th><th scope="col" title="欠勤・遅刻早退と、週40時間超で時間外に移った所定内の分（月給に含まれる分）の差引">控除（欠勤ほか）</th><th scope="col">総支給額</th>
           <th scope="col">健保</th><th scope="col">厚年</th><th scope="col">雇用</th><th scope="col">源泉所得税</th><th scope="col">住民税</th>
           <th scope="col">差引支給額</th><th scope="col">会社負担（保険）</th></tr></thead>
         <tbody>
@@ -61,7 +64,7 @@
             <td th:text="${#numbers.formatInteger(s.fixedAllowance, 1, 'COMMA')}">0</td>
             <td th:text="${#numbers.formatInteger(s.commuteAllowance, 1, 'COMMA')}">0</td>
             <td th:text="${#numbers.formatInteger(s.legalOvertimePay + s.overtimePay + s.over60Pay + s.holidayPay + s.nightPay, 1, 'COMMA')}">0</td>
-            <td th:text="${#numbers.formatInteger(0 - s.absenceDeduction - s.lateEarlyDeduction, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(0 - s.absenceDeduction - s.lateEarlyDeduction - s.shiftedOffset, 1, 'COMMA')}">0</td>
             <td class="fw-semibold" th:text="${#numbers.formatInteger(s.grossPay, 1, 'COMMA')}">0</td>
             <td th:text="${#numbers.formatInteger(s.healthEmployee, 1, 'COMMA')}">0</td>
             <td th:text="${#numbers.formatInteger(s.pensionEmployee, 1, 'COMMA')}">0</td>

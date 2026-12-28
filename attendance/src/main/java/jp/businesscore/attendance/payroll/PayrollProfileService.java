@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import jp.businesscore.attendance.closing.MonthClosingRepository;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
@@ -26,6 +27,9 @@ public class PayrollProfileService {
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
+    /** 月の締めのリポジトリ（給与の計算・確定と同じ排他ロックを取る）。 */
+    private final MonthClosingRepository closings;
+
     /** 時計。 */
     private final Clock clock;
 
@@ -43,23 +47,25 @@ public class PayrollProfileService {
      *
      * @param profiles  社員の給与の設定のリポジトリ
      * @param employees 社員のリポジトリ
+     * @param closings  月の締めのリポジトリ
      * @param clock     時計
      */
     public PayrollProfileService(EmployeePayrollProfileRepository profiles, EmployeeRepository employees,
-                                 Clock clock) {
+                                 MonthClosingRepository closings, Clock clock) {
         this.profiles = profiles;
         this.employees = employees;
+        this.closings = closings;
         this.clock = clock;
     }
 
     /**
-     * 有効な社員と、その給与の設定の一覧を返す（社員番号の順）。
+     * 社員と、その給与の設定の一覧を返す（社員番号の順。無効な社員も含める。その月に記録があれば、給与の対象になるため）。
      *
      * @return 一覧
      */
     @Transactional(readOnly = true)
     public List<Row> rows() {
-        List<Employee> active = employees.findAllByOrderByEmployeeNo().stream().filter(Employee::isActive).toList();
+        List<Employee> active = employees.findAllByOrderByEmployeeNo();
         Map<Long, EmployeePayrollProfile> byEmployee = new HashMap<>();
         if (!active.isEmpty()) {
             profiles.findByEmployeeIdIn(active.stream().map(Employee::getId).toList())
@@ -88,6 +94,8 @@ public class PayrollProfileService {
             }
         }
         employees.findById(employeeId).orElseThrow(() -> new NotFoundException("社員が見つかりません"));
+        // 給与の計算・確定と同時に動かない
+        closings.lockExclusive();
         Employee actor = employees.findByEmployeeNo(actorNo)
                 .orElseThrow(() -> new NotFoundException("社員が見つかりません"));
         Instant now = Instant.now(clock);

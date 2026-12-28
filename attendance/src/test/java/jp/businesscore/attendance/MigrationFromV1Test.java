@@ -235,8 +235,15 @@ class MigrationFromV1Test {
                 assertThat(rs.getInt(1)).isPositive();
                 assertThat(rs.getInt(2)).isZero();
             }
-            assertThatThrownBy(() -> s.execute("insert into payroll_settings (id, avg_monthly_hours) values (2, 160)"))
-                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("insert into payroll_settings (id, avg_monthly_hours, updated_at) values (2, 160, now())"))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("payroll_settings_id_check");
+            // 月の締めの確定値には、給与の計算に使う列が足され、V18 より前の行は NULL のまま
+            try (ResultSet rs = s.executeQuery("select count(*) from information_schema.columns where table_name = "
+                    + "'month_closing_totals' and column_name in ('shifted_scheduled', 'scheduled_days', "
+                    + "'absence_days', 'compensatory_days')")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(4);
+            }
         }
     }
 

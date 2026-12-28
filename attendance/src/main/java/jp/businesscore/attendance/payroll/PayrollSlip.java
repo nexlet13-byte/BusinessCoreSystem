@@ -77,6 +77,10 @@ public class PayrollSlip {
     @Column(name = "late_early_min", nullable = false)
     private int lateEarlyMin;
 
+    /** 週40時間超で時間外に移った、所定内の分（分）。 */
+    @Column(name = "shifted_scheduled_min", nullable = false)
+    private int shiftedScheduledMin;
+
     /** その月の所定労働日数。 */
     @Column(name = "scheduled_days", nullable = false)
     private int scheduledDays;
@@ -116,6 +120,10 @@ public class PayrollSlip {
     /** 遅刻・早退の控除。 */
     @Column(name = "late_early_deduction", nullable = false)
     private int lateEarlyDeduction;
+
+    /** 時間外に移った所定内の分の差引（月給に含まれる分）。 */
+    @Column(name = "shifted_offset", nullable = false)
+    private int shiftedOffset;
 
     /** 総支給額。 */
     @Column(name = "gross_pay", nullable = false)
@@ -205,6 +213,7 @@ public class PayrollSlip {
         s.holidayMin = in.holidayMin();
         s.nightMin = in.nightMin();
         s.lateEarlyMin = in.lateEarlyMin();
+        s.shiftedScheduledMin = in.shiftedScheduledMin();
         s.scheduledDays = in.scheduledDays();
         s.absenceDays = in.absenceDays();
         s.compensatoryDays = in.unpaidCompensatoryDays();
@@ -215,6 +224,7 @@ public class PayrollSlip {
         s.nightPay = r.nightPay();
         s.absenceDeduction = r.absenceDeduction();
         s.lateEarlyDeduction = r.lateEarlyDeduction();
+        s.shiftedOffset = r.shiftedOffset();
         s.grossPay = r.grossPay();
         s.healthEmployee = r.healthEmployee();
         s.pensionEmployee = r.pensionEmployee();
@@ -354,6 +364,24 @@ public class PayrollSlip {
      */
     public int getLateEarlyMin() {
         return lateEarlyMin;
+    }
+
+    /**
+     * 週40時間超で時間外に移った、所定内の分 を返す。
+     *
+     * @return 値
+     */
+    public int getShiftedScheduledMin() {
+        return shiftedScheduledMin;
+    }
+
+    /**
+     * 時間外に移った所定内の分の差引 を返す。
+     *
+     * @return 値
+     */
+    public int getShiftedOffset() {
+        return shiftedOffset;
     }
 
     /**

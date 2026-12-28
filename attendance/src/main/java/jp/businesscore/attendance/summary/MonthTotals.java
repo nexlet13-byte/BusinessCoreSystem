@@ -23,11 +23,12 @@ import java.time.YearMonth;
  * @param workedDays    出勤した日数（労働のある日と、退勤していない記録がある日）
  * @param unapprovedDays 申請が足りない日数（印が未承認の日）
  * @param openDays      退勤していない記録がある日数
+ * @param shiftedScheduled 週40時間を超えた分として時間外に移った、所定内の分（月給に含まれる分。給与で二重に払わないために使う）
  */
 public record MonthTotals(YearMonth month, int workMinutes, int scheduled, int legalOvertime, int overtime,
                           int over60, int night, int overtimeNight, int over60Night, int holiday, int holidayNight,
                           int realBreak, int autoDeduct, int late, int early, int workedDays, int unapprovedDays,
-                          int openDays) {
+                          int openDays, int shiftedScheduled) {
 
     /**
      * 時間外のうち、60時間以内の分を返す（割増25%）。
@@ -54,6 +55,6 @@ public record MonthTotals(YearMonth month, int workMinutes, int scheduled, int l
      * @return すべて0の合計
      */
     public static MonthTotals empty(YearMonth month) {
-        return new MonthTotals(month, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        return new MonthTotals(month, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }

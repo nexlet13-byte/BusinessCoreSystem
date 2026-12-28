@@ -25,12 +25,13 @@ import java.math.BigDecimal;
  * @param pensionEmployer      厚生年金（会社）
  * @param employmentEmployer   雇用保険（会社）
  * @param workersCompEmployer  労災保険（会社）
+ * @param shiftedOffset        週40時間超で時間外に移った所定内の分の差引（月給に含まれる分。×1.00）
  */
 public record PayrollResult(BigDecimal hourlyRate, int legalOvertimePay, int overtimePay, int over60Pay,
                             int holidayPay, int nightPay, int absenceDeduction, int lateEarlyDeduction, int grossPay,
                             int healthEmployee, int pensionEmployee, int employmentEmployee, int taxableAmount,
                             int withholdingTax, int residentTax, int netPay, int healthEmployer, int pensionEmployer,
-                            int employmentEmployer, int workersCompEmployer) {
+                            int employmentEmployer, int workersCompEmployer, int shiftedOffset) {
 
     /**
      * 本人の控除の合計（社会保険料・源泉所得税・住民税）を返す。

@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.DbConstraints;
@@ -74,6 +75,9 @@ public class MonthClosingService {
     /** 給与計算のリポジトリ（給与を確定した月の再開を断る。下書きは再開で破棄する）。 */
     private final PayrollRunRepository payrollRuns;
 
+    /** 給与の計算に使う日数を数える。 */
+    private final ClosingDayCounter dayCounter;
+
     /**
      * サービスを作る。
      *
@@ -88,12 +92,13 @@ public class MonthClosingService {
      * @param revisions 勤務の記録の修正の履歴のリポジトリ
      * @param guard     締めた月の変更を断る検査
      * @param payrollRuns 給与計算のリポジトリ
+     * @param dayCounter 給与の計算に使う日数を数えるもの
      */
     public MonthClosingService(MonthClosingRepository closings, MonthClosingTotalsRepository totals,
                                WorkSessionRepository sessions, RequestRepository requests,
                                EmployeeRepository employees, SummaryService summary, LaborAgreementService labor,
                                Clock clock, WorkSessionRevisionRepository revisions, ClosingGuard guard,
-                               PayrollRunRepository payrollRuns) {
+                               PayrollRunRepository payrollRuns, ClosingDayCounter dayCounter) {
         this.closings = closings;
         this.totals = totals;
         this.sessions = sessions;
@@ -105,6 +110,7 @@ public class MonthClosingService {
         this.revisions = revisions;
         this.guard = guard;
         this.payrollRuns = payrollRuns;
+        this.dayCounter = dayCounter;
     }
 
     /**
@@ -208,8 +214,12 @@ public class MonthClosingService {
                     + "あります。確認したうえで、チェックを付けて締めてください。");
         }
         MonthClosing closing = closings.saveAndFlush(new MonthClosing(month, clock.instant(), actor, text));
+        Map<Long, ClosingDayCounter.Counts> counts = dayCounter.count(month,
+                employees.findAllById(summaries.stream().map(EmployeeSummary::employeeId).toList()));
         for (EmployeeSummary s : summaries) {
-            totals.save(new MonthClosingTotals(closing.getId(), s));
+            MonthClosingTotals row = new MonthClosingTotals(closing.getId(), s);
+            row.recordDays(counts.get(s.employeeId()));
+            totals.save(row);
         }
         totals.flush();
         return closing.getId();

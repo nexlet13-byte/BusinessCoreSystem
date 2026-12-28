@@ -52,6 +52,7 @@ public class PayrollController {
         model.addAttribute("prevMonth", ym.minusMonths(1));
         model.addAttribute("nextMonth", ym.plusMonths(1));
         model.addAttribute("view", service.view(ym));
+        model.addAttribute("zone", clock.getZone());
         return "payroll/index";
     }
 

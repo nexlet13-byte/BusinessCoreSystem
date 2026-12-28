@@ -18,6 +18,7 @@
           <tr th:each="r : ${rows}">
             <form th:action="@{/masters/payroll-profiles/{id}(id=${r.employee.id})}" method="post" th:id="'f' + ${r.employee.id}"></form>
             <td><span th:text="${r.employee.employeeNo}">E1</span> <span th:text="${r.employee.name}">氏名</span>
+              <span class="badge text-bg-secondary ms-1" th:if="${!r.employee.active}">無効</span>
               <span class="badge text-bg-warning ms-1" th:if="${r.profile == null}">未設定</span></td>
             <td><input type="number" min="0" class="form-control form-control-sm" name="baseSalary" required th:form="'f' + ${r.employee.id}"
                        th:value="${r.profile != null} ? ${r.profile.baseSalary} : 0"></td>

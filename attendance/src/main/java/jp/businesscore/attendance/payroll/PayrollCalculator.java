@@ -44,6 +44,21 @@ public final class PayrollCalculator {
      * @throws BusinessRuleException 差引支給額がマイナスになるとき
      */
     public static PayrollResult calculate(PayrollInput in, PayrollRules rules) {
+        try {
+            return compute(in, rules);
+        } catch (ArithmeticException e) {
+            throw new BusinessRuleException("金額が大きすぎて計算できません。基本給・手当・月平均所定労働時間を確かめてください。");
+        }
+    }
+
+    /**
+     * 計算の本体（桁あふれは {@link ArithmeticException}）。
+     *
+     * @param in    入力
+     * @param rules 会社の規則
+     * @return 結果
+     */
+    private static PayrollResult compute(PayrollInput in, PayrollRules rules) {
         BigDecimal basis = BigDecimal.valueOf((long) in.baseSalary() + in.fixedAllowance());
         // 割増の基礎の1分あたりの金額の分母（月平均所定労働時間 × 60 分）
         BigDecimal minuteDivisor = rules.avgMonthlyHours().multiply(MINUTES_PER_HOUR);
@@ -57,9 +72,11 @@ public final class PayrollCalculator {
                 .add(in.unpaidCompensatoryDays())).divide(BigDecimal.valueOf(in.scheduledDays()), 10,
                 RoundingMode.HALF_UP));
         int lateEarly = byMinutes(basis, in.lateEarlyMin(), BigDecimal.ONE, minuteDivisor);
+        // 週40時間超で時間外に移った所定内の分は、月給に含まれているので、×1.00 の分を差し引く（割増の分だけを払う）
+        int shiftedOffset = byMinutes(basis, in.shiftedScheduledMin(), BigDecimal.ONE, minuteDivisor);
         long grossRaw = (long) in.baseSalary() + in.fixedAllowance() + in.commuteAllowance() + legalOvertimePay
-                + overtimePay + over60Pay + holidayPay + nightPay - absence - lateEarly;
-        int gross = (int) Math.max(0, grossRaw);
+                + overtimePay + over60Pay + holidayPay + nightPay - absence - lateEarly - shiftedOffset;
+        int gross = Math.toIntExact(Math.max(0, grossRaw));
         int health = deduct(gross, rules.healthEmployee());
         int pension = deduct(gross, rules.pensionEmployee());
         int employment = deduct(gross, rules.employmentEmployee());
@@ -74,7 +91,8 @@ public final class PayrollCalculator {
         return new PayrollResult(hourly, legalOvertimePay, overtimePay, over60Pay, holidayPay, nightPay, absence,
                 lateEarly, gross, health, pension, employment, taxable, tax, in.residentTax(), net,
                 deduct(gross, rules.healthEmployer()), deduct(gross, rules.pensionEmployer()),
-                deduct(gross, rules.employmentEmployer()), yen(BigDecimal.valueOf(gross).multiply(rules.workersComp())));
+                deduct(gross, rules.employmentEmployer()), yen(BigDecimal.valueOf(gross).multiply(rules.workersComp())),
+                shiftedOffset);
     }
 
     /**
