@@ -127,6 +127,8 @@ class MonthClosingTest {
     /** 試験ごとに、時計を決め、社員を作る。 */
     @BeforeEach
     void setUp() {
+        // 他の試験クラスが残した「退勤していない記録」は、月を締められなくする（共有の DB なので、ここで消す）
+        jdbc.update("delete from work_sessions where clock_out is null");
         fx = new RequestFixtures(employeeService, patterns, punch, clock);
         clock.set(2033, 1, 5, 12, 0);
         admin = fx.employee(Role.ADMIN, null);
