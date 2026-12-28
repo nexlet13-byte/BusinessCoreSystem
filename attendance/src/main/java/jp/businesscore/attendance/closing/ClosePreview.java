@@ -10,10 +10,11 @@ import java.time.YearMonth;
  * @param openSessions     退勤していない記録の数（あれば締められない）
  * @param pendingRequests  申請中の申請の数（あれば締められない。承認・差戻し・取下げで片づける）
  * @param unapprovedDays   申請が足りない日数（警告）
+ * @param unbackedRequests 承認済みの時間外・休日労働のうち、打刻で覆われない分がある件数（警告）
  * @param unclosedPrevious 前の月に記録があるのに、締められていないとき、その月（なければ null。あれば締められない）
  */
 public record ClosePreview(YearMonth month, boolean ended, long openSessions, long pendingRequests,
-                           int unapprovedDays, YearMonth unclosedPrevious) {
+                           int unapprovedDays, int unbackedRequests, YearMonth unclosedPrevious) {
 
     /**
      * 締められるか（終わった月で、退勤していない記録も申請中の申請もなく、前の月が締まっている）を返す。
@@ -25,11 +26,11 @@ public record ClosePreview(YearMonth month, boolean ended, long openSessions, lo
     }
 
     /**
-     * 警告があるか（申請が足りない日）を返す。
+     * 警告があるか（申請が足りない日、打刻の裏づけがない申請）を返す。
      *
      * @return あれば true
      */
     public boolean hasWarnings() {
-        return unapprovedDays > 0;
+        return unapprovedDays > 0 || unbackedRequests > 0;
     }
 }

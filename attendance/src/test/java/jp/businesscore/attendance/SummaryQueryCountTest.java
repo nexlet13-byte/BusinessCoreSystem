@@ -80,6 +80,7 @@ class SummaryQueryCountTest {
         fx.closedSession(first.getEmployeeNo(), LocalDateTime.of(LocalDate.of(2027, 7, 1), LocalTime.of(9, 0)),
                 LocalDateTime.of(LocalDate.of(2027, 7, 1), LocalTime.of(18, 0)));
         long few = statements(() -> summary.forAll(month));
+        long fewClosing = statements(() -> summary.forClosing(month));
 
         for (int i = 0; i < 5; i++) {
             Employee more = fx.employee(Role.EMPLOYEE, boss);
@@ -90,5 +91,8 @@ class SummaryQueryCountTest {
         }
         assertThat(statements(() -> assertThat(summary.forAll(month)).hasSizeGreaterThanOrEqualTo(7)))
                 .as("全員の一覧").isEqualTo(few);
+        // 締めの警告（打刻の裏づけのない申請の件数）と、無効な社員を含む一覧も、社員が増えても回数が変わらない
+        assertThat(statements(() -> assertThat(summary.forClosing(month)).hasSizeGreaterThanOrEqualTo(7)))
+                .as("締めの集計").isEqualTo(fewClosing);
     }
 }

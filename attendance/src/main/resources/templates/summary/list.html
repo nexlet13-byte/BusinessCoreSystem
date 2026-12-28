@@ -7,12 +7,15 @@
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1 class="h3 mb-0" th:text="${month.year} + '年' + ${month.monthValue} + '月の集計（全員）'">2026年12月の集計（全員）</h1>
     <div class="btn-group">
-      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/summary(month=${prevMonth})}">&laquo; 前の月</a>
-      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/summary(month=${nextMonth})}">次の月 &raquo;</a>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/summary(month=${prevMonth}, includeInactive=${includeInactive})}">&laquo; 前の月</a>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/summary(month=${nextMonth}, includeInactive=${includeInactive})}">次の月 &raquo;</a>
     </div>
   </div>
   <p class="text-muted small">
-    有効な社員の分です。36協定の判定は、設定（<a th:href="@{/masters/labor-agreement}">集計の設定</a>）に従い、法定外の労働時間で出しています。名前から日ごとの内訳を開けます。
+    <span th:text="${includeInactive} ? '有効な社員と、この月に記録がある無効な社員の分です。' : '有効な社員の分です。'">有効な社員の分です。</span>
+    <a th:if="${!includeInactive}" th:href="@{/masters/summary(month=${month}, includeInactive=true)}">無効な社員も含める</a>
+    <a th:if="${includeInactive}" th:href="@{/masters/summary(month=${month})}">有効な社員だけにする</a><br>
+    36協定の判定は、設定（<a th:href="@{/masters/labor-agreement}">集計の設定</a>）に従い、法定外の労働時間で出しています。名前から日ごとの内訳を開けます。
   </p>
   <div class="card shadow-sm">
     <div class="table-responsive">
@@ -23,7 +26,8 @@
         </thead>
         <tbody>
           <tr th:each="s : ${list}">
-            <td><a th:href="@{/masters/summary/employees/{id}(id=${s.employeeId}, month=${month})}" th:text="${s.employeeNo} + ' ' + ${s.name}">1001 氏名</a></td>
+            <td><a th:href="@{/masters/summary/employees/{id}(id=${s.employeeId}, month=${month})}" th:text="${s.employeeNo} + ' ' + ${s.name}">1001 氏名</a>
+              <span class="badge text-bg-secondary ms-1" th:unless="${s.active}">無効</span></td>
             <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.workMinutes)}">-</td>
             <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.overtime)}">-</td>
             <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(s.totals.over60)}">-</td>

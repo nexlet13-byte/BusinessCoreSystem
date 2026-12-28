@@ -89,6 +89,19 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
                                      @Param("from") Instant from, @Param("to") Instant to);
 
     /**
+     * 社員の、退勤まで済んだ記録のうち、時間帯と重なるものを返す（時間外・休日労働の申請と打刻の照合）。
+     *
+     * @param employeeId 社員の主キー
+     * @param from       時間帯の開始
+     * @param to         時間帯の終了
+     * @return 記録の一覧（出勤の順）
+     */
+    @Query("select s from WorkSession s where s.employee.id = :employeeId and s.clockOut is not null "
+            + "and s.clockIn < :to and s.clockOut > :from order by s.clockIn")
+    List<WorkSession> findClosedOverlapping(@Param("employeeId") Long employeeId, @Param("from") Instant from,
+                                            @Param("to") Instant to);
+
+    /**
      * 出勤の時刻が範囲にある記録を持つ社員の主キーを返す（月の締めで、無効な社員も含めるため）。
      *
      * @param from 範囲の始め（含む）

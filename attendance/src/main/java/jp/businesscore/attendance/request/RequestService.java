@@ -24,6 +24,8 @@ import jp.businesscore.attendance.punch.WorkSession;
 import jp.businesscore.attendance.punch.WorkSessionRepository;
 import jp.businesscore.attendance.punch.WorkSessionRevision;
 import jp.businesscore.attendance.punch.WorkSessionRevisionRepository;
+import jp.businesscore.attendance.summary.Interval;
+import jp.businesscore.attendance.summary.PunchCoverage;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -888,7 +890,28 @@ public class RequestService {
                 r.getEmployee().getEmployeeNo(), r.getEmployee().getName(), r.getReason(), summary, currentRecord,
                 currentRecordLabel, proposed, format(r.getCreatedAt()), r.getCurrentStep(), currentLabel, canDecide,
                 canWithdraw, viewerCapacity, r.getTargetRequestId(), targetSummary, r.getCancelledById() != null,
-                canCancel, steps, eventViews);
+                canCancel, steps, eventViews, withEvents ? punchCheck(r) : null);
+    }
+
+    /**
+     * 時間外・休日労働の申請と、申請者の打刻の照合の表示を作る。承認の判断の材料で、申請は断らない。
+     * 取り消された・差し戻された・取り下げられた申請と、まだ始まっていない事前の申請は出さない。
+     *
+     * @param r 申請
+     * @return 表示（出さないときは null）
+     */
+    private String punchCheck(AttendanceRequest r) {
+        if (r.getType() != RequestType.OVERTIME || r.getCancelledById() != null
+                || (r.getStatus() != RequestStatus.PENDING && r.getStatus() != RequestStatus.APPROVED)
+                || r.getOvertimeStart().isAfter(clock.instant())) {
+            return null;
+        }
+        List<Interval> punches = sessions.findClosedOverlapping(r.getEmployee().getId(), r.getOvertimeStart(),
+                r.getOvertimeEnd()).stream().map(s -> new Interval(s.getClockIn(), s.getClockOut())).toList();
+        int uncovered = PunchCoverage.uncoveredMinutes(r.getOvertimeStart(), r.getOvertimeEnd(), punches);
+        return uncovered == 0 ? "申請の時間帯の全部が、打刻で覆われています。"
+                : "打刻で覆われない分が" + uncovered + "分あります（打刻がない、または打刻の時間が足りません。"
+                + "退勤していない記録は含みません）。";
     }
 
     /**

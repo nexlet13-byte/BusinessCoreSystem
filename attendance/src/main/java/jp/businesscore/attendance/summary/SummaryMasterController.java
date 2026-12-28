@@ -32,17 +32,21 @@ public class SummaryMasterController {
     }
 
     /**
-     * 有効な全社員の月次の一覧を出す。
+     * 有効な全社員の月次の一覧を出す。{@code includeInactive} なら、その月に記録がある無効な社員も出す
+     * （月の締めの対象と同じ規則）。
      *
-     * @param month 月（{@code yyyy-MM}。なければ当月）
-     * @param model 画面に渡すデータ
+     * @param month           月（{@code yyyy-MM}。なければ当月）
+     * @param includeInactive 無効な社員も含めるか
+     * @param model           画面に渡すデータ
      * @return テンプレート名
      */
     @GetMapping
-    public String index(@RequestParam(required = false) String month, Model model) {
+    public String index(@RequestParam(required = false) String month,
+                        @RequestParam(defaultValue = "false") boolean includeInactive, Model model) {
         YearMonth ym = Minutes.parseMonth(month, YearMonth.now(clock));
         model.addAttribute("month", ym);
-        model.addAttribute("list", service.forAll(ym));
+        model.addAttribute("includeInactive", includeInactive);
+        model.addAttribute("list", includeInactive ? service.forClosing(ym) : service.forAll(ym));
         model.addAttribute("prevMonth", ym.minusMonths(1));
         model.addAttribute("nextMonth", ym.plusMonths(1));
         return "summary/list";

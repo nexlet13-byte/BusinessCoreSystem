@@ -42,6 +42,7 @@
           <li th:if="${preview.openSessions > 0}" class="text-danger" th:text="'退勤していない記録が' + ${preview.openSessions} + '件あります。下の一覧から、退勤の時刻を入れて終わらせてください。'">退勤なし</li>
           <li th:if="${preview.pendingRequests > 0}" class="text-danger" th:text="'申請中の申請が' + ${preview.pendingRequests} + '件あります。承認・差戻し・取下げで片づけてから締めてください。'">申請中</li>
           <li th:if="${preview.unapprovedDays > 0}" class="text-warning-emphasis" th:text="'申請が足りない日が合計' + ${preview.unapprovedDays} + '日あります（確認すれば締められます）。'">申請不足</li>
+          <li th:if="${preview.unbackedRequests > 0}" class="text-warning-emphasis" th:text="'承認済みの時間外・休日労働のうち、打刻で覆われない分がある申請が' + ${preview.unbackedRequests} + '件あります（確認すれば締められます）。'">打刻の裏づけなし</li>
           <li th:if="${preview.closable() and !preview.hasWarnings()}">締められます。</li>
         </ul>
         <form th:action="@{/masters/closing/close}" method="post" th:if="${preview.closable()}" class="row g-2 align-items-end">

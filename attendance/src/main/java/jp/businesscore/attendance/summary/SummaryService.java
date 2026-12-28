@@ -176,8 +176,8 @@ public class SummaryService {
         Map<Long, Map<LocalDate, List<WorkSession>>> sessionMap = groupSessions(
                 sessions.findForSummary(ids, from.atTime(boundary).atZone(zone).toInstant(),
                         to.plusDays(1).atTime(boundary).atZone(zone).toInstant()), boundary, zone);
-        Map<Long, Map<LocalDate, int[]>> overtimeMap = groupOvertimes(
-                requests.findActiveOvertimesForSummary(ids, from, to));
+        List<AttendanceRequest> overtimeList = requests.findActiveOvertimesForSummary(ids, from, to);
+        Map<Long, Map<LocalDate, int[]>> overtimeMap = groupOvertimes(overtimeList);
         Map<Long, Set<LocalDate>> leaveMap = groupLeaves(requests.findActiveLeavesForSummary(ids, from, to), from, to);
         Map<LocalDate, HolidayKind> holidayKinds = calendar.companyHolidayKinds(from, to);
 
@@ -226,9 +226,34 @@ public class SummaryService {
             LimitResult limit = OvertimeLimits.evaluate(totals, month, settings.isHasSpecialClause(),
                     settings.getYearStartMonth());
             out.add(new EmployeeSummary(e.getId(), e.getEmployeeNo(), e.getName(), month, rows,
-                    totals.getOrDefault(month, MonthTotals.empty(month)), limit));
+                    totals.getOrDefault(month, MonthTotals.empty(month)), limit, e.isActive(),
+                    unbacked(e.getId(), month, overtimeList, intervalsByDate)));
         }
         return out;
+    }
+
+    /**
+     * 月の承認済みの時間外・休日労働の申請のうち、打刻で覆われない分がある件数を数える（取り消された申請と申請中は数えない）。
+     *
+     * @param employeeId      社員の主キー
+     * @param month           月
+     * @param overtimes       有効な時間外・休日労働の申請（複数の社員を含んでよい）
+     * @param intervalsByDate その社員の、日ごとの退勤まで済んだ打刻
+     * @return 件数
+     */
+    private static int unbacked(Long employeeId, YearMonth month, List<AttendanceRequest> overtimes,
+                                Map<LocalDate, List<Interval>> intervalsByDate) {
+        List<Interval> all = new ArrayList<>();
+        intervalsByDate.values().forEach(all::addAll);
+        int count = 0;
+        for (AttendanceRequest r : overtimes) {
+            if (r.getEmployee().getId().equals(employeeId) && r.getStatus() == RequestStatus.APPROVED
+                    && YearMonth.from(r.getOvertimeDate()).equals(month)
+                    && PunchCoverage.uncoveredMinutes(r.getOvertimeStart(), r.getOvertimeEnd(), all) > 0) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
