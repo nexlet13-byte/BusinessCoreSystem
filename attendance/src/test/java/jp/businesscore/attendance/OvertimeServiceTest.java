@@ -271,6 +271,10 @@ class OvertimeServiceTest {
         LocalDate sat = LocalDate.of(2027, 2, 6);
         assertThat(overtimes.submit(e.getEmployeeNo(), OvertimeKind.HOLIDAY, sat, LocalTime.of(10, 0),
                 LocalTime.of(15, 0), "x")).isNotNull();
+        // 休日の夜から月曜の所定の時間にかかっても、休日労働は検査しない（時間外の検査の対象は時間外だけ）
+        LocalDate sun = LocalDate.of(2027, 2, 7);
+        assertThat(overtimes.submit(e.getEmployeeNo(), OvertimeKind.HOLIDAY, sun, LocalTime.of(22, 0),
+                LocalTime.of(10, 0), "x")).isNotNull();
     }
 
     /** 全日の休暇のある日には時間外・休日労働を申請できない。半日の休暇の日はよい。逆（休暇の側）も同じ。 */

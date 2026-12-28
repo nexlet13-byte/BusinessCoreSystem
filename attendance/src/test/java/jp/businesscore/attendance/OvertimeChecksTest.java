@@ -245,6 +245,32 @@ class OvertimeChecksTest {
 
         assertThat(closing.preview(m.minusMonths(1)).unbackedRequests()).isZero();
         assertThat(closing.preview(m).unbackedRequests()).isEqualTo(1);
+        // 前の月の申請は、あとの月の警告に入らない（集計は前の月までさかのぼって読むが、数えるのは対象の月だけ）
+        assertThat(closing.preview(m.plusMonths(1)).unbackedRequests()).isZero();
+    }
+
+    /** 取り消された申請には、照合を出さない（承認済みで取り消されたもの）。 */
+    @Test
+    void cancelledRequestHasNoPunchCheck() {
+        LocalDate d = monday(YearMonth.of(2048, 5));
+        fx.setClock(at(d, "21:30"));
+        Long id = approvedOvertime(d, "18:00", "20:00");
+        assertThat(requests.get(id, e.getEmployeeNo()).punchCheck()).contains("120分");
+        Long cancel = cancels.submit(e.getEmployeeNo(), id, "不要");
+        requests.approve(cancel, requests.get(cancel, boss.getEmployeeNo()).version(), boss.getEmployeeNo(), null);
+        assertThat(requests.get(id, e.getEmployeeNo()).punchCheck()).isNull();
+    }
+
+    /** 一覧（自分の申請・承認待ち）は、詳細より軽く作るため、照合を出さない。 */
+    @Test
+    void listsDoNotComputePunchCheck() {
+        LocalDate d = monday(YearMonth.of(2049, 5));
+        fx.setClock(at(d, "21:30"));
+        overtimes.submit(e.getEmployeeNo(), OvertimeKind.OVERTIME, d, LocalTime.of(18, 0), LocalTime.of(20, 0), "繁忙");
+        assertThat(requests.findMine(e.getEmployeeNo())).isNotEmpty()
+                .allSatisfy(v -> assertThat(v.punchCheck()).isNull());
+        assertThat(requests.findAwaitingFor(boss.getEmployeeNo())).isNotEmpty()
+                .allSatisfy(v -> assertThat(v.punchCheck()).isNull());
     }
 
     /** 承認の画面の照合：覆われない分を表示する。全部覆われていれば、そう表示する。事前でまだ始まっていないものは出さない。 */
