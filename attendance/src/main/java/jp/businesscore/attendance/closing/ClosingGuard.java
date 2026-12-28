@@ -1,15 +1,18 @@
 package jp.businesscore.attendance.closing;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import jp.businesscore.attendance.common.BusinessRuleException;
-import jp.businesscore.attendance.labor.LaborAgreementService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,13 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
  * 変更の途中で締めが入ることも、締めの途中で変更が入ることもない。呼び出し側のトランザクションの中で使う。
  */
 @Component
+@Transactional(propagation = Propagation.MANDATORY)
 public class ClosingGuard {
 
     /** 締めのリポジトリ。 */
     private final MonthClosingRepository closings;
-
-    /** 日付の境界を持つ設定。 */
-    private final LaborAgreementService labor;
 
     /** 時計（タイムゾーンに使う）。 */
     private final Clock clock;
@@ -36,12 +37,10 @@ public class ClosingGuard {
      * 検査を作る。
      *
      * @param closings 締めのリポジトリ
-     * @param labor    36協定・日付の境界の設定
      * @param clock    時計
      */
-    public ClosingGuard(MonthClosingRepository closings, LaborAgreementService labor, Clock clock) {
+    public ClosingGuard(MonthClosingRepository closings, Clock clock) {
         this.closings = closings;
-        this.labor = labor;
         this.clock = clock;
     }
 
@@ -51,9 +50,20 @@ public class ClosingGuard {
      * @param time 時刻
      * @return 月
      */
-    public YearMonth monthOf(java.time.Instant time) {
+    public YearMonth monthOf(Instant time) {
+        return monthOf(time, closings.currentDayBoundary());
+    }
+
+    /**
+     * 時刻が属する勤務日の月を、日付の境界を指定して返す。
+     *
+     * @param time     時刻
+     * @param boundary 日付の境界
+     * @return 月
+     */
+    private YearMonth monthOf(Instant time, LocalTime boundary) {
         LocalDateTime local = LocalDateTime.ofInstant(time, clock.getZone());
-        return YearMonth.from(local.minusSeconds(labor.current().getDayBoundary().toSecondOfDay()));
+        return YearMonth.from(local.minusSeconds(boundary.toSecondOfDay()));
     }
 
     /**
@@ -62,14 +72,20 @@ public class ClosingGuard {
      * @param times 時刻たち
      * @throws BusinessRuleException 締めた月があるとき
      */
-    public void requireOpenAt(java.time.Instant... times) {
+    public void requireOpenAt(Instant... times) {
+        if (Arrays.stream(times).allMatch(Objects::isNull)) {
+            return;
+        }
+        // 先にロックを取ってから、日付の境界を読む（境界の変更を待った場合に、古い値で判断しない）
+        closings.lockShared();
+        LocalTime boundary = closings.currentDayBoundary();
         Set<YearMonth> months = new LinkedHashSet<>();
-        for (java.time.Instant t : times) {
+        for (Instant t : times) {
             if (t != null) {
-                months.add(monthOf(t));
+                months.add(monthOf(t, boundary));
             }
         }
-        requireOpen(months);
+        requireOpenLocked(months);
     }
 
     /**
@@ -93,12 +109,21 @@ public class ClosingGuard {
      * @param months 月たち
      * @throws BusinessRuleException 締めた月があるとき
      */
-    @Transactional(propagation = Propagation.MANDATORY)
     public void requireOpen(Collection<YearMonth> months) {
         if (months.isEmpty()) {
             return;
         }
         closings.lockShared();
+        requireOpenLocked(months);
+    }
+
+    /**
+     * 共有ロックを取ったあとに、月たちに有効な締めがないことを確かめる。
+     *
+     * @param months 月たち
+     * @throws BusinessRuleException 締めた月があるとき
+     */
+    private void requireOpenLocked(Collection<YearMonth> months) {
         List<MonthClosing> closed = closings.findByMonthInAndReopenedAtIsNull(
                 months.stream().map(m -> m.atDay(1)).toList());
         if (!closed.isEmpty()) {

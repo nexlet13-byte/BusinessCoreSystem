@@ -37,9 +37,11 @@
         <p class="mb-2"><span class="badge text-bg-secondary">未締め</span></p>
         <ul class="small">
           <li th:if="${!preview.ended}" class="text-danger">この月はまだ終わっていないため、締められません。</li>
-          <li th:if="${preview.openSessions > 0}" class="text-danger" th:text="'退勤していない記録が' + ${preview.openSessions} + '件あります。締める前に、退勤の打刻か打刻の修正で終わらせてください。'">退勤なし</li>
-          <li th:if="${preview.unapprovedDays > 0}" class="text-warning-emphasis" th:text="'申請が足りない日が合計' + ${preview.unapprovedDays} + '日あります。'">申請不足</li>
-          <li th:if="${preview.pendingRequests > 0}" class="text-warning-emphasis" th:text="'申請中の申請が' + ${preview.pendingRequests} + '件あります（締めたあとは、承認できず、差戻しだけできます）。'">申請中</li>
+          <li th:if="${preview.unclosedPrevious != null}" class="text-danger"
+              th:text="'前の月（' + ${preview.unclosedPrevious.year} + '年' + ${preview.unclosedPrevious.monthValue} + '月）が締められていません。前の月から順に締めてください。'">前の月</li>
+          <li th:if="${preview.openSessions > 0}" class="text-danger" th:text="'退勤していない記録が' + ${preview.openSessions} + '件あります。下の一覧から、退勤の時刻を入れて終わらせてください。'">退勤なし</li>
+          <li th:if="${preview.pendingRequests > 0}" class="text-danger" th:text="'申請中の申請が' + ${preview.pendingRequests} + '件あります。承認・差戻し・取下げで片づけてから締めてください。'">申請中</li>
+          <li th:if="${preview.unapprovedDays > 0}" class="text-warning-emphasis" th:text="'申請が足りない日が合計' + ${preview.unapprovedDays} + '日あります（確認すれば締められます）。'">申請不足</li>
           <li th:if="${preview.closable() and !preview.hasWarnings()}">締められます。</li>
         </ul>
         <form th:action="@{/masters/closing/close}" method="post" th:if="${preview.closable()}" class="row g-2 align-items-end">
@@ -57,6 +59,33 @@
           <div class="col-md-2"><button type="submit" class="btn btn-primary" data-once>締める</button></div>
         </form>
       </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4" th:if="${active == null and !openSessions.isEmpty()}">
+    <div class="card-header">退勤していない記録（退勤の時刻を入れて終わらせます）</div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">社員</th><th scope="col">出勤</th><th scope="col">退勤の日時</th><th scope="col">理由（必須）</th><th scope="col"></th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="o : ${openSessions}">
+            <td th:text="${o.employeeNo} + ' ' + ${o.name} + (${o.active} ? '' : '（無効）')">1001 氏名</td>
+            <td th:text="${#temporals.format(o.clockIn.atZone(zone), 'yyyy/M/d HH:mm')}">2026/11/20 09:00</td>
+            <td><input type="datetime-local" class="form-control form-control-sm" name="clockOut" required
+                       th:attr="form='end-' + ${o.id}"></td>
+            <td><input type="text" class="form-control form-control-sm" name="reason" maxlength="200" required
+                       th:attr="form='end-' + ${o.id}"></td>
+            <td>
+              <form th:id="'end-' + ${o.id}" th:action="@{/masters/closing/sessions/{id}/end(id=${o.id})}" method="post">
+                <input type="hidden" name="month" th:value="${month}">
+                <button type="submit" class="btn btn-sm btn-outline-primary" data-once>退勤を入れる</button>
+              </form>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 

@@ -1,10 +1,12 @@
 package jp.businesscore.attendance.punch;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -104,4 +106,24 @@ public interface WorkSessionRepository extends JpaRepository<WorkSession, Long> 
      */
     @Query("select count(s) from WorkSession s where s.clockOut is null and s.clockIn < :before")
     long countOpenBefore(@Param("before") Instant before);
+
+    /**
+     * 出勤の時刻が指定の時刻より前で、退勤していない記録を、社員と一緒に古い順に返す（月の締めの画面）。
+     *
+     * @param before この時刻より前の出勤
+     * @return 記録
+     */
+    @Query("select s from WorkSession s join fetch s.employee where s.clockOut is null and s.clockIn < :before "
+            + "order by s.clockIn")
+    List<WorkSession> findOpenBefore(@Param("before") Instant before);
+
+    /**
+     * 記録を、行をロックして主キーで探す（管理者が退勤を入れるとき、他の変更と競合しないようにする）。
+     *
+     * @param id 主キー
+     * @return 記録（なければ空）
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from WorkSession s where s.id = :id")
+    Optional<WorkSession> findByIdForUpdate(@Param("id") Long id);
 }

@@ -26,9 +26,17 @@ public class WorkSessionRevision {
     @Column(name = "session_id", nullable = false)
     private Long sessionId;
 
-    /** 直す原因になった申請の主キー。 */
-    @Column(name = "request_id", nullable = false)
+    /** 直す原因になった申請の主キー（管理者が直した場合は null）。 */
+    @Column(name = "request_id")
     private Long requestId;
+
+    /** 管理者が直した場合の、直した管理者の社員の主キー（申請によるときは null）。 */
+    @Column(name = "revised_by_id")
+    private Long revisedById;
+
+    /** 管理者が直した場合の理由（申請によるときは null）。 */
+    @Column(name = "reason")
+    private String reason;
 
     /** 直す前の出勤の時刻（追加なら null）。 */
     @Column(name = "before_clock_in")
@@ -77,6 +85,47 @@ public class WorkSessionRevision {
     }
 
     /**
+     * 管理者が直した履歴を作る（申請によらない。退勤していない記録を終わらせるときなど）。
+     *
+     * @param sessionId      直した記録の主キー
+     * @param adminId        直した管理者の社員の主キー
+     * @param reason         理由
+     * @param beforeClockIn  直す前の出勤
+     * @param beforeClockOut 直す前の退勤（勤務中なら null）
+     * @param afterClockIn   直したあとの出勤
+     * @param afterClockOut  直したあとの退勤
+     * @param revisedAt      直した時刻
+     * @return 履歴
+     */
+    public static WorkSessionRevision byAdmin(Long sessionId, Long adminId, String reason, Instant beforeClockIn,
+                                              Instant beforeClockOut, Instant afterClockIn, Instant afterClockOut,
+                                              Instant revisedAt) {
+        WorkSessionRevision r = new WorkSessionRevision(sessionId, null, beforeClockIn, beforeClockOut,
+                afterClockIn, afterClockOut, revisedAt);
+        r.revisedById = adminId;
+        r.reason = reason;
+        return r;
+    }
+
+    /**
+     * 管理者が直した場合の、直した管理者の社員の主キーを返す。
+     *
+     * @return 主キー（申請によるときは null）
+     */
+    public Long getRevisedById() {
+        return revisedById;
+    }
+
+    /**
+     * 管理者が直した場合の理由を返す。
+     *
+     * @return 理由（申請によるときは null）
+     */
+    public String getReason() {
+        return reason;
+    }
+
+    /**
      * 直した記録の主キーを返す。
      *
      * @return 主キー
@@ -88,7 +137,7 @@ public class WorkSessionRevision {
     /**
      * 申請の主キーを返す。
      *
-     * @return 主キー
+     * @return 主キー（管理者が直したときは null）
      */
     public Long getRequestId() {
         return requestId;

@@ -1,6 +1,7 @@
 package jp.businesscore.attendance;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -165,5 +166,44 @@ class MonthClosingControllerTest {
                 .andExpect(redirectedUrl("/masters/closing"))
                 .andExpect(flash().attribute("error", containsString("月を指定")));
         mvc.perform(get("/masters/closing").param("month", "zzz").with(as(admin))).andExpect(status().isOk());
+    }
+
+    /** 退勤していない記録は、画面に一覧で出る。管理者が退勤の時刻と理由を入れて終わらせられる（管理者以外は使えない）。 */
+    @Test
+    void adminEndsOpenSession() throws Exception {
+        clock.set(2035, 4, 10, 9, 0);
+        punch.clockIn(e.getEmployeeNo());
+        clock.set(2035, 5, 2, 12, 0);
+
+        mvc.perform(get("/masters/closing").param("month", "2035-04").with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("退勤していない記録")))
+                .andExpect(content().string(containsString(e.getEmployeeNo())));
+        Long id = closing.openSessions(java.time.YearMonth.of(2035, 4)).stream()
+                .filter(o -> o.employeeNo().equals(e.getEmployeeNo())).findFirst().orElseThrow().id();
+        mvc.perform(post("/masters/closing/sessions/{id}/end", id).param("month", "2035-04")
+                .param("clockOut", "2035-04-10T18:00").param("reason", "退職").with(as(approver)).with(csrf()))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/masters/closing/sessions/{id}/end", id).param("month", "2035-04")
+                .param("clockOut", "bad").param("reason", "退職").with(as(admin)).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("形式")));
+        mvc.perform(post("/masters/closing/sessions/{id}/end", id).param("month", "2035-04")
+                .param("clockOut", "2035-04-10T18:00").param("reason", " ").with(as(admin)).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("理由")));
+        mvc.perform(post("/masters/closing/sessions/{id}/end", id).param("month", "2035-04")
+                .param("clockOut", "2035-04-10T18:00").param("reason", "退職").with(as(admin)).with(csrf()))
+                .andExpect(redirectedUrl("/masters/closing?month=2035-04"))
+                .andExpect(flash().attribute("message", "退勤を入れました。"));
+        org.assertj.core.api.Assertions.assertThat(closing.openSessions(java.time.YearMonth.of(2035, 4))
+                .stream().filter(o -> o.employeeNo().equals(e.getEmployeeNo()))).isEmpty();
+    }
+
+    /** 締めの画面のメモ・理由は、HTML としてそのまま出さない（エスケープする）。 */
+    @Test
+    void notesAreEscaped() throws Exception {
+        clock.set(2035, 3, 2, 12, 0);
+        closing.close(java.time.YearMonth.of(2035, 2), admin.getEmployeeNo(), "<script>alert(1)</script>", true);
+        mvc.perform(get("/masters/closing").param("month", "2035-02").with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("<script>alert(1)</script>"))))
+                .andExpect(content().string(containsString("&lt;script&gt;")));
     }
 }

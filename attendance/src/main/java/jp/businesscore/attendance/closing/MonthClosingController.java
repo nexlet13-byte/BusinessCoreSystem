@@ -2,7 +2,9 @@ package jp.businesscore.attendance.closing;
 
 import java.security.Principal;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.summary.Minutes;
 import org.springframework.stereotype.Controller;
@@ -52,6 +54,7 @@ public class MonthClosingController {
         model.addAttribute("nextMonth", ym.plusMonths(1));
         model.addAttribute("active", active);
         model.addAttribute("preview", service.preview(ym));
+        model.addAttribute("openSessions", service.openSessions(ym));
         model.addAttribute("totals", active == null ? java.util.List.of() : service.totalsOf(active.getId()));
         model.addAttribute("history", service.history());
         model.addAttribute("zone", clock.getZone());
@@ -105,6 +108,46 @@ public class MonthClosingController {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return back(ym);
+    }
+
+    /**
+     * 退勤していない記録に、退勤の時刻を入れて終わらせる（退職した社員など）。
+     *
+     * @param id        記録の主キー
+     * @param month     画面に戻る月（{@code yyyy-MM}）
+     * @param clockOut  退勤の日時（日本時間、{@code yyyy-MM-dd'T'HH:mm}）
+     * @param reason    理由
+     * @param principal 直す管理者
+     * @param ra        メッセージの受け渡し
+     * @return 画面へのリダイレクト
+     */
+    @PostMapping("/sessions/{id}/end")
+    public String endSession(@PathVariable Long id, @RequestParam String month, @RequestParam String clockOut,
+                             @RequestParam(required = false) String reason, Principal principal,
+                             RedirectAttributes ra) {
+        YearMonth ym = Minutes.parseMonth(month, null);
+        try {
+            service.endOpenSession(id, parseDateTime(clockOut), reason, principal.getName());
+            ra.addFlashAttribute("message", "退勤を入れました。");
+        } catch (BusinessRuleException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        }
+        return back(ym);
+    }
+
+    /**
+     * 日本時間の日時（yyyy-MM-ddTHH:mm）を読む。
+     *
+     * @param text 入力
+     * @return 時刻
+     * @throws BusinessRuleException 形式が正しくないとき
+     */
+    private java.time.Instant parseDateTime(String text) {
+        try {
+            return LocalDateTime.parse(text.strip()).atZone(clock.getZone()).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new BusinessRuleException("退勤の日時の形式が正しくありません。");
+        }
     }
 
     /**

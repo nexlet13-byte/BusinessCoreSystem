@@ -316,6 +316,16 @@ class MigrationFromV1Test {
                     + "reopened_by_id = closed_by_id");
             s.execute("insert into month_closings (month, closed_at, closed_by_id) "
                     + "select '2030-01-01', now(), id from employees where employee_no = 'OLD-4'");
+            // 修正の履歴：申請によるものに加えて、管理者が直したもの（直した人と理由つき）も入る。どちらもないものは入らない
+            s.execute("insert into work_sessions (employee_id, work_date, clock_in, clock_out) "
+                    + "select id, '2030-01-02', '2030-01-02 09:00+09', '2030-01-02 18:00+09' "
+                    + "from employees where employee_no = 'OLD-4'");
+            assertThatThrownBy(() -> s.execute("insert into work_session_revisions (session_id, after_clock_in, "
+                    + "after_clock_out, revised_at) select id, clock_in, clock_out, now() from work_sessions"))
+                    .as("申請も管理者もない履歴は入らない").isInstanceOf(SQLException.class);
+            s.execute("insert into work_session_revisions (session_id, revised_by_id, reason, after_clock_in, "
+                    + "after_clock_out, revised_at) select ws.id, e.id, '退職', ws.clock_in, ws.clock_out, now() "
+                    + "from work_sessions ws join employees e on e.id = ws.employee_id");
         }
     }
 }

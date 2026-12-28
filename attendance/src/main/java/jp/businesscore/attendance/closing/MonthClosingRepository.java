@@ -38,6 +38,29 @@ public interface MonthClosingRepository extends JpaRepository<MonthClosing, Long
     Optional<MonthClosing> findByMonthAndReopenedAtIsNull(LocalDate month);
 
     /**
+     * 日付の境界を、いまの値でデータベースから読む（永続化コンテキストの古い値を使わないため。ロックを取ってから呼ぶ）。
+     *
+     * @return 日付の境界
+     */
+    @Query("select s.dayBoundary from LaborAgreementSettings s")
+    java.time.LocalTime currentDayBoundary();
+
+    /**
+     * 指定の月より後で、いま有効な締めのうち、いちばん早いものを返す（再開の順序の検査）。
+     *
+     * @param month 月の1日
+     * @return 締め（なければ空）
+     */
+    Optional<MonthClosing> findFirstByMonthGreaterThanAndReopenedAtIsNullOrderByMonthAsc(LocalDate month);
+
+    /**
+     * いま有効な締めが1つでもあるかを返す（日付の境界を変えられるかの検査）。
+     *
+     * @return あれば true
+     */
+    boolean existsByReopenedAtIsNull();
+
+    /**
      * 月たちのうち、いま有効な締めがあるものを返す。
      *
      * @param months 月の1日たち

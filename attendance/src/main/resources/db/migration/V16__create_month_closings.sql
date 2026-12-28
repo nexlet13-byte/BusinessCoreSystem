@@ -44,8 +44,16 @@ CREATE TABLE month_closing_totals (
     worked_days      INTEGER  NOT NULL,
     unapproved_days  INTEGER  NOT NULL,
     open_days        INTEGER  NOT NULL,
-    -- 36協定の判定（NONE / APPROACHING / WARNING / VIOLATION など LimitLevel の名前）と理由（改行区切り）
+    -- 36協定の判定（OK / NEAR / CAUTION / VIOLATION。LimitLevel の名前）と理由（改行区切り）
     limit_level      VARCHAR(20) NOT NULL,
     limit_messages   TEXT     NOT NULL,
     PRIMARY KEY (closing_id, employee_id)
 );
+
+-- 月の締めのとき、退勤していない記録（退職した社員など）を、管理者が終わらせられるようにする。
+-- 修正の履歴は、申請によるもの（request_id あり）に加えて、管理者が直したもの（直した人と理由あり）を持てる。
+ALTER TABLE work_session_revisions ALTER COLUMN request_id DROP NOT NULL;
+ALTER TABLE work_session_revisions ADD COLUMN revised_by_id BIGINT REFERENCES employees (id);
+ALTER TABLE work_session_revisions ADD COLUMN reason VARCHAR(200);
+ALTER TABLE work_session_revisions ADD CONSTRAINT work_session_revisions_source CHECK (
+    request_id IS NOT NULL OR (revised_by_id IS NOT NULL AND reason IS NOT NULL));

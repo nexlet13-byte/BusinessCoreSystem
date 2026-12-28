@@ -269,6 +269,8 @@ public class RequestService {
         Employee actor = actor(actorNo);
         AttendanceRequest request = loadVisible(id, actor);
         Acting acting = currentStepFor(request, expectedVersion, actor);
+        // 途中の段でも、締めた月に触れる申請は承認できない（最後の段の確定時にも、もう一度検査する）
+        requireNotClosed(request);
         RequestStep step = acting.step();
         String text = acting.who().mode() == ApprovalMode.PROXY ? requireText(comment, "代行の理由のコメント")
                 : optionalText(comment);
@@ -603,7 +605,8 @@ public class RequestService {
             case LEAVE -> closingGuard.requireOpenDates(request.getLeaveStart(), request.getLeaveEnd());
             case OVERTIME -> closingGuard.requireOpenDates(request.getOvertimeDate(), request.getOvertimeDate());
             case LEAVE_CANCEL, OVERTIME_CANCEL -> {
-                AttendanceRequest target = requests.findById(request.getTargetRequestId())
+                // 元の申請は、取消の提出・確定と同じように、行をロックして読む（状態の検査が古い値にならないように）
+                AttendanceRequest target = requests.findByIdForUpdate(request.getTargetRequestId())
                         .orElseThrow(() -> new IllegalStateException(
                                 "取り消す申請がありません: " + request.getTargetRequestId()));
                 if (target.getType() == RequestType.LEAVE) {
