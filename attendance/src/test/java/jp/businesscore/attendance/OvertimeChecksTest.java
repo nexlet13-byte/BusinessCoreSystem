@@ -129,6 +129,7 @@ class OvertimeChecksTest {
         closing.history().stream().filter(c -> c.isActive() && c.getMonth().getYear() >= 2033)
                 .sorted(Comparator.comparing(MonthClosing::getMonth).reversed())
                 .forEach(c -> closing.reopen(c.getId(), c.getVersion(), "試験の後始末", admin.getEmployeeNo()));
+        jdbc.update("delete from work_sessions where clock_out is null");
         clock.set(2026, 12, 25, 12, 0);
         labor.update(false, 1, LocalTime.of(5, 0), labor.current().getVersion(), admin.getEmployeeNo());
     }
@@ -207,7 +208,8 @@ class OvertimeChecksTest {
         assertThat(p.hasWarnings()).isTrue();
         assertThat(p.closable()).isTrue();
         assertThatThrownBy(() -> closing.close(m, admin.getEmployeeNo(), null, false))
-                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("打刻の裏づけがない申請が1件");
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("打刻の裏づけがない申請が1件")
+                .hasMessageNotContaining("申請が足りない日");
         assertThat(closing.isClosed(m)).isFalse();
         closing.close(m, admin.getEmployeeNo(), null, true);
         assertThat(closing.isClosed(m)).isTrue();
@@ -386,9 +388,37 @@ class OvertimeChecksTest {
         approvedOvertime(d, "18:00", "20:00");
         // 申請の時間帯がまだ終わっていない（月の途中）
         assertThat(closing.preview(m).unbackedRequests()).isZero();
+        // 始まっているが、まだ終わっていない（勤務の途中）なら、まだ数えない
+        fx.setClock(at(d, "19:00"));
+        assertThat(closing.preview(m).unbackedRequests()).isZero();
         // 時間帯が終わったあと、打刻がなければ数える
         fx.setClock(at(d, "20:01"));
         assertThat(closing.preview(m).unbackedRequests()).isEqualTo(1);
+    }
+
+    /** 退勤していない記録は、申請の時間帯を覆わない（数えない）。 */
+    @Test
+    void openSessionDoesNotCoverTheRequest() {
+        YearMonth m = YearMonth.of(2073, 5);
+        LocalDate d = monday(m);
+        fx.setClock(at(d, "18:00"));
+        punch.clockIn(e.getEmployeeNo());
+        fx.setClock(at(d, "21:00"));
+        approvedOvertime(d, "18:00", "20:00");
+        assertThat(summary.forClosing(m)).filteredOn(s -> s.employeeNo().equals(e.getEmployeeNo()))
+                .extracting(EmployeeSummary::unbackedRequests).containsExactly(1);
+    }
+
+    /** 申請が足りない日だけの警告のメッセージには、打刻の裏づけの件数を入れない。 */
+    @Test
+    void warningMessageOmitsZeroItems() {
+        YearMonth m = YearMonth.of(2074, 5);
+        LocalDate d = monday(m);
+        fx.closedSession(e.getEmployeeNo(), at(d, "09:00"), at(d, "20:00"));
+        afterEnd(m);
+        assertThatThrownBy(() -> closing.close(m, admin.getEmployeeNo(), null, false))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("申請が足りない日が合計1日")
+                .hasMessageNotContaining("打刻の裏づけ");
     }
 
     /** 勤務の途中（申請の終了がまだ先）の申請には、照合を出さない。 */
