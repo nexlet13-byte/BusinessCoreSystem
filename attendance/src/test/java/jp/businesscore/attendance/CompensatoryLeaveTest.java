@@ -548,6 +548,18 @@ class CompensatoryLeaveTest {
         }
     }
 
+    /** 取り消された休日労働は候補に出ず、取り消された代休は休日労働の説明に出ない。 */
+    @Test
+    void cancelledItemsAreHidden() throws Exception {
+        Long second = approvedHolidayWork(e, SAT.plusDays(7));
+        approve(cancels.submit(e.getEmployeeNo(), second, "なくなった"));
+        assertThat(leaves.candidates(e.getEmployeeNo())).extracting(LeaveService.Candidate::id).containsExactly(work);
+        Long leave = compensatory(e, LeaveUnit.FULL, MON, null, work);
+        cancelLeave(leave);
+        mvc.perform(get("/requests/" + work).with(as(e))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("代休は、まだ申請されていません")));
+    }
+
     /** 設定：期限は0〜12か月。5つの引数の更新では、期限は変わらない。 */
     @Test
     void deadlineSettingIsValidated() {
