@@ -38,6 +38,15 @@
             ただし、<strong>休日労働は暦日（0:00〜24:00）で判定</strong>します（法定休日の暦日の分が休日労働）。就業規則の定めに合わせてください。
           </div>
         </div>
+        <div class="mb-3">
+          <label for="deadlineMonths" class="form-label">代休を取れる期限（休日労働の日から何か月以内か）</label>
+          <input type="number" class="form-control" id="deadlineMonths" name="deadlineMonths" min="0" max="12" required
+                 style="max-width: 10rem;" th:value="${settings.compensatoryDeadlineMonths}">
+          <div class="form-text">
+            0 は期限なしです。代休は法律で期限が決まっているものではなく、会社の規則で定めます（初期値の3か月は、確認せずに置いた値です）。
+            代休の最後の日が、休日労働の日からこの期間以内であることを、申請のときに確かめます。
+          </div>
+        </div>
         <button type="submit" class="btn btn-primary" data-once>保存する</button>
       </form>
       <p class="text-muted small mt-3 mb-0">

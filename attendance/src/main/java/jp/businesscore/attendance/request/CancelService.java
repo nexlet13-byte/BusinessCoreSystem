@@ -73,6 +73,9 @@ public class CancelService {
         if (!requests.findPendingCancelTargetIds(Set.of(targetId)).isEmpty()) {
             throw new BusinessRuleException("この申請には、申請中の取消があります。");
         }
+        if (target.getType() == RequestType.OVERTIME && requests.sumActiveCompensatoryDays(targetId).signum() > 0) {
+            throw new BusinessRuleException("この休日労働には、有効な代休（申請中を含む）がひもづいています。先に代休を取り消すか、取り下げてください。");
+        }
         String text = RequestService.requireText(reason, "理由");
         return requestService.submitNew(AttendanceRequest.cancel(applicant, target, text, clock.instant()), applicant);
     }

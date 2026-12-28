@@ -150,6 +150,7 @@ public class RequestController {
      * @param start     開始日（{@code yyyy-MM-dd}）
      * @param end       終了日（半日は空でもよい）
      * @param reason    理由
+     * @param compensates 代休が代わりにする休日労働の申請の主キー（代休だけ）
      * @param principal ログイン中の社員
      * @param model     画面に渡すデータ
      * @param redirect  メッセージの受け渡し
@@ -159,17 +160,22 @@ public class RequestController {
     public String submitLeave(@RequestParam(defaultValue = "") String kind, @RequestParam(defaultValue = "") String unit,
                               @RequestParam(defaultValue = "") String start,
                               @RequestParam(defaultValue = "") String end, @RequestParam(defaultValue = "") String reason,
+                              @RequestParam(required = false) Long compensates,
                               Principal principal, Model model, RedirectAttributes redirect) {
         try {
-            Long id = leaves.submit(principal.getName(), parseEnum(LeaveKind.class, kind, "休暇の種類を選んでください。"),
+            LeaveKind leaveKind = parseEnum(LeaveKind.class, kind, "休暇の種類を選んでください。");
+            // 代休のときだけ、休日労働のひもづけを使う（種類を切り替えたあとの選択の残りは無視する）
+            Long link = leaveKind == LeaveKind.COMPENSATORY ? compensates : null;
+            Long id = leaves.submit(principal.getName(), leaveKind,
                     parseEnum(LeaveUnit.class, unit, "単位（全日・午前休・午後休）を選んでください。"),
                     parseDate(start, "開始日を入力してください。"), end.isBlank() ? null : parseDate(end, "終了日の形式が正しくありません。"),
-                    reason);
+                    reason, link);
             redirect.addFlashAttribute("message", "申請しました。");
             return "redirect:/requests/" + id;
         } catch (BusinessRuleException e) {
             model.addAttribute("error", e.getMessage());
             fillLeaveForm(model, principal.getName(), kind, unit.isBlank() ? "FULL" : unit, start, end, reason);
+            model.addAttribute("compensates", compensates);
             return "requests/leave-form";
         }
     }
@@ -309,6 +315,7 @@ public class RequestController {
     private void fillLeaveForm(Model model, String employeeNo, String kind, String unit, String start, String end,
                                String reason) {
         model.addAttribute("paid", paidLeave.statusOf(employeeNo));
+        model.addAttribute("candidates", leaves.candidates(employeeNo));
         model.addAttribute("kinds", LeaveKind.values());
         model.addAttribute("units", LeaveUnit.values());
         model.addAttribute("kind", kind);

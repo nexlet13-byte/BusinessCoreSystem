@@ -213,6 +213,57 @@ class MigrationFromV1Test {
     }
 
     /**
+     * V16 までに作られた代休（ひもづけなし）は、V17 を適用しても変わらず残る。期限の設定は初期値3で、範囲外は入らない。
+     * ひもづけは、代休だけが持て、自分自身は指せない。
+     */
+    @Test
+    void existingCompensatoryLeavesSurviveLinkMigration() throws Exception {
+        String url = createDatabase("migration_v16_to_v17");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "16");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role, work_pattern_id) "
+                    + "select 'OLD-5', '旧社員5', 'hash', 'ADMIN', id from work_patterns limit 1");
+            s.execute("insert into requests (type, employee_id, status, reason, leave_kind, leave_unit, leave_start, "
+                    + "leave_end, leave_days, created_at) select 'LEAVE', id, 'APPROVED', 'x', 'COMPENSATORY', 'FULL', "
+                    + "'2027-01-04', '2027-01-04', 1, now() from employees where employee_no = 'OLD-5'");
+            String before = digest(s);
+
+            migrate(url, "latest");
+
+            assertThat(digest(s)).isEqualTo(before);
+            try (ResultSet rs = s.executeQuery("select compensates_request_id from requests")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getObject(1)).isNull();
+            }
+            try (ResultSet rs = s.executeQuery("select compensatory_deadline_months from labor_agreement_settings")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(3);
+            }
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set compensatory_deadline_months = 13"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update labor_agreement_settings set compensatory_deadline_months = -1"))
+                    .isInstanceOf(SQLException.class);
+            s.execute("update labor_agreement_settings set compensatory_deadline_months = 0");
+            // 代休は、休日労働（ここでは別の行）を指せる。代休以外と自分自身は指せない
+            s.execute("insert into requests (type, employee_id, status, reason, created_at, overtime_kind, overtime_date, "
+                    + "overtime_start, overtime_end, overtime_minutes, overtime_timing) select 'OVERTIME', id, 'APPROVED', "
+                    + "'w', now(), 'HOLIDAY', '2027-01-02', '2027-01-02T01:00:00Z', '2027-01-02T04:00:00Z', 180, 'AFTER' "
+                    + "from employees where employee_no = 'OLD-5'");
+            s.execute("update requests set compensates_request_id = (select id from requests where type = 'OVERTIME') "
+                    + "where type = 'LEAVE'");
+            assertThatThrownBy(() -> s.execute("update requests set compensates_request_id = id where type = 'LEAVE'"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update requests set compensates_request_id = "
+                    + "(select id from requests where type = 'LEAVE') where type = 'OVERTIME'"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update requests set leave_kind = 'PAID' where type = 'LEAVE'"))
+                    .isInstanceOf(SQLException.class);
+        }
+    }
+
+    /**
      * 社員の表の、V14 より前からある列の値の要約（行の並びと値が変わっていないことの確認に使う）。
      *
      * @param s 文

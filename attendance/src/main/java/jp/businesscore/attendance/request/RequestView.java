@@ -29,6 +29,7 @@ import java.util.List;
  * @param steps          承認ルートの各段
  * @param events         履歴（一覧では空）
  * @param punchCheck     時間外・休日労働の申請と打刻の照合の表示（詳細の画面だけ。出さないときは null）
+ * @param compensatoryNote 代休と休日労働のひもづけの説明（代休と、承認済みで取り消されていない休日労働だけ。ほかは null）
  */
 public record RequestView(Long id, long version, RequestType type, RequestStatus status, String applicantNo,
                           String applicantName, String reason, String summary, String currentRecord,
@@ -36,7 +37,7 @@ public record RequestView(Long id, long version, RequestType type, RequestStatus
                           String createdAt, Integer currentStep, String currentStepLabel, boolean canDecide,
                           boolean canWithdraw, String viewerCapacity, Long targetRequestId, String targetSummary,
                           boolean cancelled, boolean canCancel, List<StepView> steps,
-                          List<EventView> events, String punchCheck) {
+                          List<EventView> events, String punchCheck, String compensatoryNote) {
 
     /**
      * 承認ルートの1段の表示。

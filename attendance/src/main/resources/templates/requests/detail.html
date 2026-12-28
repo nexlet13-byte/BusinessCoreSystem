@@ -27,6 +27,8 @@
         <dd class="col-sm-9" th:if="${view.targetSummary == null}" th:text="${view.proposed}">2026-12-25 09:00 〜 2026-12-25 18:00</dd>
         <dt class="col-sm-3" th:if="${view.punchCheck != null}">打刻との照合</dt>
         <dd class="col-sm-9" th:if="${view.punchCheck != null}" th:text="${view.punchCheck}">全部覆われています。</dd>
+        <dt class="col-sm-3" th:if="${view.compensatoryNote != null}">代休のひもづけ</dt>
+        <dd class="col-sm-9" th:if="${view.compensatoryNote != null}" th:text="${view.compensatoryNote}">代わりの休日労働：休日労働 2026/12/20</dd>
         <dt class="col-sm-3">理由</dt>
         <dd class="col-sm-9" th:text="${view.reason}">理由</dd>
         <dt class="col-sm-3">申請日時</dt>

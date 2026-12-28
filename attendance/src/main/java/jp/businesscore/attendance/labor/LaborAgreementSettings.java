@@ -36,6 +36,10 @@ public class LaborAgreementSettings {
     @Column(name = "day_boundary", nullable = false)
     private LocalTime dayBoundary;
 
+    /** 代休を取れる期限（休日労働の日から何か月以内か。0 は期限なし）。 */
+    @Column(name = "compensatory_deadline_months", nullable = false)
+    private short compensatoryDeadlineMonths;
+
     /** 最後に変更した日時。 */
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
@@ -59,13 +63,16 @@ public class LaborAgreementSettings {
      * @param hasSpecialClause 特別条項があるか
      * @param yearStartMonth   年の起算月
      * @param dayBoundary      日付の境界
+     * @param deadlineMonths   代休を取れる期限（か月。0 は期限なし）
      * @param by               変更した管理者
      * @param at               変更した日時
      */
-    void update(boolean hasSpecialClause, int yearStartMonth, LocalTime dayBoundary, Employee by, Instant at) {
+    void update(boolean hasSpecialClause, int yearStartMonth, LocalTime dayBoundary, int deadlineMonths, Employee by,
+                Instant at) {
         this.hasSpecialClause = hasSpecialClause;
         this.yearStartMonth = (short) yearStartMonth;
         this.dayBoundary = dayBoundary;
+        this.compensatoryDeadlineMonths = (short) deadlineMonths;
         this.updatedBy = by;
         this.updatedAt = at;
     }
@@ -95,6 +102,15 @@ public class LaborAgreementSettings {
      */
     public LocalTime getDayBoundary() {
         return dayBoundary;
+    }
+
+    /**
+     * 代休を取れる期限を返す。
+     *
+     * @return 休日労働の日から何か月以内か（0 は期限なし）
+     */
+    public int getCompensatoryDeadlineMonths() {
+        return compensatoryDeadlineMonths;
     }
 
     /**

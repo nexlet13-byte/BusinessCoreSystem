@@ -391,7 +391,7 @@ class PaidLeaveServiceTest {
     @Test
     void otherKindsAreNotChecked() {
         employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 26));
-        for (LeaveKind kind : new LeaveKind[] {LeaveKind.ABSENCE, LeaveKind.COMPENSATORY, LeaveKind.SPECIAL}) {
+        for (LeaveKind kind : new LeaveKind[] {LeaveKind.ABSENCE, LeaveKind.SPECIAL}) {
             LocalDate day = LocalDate.of(2027, 1, 4).plusDays(kind.ordinal());
             assertThat(leaves.submit(e.getEmployeeNo(), kind, LeaveUnit.FULL, day, null, "私用")).isNotNull();
         }
