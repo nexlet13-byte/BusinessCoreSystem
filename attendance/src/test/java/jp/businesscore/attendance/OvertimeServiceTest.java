@@ -265,6 +265,22 @@ class OvertimeServiceTest {
         assertThat(submit(a, MON, "22:00", "09:00")).isNotNull();
     }
 
+    /** 翌日が休日（土曜、会社の休日）なら、前日の夜から翌朝にかかる時間外も、所定の時間とは重ならない。 */
+    @Test
+    void overtimeIntoNextDayHolidayIsNotOverlapping() {
+        LocalDate fri = LocalDate.of(2027, 2, 12);
+        assertThat(submit(e, fri, "22:00", "10:00")).isNotNull();
+        LocalDate tue = LocalDate.of(2027, 9, 7);
+        LocalDate wed = tue.plusDays(1);
+        holidays.add(wed, "試験用の休日", HolidayKind.SCHEDULED);
+        try {
+            Employee a = fx.employee(Role.EMPLOYEE, boss);
+            assertThat(submit(a, tue, "22:00", "10:00")).isNotNull();
+        } finally {
+            holidays.delete(wed);
+        }
+    }
+
     /** 休日労働には所定の勤務時間がないので、重なりの検査はない（休日の日中も申請できる）。 */
     @Test
     void holidayWorkIsNotCheckedAgainstScheduledHours() {

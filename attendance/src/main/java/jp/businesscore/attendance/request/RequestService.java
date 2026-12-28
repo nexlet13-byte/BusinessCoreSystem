@@ -895,7 +895,8 @@ public class RequestService {
 
     /**
      * 時間外・休日労働の申請と、申請者の打刻の照合の表示を作る。承認の判断の材料で、申請は断らない。
-     * 取り消された・差し戻された・取り下げられた申請と、まだ始まっていない事前の申請は出さない。
+     * 取り消された・差し戻された・取り下げられた申請と、まだ終わっていない申請（事前、勤務の途中）は出さない
+     * （打刻がなくて当然なため）。
      *
      * @param r 申請
      * @return 表示（出さないときは null）
@@ -903,7 +904,7 @@ public class RequestService {
     private String punchCheck(AttendanceRequest r) {
         if (r.getType() != RequestType.OVERTIME || r.getCancelledById() != null
                 || (r.getStatus() != RequestStatus.PENDING && r.getStatus() != RequestStatus.APPROVED)
-                || r.getOvertimeStart().isAfter(clock.instant())) {
+                || r.getOvertimeEnd().isAfter(clock.instant())) {
             return null;
         }
         List<Interval> punches = sessions.findClosedOverlapping(r.getEmployee().getId(), r.getOvertimeStart(),

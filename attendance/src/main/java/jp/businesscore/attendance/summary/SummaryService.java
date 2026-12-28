@@ -3,6 +3,7 @@ package jp.businesscore.attendance.summary;
 import jp.businesscore.attendance.common.DayType;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -175,9 +176,11 @@ public class SummaryService {
         LocalTime boundary = settings.getDayBoundary();
         Map<Long, Map<LocalDate, List<WorkSession>>> sessionMap = groupSessions(
                 sessions.findForSummary(ids, from.atTime(boundary).atZone(zone).toInstant(),
-                        to.plusDays(1).atTime(boundary).atZone(zone).toInstant()), boundary, zone);
+                        to.plusDays(2).atTime(boundary).atZone(zone).toInstant()), boundary, zone);
         List<AttendanceRequest> overtimeList = requests.findActiveOvertimesForSummary(ids, from, to);
         Map<Long, Map<LocalDate, int[]>> overtimeMap = groupOvertimes(overtimeList);
+        Map<Long, List<AttendanceRequest>> approvedInMonth = approvedInMonthByEmployee(overtimeList, month);
+        Instant now = clock.instant();
         Map<Long, Set<LocalDate>> leaveMap = groupLeaves(requests.findActiveLeavesForSummary(ids, from, to), from, to);
         Map<LocalDate, HolidayKind> holidayKinds = calendar.companyHolidayKinds(from, to);
 
@@ -227,28 +230,51 @@ public class SummaryService {
                     settings.getYearStartMonth());
             out.add(new EmployeeSummary(e.getId(), e.getEmployeeNo(), e.getName(), month, rows,
                     totals.getOrDefault(month, MonthTotals.empty(month)), limit, e.isActive(),
-                    unbacked(e.getId(), month, overtimeList, intervalsByDate)));
+                    unbacked(approvedInMonth.getOrDefault(e.getId(), List.of()), byDate, now)));
         }
         return out;
     }
 
     /**
-     * 月の承認済みの時間外・休日労働の申請のうち、打刻で覆われない分がある件数を数える（取り消された申請と申請中は数えない）。
+     * 対象の月の、承認済みの時間外・休日労働の申請を、社員ごとにまとめる（取り消された申請と申請中は含まれない）。
      *
-     * @param employeeId      社員の主キー
-     * @param month           月
-     * @param overtimes       有効な時間外・休日労働の申請（複数の社員を含んでよい）
-     * @param intervalsByDate その社員の、日ごとの退勤まで済んだ打刻
+     * @param overtimes 有効な時間外・休日労働の申請（複数の社員・複数の月を含んでよい）
+     * @param month     対象の月（申請の日付の月）
+     * @return 社員の主キー → 申請
+     */
+    private static Map<Long, List<AttendanceRequest>> approvedInMonthByEmployee(List<AttendanceRequest> overtimes,
+                                                                                YearMonth month) {
+        Map<Long, List<AttendanceRequest>> map = new HashMap<>();
+        for (AttendanceRequest r : overtimes) {
+            if (r.getStatus() == RequestStatus.APPROVED && YearMonth.from(r.getOvertimeDate()).equals(month)) {
+                map.computeIfAbsent(r.getEmployee().getId(), k -> new ArrayList<>()).add(r);
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 申請のうち、打刻で覆われない分がある件数を数える。まだ終わっていない申請（事前など）は、打刻がなくて当然なので数えない。
+     * 退勤していない記録は覆わない。
+     *
+     * @param approved 社員の、対象の月の承認済みの申請
+     * @param byDate   その社員の、勤務日ごとの記録（月の翌日の勤務日までを含む。日付の境界をまたぐ申請のため）
+     * @param now      いまの時刻
      * @return 件数
      */
-    private static int unbacked(Long employeeId, YearMonth month, List<AttendanceRequest> overtimes,
-                                Map<LocalDate, List<Interval>> intervalsByDate) {
+    private static int unbacked(List<AttendanceRequest> approved, Map<LocalDate, List<WorkSession>> byDate,
+                                Instant now) {
         List<Interval> all = new ArrayList<>();
-        intervalsByDate.values().forEach(all::addAll);
+        for (List<WorkSession> day : byDate.values()) {
+            for (WorkSession w : day) {
+                if (w.getClockOut() != null) {
+                    all.add(new Interval(w.getClockIn(), w.getClockOut()));
+                }
+            }
+        }
         int count = 0;
-        for (AttendanceRequest r : overtimes) {
-            if (r.getEmployee().getId().equals(employeeId) && r.getStatus() == RequestStatus.APPROVED
-                    && YearMonth.from(r.getOvertimeDate()).equals(month)
+        for (AttendanceRequest r : approved) {
+            if (!r.getOvertimeEnd().isAfter(now)
                     && PunchCoverage.uncoveredMinutes(r.getOvertimeStart(), r.getOvertimeEnd(), all) > 0) {
                 count++;
             }
