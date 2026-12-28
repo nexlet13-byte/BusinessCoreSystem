@@ -293,4 +293,17 @@ class PaidLeaveControllerTest {
         mvc.perform(get("/masters/paid-leave").with(as(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("近くに付与あり：2026/4/1 10日")));
     }
+
+    /** 入社日を変えていないとき、あるいは、入社日を新しく登録するときは、付与の記録があっても「候補が変わる」と知らせない。 */
+    @Test
+    void noWarningWhenHiredOnIsNotChanged() throws Exception {
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("10"), "前倒し", admin.getEmployeeNo());
+        Employee current = employeeService.get(e.getId());
+        mvc.perform(post("/masters/employees/" + e.getId()).with(as(admin)).with(csrf())
+                .param("name", "改名").param("role", current.getRole().name())
+                .param("workPatternId", current.getWorkPattern().getId().toString())
+                .param("version", String.valueOf(current.getVersion())).param("hiredOn", "2026-04-01"))
+                .andExpect(flash().attribute("message", "社員を更新しました。"));
+    }
 }

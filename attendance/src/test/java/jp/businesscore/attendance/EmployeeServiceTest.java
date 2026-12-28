@@ -357,4 +357,20 @@ class EmployeeServiceTest {
         service.setHiredOn(e.getId(), today.plusYears(1));
         assertThat(service.get(e.getId()).getHiredOn()).isEqualTo(today.plusYears(1));
     }
+
+    /** 入社日を変えない更新は、入社日の範囲を検査しない（以前に登録した値で、氏名などの更新を止めない）。 */
+    @Test
+    void unchangedHiredOnIsNotRevalidated() {
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), details(Role.EMPLOYEE), "password-1");
+        Employee stored = employees.findById(e.getId()).orElseThrow();
+        stored.assignHiredOn(LocalDate.of(1940, 1, 1));
+        employees.saveAndFlush(stored);
+
+        Employee updated = service.update(e.getId(), employees.findById(e.getId()).orElseThrow().getVersion(),
+                new EmployeeService.Details("改名", Role.EMPLOYEE, standardId(), null, null, LocalDate.of(1940, 1, 1)),
+                "ADM");
+
+        assertThat(updated.getName()).isEqualTo("改名");
+        assertThat(updated.getHiredOn()).isEqualTo(LocalDate.of(1940, 1, 1));
+    }
 }
