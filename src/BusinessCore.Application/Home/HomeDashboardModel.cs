@@ -40,13 +40,6 @@ public sealed record HomeReceivableCard(decimal Balance, decimal OverdueAmount, 
 /// <param name="Amount">金額の合計。</param>
 public sealed record HomeUnmatchedCard(int Count, decimal Amount);
 
-/// <summary>今日が締日で、請求を締められる得意先。</summary>
-/// <param name="Code">得意先コード。</param>
-/// <param name="Name">得意先名。</param>
-/// <param name="SlipCount">対象の売上伝票の枚数。</param>
-/// <param name="BilledAmount">締めたときの今回請求額。</param>
-public sealed record HomeClosingItem(string Code, string Name, int SlipCount, decimal BilledAmount);
-
 /// <summary>
 /// ホームのダッシュボード。権限のない項目は null（画面に出さない）。
 /// </summary>
@@ -56,7 +49,7 @@ public sealed record HomeClosingItem(string Code, string Name, int SlipCount, de
 /// <param name="Receivable">売掛金。</param>
 /// <param name="Unmatched">未消込の入金。</param>
 /// <param name="StockAmount">在庫評価額の合計。</param>
-/// <param name="ClosingToday">今日が締日の得意先。</param>
+/// <param name="ClosingTodayCount">今日が締日の得意先の数（締められるかどうかは調べない）。</param>
 public sealed record HomeDashboardModel(
     DateOnly Today, HomeSalesCard? Sales, HomeBacklogCard? Backlog, HomeReceivableCard? Receivable, HomeUnmatchedCard? Unmatched,
-    decimal? StockAmount, IReadOnlyList<HomeClosingItem>? ClosingToday);
+    decimal? StockAmount, int? ClosingTodayCount);

@@ -4,12 +4,13 @@ using BusinessCore.Application.Inventory;
 using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Billing;
+using BusinessCore.Domain.Masters;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessCore.Application.Home;
 
 /// <summary>
-/// ホームのダッシュボードの数字を集める。集計は、売上ダッシュボード・受注残一覧・売掛金残高一覧表・入金残一覧・在庫一覧・請求締めの
+/// ホームのダッシュボードの数字を集める。集計は、売上ダッシュボード・受注残一覧・売掛金残高一覧表・入金残一覧・在庫一覧の
 /// 既存のサービスをそのまま使うので、各画面の合計と必ず一致する。権限のない項目は読まない。
 /// </summary>
 /// <param name="db">データベース。</param>
@@ -18,11 +19,10 @@ namespace BusinessCore.Application.Home;
 /// <param name="receivables">売掛金残高一覧表。</param>
 /// <param name="receiptBalances">入金残一覧。</param>
 /// <param name="inventory">在庫一覧。</param>
-/// <param name="closing">請求締め。</param>
 /// <param name="timeProvider">今日の日付を決める時計。</param>
 public sealed class HomeDashboardService(
     IAppDbContext db, SalesDashboardService salesDashboard, OrderBacklogService backlog, ReceivableBalanceService receivables,
-    ReceiptBalanceListService receiptBalances, InventoryService inventory, ClosingService closing, TimeProvider timeProvider)
+    ReceiptBalanceListService receiptBalances, InventoryService inventory, TimeProvider timeProvider)
 {
     /// <summary>要対応リストに出す受注残の明細の数。</summary>
     public const int OverdueLineCount = 5;
@@ -42,7 +42,7 @@ public sealed class HomeDashboardService(
             scope.Invoices ? await ReceivableAsync(today, ct) : null,
             scope.Receipts ? await UnmatchedAsync(ct) : null,
             scope.Inventory ? (await inventory.SearchAsync(new InventorySearch(), ct)).TotalAmount : null,
-            scope.Closing ? await ClosingTodayAsync(today, ct) : null);
+            scope.Closing ? await ClosingTodayCountAsync(today, ct) : null);
     }
 
     /// <summary>今月の売上と12か月の推移を作る。</summary>
@@ -90,15 +90,18 @@ public sealed class HomeDashboardService(
         return new HomeUnmatchedCard(count, amount);
     }
 
-    /// <summary>今日が締日で、締められる得意先を作る（締められない理由のあるものは除く）。</summary>
+    /// <summary>
+    /// 今日が締日の得意先（請求先になる掛けの得意先で、都度締めでないもの）の数を数える。
+    /// 締められるかどうか（売上や入金があるか）までは調べない（請求締めの確認は、得意先ごとに問い合わせるので、得意先が増えるとホームが遅くなる）。
+    /// </summary>
     /// <param name="today">今日。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>得意先。</returns>
-    private async Task<IReadOnlyList<HomeClosingItem>> ClosingTodayAsync(DateOnly today, CancellationToken ct)
+    /// <returns>得意先の数。</returns>
+    private async Task<int> ClosingTodayCountAsync(DateOnly today, CancellationToken ct)
     {
-        var candidates = await closing.PreviewAsync(today, null, null, ct);
-        return candidates.Where(c => c.Blocked is null)
-            .Select(c => new HomeClosingItem(c.Code, c.Name, c.SlipCount, c.Summary.BilledAmount))
-            .ToList();
+        var customers = await db.Customers.AsNoTracking()
+            .Where(c => c.IsActive && c.SettlementType == SettlementType.Credit && c.BillingCustomerId == null && c.ClosingType != ClosingType.PerTransaction)
+            .ToListAsync(ct);
+        return customers.Count(c => c.ClosingSchedule.ClosingDateFor(today) == today);
     }
 }

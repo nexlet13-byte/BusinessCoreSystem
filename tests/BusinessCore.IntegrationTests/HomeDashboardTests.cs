@@ -52,7 +52,7 @@ public class HomeDashboardTests(BusinessCoreWebFactory factory) : IntegrationTes
         Assert.Null(model.Receivable);
         Assert.Null(model.Unmatched);
         Assert.Null(model.StockAmount);
-        Assert.Null(model.ClosingToday);
+        Assert.Null(model.ClosingTodayCount);
     }
 
     [Fact]
@@ -89,14 +89,9 @@ public class HomeDashboardTests(BusinessCoreWebFactory factory) : IntegrationTes
         var stock = await WithAsync(sp => sp.GetRequiredService<InventoryService>().SearchAsync(new InventorySearch()));
         Assert.Equal(stock.TotalAmount, model.StockAmount);
 
-        // 今日が締日の得意先：請求締めの確認の一覧のうち、締められるものだけ。
+        // 今日が締日の得意先の数は、請求締めの確認で締められるもの（売上や入金のあるもの）より少なくない。
         var candidates = await WithAsync(sp => sp.GetRequiredService<ClosingService>().PreviewAsync(today, null, null));
-        Assert.Equal(
-            candidates.Where(c => c.Blocked is null).Select(c => c.Code).ToArray(),
-            model.ClosingToday!.Select(c => c.Code).ToArray());
-        Assert.Equal(
-            candidates.Where(c => c.Blocked is null).Select(c => c.Summary.BilledAmount).ToArray(),
-            model.ClosingToday!.Select(c => c.BilledAmount).ToArray());
+        Assert.True(model.ClosingTodayCount >= candidates.Count);
     }
 
     [Fact]
@@ -137,6 +132,38 @@ public class HomeDashboardTests(BusinessCoreWebFactory factory) : IntegrationTes
         Assert.True(after.OverdueLines.Count <= HomeDashboardService.OverdueLineCount);
         Assert.All(after.OverdueLines, l => Assert.True(l.IsOverdue));
         Assert.Equal(after.OverdueLines.OrderBy(l => l.RequestedDate).Select(l => l.RequestedDate), after.OverdueLines.Select(l => l.RequestedDate));
+    }
+
+    private Task<int> CustomerAsync(List<int> closingDays, ClosingType type = ClosingType.Monthly, bool active = true, SettlementType settlement = SettlementType.Credit, int? billingCustomerId = null)
+        => DbAsync(async db =>
+        {
+            var customer = new Customer
+            {
+                Code = $"T-C{Guid.NewGuid():N}"[..10], Name = "締日のテスト", ClosingType = type, ClosingDayValues = closingDays,
+                IsActive = active, SettlementType = settlement, BillingCustomerId = billingCustomerId,
+            };
+            db.Add(customer);
+            await db.SaveChangesAsync();
+            return customer.Id;
+        });
+
+    [Fact]
+    public async Task 今日が締日の得意先を数える_締日が違う_都度締め_無効_現金の得意先は数えない()
+    {
+        var before = (await BuildAsync(Everything)).ClosingTodayCount;
+        var day = Today.Day;
+        await CustomerAsync([day]);
+        await CustomerAsync([day, day == 1 ? 15 : 1]);
+        await CustomerAsync([day == 1 ? 2 : day - 1]);
+        await CustomerAsync([day], active: false);
+        await CustomerAsync([day], settlement: SettlementType.Cash);
+        await CustomerAsync([day], type: ClosingType.PerTransaction);
+
+        // 請求先が別の得意先（請求先の得意先が、まとめて締める）は、数えない。
+        var parent = await CustomerAsync([day + 0 == 1 ? 2 : day - 1]);
+        await CustomerAsync([day], billingCustomerId: parent);
+
+        Assert.Equal(before + 2, (await BuildAsync(Everything)).ClosingTodayCount);
     }
 
     private Task<int> OrderAsync(int customerId, int productId, DateOnly requested)
