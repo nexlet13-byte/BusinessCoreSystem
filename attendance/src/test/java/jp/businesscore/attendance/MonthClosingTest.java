@@ -46,7 +46,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 月の締め・再開、確定値、締めた月の変更の拒否を、DB を使って確かめる。月は、他の試験と重ならない 2033〜2053 年を使う。前の月に記録があると次の月を締められないので、記録を作る試験は、それぞれ別の年の月を使う。 */
+/** 月の締め・再開、確定値、締めた月の変更の拒否を、DB を使って確かめる。月は、他の試験と重ならない 2033〜2056 年を使う（OvertimeChecksTest は 2061 年以降）。前の月に記録があると次の月を締められないので、記録を作る試験は、それぞれ別の年の月を使う。 */
 @SpringBootTest
 @Import({PostgresTestConfig.class, MutableClock.Config.class, TestRoutes.Config.class})
 class MonthClosingTest {

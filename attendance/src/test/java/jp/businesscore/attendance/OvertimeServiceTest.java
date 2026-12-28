@@ -167,13 +167,13 @@ class OvertimeServiceTest {
     /** 事前か事後かは、提出した時点で決まる。開始が提出の時刻より後なら事前、同じかそれ以前なら事後。 */
     @Test
     void timingIsDecidedAtSubmission() {
-        clock.set(2027, 2, 8, 12, 0);
+        clock.set(2027, 2, 8, 19, 0);
         Employee a = fx.employee(Role.EMPLOYEE, boss);
         Employee b = fx.employee(Role.EMPLOYEE, boss);
         Employee c = fx.employee(Role.EMPLOYEE, boss);
-        assertThat(view(submit(a, MON, "12:01", "13:00"), a).summary()).endsWith("・事前）");
-        assertThat(view(submit(b, MON, "12:00", "13:00"), b).summary()).endsWith("・事後）");
-        assertThat(view(submit(c, MON, "11:59", "13:00"), c).summary()).endsWith("・事後）");
+        assertThat(view(submit(a, MON, "19:01", "20:00"), a).summary()).endsWith("・事前）");
+        assertThat(view(submit(b, MON, "19:00", "20:00"), b).summary()).endsWith("・事後）");
+        assertThat(view(submit(c, MON, "18:59", "20:00"), c).summary()).endsWith("・事後）");
         // 過去の日付の事後申請
         Employee d = fx.employee(Role.EMPLOYEE, boss);
         assertThat(view(submit(d, MON.minusDays(7), "18:00", "20:00"), d).summary()).endsWith("・事後）");
@@ -220,11 +220,14 @@ class OvertimeServiceTest {
         Long first = submit(e, MON, "18:00", "21:00");
         assertThatThrownBy(() -> submit(e, MON, "20:00", "22:00")).isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("時間が重なっています（時間外 2027/2/8 18:00〜21:00");
-        assertThatThrownBy(() -> submit(e, MON, "17:00", "18:01")).isInstanceOf(BusinessRuleException.class)
+        assertThatThrownBy(() -> submit(e, MON, "20:59", "21:30")).isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("時間が重なっています");
-        // 接する時間はよい
+        // 接する時間はよい（始業前の枠でも、開始側の端を確かめる）
         assertThat(submit(e, MON, "21:00", "22:00")).isNotNull();
-        assertThat(submit(e, MON, "17:00", "18:00")).isNotNull();
+        assertThat(submit(e, MON, "06:00", "08:00")).isNotNull();
+        assertThatThrownBy(() -> submit(e, MON, "05:00", "06:01")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("時間が重なっています");
+        assertThat(submit(e, MON, "05:00", "06:00")).isNotNull();
         // 日をまたぐ時間と、翌日の早朝
         Employee n = fx.employee(Role.EMPLOYEE, boss);
         submit(n, MON, "23:00", "01:00");
@@ -235,6 +238,59 @@ class OvertimeServiceTest {
         requests.withdraw(first, e.getEmployeeNo());
         assertThat(view(first, e).status()).isEqualTo(RequestStatus.WITHDRAWN);
         assertThat(submit(e, MON, "19:00", "20:00")).isNotNull();
+    }
+
+    /** 時間外は、所定の勤務時間（標準は9:00〜18:00）と重なる時間では申請できない。前と後、接するのはよい。 */
+    @Test
+    void overtimeMustNotOverlapScheduledHours() {
+        assertThatThrownBy(() -> submit(e, MON, "10:00", "15:00")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("所定の勤務時間（09:00〜18:00）と重なっています");
+        // 端：1分でも触れたら断る
+        assertThatThrownBy(() -> submit(e, MON, "17:59", "20:00")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("所定の勤務時間");
+        assertThatThrownBy(() -> submit(e, MON, "07:00", "09:01")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("所定の勤務時間");
+        // 接するのはよい（始業前、終業後）
+        assertThat(submit(e, MON, "07:00", "09:00")).isNotNull();
+        assertThat(submit(e, MON, "18:00", "20:00")).isNotNull();
+    }
+
+    /** 日をまたぐ時間外が、翌日の始業にかかるときも断る（前日の夜から翌朝の所定の時間まで）。 */
+    @Test
+    void overtimeCrossingMidnightIntoNextScheduledHours() {
+        Employee a = fx.employee(Role.EMPLOYEE, boss);
+        assertThatThrownBy(() -> submit(a, MON, "22:00", "10:00")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("所定の勤務時間");
+        // 翌日の始業ちょうどで終わるのはよい
+        assertThat(submit(a, MON, "22:00", "09:00")).isNotNull();
+    }
+
+    /** 翌日が休日（土曜、会社の休日）なら、前日の夜から翌朝にかかる時間外も、所定の時間とは重ならない。 */
+    @Test
+    void overtimeIntoNextDayHolidayIsNotOverlapping() {
+        LocalDate fri = LocalDate.of(2027, 2, 12);
+        assertThat(submit(e, fri, "22:00", "10:00")).isNotNull();
+        LocalDate tue = LocalDate.of(2027, 9, 7);
+        LocalDate wed = tue.plusDays(1);
+        holidays.add(wed, "試験用の休日", HolidayKind.SCHEDULED);
+        try {
+            Employee a = fx.employee(Role.EMPLOYEE, boss);
+            assertThat(submit(a, tue, "22:00", "10:00")).isNotNull();
+        } finally {
+            holidays.delete(wed);
+        }
+    }
+
+    /** 休日労働には所定の勤務時間がないので、重なりの検査はない（休日の日中も申請できる）。 */
+    @Test
+    void holidayWorkIsNotCheckedAgainstScheduledHours() {
+        LocalDate sat = LocalDate.of(2027, 2, 6);
+        assertThat(overtimes.submit(e.getEmployeeNo(), OvertimeKind.HOLIDAY, sat, LocalTime.of(10, 0),
+                LocalTime.of(15, 0), "x")).isNotNull();
+        // 休日の夜から月曜の所定の時間にかかっても、休日労働は検査しない（時間外の検査の対象は時間外だけ）
+        LocalDate sun = LocalDate.of(2027, 2, 7);
+        assertThat(overtimes.submit(e.getEmployeeNo(), OvertimeKind.HOLIDAY, sun, LocalTime.of(22, 0),
+                LocalTime.of(10, 0), "x")).isNotNull();
     }
 
     /** 全日の休暇のある日には時間外・休日労働を申請できない。半日の休暇の日はよい。逆（休暇の側）も同じ。 */

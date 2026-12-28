@@ -13,6 +13,7 @@ import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
+import jp.businesscore.attendance.workpattern.WorkPattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -127,6 +128,14 @@ public class OvertimeService {
         // 終了がちょうど 0:00 のときは、終了の直前の瞬間の日までを触れる日とする
         LocalDate lastDay = to.minusNanos(1).atZone(zone).toLocalDate();
         Set<LocalDate> touchedWorkDays = calendar.workDays(applicant, date, lastDay);
+        // 時間外は、所定の勤務時間の前か後でなければならない（勤務時間内の「時間外」は断る）。休日労働は所定の時間がない
+        if (kind == OvertimeKind.OVERTIME) {
+            WorkPattern pattern = applicant.getWorkPattern();
+            if (overlapsScheduled(pattern, touchedWorkDays, from, to, zone)) {
+                throw new BusinessRuleException("所定の勤務時間（" + pattern.getStartTime() + "〜" + pattern.getEndTime()
+                        + "）と重なっています。所定の時間の前か後の時間で申請してください。");
+            }
+        }
         boolean fullDayLeave = !touchedWorkDays.isEmpty()
                 && requests.findActiveLeavesBetween(applicant.getId(), date, lastDay).stream()
                 .anyMatch(l -> l.getLeaveUnit() == LeaveUnit.FULL && touchedWorkDays.stream()
@@ -137,6 +146,29 @@ public class OvertimeService {
         OvertimeTiming timing = from.isAfter(now) ? OvertimeTiming.PRIOR : OvertimeTiming.AFTER;
         return requestService.submitNew(AttendanceRequest.overtime(applicant, kind, date, from, to, (int) minutes,
                 timing, text, now), applicant);
+    }
+
+    /**
+     * 時間帯が、勤務日の所定の勤務時間（始業〜終業。勤務区分のいまの値）と重なるかを返す。接するだけ
+     * （終業ちょうどの開始、始業ちょうどの終了）は重ならない。
+     *
+     * @param pattern  勤務区分
+     * @param workDays 時間帯が触れる日のうち勤務日
+     * @param from     時間帯の開始
+     * @param to       時間帯の終了
+     * @param zone     日付を数える時間帯（日本時間）
+     * @return 重なれば true
+     */
+    static boolean overlapsScheduled(WorkPattern pattern, Set<LocalDate> workDays, Instant from, Instant to,
+                                     ZoneId zone) {
+        for (LocalDate d : workDays) {
+            Instant open = d.atTime(pattern.getStartTime()).atZone(zone).toInstant();
+            Instant close = d.atTime(pattern.getEndTime()).atZone(zone).toInstant();
+            if (from.isBefore(close) && open.isBefore(to)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

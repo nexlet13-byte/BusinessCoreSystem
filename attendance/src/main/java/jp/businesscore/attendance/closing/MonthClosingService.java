@@ -123,11 +123,14 @@ public class MonthClosingService {
         boolean ended = !clock.instant().isBefore(end);
         long open = sessions.countOpenBefore(end);
         int unapproved = 0;
+        int unbacked = 0;
         for (EmployeeSummary s : summaries) {
             unapproved += s.totals().unapprovedDays();
+            unbacked += s.unbackedRequests();
         }
         long pending = requests.countPendingInMonth(month.atDay(1), month.atEndOfMonth(), start, end);
-        return new ClosePreview(month, ended, open, pending, unapproved, unclosedPrevious(month, start));
+        return new ClosePreview(month, ended, open, pending, unapproved, unbacked,
+                unclosedPrevious(month, start));
     }
 
     /**
@@ -151,7 +154,7 @@ public class MonthClosingService {
      * @param month            締める月
      * @param actorNo          締める管理者の社員番号
      * @param note             メモ（なくてもよい）
-     * @param warningsAccepted 警告（申請が足りない日）を確認したか
+     * @param warningsAccepted 警告（申請が足りない日、打刻の裏づけがない申請）を確認したか
      * @return 締めの主キー
      * @throws BusinessRuleException 月が終わっていないとき、退勤していない記録・申請中の申請があるとき、
      *                               前の月が締まっていないとき、すでに締めてあるとき、警告を確認していないとき
@@ -186,8 +189,15 @@ public class MonthClosingService {
                     + "件あるため締められません。承認・差戻し・取下げで片づけてから締めてください。");
         }
         if (p.hasWarnings() && !warningsAccepted) {
-            throw new BusinessRuleException("申請が足りない日が合計" + p.unapprovedDays()
-                    + "日あります。確認したうえで、チェックを付けて締めてください。");
+            List<String> items = new java.util.ArrayList<>();
+            if (p.unapprovedDays() > 0) {
+                items.add("申請が足りない日が合計" + p.unapprovedDays() + "日");
+            }
+            if (p.unbackedRequests() > 0) {
+                items.add("打刻の裏づけがない申請が" + p.unbackedRequests() + "件");
+            }
+            throw new BusinessRuleException(String.join("、", items)
+                    + "あります。確認したうえで、チェックを付けて締めてください。");
         }
         MonthClosing closing = closings.saveAndFlush(new MonthClosing(month, clock.instant(), actor, text));
         for (EmployeeSummary s : summaries) {
