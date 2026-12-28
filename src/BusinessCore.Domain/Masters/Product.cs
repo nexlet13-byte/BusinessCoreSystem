@@ -78,6 +78,42 @@ public class Product : AuditableEntity, IActivatable
         }
     }
 
+    /// <summary>在庫が残っている商品の、在庫区分・評価方法の変更を断る文。</summary>
+    public const string StockRemainsMessage =
+        "在庫が残っている（数量または評価額が0でない倉庫がある）ため、在庫区分と評価方法は変えられません。在庫を0にしてから変えてください。";
+
+    /// <summary>取引のある商品の、基準単位の変更を断る文。</summary>
+    public const string BaseUnitInUseMessage =
+        "受注・売上・在庫の受払に使っているため、基準単位は変えられません（数量の意味が変わるため）。新しい商品として登録してください。";
+
+    /// <summary>
+    /// 在庫区分・評価方法を変えてよいかを確認する。変えないときは常に通る。変えるときは、在庫が残っていなければ通る
+    /// （評価方法は、会計では継続して使う。正当な理由なく変えない。通常は期首に変える）。
+    /// </summary>
+    /// <param name="newControl">変更後の在庫区分。</param>
+    /// <param name="newValuation">変更後の評価方法。</param>
+    /// <param name="hasStock">全倉庫に、数量か評価額が0でない在庫があるか。</param>
+    /// <exception cref="DomainException">変えようとしていて、在庫が残っているとき。</exception>
+    public void EnsureInventorySettingsChangeable(InventoryControl newControl, InventoryValuation newValuation, bool hasStock)
+    {
+        if (hasStock && (newControl != InventoryControl || newValuation != InventoryValuation))
+        {
+            throw new DomainException(StockRemainsMessage);
+        }
+    }
+
+    /// <summary>基準単位を変えてよいかを確認する。変えないときは常に通る。変えるときは、受注・売上・在庫の受払に使っていなければ通る。</summary>
+    /// <param name="newUnitId">変更後の基準単位の Id。</param>
+    /// <param name="inUse">受注・売上・在庫の受払のどれかに、この商品が使われているか。</param>
+    /// <exception cref="DomainException">変えようとしていて、使われているとき。</exception>
+    public void EnsureBaseUnitChangeable(int newUnitId, bool inUse)
+    {
+        if (inUse && newUnitId != UnitId)
+        {
+            throw new DomainException(BaseUnitInUseMessage);
+        }
+    }
+
     /// <summary>主要単位・在庫単位が、この商品の単位（基準単位か追加の単位）の中にあるかを確認する。保存の前に呼ぶ。</summary>
     /// <param name="extraUnitIds">基準単位のほかに登録する単位の Id。</param>
     public void ValidateDefaultUnits(IReadOnlyCollection<int> extraUnitIds)

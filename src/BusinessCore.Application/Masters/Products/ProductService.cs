@@ -25,6 +25,11 @@ public sealed record ProductListItem(
 /// <param name="Page">ページ番号。</param>
 public sealed record ProductSearch(string? Keyword = null, bool IncludeInactive = false, int Page = 1);
 
+/// <summary>編集画面に出す、いまは変えられない設定とその理由。</summary>
+/// <param name="InventorySettings">在庫区分・評価方法を変えられない理由。変えられるときは null。</param>
+/// <param name="BaseUnit">基準単位を変えられない理由。変えられるときは null。</param>
+public sealed record ProductChangeLocks(string? InventorySettings, string? BaseUnit);
+
 /// <summary>商品マスタの管理。得意先と同じく、物理削除せずに無効化する。</summary>
 /// <param name="db">データベース。</param>
 public sealed class ProductService(IAppDbContext db)
@@ -95,6 +100,32 @@ public sealed class ProductService(IAppDbContext db)
         return product.Id;
     }
 
+    /// <summary>編集画面に出す、変えられない設定の理由を調べる。</summary>
+    /// <param name="id">商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>変えられない設定の理由（変えられるものは null）。</returns>
+    public async Task<ProductChangeLocks> GetChangeLocksAsync(int id, CancellationToken ct = default)
+        => new(
+            await HasStockAsync(id, ct) ? Product.StockRemainsMessage : null,
+            await IsInUseAsync(id, ct) ? Product.BaseUnitInUseMessage : null);
+
+    /// <summary>全倉庫に、数量か評価額が0でない在庫があるかを調べる。</summary>
+    /// <param name="productId">商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>残っていれば true。</returns>
+    private Task<bool> HasStockAsync(int productId, CancellationToken ct)
+        => db.InventoryBalances.AnyAsync(b => b.ProductId == productId && (b.Quantity != 0 || b.Amount != 0), ct);
+
+    /// <summary>受注・売上・在庫の受払のどれかに、商品が使われているかを調べる。</summary>
+    /// <param name="productId">商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>使われていれば true。</returns>
+    private async Task<bool> IsInUseAsync(int productId, CancellationToken ct)
+        => await db.InventoryMovements.AnyAsync(m => m.ProductId == productId, ct)
+           || await db.InventoryBalances.AnyAsync(b => b.ProductId == productId, ct)
+           || await db.SalesOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct)
+           || await db.SalesSlips.SelectMany(s => s.Lines).AnyAsync(l => l.ProductId == productId, ct);
+
     /// <summary>商品と単位を更新する。</summary>
     /// <param name="id">商品の Id。</param>
     /// <param name="input">入力内容。</param>
@@ -109,6 +140,17 @@ public sealed class ProductService(IAppDbContext db)
         await EnsureUnitIsSelectableAsync(input.UnitId, product.UnitId, ct);
         var existing = await db.ProductUnits.Where(u => u.ProductId == id).ToListAsync(ct);
         var units = await PrepareUnitsAsync(input, existing.Select(u => u.UnitId).ToList(), ct);
+
+        // 在庫区分・評価方法・基準単位は、変えるときだけ、変えてよい状態かを調べる（調べる問い合わせは、変えるときだけ行う）。
+        if (input.InventoryControl != product.InventoryControl || input.InventoryValuation != product.InventoryValuation)
+        {
+            product.EnsureInventorySettingsChangeable(input.InventoryControl, input.InventoryValuation, await HasStockAsync(id, ct));
+        }
+
+        if (input.UnitId is { } newUnitId && newUnitId != product.UnitId)
+        {
+            product.EnsureBaseUnitChangeable(newUnitId, await IsInUseAsync(id, ct));
+        }
 
         input.ApplyTo(product);
         input.ApplyDefaultUnits(product);

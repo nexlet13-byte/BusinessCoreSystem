@@ -111,6 +111,8 @@ public sealed class ProductsController(ProductService service, MasterLookupServi
         var units = await lookup.GetByIdsAsync(LookupType.Unit, unitIds, ct);
         ViewBag.UnitItem = input.UnitId is { } unitId ? units.GetValueOrDefault(unitId) : null;
         ViewBag.UnitItems = units;
+        // 編集のときは、変えられない設定とその理由（登録のときは、変えられない設定はない）。
+        ViewBag.Locks = ViewBag.Id is int productId ? await service.GetChangeLocksAsync(productId, ct) : null;
         // 原価の項目は、専用機能「原価」の照会権限がある利用者にだけ出す。
         input.IncludeCost = HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View);
         return View(viewName, input);
