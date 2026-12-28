@@ -5,6 +5,7 @@ using BusinessCore.Domain.Integration;
 using BusinessCore.Domain.Inventory;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
+using BusinessCore.Domain.Purchasing;
 using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,6 +78,9 @@ public interface IAppDbContext
 
     /// <summary>在庫の現在値（商品 × 倉庫 × ロット）。更新は <see cref="IInventoryLedger"/> だけが行う。</summary>
     DbSet<InventoryBalance> InventoryBalances { get; }
+
+    /// <summary>発注。</summary>
+    DbSet<PurchaseOrder> PurchaseOrders { get; }
 
     /// <summary>在庫の受払。</summary>
     DbSet<InventoryMovement> InventoryMovements { get; }

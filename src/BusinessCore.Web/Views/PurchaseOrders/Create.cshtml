@@ -1,0 +1,31 @@
+@using BusinessCore.Domain.Purchasing
+@model BusinessCore.Application.Purchasing.PurchaseOrderInput
+@{
+    ViewData["Title"] = "発注の登録";
+}
+
+<h1 class="h3 mb-1">発注の登録</h1>
+<p class="text-muted small mb-3">在庫を管理する商品を、仕入先に発注します。単価は税抜です。発注しても、仕訳と在庫は動きません（入荷したときに動きます）。</p>
+<partial name="_KeyboardHint" />
+
+<form id="purchaseOrderForm" asp-action="Create" method="post"
+      data-preview-url="@Url.Action("PreviewTotals")" data-price-url="@Url.Action("ConvertedPrice", "Lookup")" data-max-lines="@PurchaseOrder.MaxLines"
+      data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
+    <partial name="_Form" model="Model" />
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/purchase-order-form.js" asp-append-version="true"></script>
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}

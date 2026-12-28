@@ -17,6 +17,7 @@ using BusinessCore.Application.Masters.Employees;
 using BusinessCore.Application.Masters.Holidays;
 using BusinessCore.Application.Masters.LineCategories;
 using BusinessCore.Application.Masters.Products;
+using BusinessCore.Application.Purchasing;
 using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,6 +80,7 @@ public static class DependencyInjection
         services.AddScoped<AllowanceOpeningBalanceService>();
         services.AddScoped<InventoryOpeningService>();
         services.AddScoped<InventoryService>();
+        services.AddScoped<PurchaseOrderService>();
         services.AddScoped<InventoryMovementService>();
         services.AddScoped<InvoiceSummaryService>();
         services.AddScoped<SalesSummaryService>();

@@ -155,8 +155,18 @@ public sealed class LookupController(
             LookupType.Supplier => PermissionFeature.Suppliers,
             _ => PermissionFeature.OrganizationMasters,
         };
+        // 仕入用の商品の検索は原価単価を返すので、売上や在庫の権限では開かない（発注・入荷の入力と、原価の照会だけ）。
+        var purchasing = HttpContext.Can(PermissionFeature.PurchaseOrders, PermissionLevel.Edit)
+            || HttpContext.Can(PermissionFeature.Receivings, PermissionLevel.Edit);
+        if (type is LookupType.PurchaseProduct)
+        {
+            return purchasing || HttpContext.Can(PermissionFeature.Costs, PermissionLevel.View);
+        }
+
+        // 発注・入荷の入力で使うのは、仕入先と商品（単価の換算）だけ。得意先の取引状況などは開かない。
         return HttpContext.Can(feature, PermissionLevel.View)
-            || (type == LookupType.Product && HttpContext.Can(PermissionFeature.Inventory, PermissionLevel.View))
+            || (type is LookupType.Product && HttpContext.Can(PermissionFeature.Inventory, PermissionLevel.View))
+            || (purchasing && type is LookupType.Supplier or LookupType.Product or LookupType.Unit)
             || HttpContext.Can(PermissionFeature.SalesOrders, PermissionLevel.Edit)
             || HttpContext.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit)
             || HttpContext.Can(PermissionFeature.Receipts, PermissionLevel.Edit)

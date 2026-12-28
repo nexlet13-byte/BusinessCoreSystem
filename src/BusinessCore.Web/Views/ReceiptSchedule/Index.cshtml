@@ -1,0 +1,89 @@
+@using BusinessCore.Application.Inventory
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Application.Purchasing
+@model PagedResult<ReceiptScheduleItem>
+@{
+    ViewData["Title"] = "入荷予定";
+    var search = (ReceiptScheduleSearch)ViewBag.Search;
+    var supplier = (LookupItem?)ViewBag.Supplier;
+    var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">入荷予定</h1>
+    <a class="btn btn-link" asp-controller="PurchaseOrders" asp-action="Index">発注の一覧へ</a>
+</div>
+<p class="text-muted small">発注残のある明細を、納期の順（納期のないものは最後）に並べています。納期を過ぎたものは赤で示します。</p>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-8 col-lg-6">
+        <span class="form-label small mb-1 d-block">仕入先</span>
+        <div class="js-lookup js-supplier" data-type="supplier" data-include-inactive>
+            <input type="hidden" class="js-lookup-id" value="@supplier?.Id" />
+            <partial name="_LookupField" model='new LookupFieldViewModel("仕入先", supplier, InputName: "supplierCode", Value: search.SupplierCode)' />
+        </div>
+    </div>
+    <div class="col-md-4 col-lg-3">
+        <label class="form-label small mb-1" for="warehouseId">入荷先の倉庫</label>
+        <select id="warehouseId" name="warehouseId" class="form-select">
+            <option value="">すべて</option>
+            @foreach (var w in warehouses)
+            {
+                <option value="@w.Id" selected="@(w.Id == search.WarehouseId)">@w.Label</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 col-lg-2">
+        <label class="form-label small mb-1" for="to">納期（まで）</label>
+        <input type="date" id="to" name="to" value="@search.To?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-secondary">検索</button>
+        <a class="btn btn-link" asp-action="Index">条件を戻す</a>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>納期</th>
+                <th>発注番号</th>
+                <th>行</th>
+                <th>仕入先</th>
+                <th>入荷先</th>
+                <th>商品</th>
+                <th class="text-end">発注数</th>
+                <th>単位</th>
+                <th class="text-end">発注残（基準単位）</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in Model.Items)
+            {
+                <tr class="@(s.IsOverdue ? "table-danger" : "")">
+                    <td>@(s.ExpectedDate?.ToString("yyyy/MM/dd") ?? "未定")@if (s.IsOverdue) { <span class="badge text-bg-danger ms-1">納期超過</span> }</td>
+                    <td class="font-monospace"><a asp-controller="PurchaseOrders" asp-action="Details" asp-route-id="@s.OrderId">@s.OrderNumber</a></td>
+                    <td>@s.LineNo</td>
+                    <td>@s.SupplierName</td>
+                    <td>@s.WarehouseName</td>
+                    <td><span class="font-monospace small text-muted">@s.ProductCode</span> @s.ProductName</td>
+                    <td class="text-end">@s.Quantity.ToString("#,##0.##")</td>
+                    <td>@s.Unit</td>
+                    <td class="text-end">@s.RemainingQuantity.ToString("#,##0.#####") @s.BaseUnit</td>
+                </tr>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="9" class="text-center text-muted py-4">入荷予定はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<partial name="_Pager" model="(PagerViewModel)ViewBag.Pager" />
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+}

@@ -47,6 +47,12 @@ public class ProductUnit : AuditableEntity
     public decimal PriceFor(decimal baseUnitPrice)
         => UnitPrice ?? Math.Round(baseUnitPrice * ConversionQuantity, UnitPriceDecimalPlaces, MidpointRounding.AwayFromZero);
 
+    /// <summary>この単位の仕入単価（税抜）。登録がなければ、基準単位の原価単価に換算数量を掛ける。</summary>
+    /// <param name="baseCostPrice">商品の基準単位の原価単価。</param>
+    /// <returns>この単位の仕入単価。</returns>
+    public decimal PurchasePriceFor(decimal baseCostPrice)
+        => PurchasePrice ?? Math.Round(baseCostPrice * ConversionQuantity, PurchasePriceDecimalPlaces, MidpointRounding.AwayFromZero);
+
     /// <summary>単価の小数の桁数。</summary>
     private const int UnitPriceDecimalPlaces = 3;
 

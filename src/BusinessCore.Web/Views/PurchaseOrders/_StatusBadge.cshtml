@@ -1,0 +1,10 @@
+@using BusinessCore.Domain.Purchasing
+@model PurchaseOrderStatus
+@{
+    var color = Model switch
+    {
+        PurchaseOrderStatus.Ordered => "text-bg-primary",
+        _ => "text-bg-secondary",
+    };
+}
+<span class="badge @color">@Model.DisplayName()</span>
