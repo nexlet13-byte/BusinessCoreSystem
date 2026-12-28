@@ -22,6 +22,10 @@
             <partial name="_LookupField" model='new LookupFieldViewModel("単位", (BusinessCore.Application.Lookup.LookupItem?)ViewBag.UnitItem)' />
         </div>
         <span asp-validation-for="UnitId" class="text-danger small"></span>
+        @if (((ProductChangeLocks?)ViewBag.Locks)?.BaseUnit is { } baseUnitLock)
+        {
+            <div class="form-text text-warning-emphasis" id="base-unit-lock">@baseUnitLock</div>
+        }
     </div>
     <div class="col-md-3">
         <label asp-for="UnitPrice" class="form-label"></label>
@@ -44,7 +48,12 @@
         <h2 class="h6 mb-1">在庫</h2>
         <p class="form-text mt-0">
             在庫を管理する商品だけ、発注・入荷の対象になります。評価方法は移動平均法です（先入先出法・ロット管理は、いまは選べません）。
+            評価方法は、会計では継続して使います（正当な理由なく変えません。変えるなら、通常は期首です）。在庫が残っている商品は、在庫区分と評価方法を変えられません。
         </p>
+        @if (((ProductChangeLocks?)ViewBag.Locks)?.InventorySettings is { } stockLock)
+        {
+            <p class="form-text text-warning-emphasis mt-0" id="inventory-settings-lock">@stockLock</p>
+        }
     </div>
     <div class="col-md-3">
         <label asp-for="InventoryControl" class="form-label"></label>
