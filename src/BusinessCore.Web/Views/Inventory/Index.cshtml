@@ -1,4 +1,5 @@
 @using BusinessCore.Application.Inventory
+@using BusinessCore.Application.Sales
 @model InventoryListResult
 @{
     ViewData["Title"] = "在庫一覧";
@@ -18,6 +19,11 @@
     }
 </div>
 <p class="text-muted small">商品 × 倉庫ごと、または商品ごと（全倉庫の合計）の数量（基準単位）と評価額です。評価は移動平均法で、平均単価は評価額 ÷ 数量（表示用）です。</p>
+
+@if (Model.Rows.Items.Any(r => r.StockUnit.Conversion != 1))
+{
+    <partial name="_QuantityToggle" />
+}
 
 <form method="get" class="row g-2 align-items-end mb-3">
     <div class="col-md-3">
@@ -68,7 +74,7 @@
                     <td><span class="font-monospace small text-muted">@r.ProductCode</span> @r.ProductName</td>
                     <td>@(byProduct ? $"{r.WarehouseCount} 倉庫" : r.WarehouseName)</td>
                     <td>@r.UnitName</td>
-                    <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
+                    <td class="text-end"><partial name="_Qty" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
                     <td class="text-end">@r.Amount.ToString("N0")</td>
                     <td class="text-end">@(r.AverageUnitCost?.ToString("#,0.###") ?? "-")</td>
                     <td class="text-end"><a asp-controller="InventoryMovements" asp-action="Index" asp-route-productCode="@r.ProductCode" asp-route-warehouseId="@r.WarehouseId" class="small">受払</a></td>
@@ -95,4 +101,5 @@
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/quantity-toggle.js" asp-append-version="true"></script>
 }

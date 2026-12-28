@@ -77,6 +77,9 @@ public sealed record LookupItem(int Id, string Code, string Name, string? Unit =
     /// <summary>商品の販売単位。先頭が基準単位（換算数量1）。</summary>
     public IReadOnlyList<UnitOption>? Units { get; init; }
 
+    /// <summary>商品の主要単位の名称（商品）。受注・売上の明細で、最初に選ぶ単位。空なら基準単位。</summary>
+    public string? PrimaryUnit { get; init; }
+
     /// <summary>得意先が輸出免税の取引か（得意先）。伝票の「輸出免税の取引」の初期値になる。</summary>
     public bool? IsExportTrade { get; init; }
 
@@ -437,6 +440,14 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             .Select(x => new LookupItem(x.Id, x.Code, x.Name, null, null, null))
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>商品の主要単位の名称。基準単位、または商品の単位から外れているものは null（基準単位）。</summary>
+    /// <param name="p">商品。</param>
+    /// <param name="extra">商品の追加の単位。</param>
+    /// <param name="names">単位の Id から名称への対応。</param>
+    /// <returns>主要単位の名称。</returns>
+    private static string? PrimaryUnitName(Product p, IReadOnlyList<ProductUnit> extra, Dictionary<int, string> names)
+        => p.PrimaryUnitId is { } id && id != p.UnitId && extra.Any(u => u.ProductId == p.Id && u.UnitId == id) ? names[id] : null;
+
     /// <summary>商品を検索の1件にする（単位と税率を付ける）。</summary>
     /// <param name="products">商品。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -455,6 +466,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
             IsTaxable = p.TaxCategory.IsTaxable(),
             IsTaxInclusive = p.IsPriceTaxInclusive,
             TaxCategory = (int)p.TaxCategory,
+            PrimaryUnit = PrimaryUnitName(p, extra, names),
             Units = extra.Where(u => u.ProductId == p.Id)
                 .Select(u => new UnitOption(names[u.UnitId], u.ConversionQuantity, u.PriceFor(p.UnitPrice)))
                 .Prepend(new UnitOption(names[p.UnitId], 1, p.UnitPrice))

@@ -15,6 +15,18 @@ public class Product : AuditableEntity, IActivatable
     /// <summary>単位マスタ（<see cref="UnitOfMeasure"/>）の Id。</summary>
     public int UnitId { get; set; }
 
+    /// <summary>
+    /// 主要単位（単位マスタの Id）。受注・売上の入力で、この商品を選んだときに最初に選ばれる単位。
+    /// 空なら基準単位。基準単位か、<see cref="ProductUnit"/> に登録した単位から選ぶ。
+    /// </summary>
+    public int? PrimaryUnitId { get; set; }
+
+    /// <summary>
+    /// 在庫単位（単位マスタの Id）。在庫一覧・受払簿で、最初に表示する単位。空なら基準単位。
+    /// 在庫・受払の保存は、いつも基準単位。
+    /// </summary>
+    public int? StockUnitId { get; set; }
+
     /// <summary>標準販売単価。<see cref="IsPriceTaxInclusive"/> が true なら税込、そうでなければ税抜。</summary>
     public decimal UnitPrice { get; set; }
 
@@ -63,6 +75,22 @@ public class Product : AuditableEntity, IActivatable
         if (InventoryControl == InventoryControl.None && CostUpdateMethod != CostUpdateMethod.Fixed)
         {
             throw new DomainException("在庫を管理しない商品の原価単価の更新方法は、「固定」だけ選べます。");
+        }
+    }
+
+    /// <summary>主要単位・在庫単位が、この商品の単位（基準単位か追加の単位）の中にあるかを確認する。保存の前に呼ぶ。</summary>
+    /// <param name="extraUnitIds">基準単位のほかに登録する単位の Id。</param>
+    public void ValidateDefaultUnits(IReadOnlyCollection<int> extraUnitIds)
+    {
+        ArgumentNullException.ThrowIfNull(extraUnitIds);
+        if (PrimaryUnitId is { } primary && primary != UnitId && !extraUnitIds.Contains(primary))
+        {
+            throw new DomainException("主要単位は、この商品の基準単位か、追加した単位から選んでください。");
+        }
+
+        if (StockUnitId is { } stock && stock != UnitId && !extraUnitIds.Contains(stock))
+        {
+            throw new DomainException("在庫単位は、この商品の基準単位か、追加した単位から選んでください。");
         }
     }
 

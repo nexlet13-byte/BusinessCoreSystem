@@ -33,6 +33,8 @@
     unit: string;
     unitPrice: number;
     units?: ProductUnit[];
+    /** 主要単位の名称（最初に選ぶ単位。なければ基準単位）。 */
+    primaryUnit?: string | null;
   }
 
   /** 納入先を選んだときに受け取る、納入先の情報。 */
@@ -501,16 +503,19 @@
   });
 
   /**
-   * 商品の行：単位の選択肢を作り直す。先頭は基準単位。
+   * 商品の行：単位の選択肢を作り直す。先頭は基準単位。最初に選ぶのは、主要単位（なければ基準単位）。
    * @param $row - 明細の行。
    * @param {Array<{name: string, conversionQuantity: number, unitPrice: number}>} units 単位の一覧。空なら選択肢を消す。
+   * @param primaryUnit - 主要単位の名称（なければ基準単位）。
    */
-  function fillUnits($row: JQuery, units: ProductUnit[] | undefined): void {
+  function fillUnits($row: JQuery, units: ProductUnit[] | undefined, primaryUnit?: string | null): void {
     const $select = $row.find(".js-unit-select").empty();
-    (units || []).forEach(function (unit, index) {
+    const list = units || [];
+    const chosen = Math.max(0, list.findIndex(function (unit) { return unit.name === primaryUnit; }));
+    list.forEach(function (unit, index) {
       $("<option>", { value: unit.name, text: unit.name })
         .attr("data-conversion", unit.conversionQuantity).attr("data-price", unit.unitPrice)
-        .prop("selected", index === 0).appendTo($select);
+        .prop("selected", index === chosen).appendTo($select);
     });
   }
 
@@ -566,7 +571,7 @@
     }
     $row.data("productId", String(product.id));
     setInclusive($row, product.isTaxInclusive === true);
-    fillUnits($row, product.units || [{ name: product.unit, conversionQuantity: 1, unitPrice: product.unitPrice }]);
+    fillUnits($row, product.units || [{ name: product.unit, conversionQuantity: 1, unitPrice: product.unitPrice }], product.primaryUnit);
     applyUnit($row);
     schedulePreview();
   });

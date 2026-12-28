@@ -172,6 +172,34 @@ public sealed class BrowserAppFixture : IAsyncLifetime
         return code;
     }
 
+    /// <summary>
+    /// 基準単位のほかに「ケース」（1ケース12）を持ち、主要単位がケースの商品を1件登録して、そのコードを返す。
+    /// </summary>
+    /// <returns>商品コード。</returns>
+    public async Task<string> PrimaryCaseProductCodeAsync()
+    {
+        const string code = "BX-PRIM";
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCore.Infrastructure.Persistence.BusinessCoreDbContext>();
+        if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Products, p => p.Code == code))
+        {
+            var units = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToDictionaryAsync(
+                db.Units, u => u.Name, u => u.Id);
+            var product = new BusinessCore.Domain.Masters.Product
+            {
+                Code = code, Name = "主要単位がケースの商品", UnitId = units["箱"], UnitPrice = 100, PrimaryUnitId = units["ケース"],
+            };
+            db.Products.Add(product);
+            db.ProductUnits.Add(new BusinessCore.Domain.Masters.ProductUnit
+            {
+                Product = product, UnitId = units["ケース"], ConversionQuantity = 12, DisplayOrder = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        return code;
+    }
+
     private readonly SemaphoreSlim _orderLock = new(1, 1);
     private int _multiUnitOrderId;
 

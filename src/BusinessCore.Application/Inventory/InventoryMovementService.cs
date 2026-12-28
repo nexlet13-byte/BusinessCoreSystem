@@ -60,6 +60,9 @@ public sealed record InventoryMovementResult(
     string ProductCode, string ProductName, string UnitName, PagedResult<InventoryMovementRow> Rows,
     decimal CarryQuantity, decimal CarryAmount, decimal InQuantity, decimal InAmount, decimal OutQuantity, decimal OutAmount)
 {
+    /// <summary>この商品の在庫単位（在庫単位を決めていなければ基準単位と同じ）。</summary>
+    public StockUnitInfo StockUnit { get; init; } = StockUnitInfo.Base;
+
     /// <summary>期間の終わりの数量（前残 ＋ 入庫 ＋ 払出）。</summary>
     public decimal EndQuantity => CarryQuantity + InQuantity + OutQuantity;
 
@@ -154,8 +157,12 @@ public sealed class InventoryMovementService(IAppDbContext db)
                 i.Id, i.MovementDate, i.WarehouseName, i.Kind, i.DocumentNumber, i.LineNo, i.OpeningId, i.Quantity, i.Amount, balanceQuantity, balanceAmount));
         }
 
+        var stock = await StockUnitInfo.LoadAsync(db, [product.Code], ct);
         return new InventoryMovementResult(
             product.Code, product.Name, product.UnitName, new PagedResult<InventoryMovementRow>(rows, page, PageSize, total),
-            carryQuantity, carryAmount, sums?.InQuantity ?? 0, sums?.InAmount ?? 0, sums?.OutQuantity ?? 0, sums?.OutAmount ?? 0);
+            carryQuantity, carryAmount, sums?.InQuantity ?? 0, sums?.InAmount ?? 0, sums?.OutQuantity ?? 0, sums?.OutAmount ?? 0)
+        {
+            StockUnit = stock.GetValueOrDefault(product.Code, StockUnitInfo.Base),
+        };
     }
 }

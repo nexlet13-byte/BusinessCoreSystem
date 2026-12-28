@@ -20,6 +20,31 @@ public sealed class SalesOrderFormTests(BrowserAppFixture app)
     private static ILocator Row(IPage page, int index) => page.Locator("#orderLines tbody tr").Nth(index);
 
     [Fact]
+    public async Task 商品を選ぶと_主要単位があればその単位が最初に選ばれ_なければ基準単位になる()
+    {
+        var code = await app.PrimaryCaseProductCodeAsync();
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/SalesOrders/Create");
+
+        // 主要単位がケースの商品は、最初からケースが選ばれ、換算数量（12）も入る。選択肢の並びは基準単位が先頭のまま。
+        var row = Row(page, 0);
+        await row.Locator(".js-lookup-code").FillAsync(code);
+        await row.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(row.Locator(".js-tax")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(row.Locator(".js-unit-select")).ToHaveValueAsync("ケース");
+        await Assertions.Expect(row.Locator(".js-conversion")).ToHaveValueAsync("12");
+        await Assertions.Expect(row.Locator(".js-unit-select option").First).ToHaveTextAsync("箱");
+
+        // 主要単位を決めていない商品は、基準単位。
+        await page.Locator("#addLine").ClickAsync();
+        var second = Row(page, 1);
+        await second.Locator(".js-lookup-code").FillAsync("P-1002");
+        await second.Locator(".js-lookup-code").PressAsync("Enter");
+        await Assertions.Expect(second.Locator(".js-tax")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(second.Locator(".js-unit-select")).ToHaveValueAsync("箱");
+    }
+
+    [Fact]
     public async Task 輸出免税の得意先を選ぶと取引にチェックが入り商品の税の表示と合計が免税になる()
     {
         var code = await app.ExportCustomerCodeAsync();

@@ -16,6 +16,31 @@ public class ProductUnitTests
     }
 
     [Fact]
+    public void 主要単位と在庫単位は_基準単位か追加した単位か空だけ選べる()
+    {
+        var product = new Product { UnitId = 1 };
+        product.ValidateDefaultUnits([2, 3]);
+
+        product.PrimaryUnitId = 1;
+        product.StockUnitId = 3;
+        product.ValidateDefaultUnits([2, 3]);
+
+        product.PrimaryUnitId = 2;
+        product.ValidateDefaultUnits([2, 3]);
+
+        product.PrimaryUnitId = 9;
+        Assert.Contains("主要単位", Assert.Throws<DomainException>(() => product.ValidateDefaultUnits([2, 3])).Message, StringComparison.Ordinal);
+
+        product.PrimaryUnitId = null;
+        product.StockUnitId = 9;
+        Assert.Contains("在庫単位", Assert.Throws<DomainException>(() => product.ValidateDefaultUnits([2, 3])).Message, StringComparison.Ordinal);
+
+        // 追加した単位から外すと、その単位は選べなくなる。
+        product.StockUnitId = 3;
+        Assert.Throws<DomainException>(() => product.ValidateDefaultUnits([2]));
+    }
+
+    [Fact]
     public void 単価を登録していればその単価を使う()
     {
         var unit = new ProductUnit { ConversionQuantity = 24, UnitPrice = 2_640m };
