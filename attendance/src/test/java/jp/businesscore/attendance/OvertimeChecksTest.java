@@ -320,7 +320,7 @@ class OvertimeChecksTest {
     void detailPageRendersPunchCheck() throws Exception {
         LocalDate d = monday(YearMonth.of(2066, 5));
         fx.closedSession(e.getEmployeeNo(), at(d, "09:00"), at(d, "19:00"));
-        fx.setClock(at(d, "19:00"));
+        fx.setClock(at(d, "21:00"));
         Long id = overtimes.submit(e.getEmployeeNo(), OvertimeKind.OVERTIME, d, LocalTime.of(18, 0),
                 LocalTime.of(20, 0), "繁忙");
         mvc.perform(get("/requests/" + id).with(user(boss.getEmployeeNo()).roles("APPROVER")))
