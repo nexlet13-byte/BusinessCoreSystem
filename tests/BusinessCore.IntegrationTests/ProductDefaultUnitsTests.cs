@@ -135,7 +135,7 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
     }
 
     [Fact]
-    public async Task 在庫一覧と受払簿は在庫単位を返し_画面は在庫単位を小数で表示して_端数の形に切り替えられる()
+    public async Task 在庫一覧と受払簿は在庫単位を返し_画面は在庫単位を整数と端数の列で表示して_小数に切り替えられる()
     {
         var withUnitInput = await InputAsync("T-DU-6", stockSlot: 1);
         var withUnit = await ProductsAsync(s => s.CreateAsync(withUnitInput));
@@ -169,18 +169,18 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await client.DemoLoginAsync("admin@demo.local");
         var html = Decode(await client.GetStringAsync(new Uri("/Inventory?productCode=T-DU-6", UriKind.Relative)));
-        // 38本は、在庫単位（箱）では小数第3位までの「1.583箱」。基準単位（バラ）の数量の列と、「1箱14本」の形に切り替えるスイッチも出る。
-        Assert.Contains(">1.583箱<", html, StringComparison.Ordinal);
-        Assert.Contains("stockSplitToggle", html, StringComparison.Ordinal);
-        Assert.Contains("バラ数量", html, StringComparison.Ordinal);
-        Assert.Contains("data-base=\"38\"", html, StringComparison.Ordinal);
+        // 38本は、在庫単位（箱）では「1箱」と端数「14本」の2つの列。小数（1.583箱）に切り替えるスイッチも出る。
+        Assert.Contains(">1箱<", html, StringComparison.Ordinal);
+        Assert.Contains(">14本<", html, StringComparison.Ordinal);
+        Assert.Contains("stockDecimalToggle", html, StringComparison.Ordinal);
+        Assert.Contains("端数（バラ）", html, StringComparison.Ordinal);
         var movements = Decode(await client.GetStringAsync(new Uri("/InventoryMovements?productCode=T-DU-6", UriKind.Relative)));
-        Assert.Contains(">1.583箱<", movements, StringComparison.Ordinal);
-        Assert.Contains("stockSplitToggle", movements, StringComparison.Ordinal);
+        Assert.Contains(">1箱14本<", movements, StringComparison.Ordinal);
+        Assert.Contains("stockDecimalToggle", movements, StringComparison.Ordinal);
 
         // 在庫単位がない商品は、数量をそのまま出す（単位名は付けない）。
         var plain = Decode(await client.GetStringAsync(new Uri("/Inventory?productCode=T-DU-7", UriKind.Relative)));
-        Assert.DoesNotContain("1.583箱", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("箱", plain, StringComparison.Ordinal);
         Assert.Contains(">38<", plain, StringComparison.Ordinal);
     }
 
@@ -208,22 +208,32 @@ public class ProductDefaultUnitsTests(BusinessCoreWebFactory factory) : Integrat
     }
 
     [Theory]
-    [InlineData(38, 24, "1.583箱")]
-    [InlineData(-38, 24, "-1.583箱")]
-    [InlineData(12, 24, "0.5箱")]
-    [InlineData(0.012, 24, "0.001箱")]
-    [InlineData(-0.012, 24, "-0.001箱")]
-    [InlineData(0.01, 24, "0箱")]
-    [InlineData(48, 24, "2箱")]
-    [InlineData(-0.01, 24, "0箱")]
-    [InlineData(38, 1, "38箱")]
-    [InlineData(1234.5, 1, "1,234.5箱")]
-    public void 在庫単位の小数は第3位に四捨五入し_ちょうど半分は絶対値が大きいほうへ丸める(double quantity, double conversion, string expected)
-        => Assert.Equal(expected, BusinessCore.Application.Sales.QuantityText.InStockUnit((decimal)quantity, (decimal)conversion, "箱"));
+    [InlineData(28, 12, "2ケース", "4本", "2ケース4本")]
+    [InlineData(38, 24, "1ケース", "14本", "1ケース14本")]
+    [InlineData(24, 12, "2ケース", "", "2ケース")]
+    [InlineData(5, 12, "0ケース", "5本", "5本")]
+    [InlineData(0, 12, "0ケース", "", "0ケース")]
+    [InlineData(-28, 12, "-2ケース", "-4本", "-2ケース-4本")]
+    [InlineData(-5, 12, "0ケース", "-5本", "-5本")]
+    [InlineData(0.5, 12, "0ケース", "0.5本", "0.5本")]
+    public void 在庫単位の数量は_整数の単位と端数の基準単位に分けて表示する(double quantity, double conversion, string whole, string rest, string all)
+    {
+        var (q, c) = ((decimal)quantity, (decimal)conversion);
+        Assert.Equal(whole, BusinessCore.Application.Sales.QuantityText.StockWhole(q, c, "ケース"));
+        Assert.Equal(rest, BusinessCore.Application.Sales.QuantityText.StockRest(q, c, "ケース", "本"));
+        Assert.Equal(all, BusinessCore.Application.Sales.QuantityText.InStockUnitSplit(q, c, "ケース", "本"));
+    }
 
     [Fact]
-    public void 在庫単位がない数量は単位名を付けずにそのまま表示する()
-        => Assert.Equal("1,234.5", BusinessCore.Application.Sales.QuantityText.InStockUnit(1234.5m, 1, string.Empty));
+    public void 在庫単位がない数量は単位名を付けずにそのまま表示し_端数は空にする()
+    {
+        Assert.Equal("1,234.5", BusinessCore.Application.Sales.QuantityText.StockWhole(1234.5m, 1, string.Empty));
+        Assert.Equal(string.Empty, BusinessCore.Application.Sales.QuantityText.StockRest(1234.5m, 1, string.Empty, "本"));
+        Assert.Equal("1,234.5", BusinessCore.Application.Sales.QuantityText.InStockUnitSplit(1234.5m, 1, string.Empty, "本"));
+        // 換算数量1の追加単位を在庫単位にした場合は、単位名を付ける。
+        Assert.Equal("38袋", BusinessCore.Application.Sales.QuantityText.StockWhole(38, 1, "袋"));
+        Assert.Equal(string.Empty, BusinessCore.Application.Sales.QuantityText.StockRest(38, 1, "袋", "本"));
+    }
 
     private static string Decode(string html) => WebUtility.HtmlDecode(html);
 }

@@ -1,10 +1,10 @@
-// 在庫単位の数量を、小数（1.583箱）と、整数の単位＋端数の基準単位（1箱14本）で切り替える。
+// 在庫単位の数量を、整数の単位＋端数（2ケース｜4本）と、小数（2.333ケース）で切り替える。
 // 小数は小数第3位までで、4桁目を四捨五入する（表示用。在庫の数量は基準単位で正確に持っている）。選んだ表示は覚えておく。
 (function () {
   "use strict";
 
-  const KEY = "stockQuantitySplit";
-  const toggle = document.getElementById("stockSplitToggle") as HTMLInputElement | null;
+  const KEY = "stockQuantityDecimal";
+  const toggle = document.getElementById("stockDecimalToggle") as HTMLInputElement | null;
   const SCALE = 100000; // 数量は小数5桁まで。整数で計算して、浮動小数の誤差を避ける。
   const DECIMALS = 1000n; // 在庫単位の小数は3桁。
 
@@ -36,51 +36,56 @@
   }
 
   /**
-   * 在庫単位の数量を、整数の単位と端数の基準単位に分けて表す（丸めない）。
+   * 在庫単位の数量を、整数の単位と端数の基準単位に分ける（丸めない）。
    * @param base - SCALE 倍した基準単位の数量。
    * @param conversion - SCALE 倍した換算数量。
-   * @param unit - 在庫単位。
-   * @param baseUnit - 基準単位。
-   * @returns 「1箱14本」の形の文字列。
+   * @returns 整数の単位の数と、端数（SCALE 倍した基準単位。どちらも絶対値）。
    */
-  function splitText(base: number, conversion: number, unit: string, baseUnit: string): string {
-    const sign = base < 0 ? "-" : "";
+  function split(base: number, conversion: number): { units: number; remainder: number } {
     const abs = Math.abs(base);
     const units = Math.floor(abs / conversion);
-    const remainder = abs - units * conversion;
-    if (units === 0 && remainder === 0) {
-      return "0" + unit;
-    }
-    if (units === 0) {
-      return sign + number(remainder) + baseUnit;
-    }
-    return sign + number(units * SCALE) + unit + (remainder === 0 ? "" : number(remainder) + baseUnit);
+    return { units, remainder: abs - units * conversion };
   }
 
   /**
-   * 1つの数量を、表示の形に合わせて文字列にする。
-   * @param el - data-base・data-conversion・data-unit・data-base-unit を持つ要素。
-   * @param split - 「1箱14本」の形にするなら true。
+   * 1つの数量を、表示の形と部分（整数の単位・端数・全体）に合わせて文字列にする。
+   * @param el - data-base・data-conversion・data-unit・data-base-unit・data-part を持つ要素。
+   * @param decimal - 小数（2.333ケース）で表すなら true。false なら「2ケース」「4本」の形。
    * @returns 表示する文字列。
    */
-  function format(el: HTMLElement, split: boolean): string {
+  function format(el: HTMLElement, decimal: boolean): string {
     const base = Math.round(Number(el.dataset["base"]) * SCALE);
     const conversion = Math.round(Number(el.dataset["conversion"]) * SCALE);
     const unit = el.dataset["unit"] ?? "";
-    // 在庫単位がない（換算数量が1で単位名が空）なら、基準単位の数量をそのまま出す。
+    const baseUnit = el.dataset["baseUnit"] ?? "";
+    const part = el.dataset["part"] ?? "all";
+    // 在庫単位がない（換算数量が1で単位名が空）なら、基準単位の数量をそのまま出す（端数の部分は空）。
     if (conversion === SCALE && unit === "") {
-      return number(base);
+      return part === "rest" ? "" : number(base);
     }
-    return split ? splitText(base, conversion, unit, el.dataset["baseUnit"] ?? "") : decimalText(base, conversion, unit);
+    if (decimal) {
+      return part === "rest" ? "" : decimalText(base, conversion, unit);
+    }
+    const { units, remainder } = split(base, conversion);
+    const sign = base < 0 ? "-" : "";
+    const whole = (units === 0 ? "" : sign) + number(units * SCALE) + unit;
+    const rest = remainder === 0 ? "" : sign + number(remainder) + baseUnit;
+    if (part === "whole") {
+      return whole;
+    }
+    if (part === "rest") {
+      return rest;
+    }
+    return rest !== "" && units === 0 ? rest : whole + rest;
   }
 
   /**
    * 画面のすべての数量を描き直す。
-   * @param split - 「1箱14本」の形にするなら true。
+   * @param decimal - 小数で表すなら true。
    */
-  function render(split: boolean): void {
+  function render(decimal: boolean): void {
     document.querySelectorAll<HTMLElement>(".js-stock-qty").forEach(function (el) {
-      el.textContent = format(el, split);
+      el.textContent = format(el, decimal);
     });
   }
 

@@ -7,7 +7,7 @@
     var warehouseId = (int?)ViewBag.WarehouseId;
     var grouping = (InventoryGrouping)ViewBag.Grouping;
     var byProduct = grouping == InventoryGrouping.ByProduct;
-    // ページごとに列が変わらないよう、在庫単位の数量の列と、基準単位（バラ）の数量の列は、いつも分けて出す。
+    // ページごとに列が変わらないよう、在庫単位の数量の列と、端数（バラ）の列は、いつも分けて出す。
     const int columns = 8;
     var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
     var productField = new LookupFieldViewModel("商品", null, InputName: "productCode", Value: (string?)ViewBag.ProductCode, ShowName: false);
@@ -61,7 +61,7 @@
                 <th>倉庫</th>
                 <th>基準単位</th>
                 <th class="text-end">在庫単位の数量</th>
-                <th class="text-end">バラ数量（基準単位）</th>
+                <th class="text-end">端数（バラ）</th>
                 <th class="text-end">評価額</th>
                 <th class="text-end">平均単価</th>
                 <th></th>
@@ -74,8 +74,8 @@
                     <td><span class="font-monospace small text-muted">@r.ProductCode</span> @r.ProductName</td>
                     <td>@(byProduct ? $"{r.WarehouseCount} 倉庫" : r.WarehouseName)</td>
                     <td>@r.UnitName</td>
-                    <td class="text-end"><partial name="_StockQty" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
-                    <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
+                    <td class="text-end"><partial name="_StockQtyWhole" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
+                    <td class="text-end"><partial name="_StockQtyRest" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
                     <td class="text-end">@r.Amount.ToString("N0")</td>
                     <td class="text-end">@(r.AverageUnitCost?.ToString("#,0.###") ?? "-")</td>
                     <td class="text-end"><a asp-controller="InventoryMovements" asp-action="Index" asp-route-productCode="@r.ProductCode" asp-route-warehouseId="@r.WarehouseId" class="small">受払</a></td>

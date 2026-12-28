@@ -1,0 +1,7 @@
+@using BusinessCore.Application.Sales
+@model QtyCell
+@* 在庫単位の数量の、整数の単位の部分（「2ケース」）。端数は _StockQtyRest。スイッチで小数（2.333ケース）に切り替える（stock-quantity.js）。 *@
+<span class="js-stock-qty" data-part="whole" title="@(string.IsNullOrEmpty(Model.Unit) ? null : QuantityText.InBase(Model.BaseQuantity, Model.ConversionQuantity, Model.BaseUnit))"
+      data-base="@Model.BaseQuantity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)"
+      data-conversion="@Model.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+      data-unit="@Model.Unit" data-base-unit="@Model.BaseUnit">@QuantityText.StockWhole(Model.BaseQuantity, Model.ConversionQuantity, Model.Unit)</span>

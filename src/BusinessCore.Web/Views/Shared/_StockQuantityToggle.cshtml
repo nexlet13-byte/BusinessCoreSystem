@@ -1,5 +1,5 @@
-@* 在庫単位の数量の端数を、小数（1.583箱）か、整数の単位＋端数の基準単位（1箱14本）かで切り替える。在庫単位を決めていない商品の数量は、そのまま表示する。 *@
+@* 在庫単位の数量を、整数の単位＋端数（2ケース｜4本）か、小数（2.333ケース。小数第3位まで）かで切り替える。在庫単位を決めていない商品の数量は、そのまま表示する。 *@
 <div class="form-check form-switch mb-2">
-    <input class="form-check-input" type="checkbox" role="switch" id="stockSplitToggle" />
-    <label class="form-check-label small" for="stockSplitToggle">端数を「1箱14本」の形で表示する（オフは小数第3位まで）</label>
+    <input class="form-check-input" type="checkbox" role="switch" id="stockDecimalToggle" />
+    <label class="form-check-label small" for="stockDecimalToggle">在庫単位を小数で表示する（小数第3位まで。オフは「2ケース｜4本」の形）</label>
 </div>
