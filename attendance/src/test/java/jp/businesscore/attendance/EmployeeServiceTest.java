@@ -1,5 +1,6 @@
 package jp.businesscore.attendance;
 
+import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -321,5 +322,39 @@ class EmployeeServiceTest {
         assertThat(updated.getName()).isEqualTo("改名");
         assertThat(updated.getWorkPattern().getId()).isEqualTo(p.getId());
         assertThat(updated.getManager().getId()).isEqualTo(boss.getId());
+    }
+
+    /** 入社日つきで登録できる。更新で変えられ、空にすれば登録が外れる。 */
+    @Test
+    void registersAndUpdatesHiredOn() {
+        LocalDate hired = LocalDate.of(2024, 4, 1);
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), new EmployeeService.Details("入社日あり",
+                Role.EMPLOYEE, standardId(), null, null, hired), "password-1");
+        assertThat(service.get(e.getId()).getHiredOn()).isEqualTo(hired);
+
+        service.update(e.getId(), service.get(e.getId()).getVersion(), new EmployeeService.Details("入社日あり",
+                Role.EMPLOYEE, standardId(), null, null, hired.plusDays(1)), "ADM");
+        assertThat(service.get(e.getId()).getHiredOn()).isEqualTo(hired.plusDays(1));
+
+        service.update(e.getId(), service.get(e.getId()).getVersion(), details(Role.EMPLOYEE), "ADM");
+        assertThat(service.get(e.getId()).getHiredOn()).as("入社日なしで更新すると、登録が外れる").isNull();
+    }
+
+    /** 入社日は、1950年から、1年先までの日付にする（登録・更新・単独の変更のどれでも）。 */
+    @Test
+    void hiredOnMustBeInRange() {
+        LocalDate today = LocalDate.now();
+        assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(), new EmployeeService.Details("範囲外",
+                Role.EMPLOYEE, standardId(), null, null, LocalDate.of(1949, 12, 31)), "password-1"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("入社日は、1950年から");
+        Employee e = service.register(TestSupport.uniqueEmployeeNo(), new EmployeeService.Details("範囲内",
+                Role.EMPLOYEE, standardId(), null, null, LocalDate.of(1950, 1, 1)), "password-1");
+        assertThatThrownBy(() -> service.update(e.getId(), service.get(e.getId()).getVersion(),
+                new EmployeeService.Details("範囲外", Role.EMPLOYEE, standardId(), null, null, today.plusYears(1).plusDays(1)),
+                "ADM")).isInstanceOf(BusinessRuleException.class).hasMessageContaining("入社日は");
+        assertThatThrownBy(() -> service.setHiredOn(e.getId(), today.plusYears(1).plusDays(1)))
+                .isInstanceOf(BusinessRuleException.class);
+        service.setHiredOn(e.getId(), today.plusYears(1));
+        assertThat(service.get(e.getId()).getHiredOn()).isEqualTo(today.plusYears(1));
     }
 }

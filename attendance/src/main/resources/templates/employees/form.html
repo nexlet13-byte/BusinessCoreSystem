@@ -47,6 +47,13 @@
           <div class="form-text">承認ルートは、部署ごとに設定します。部署がなければ、既定のルート（直属の上長の1段）です。</div>
         </div>
         <div class="mb-3">
+          <label for="hiredOn" class="form-label">入社日</label>
+          <input type="date" class="form-control" id="hiredOn" name="hiredOn" th:value="${form.hiredOn}"
+                 style="max-width: 12rem;">
+          <div class="form-text">雇入れの日。年次有給休暇の付与の基準日（6か月後、以後1年ごと）の計算に使います。
+            空のままだと、有給休暇の管理の対象になりません。</div>
+        </div>
+        <div class="mb-3">
           <label for="managerId" class="form-label">上長（承認者）</label>
           <select class="form-select" id="managerId" name="managerId">
             <option value="">（なし）</option>
@@ -83,7 +90,7 @@
   <div class="card shadow-sm mb-4" th:if="${self != null}">
     <div class="card-body">
       <h2 class="h5">年次有給休暇</h2>
-      <p class="text-muted small mb-2">入社日の登録、付与、管理簿の確認は、有給休暇の管理の画面で行います。</p>
+      <p class="text-muted small mb-2">付与と管理簿の確認は、有給休暇の管理の画面で行います（入社日は、上の欄で登録します）。</p>
       <a class="btn btn-outline-primary btn-sm" th:href="@{/masters/paid-leave/employees/{id}(id=${self.id})}">有給休暇を確認・設定</a>
     </div>
   </div>

@@ -96,30 +96,6 @@ public class PaidLeaveMasterController {
     }
 
     /**
-     * 入社日を登録・変更する。
-     *
-     * @param id      社員の主キー
-     * @param hiredOn 入社日（空なら登録を外す）
-     * @param ra      メッセージの受け渡し
-     * @return 社員の画面へのリダイレクト
-     */
-    @PostMapping("/employees/{id}/hired-on")
-    public String setHiredOn(@PathVariable Long id, @RequestParam(defaultValue = "") String hiredOn,
-                             RedirectAttributes ra) {
-        try {
-            boolean grantsExist = service.setHiredOn(id,
-                    hiredOn.isBlank() ? null : parseDate(hiredOn, "入社日の形式が正しくありません。"));
-            ra.addFlashAttribute("message", grantsExist
-                    ? "入社日を保存しました。付与の記録がある社員の入社日を変えたので、付与の候補の基準日が変わります。"
-                    + "二重に付与しないよう、付与の候補の画面で、近くにある付与を確認してください。"
-                    : "入社日を保存しました。");
-        } catch (BusinessRuleException e) {
-            ra.addFlashAttribute("error", e.getMessage());
-        }
-        return employeePage(id);
-    }
-
-    /**
      * 日付と日数を指定して付与する。
      *
      * @param id        社員の主キー

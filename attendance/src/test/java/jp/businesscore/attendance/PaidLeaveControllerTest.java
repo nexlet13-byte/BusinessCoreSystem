@@ -96,7 +96,7 @@ class PaidLeaveControllerTest {
         mvc.perform(get("/paid-leave").with(as(e))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("入社日が登録されていない")));
 
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
         mvc.perform(get("/paid-leave").with(as(e))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("10日")))
@@ -111,7 +111,7 @@ class PaidLeaveControllerTest {
     /** 管理者の画面は、管理者だけ（承認者・社員は 403）。付与・入社日・手動の付与・取消の操作も同じ。 */
     @Test
     void masterPagesAreAdminOnly() throws Exception {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
         Long grantId = paid.history(e.getId()).get(0).getId();
         String employeePage = "/masters/paid-leave/employees/" + e.getId();
@@ -123,8 +123,6 @@ class PaidLeaveControllerTest {
         }
         for (Employee who : new Employee[] {approver, e}) {
             mvc.perform(post("/masters/paid-leave/grants").with(as(who)).with(csrf()).param("keys", e.getId() + "_2026-12-01"))
-                    .andExpect(status().isForbidden());
-            mvc.perform(post(employeePage + "/hired-on").with(as(who)).with(csrf()).param("hiredOn", "2020-01-01"))
                     .andExpect(status().isForbidden());
             mvc.perform(post(employeePage + "/grants").with(as(who)).with(csrf()).param("grantedOn", "2026-12-02")
                     .param("days", "1").param("note", "x")).andExpect(status().isForbidden());
@@ -144,7 +142,7 @@ class PaidLeaveControllerTest {
     /** 候補の一覧に社員が出て、チェックした候補を付与できる。付与後は管理簿に載り、候補から消える。 */
     @Test
     void candidatesAreListedAndGranted() throws Exception {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         String key = e.getId() + "_2026-12-01";
         mvc.perform(get("/masters/paid-leave").with(as(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString(e.getEmployeeNo())))
@@ -175,10 +173,13 @@ class PaidLeaveControllerTest {
     @Test
     void employeePageOperations() throws Exception {
         String page = "/masters/paid-leave/employees/" + e.getId();
+        // 入社日は、社員マスタで登録する（有給の画面は表示だけ。入社日を変える操作はない）
         mvc.perform(post(page + "/hired-on").with(as(admin)).with(csrf()).param("hiredOn", "2026-10-01"))
-                .andExpect(redirectedUrl(page)).andExpect(flash().attribute("message", "入社日を保存しました。"));
-        mvc.perform(post(page + "/hired-on").with(as(admin)).with(csrf()).param("hiredOn", "いつか"))
-                .andExpect(flash().attribute("error", "入社日の形式が正しくありません。"));
+                .andExpect(status().is4xxClientError());
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 10, 1));
+        mvc.perform(get(page).with(as(admin))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("2026/10/1")))
+                .andExpect(content().string(containsString("社員の編集")));
 
         mvc.perform(post(page + "/grants").with(as(admin)).with(csrf()).param("grantedOn", "2026-12-02")
                 .param("days", "5").param("note", "前倒し")).andExpect(redirectedUrl(page))
@@ -200,8 +201,7 @@ class PaidLeaveControllerTest {
                 .param("employeeId", e.getId().toString())).andExpect(flash().attribute("error", "すでに取り消されています。"));
 
         // 入社日を空にすると、登録が外れる
-        mvc.perform(post(page + "/hired-on").with(as(admin)).with(csrf()).param("hiredOn", ""))
-                .andExpect(flash().attribute("message", "入社日を保存しました。"));
+        employeeService.setHiredOn(e.getId(), null);
         org.assertj.core.api.Assertions.assertThat(paid.statusOf(e.getEmployeeNo()).hiredOn()).isNull();
     }
 
@@ -214,7 +214,7 @@ class PaidLeaveControllerTest {
     /** 年5日の未達の一覧に、未達の社員が出る。 */
     @Test
     void shortfallListShowsEmployee() throws Exception {
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
         mvc.perform(get("/masters/paid-leave").with(as(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("年5日の取得義務が未達")))
@@ -230,7 +230,7 @@ class PaidLeaveControllerTest {
         mvc.perform(get("/requests/leave").with(as(e))).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("年次有給休暇の残日数"))));
 
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("1.5"), "試験", admin.getEmployeeNo());
         mvc.perform(get("/requests/leave").with(as(e))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("年次有給休暇の残日数：")))
@@ -251,7 +251,7 @@ class PaidLeaveControllerTest {
         Employee evil = employeeService.register(TestSupport.uniqueEmployeeNo(), new EmployeeService.Details(
                 "<script>alert(1)</script>", Role.EMPLOYEE, patterns.findByName("標準").orElseThrow().getId(), null),
                 "password-1");
-        paid.setHiredOn(evil.getId(), LocalDate.of(2026, 6, 1));
+        employeeService.setHiredOn(evil.getId(), LocalDate.of(2026, 6, 1));
         paid.grantManually(evil.getId(), LocalDate.of(2026, 12, 2), new BigDecimal("1"), "<img src=x>", admin.getEmployeeNo());
         mvc.perform(get("/masters/paid-leave").with(as(admin))).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("<script>alert(1)"))));
@@ -267,7 +267,7 @@ class PaidLeaveControllerTest {
         java.util.TimeZone original = java.util.TimeZone.getDefault();
         try {
             clock.set(2026, 12, 25, 8, 0);
-            paid.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
+            employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 6, 1));
             paid.grantManually(e.getId(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), "試験", admin.getEmployeeNo());
             java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
             mvc.perform(get("/masters/paid-leave/employees/" + e.getId()).with(as(admin))).andExpect(status().isOk())
@@ -282,9 +282,13 @@ class PaidLeaveControllerTest {
     @Test
     void hiredOnChangeWarnsAndCandidateShowsNearbyGrant() throws Exception {
         String page = "/masters/paid-leave/employees/" + e.getId();
-        paid.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
+        employeeService.setHiredOn(e.getId(), LocalDate.of(2026, 4, 1));
         paid.grantManually(e.getId(), LocalDate.of(2026, 4, 1), new BigDecimal("10"), "前倒し", admin.getEmployeeNo());
-        mvc.perform(post(page + "/hired-on").with(as(admin)).with(csrf()).param("hiredOn", "2026-04-02"))
+        Employee current = employeeService.get(e.getId());
+        mvc.perform(post("/masters/employees/" + e.getId()).with(as(admin)).with(csrf())
+                .param("name", current.getName()).param("role", current.getRole().name())
+                .param("workPatternId", current.getWorkPattern().getId().toString())
+                .param("version", String.valueOf(current.getVersion())).param("hiredOn", "2026-04-02"))
                 .andExpect(flash().attribute("message", containsString("二重に付与しないよう")));
         mvc.perform(get("/masters/paid-leave").with(as(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("近くに付与あり：2026/4/1 10日")));

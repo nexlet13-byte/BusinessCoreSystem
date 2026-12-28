@@ -105,12 +105,30 @@ class DemoUserInitializerTest {
         initializer.run(new DefaultApplicationArguments());
 
         assertThat(member.getManager()).isSameAs(approver);
-        verify(employees).save(member);
+        verify(employees, org.mockito.Mockito.atLeastOnce()).save(member);
 
         // すでに上長がいれば、保存し直さない
         org.mockito.Mockito.clearInvocations(employees);
         when(employees.existsByEmployeeNo(anyString())).thenReturn(true);
         initializer.run(new DefaultApplicationArguments());
         verify(employees, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    /** 入社日が空のデモ社員には、2年前の同じ日を入れる。入社日がある社員は変えない（デモ社員は社員マスタから変更できないため）。 */
+    @Test
+    void seedsHiredOnOnlyWhenEmpty() {
+        when(employees.existsByEmployeeNo(anyString())).thenReturn(true);
+        Employee empty = new Employee("DEMO-1", "デモ 社員", "h", jp.businesscore.attendance.employee.Role.EMPLOYEE,
+                pattern("標準"));
+        Employee set = new Employee("DEMO-2", "デモ 承認者", "h", jp.businesscore.attendance.employee.Role.APPROVER,
+                pattern("標準"));
+        set.assignHiredOn(java.time.LocalDate.of(2020, 4, 1));
+        when(employees.findByEmployeeNo("DEMO-1")).thenReturn(Optional.of(empty));
+        when(employees.findByEmployeeNo("DEMO-2")).thenReturn(Optional.of(set));
+
+        initializer.run(new DefaultApplicationArguments());
+
+        assertThat(empty.getHiredOn()).isEqualTo(java.time.LocalDate.now().minusYears(2));
+        assertThat(set.getHiredOn()).isEqualTo(java.time.LocalDate.of(2020, 4, 1));
     }
 }
