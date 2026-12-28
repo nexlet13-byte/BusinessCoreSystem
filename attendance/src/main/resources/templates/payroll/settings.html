@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('給与の設定')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4" style="max-width: 760px;">
+  <h1 class="h3 mb-3">給与の設定（率・源泉所得税の表）</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <div class="alert alert-warning small">
+    率と税額表は<strong>サンプルの初期値</strong>です。実際の保険料率・源泉徴収税額表ではありません（年度ごとの改定はここで変えます）。
+    社会保険料は、標準報酬月額の表を使わず、総支給額に率を掛けた簡略な計算です。
+  </div>
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <form th:action="@{/masters/payroll-settings}" method="post">
+        <input type="hidden" name="version" th:value="${settings.version}">
+        <div class="mb-3">
+          <label for="avgMonthlyHours" class="form-label">月平均所定労働時間（時間単価の分母）</label>
+          <input type="number" step="0.1" min="0.1" max="300" class="form-control" id="avgMonthlyHours" name="avgMonthlyHours" required
+                 style="max-width: 10rem;" th:value="${settings.avgMonthlyHours}">
+        </div>
+        <h2 class="h6">本人負担（％）</h2>
+        <div class="row">
+          <div class="col-sm-4 mb-3"><label for="healthEmployee" class="form-label">健康保険</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="healthEmployee" name="healthEmployee" required th:value="${healthEmployee}"></div>
+          <div class="col-sm-4 mb-3"><label for="pensionEmployee" class="form-label">厚生年金</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="pensionEmployee" name="pensionEmployee" required th:value="${pensionEmployee}"></div>
+          <div class="col-sm-4 mb-3"><label for="employmentEmployee" class="form-label">雇用保険</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="employmentEmployee" name="employmentEmployee" required th:value="${employmentEmployee}"></div>
+        </div>
+        <h2 class="h6">会社負担（％）</h2>
+        <div class="row">
+          <div class="col-sm-3 mb-3"><label for="healthEmployer" class="form-label">健康保険</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="healthEmployer" name="healthEmployer" required th:value="${healthEmployer}"></div>
+          <div class="col-sm-3 mb-3"><label for="pensionEmployer" class="form-label">厚生年金</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="pensionEmployer" name="pensionEmployer" required th:value="${pensionEmployer}"></div>
+          <div class="col-sm-3 mb-3"><label for="employmentEmployer" class="form-label">雇用保険</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="employmentEmployer" name="employmentEmployer" required th:value="${employmentEmployer}"></div>
+          <div class="col-sm-3 mb-3"><label for="workersComp" class="form-label">労災保険</label>
+            <input type="number" step="0.001" min="0" max="100" class="form-control" id="workersComp" name="workersComp" required th:value="${workersComp}"></div>
+        </div>
+        <div class="mb-3">
+          <label for="commuteLimit" class="form-label">通勤手当の非課税の上限（月額・円）</label>
+          <input type="number" min="0" class="form-control" id="commuteLimit" name="commuteLimit" required style="max-width: 12rem;"
+                 th:value="${settings.commuteNontaxableLimit}">
+        </div>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="compensatoryPaid" name="compensatoryPaid" value="true"
+                 th:checked="${settings.compensatoryPaid}">
+          <label class="form-check-label" for="compensatoryPaid">代休の日を有給にする（外すと、欠勤と同じ式で月給から控除します）</label>
+          <div class="form-text">代休の日の賃金は、法律に決まりがなく会社の規則で定めます。休日労働の割増賃金は、代休を取っても残ります。</div>
+        </div>
+        <div class="mb-3">
+          <label for="brackets" class="form-label">源泉所得税のサンプルの区間表（1行に「下限,税額」。下限は0から始め、上から順に大きく）</label>
+          <textarea class="form-control font-monospace" id="brackets" name="brackets" rows="10" required th:text="${bracketsText}"></textarea>
+          <div class="form-text">課税対象額（総支給額 − 通勤手当の非課税分 − 本人の社会保険料）が下限以上で、次の下限より小さい行の税額を引きます。</div>
+        </div>
+        <button type="submit" class="btn btn-primary" data-once>保存する</button>
+      </form>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

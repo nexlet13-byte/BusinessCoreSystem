@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('給与計算')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container-fluid py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0" th:text="${month.year} + '年' + ${month.monthValue} + '月分の給与'">2026年11月分の給与</h1>
+    <div class="btn-group">
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/payroll(month=${prevMonth})}">&laquo; 前の月</a>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/payroll(month=${nextMonth})}">次の月 &raquo;</a>
+    </div>
+  </div>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <p class="text-muted small">
+    締めた月の確定値から計算します。率と源泉所得税の表はサンプルの初期値で、実際の税額表ではありません（<a th:href="@{/masters/payroll-settings}">給与の設定</a>）。
+    下書きは計算し直せます。確定すると変更できず、その月の締めも再開できません。
+  </p>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <p class="mb-0" th:if="${view.closing == null}">
+        <span class="badge text-bg-secondary">未締め</span> 給与を計算できるのは、締めた月だけです（<a th:href="@{/masters/closing(month=${month})}">月の締め</a>）。
+      </p>
+      <div th:if="${view.closing != null}">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <span class="badge text-bg-success">締め済み</span>
+          <span class="badge" th:if="${view.run != null}"
+                th:classappend="${view.run.confirmed} ? 'text-bg-primary' : 'text-bg-warning'" th:text="${view.run.status.label}">下書き</span>
+          <span class="text-muted small" th:if="${view.run != null and view.run.confirmed}"
+                th:text="'支給日 ' + ${#temporals.format(view.run.paymentDate, 'yyyy/M/d')}">支給日</span>
+          <form th:action="@{/masters/payroll/calculate}" method="post" th:if="${view.run == null or !view.run.confirmed}" class="ms-auto">
+            <input type="hidden" name="month" th:value="${month}">
+            <button type="submit" class="btn btn-primary btn-sm" data-once th:text="${view.run == null} ? '給与を計算する' : '計算し直す'">給与を計算する</button>
+          </form>
+        </div>
+        <form th:action="@{/masters/payroll/{id}/confirm(id=${view.run.id})}" method="post"
+              th:if="${view.run != null and !view.run.confirmed}" class="row g-2 align-items-end mt-2">
+          <input type="hidden" name="month" th:value="${month}">
+          <input type="hidden" name="version" th:value="${view.run.version}">
+          <div class="col-auto"><label for="paymentDate" class="form-label mb-0">支給日</label>
+            <input type="date" class="form-control form-control-sm" id="paymentDate" name="paymentDate" required></div>
+          <div class="col-auto"><button type="submit" class="btn btn-outline-primary btn-sm" data-once>この内容で確定する</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm" th:if="${view.run != null}">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0 text-end">
+        <thead class="table-light"><tr>
+          <th scope="col" class="text-start">社員</th><th scope="col">基本給</th><th scope="col">固定手当</th><th scope="col">通勤手当</th>
+          <th scope="col">割増・手当</th><th scope="col">欠勤・遅刻早退</th><th scope="col">総支給額</th>
+          <th scope="col">健保</th><th scope="col">厚年</th><th scope="col">雇用</th><th scope="col">源泉所得税</th><th scope="col">住民税</th>
+          <th scope="col">差引支給額</th><th scope="col">会社負担（保険）</th></tr></thead>
+        <tbody>
+          <tr th:each="s : ${view.slips}">
+            <td class="text-start"><span th:text="${s.employeeNo}">E1</span> <span th:text="${s.employeeName}">氏名</span></td>
+            <td th:text="${#numbers.formatInteger(s.baseSalary, 1, 'COMMA')}">300,000</td>
+            <td th:text="${#numbers.formatInteger(s.fixedAllowance, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.commuteAllowance, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.legalOvertimePay + s.overtimePay + s.over60Pay + s.holidayPay + s.nightPay, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(0 - s.absenceDeduction - s.lateEarlyDeduction, 1, 'COMMA')}">0</td>
+            <td class="fw-semibold" th:text="${#numbers.formatInteger(s.grossPay, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.healthEmployee, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.pensionEmployee, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.employmentEmployee, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.withholdingTax, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.residentTax, 1, 'COMMA')}">0</td>
+            <td class="fw-semibold" th:text="${#numbers.formatInteger(s.netPay, 1, 'COMMA')}">0</td>
+            <td th:text="${#numbers.formatInteger(s.healthEmployer + s.pensionEmployer + s.employmentEmployer + s.workersCompEmployer, 1, 'COMMA')}">0</td>
+          </tr>
+        </tbody>
+        <tfoot class="table-light fw-semibold"><tr>
+          <td class="text-start" colspan="6">合計</td>
+          <td th:text="${#numbers.formatInteger(view.totals.gross, 1, 'COMMA')}">0</td>
+          <td colspan="5" th:text="'控除 ' + ${#numbers.formatInteger(view.totals.deductions, 1, 'COMMA')}">0</td>
+          <td th:text="${#numbers.formatInteger(view.totals.net, 1, 'COMMA')}">0</td>
+          <td th:text="${#numbers.formatInteger(view.totals.employerInsurance, 1, 'COMMA')}">0</td>
+        </tr></tfoot>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

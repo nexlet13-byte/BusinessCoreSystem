@@ -13,6 +13,8 @@ import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
 import jp.businesscore.attendance.labor.LaborAgreementService;
+import jp.businesscore.attendance.payroll.PayrollRunRepository;
+import jp.businesscore.attendance.payroll.PayrollStatus;
 import jp.businesscore.attendance.punch.WorkSession;
 import jp.businesscore.attendance.punch.WorkSessionRepository;
 import jp.businesscore.attendance.punch.WorkSessionRevision;
@@ -69,6 +71,9 @@ public class MonthClosingService {
     /** 締めた月の変更を断る検査。 */
     private final ClosingGuard guard;
 
+    /** 給与計算のリポジトリ（給与を確定した月の再開を断る。下書きは再開で破棄する）。 */
+    private final PayrollRunRepository payrollRuns;
+
     /**
      * サービスを作る。
      *
@@ -82,11 +87,13 @@ public class MonthClosingService {
      * @param clock     時計
      * @param revisions 勤務の記録の修正の履歴のリポジトリ
      * @param guard     締めた月の変更を断る検査
+     * @param payrollRuns 給与計算のリポジトリ
      */
     public MonthClosingService(MonthClosingRepository closings, MonthClosingTotalsRepository totals,
                                WorkSessionRepository sessions, RequestRepository requests,
                                EmployeeRepository employees, SummaryService summary, LaborAgreementService labor,
-                               Clock clock, WorkSessionRevisionRepository revisions, ClosingGuard guard) {
+                               Clock clock, WorkSessionRevisionRepository revisions, ClosingGuard guard,
+                               PayrollRunRepository payrollRuns) {
         this.closings = closings;
         this.totals = totals;
         this.sessions = sessions;
@@ -97,6 +104,7 @@ public class MonthClosingService {
         this.clock = clock;
         this.revisions = revisions;
         this.guard = guard;
+        this.payrollRuns = payrollRuns;
     }
 
     /**
@@ -301,7 +309,13 @@ public class MonthClosingService {
                     throw new BusinessRuleException("後の月（" + label(later.getMonth())
                             + "）が締まっているため再開できません。新しい月から順に再開してください。");
                 });
+        // 給与を確定した月は再開できない（確定した給与が、締めた時点の確定値とずれないように）。下書きの計算は破棄する
+        if (payrollRuns.existsByClosingIdAndStatus(closingId, PayrollStatus.CONFIRMED)) {
+            throw new BusinessRuleException("給与を確定した月は、再開できません。");
+        }
         closing.reopen(actor, text, clock.instant());
+        // 下書きの計算を消す（問い合わせの前に、再開の更新が DB に出る）
+        payrollRuns.discardDraft(closingId);
         closings.flush();
     }
 

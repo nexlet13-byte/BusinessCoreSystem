@@ -213,6 +213,34 @@ class MigrationFromV1Test {
     }
 
     /**
+     * V17 から最新へ移すと、給与の設定の表ができ、初期値（月平均所定労働時間160・サンプルの区間表）が入る。
+     * 給与の設定は1行だけで、2行目は入らない。
+     */
+    @Test
+    void payrollTablesAreCreatedWithDefaults() throws Exception {
+        String url = createDatabase("migration_v17_to_v18");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "17");
+        migrate(url, "latest");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            try (ResultSet rs = s.executeQuery("select avg_monthly_hours, compensatory_paid from payroll_settings")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBigDecimal(1)).isEqualByComparingTo("160");
+                assertThat(rs.getBoolean(2)).isTrue();
+                assertThat(rs.next()).isFalse();
+            }
+            try (ResultSet rs = s.executeQuery("select count(*), min(lower_bound) from payroll_tax_brackets")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isPositive();
+                assertThat(rs.getInt(2)).isZero();
+            }
+            assertThatThrownBy(() -> s.execute("insert into payroll_settings (id, avg_monthly_hours) values (2, 160)"))
+                    .isInstanceOf(SQLException.class);
+        }
+    }
+
+    /**
      * V16 までに作られた代休（ひもづけなし）は、V17 を適用しても変わらず残る。期限の設定は初期値3で、範囲外は入らない。
      * ひもづけは、代休だけが持て、自分自身は指せない。
      */

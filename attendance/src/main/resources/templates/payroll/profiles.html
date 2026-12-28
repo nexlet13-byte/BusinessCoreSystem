@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('社員の給与設定')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <h1 class="h3 mb-3">社員の給与設定</h1>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <p class="text-muted small">
+    基本給（月給）と固定手当は割増賃金の基礎に入れます。通勤手当は割増賃金の基礎から除きます（法令で除外される手当）。
+    給与の設定がない社員がいると、給与を計算できません（支給のない社員は 0 円で登録してください）。
+  </p>
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th scope="col">社員</th><th scope="col">基本給</th><th scope="col">固定手当</th><th scope="col">通勤手当</th><th scope="col">住民税（月額）</th><th scope="col"></th></tr></thead>
+        <tbody>
+          <tr th:each="r : ${rows}">
+            <form th:action="@{/masters/payroll-profiles/{id}(id=${r.employee.id})}" method="post" th:id="'f' + ${r.employee.id}"></form>
+            <td><span th:text="${r.employee.employeeNo}">E1</span> <span th:text="${r.employee.name}">氏名</span>
+              <span class="badge text-bg-warning ms-1" th:if="${r.profile == null}">未設定</span></td>
+            <td><input type="number" min="0" class="form-control form-control-sm" name="baseSalary" required th:form="'f' + ${r.employee.id}"
+                       th:value="${r.profile != null} ? ${r.profile.baseSalary} : 0"></td>
+            <td><input type="number" min="0" class="form-control form-control-sm" name="fixed" required th:form="'f' + ${r.employee.id}"
+                       th:value="${r.profile != null} ? ${r.profile.fixedAllowance} : 0"></td>
+            <td><input type="number" min="0" class="form-control form-control-sm" name="commute" required th:form="'f' + ${r.employee.id}"
+                       th:value="${r.profile != null} ? ${r.profile.commuteAllowance} : 0"></td>
+            <td><input type="number" min="0" class="form-control form-control-sm" name="residentTax" required th:form="'f' + ${r.employee.id}"
+                       th:value="${r.profile != null} ? ${r.profile.residentTax} : 0"></td>
+            <td><input type="hidden" name="version" th:form="'f' + ${r.employee.id}" th:value="${r.profile != null} ? ${r.profile.version} : ''">
+              <button type="submit" class="btn btn-sm btn-primary" th:form="'f' + ${r.employee.id}" data-once>保存</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>
