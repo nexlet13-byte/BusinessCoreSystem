@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments :: head('月の締め')}"></head>
+<body class="bg-light">
+<nav th:replace="~{fragments :: header}"></nav>
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0" th:text="${month.year} + '年' + ${month.monthValue} + '月の締め'">2026年11月の締め</h1>
+    <div class="btn-group">
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/closing(month=${prevMonth})}">&laquo; 前の月</a>
+      <a class="btn btn-outline-secondary btn-sm" th:href="@{/masters/closing(month=${nextMonth})}">次の月 &raquo;</a>
+    </div>
+  </div>
+  <th:block th:replace="~{fragments :: messages}"></th:block>
+  <p class="text-muted small">
+    月を締めると、その月の打刻・打刻の修正・休暇・時間外／休日労働と、その取消は変更できなくなります（差戻し・取下げはできます）。
+    締めた時点の集計が確定値として残り、給与の計算（J5）はこの値を使います。再開は、理由を残して管理者だけができます。
+  </p>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div th:if="${active != null}">
+        <p class="mb-2"><span class="badge text-bg-success">締め済み</span>
+          <span th:text="${#temporals.format(active.closedAt.atZone(zone), 'yyyy/M/d HH:mm')} + ' ' + ${active.closedBy.name}">2026/12/1 10:00 管理者</span>
+          <span class="text-muted" th:if="${active.note != null}" th:text="'（' + ${active.note} + '）'"></span></p>
+        <form th:action="@{/masters/closing/{id}/reopen(id=${active.id})}" method="post" class="row g-2 align-items-end">
+          <input type="hidden" name="month" th:value="${month}">
+          <input type="hidden" name="version" th:value="${active.version}">
+          <div class="col-md-8">
+            <label for="reason" class="form-label">再開の理由（必須）</label>
+            <input type="text" class="form-control" id="reason" name="reason" maxlength="200" required>
+          </div>
+          <div class="col-md-4"><button type="submit" class="btn btn-outline-danger" data-once>この月の締めを再開する</button></div>
+        </form>
+      </div>
+      <div th:if="${active == null}">
+        <p class="mb-2"><span class="badge text-bg-secondary">未締め</span></p>
+        <ul class="small">
+          <li th:if="${!preview.ended}" class="text-danger">この月はまだ終わっていないため、締められません。</li>
+          <li th:if="${preview.unclosedPrevious != null}" class="text-danger"
+              th:text="'前の月（' + ${preview.unclosedPrevious.year} + '年' + ${preview.unclosedPrevious.monthValue} + '月）が締められていません。前の月から順に締めてください。'">前の月</li>
+          <li th:if="${preview.openSessions > 0}" class="text-danger" th:text="'退勤していない記録が' + ${preview.openSessions} + '件あります。下の一覧から、退勤の時刻を入れて終わらせてください。'">退勤なし</li>
+          <li th:if="${preview.pendingRequests > 0}" class="text-danger" th:text="'申請中の申請が' + ${preview.pendingRequests} + '件あります。承認・差戻し・取下げで片づけてから締めてください。'">申請中</li>
+          <li th:if="${preview.unapprovedDays > 0}" class="text-warning-emphasis" th:text="'申請が足りない日が合計' + ${preview.unapprovedDays} + '日あります（確認すれば締められます）。'">申請不足</li>
+          <li th:if="${preview.closable() and !preview.hasWarnings()}">締められます。</li>
+        </ul>
+        <form th:action="@{/masters/closing/close}" method="post" th:if="${preview.closable()}" class="row g-2 align-items-end">
+          <input type="hidden" name="month" th:value="${month}">
+          <div class="col-md-6">
+            <label for="note" class="form-label">メモ（任意）</label>
+            <input type="text" class="form-control" id="note" name="note" maxlength="200">
+          </div>
+          <div class="col-md-4" th:if="${preview.hasWarnings()}">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="acceptWarnings" name="acceptWarnings" value="true">
+              <label class="form-check-label" for="acceptWarnings">上の警告を確認した</label>
+            </div>
+          </div>
+          <div class="col-md-2"><button type="submit" class="btn btn-primary" data-once>締める</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4" th:if="${active == null and !openSessions.isEmpty()}">
+    <div class="card-header">退勤していない記録（退勤の時刻を入れて終わらせます）</div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">社員</th><th scope="col">出勤</th><th scope="col">退勤の日時</th><th scope="col">理由（必須）</th><th scope="col"></th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="o : ${openSessions}">
+            <td th:text="${o.employeeNo} + ' ' + ${o.name} + (${o.active} ? '' : '（無効）')">1001 氏名</td>
+            <td th:text="${#temporals.format(o.clockIn.atZone(zone), 'yyyy/M/d HH:mm')}">2026/11/20 09:00</td>
+            <td><input type="datetime-local" class="form-control form-control-sm" name="clockOut" required
+                       th:attr="form='end-' + ${o.id}"></td>
+            <td><input type="text" class="form-control form-control-sm" name="reason" maxlength="200" required
+                       th:attr="form='end-' + ${o.id}"></td>
+            <td>
+              <form th:id="'end-' + ${o.id}" th:action="@{/masters/closing/sessions/{id}/end(id=${o.id})}" method="post">
+                <input type="hidden" name="month" th:value="${month}">
+                <button type="submit" class="btn btn-sm btn-outline-primary" data-once>退勤を入れる</button>
+              </form>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4" th:if="${active != null}">
+    <div class="card-header">確定値（締めた時点の集計）</div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">社員</th><th scope="col">労働</th><th scope="col">所定内</th><th scope="col">法定内残業</th><th scope="col">時間外</th>
+            <th scope="col">うち60h超</th><th scope="col">休日労働</th><th scope="col">深夜</th><th scope="col">遅刻</th><th scope="col">早退</th>
+            <th scope="col">出勤日</th><th scope="col">36協定</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="t : ${totals}" th:with="m=${t.toTotals(month)}">
+            <td th:text="${t.employeeNo} + ' ' + ${t.employeeName}">1001 氏名</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.workMinutes)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.scheduled)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.legalOvertime)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.overtime)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.over60)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.holiday)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.night)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.late)}">-</td>
+            <td th:text="${T(jp.businesscore.attendance.summary.Minutes).format(m.early)}">-</td>
+            <td th:text="${m.workedDays} + '日'">0日</td>
+            <td><span th:text="${t.limitLevel.label}" th:title="${t.limitMessages}">問題なし</span></td>
+          </tr>
+          <tr th:if="${totals.isEmpty()}"><td colspan="12" class="text-center text-muted">対象の社員がいません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header">締めの履歴（新しい順）</div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">月</th><th scope="col">締めた日時</th><th scope="col">締めた人</th><th scope="col">メモ</th><th scope="col">再開</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="c : ${history}">
+            <td><a th:href="@{/masters/closing(month=${c.month})}" th:text="${c.month.year} + '年' + ${c.month.monthValue} + '月'">2026年11月</a></td>
+            <td th:text="${#temporals.format(c.closedAt.atZone(zone), 'yyyy/M/d HH:mm')}">2026/12/1 10:00</td>
+            <td th:text="${c.closedBy.name}">管理者</td>
+            <td th:text="${c.note}"></td>
+            <td>
+              <span th:if="${c.active}" class="badge text-bg-success">有効</span>
+              <span th:unless="${c.active}"
+                    th:text="${#temporals.format(c.reopenedAt.atZone(zone), 'yyyy/M/d HH:mm')} + ' ' + ${c.reopenedBy.name} + '：' + ${c.reopenReason}">再開</span>
+            </td>
+          </tr>
+          <tr th:if="${history.isEmpty()}"><td colspan="5" class="text-center text-muted">まだ締めていません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<th:block th:replace="~{fragments :: onceScript}"></th:block>
+</body>
+</html>

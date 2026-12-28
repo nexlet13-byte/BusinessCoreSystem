@@ -130,6 +130,27 @@ public class SummaryService {
     }
 
     /**
+     * 月の締めの確定値にする集計を返す。有効な社員に加え、その月に記録がある無効な社員も含める。
+     *
+     * @param month 月
+     * @return 集計の一覧（社員番号の順）
+     */
+    public List<EmployeeSummary> forClosing(YearMonth month) {
+        LocalTime boundary = labor.current().getDayBoundary();
+        ZoneId zone = clock.getZone();
+        Set<Long> withSessions = new HashSet<>(sessions.findEmployeeIdsWithSessions(
+                month.atDay(1).atTime(boundary).atZone(zone).toInstant(),
+                month.plusMonths(1).atDay(1).atTime(boundary).atZone(zone).toInstant()));
+        List<Employee> targets = new ArrayList<>();
+        for (Employee e : employees.findAllByOrderByEmployeeNo()) {
+            if (e.isActive() || withSessions.contains(e.getId())) {
+                targets.add(e);
+            }
+        }
+        return compute(targets, month);
+    }
+
+    /**
      * 社員たちの月次を、まとめて読んで計算する。
      *
      * @param emps  社員（勤務区分を読み込み済み、または、トランザクション内で読める）

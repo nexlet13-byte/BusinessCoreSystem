@@ -3,6 +3,7 @@ package jp.businesscore.attendance.labor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import jp.businesscore.attendance.closing.MonthClosingRepository;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
@@ -24,17 +25,23 @@ public class LaborAgreementService {
     /** 時計。 */
     private final Clock clock;
 
+    /** 月の締めのリポジトリ（締めた月がある間は、日付の境界を変えさせない）。 */
+    private final MonthClosingRepository closings;
+
     /**
      * サービスを作る。
      *
      * @param settings  設定のリポジトリ
      * @param employees 社員のリポジトリ
      * @param clock     時計
+     * @param closings  月の締めのリポジトリ
      */
-    public LaborAgreementService(LaborAgreementRepository settings, EmployeeRepository employees, Clock clock) {
+    public LaborAgreementService(LaborAgreementRepository settings, EmployeeRepository employees, Clock clock,
+                                 MonthClosingRepository closings) {
         this.settings = settings;
         this.employees = employees;
         this.clock = clock;
+        this.closings = closings;
     }
 
     /**
@@ -57,7 +64,7 @@ public class LaborAgreementService {
      * @param dayBoundary      日付の境界（0:00〜12:00、分単位）
      * @param version          画面を開いたときの版
      * @param employeeNo       変更する管理者の社員番号
-     * @throws BusinessRuleException 起算月・日付の境界が範囲外のとき、他の人が先に変更したとき
+     * @throws BusinessRuleException 起算月・日付の境界が範囲外のとき、他の人が先に変更したとき、締めた月があるのに日付の境界を変えるとき
      */
     public void update(boolean hasSpecialClause, int yearStartMonth, LocalTime dayBoundary, long version,
                        String employeeNo) {
@@ -68,7 +75,12 @@ public class LaborAgreementService {
                 || dayBoundary.isAfter(LocalTime.NOON)) {
             throw new BusinessRuleException("日付の境界は、0:00〜12:00の、分単位の時刻で指定してください。");
         }
+        // 月を締める・打刻や申請を変える側と競合しないよう、排他ロックを取ってから検査する
+        closings.lockExclusive();
         LaborAgreementSettings s = current();
+        if (!dayBoundary.equals(s.getDayBoundary()) && closings.existsByReopenedAtIsNull()) {
+            throw new BusinessRuleException("締めた月があるため、日付の境界は変更できません。先に、締めた月を新しい月から順に再開してください。");
+        }
         if (s.getVersion() != version) {
             throw new BusinessRuleException("他の人が先に変更しました。開き直してからやり直してください。");
         }

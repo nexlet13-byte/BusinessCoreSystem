@@ -278,4 +278,54 @@ class MigrationFromV1Test {
                     .isInstanceOf(SQLException.class);
         }
     }
+
+    /** V15 までの DB に V16 を適用しても社員の行は変わらず、締めの表は空で使える。再開されていない締めは月ごとに1つ、再開の3列はそろって入る。 */
+    @Test
+    void monthClosingsAreEmptyAndConstrained() throws Exception {
+        String url = createDatabase("migration_v15_to_v16");
+        PostgreSQLContainer<?> pg = PostgresTestConfig.container();
+        migrate(url, "15");
+        try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword());
+             Statement s = c.createStatement()) {
+            s.execute("insert into employees (employee_no, name, password_hash, role, work_pattern_id) "
+                    + "select 'OLD-4', '旧社員4', 'hash', 'ADMIN', id from work_patterns limit 1");
+
+            migrate(url, "latest");
+
+            try (ResultSet rs = s.executeQuery("select count(*) as n from employees where employee_no = 'OLD-4'")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("n")).isEqualTo(1);
+            }
+            try (ResultSet rs = s.executeQuery("select (select count(*) from month_closings) as a, "
+                    + "(select count(*) from month_closing_totals) as b")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("a")).isZero();
+                assertThat(rs.getInt("b")).isZero();
+            }
+            s.execute("insert into month_closings (month, closed_at, closed_by_id) "
+                    + "select '2030-01-01', now(), id from employees where employee_no = 'OLD-4'");
+            assertThatThrownBy(() -> s.execute("insert into month_closings (month, closed_at, closed_by_id) "
+                    + "select '2030-01-01', now(), id from employees where employee_no = 'OLD-4'"))
+                    .as("再開されていない締めは、月ごとに1つ").isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("insert into month_closings (month, closed_at, closed_by_id) "
+                    + "select '2030-02-15', now(), id from employees where employee_no = 'OLD-4'"))
+                    .as("月は1日").isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> s.execute("update month_closings set reopened_at = now()"))
+                    .as("再開の3列は、そろって入る").isInstanceOf(SQLException.class);
+            s.execute("update month_closings set reopened_at = now(), reopen_reason = '訂正', "
+                    + "reopened_by_id = closed_by_id");
+            s.execute("insert into month_closings (month, closed_at, closed_by_id) "
+                    + "select '2030-01-01', now(), id from employees where employee_no = 'OLD-4'");
+            // 修正の履歴：申請によるものに加えて、管理者が直したもの（直した人と理由つき）も入る。どちらもないものは入らない
+            s.execute("insert into work_sessions (employee_id, work_date, clock_in, clock_out) "
+                    + "select id, '2030-01-02', '2030-01-02 09:00+09', '2030-01-02 18:00+09' "
+                    + "from employees where employee_no = 'OLD-4'");
+            assertThatThrownBy(() -> s.execute("insert into work_session_revisions (session_id, after_clock_in, "
+                    + "after_clock_out, revised_at) select id, clock_in, clock_out, now() from work_sessions"))
+                    .as("申請も管理者もない履歴は入らない").isInstanceOf(SQLException.class);
+            s.execute("insert into work_session_revisions (session_id, revised_by_id, reason, after_clock_in, "
+                    + "after_clock_out, revised_at) select ws.id, e.id, '退職', ws.clock_in, ws.clock_out, now() "
+                    + "from work_sessions ws join employees e on e.id = ws.employee_id");
+        }
+    }
 }

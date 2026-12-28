@@ -171,4 +171,34 @@ public interface RequestRepository extends JpaRepository<AttendanceRequest, Long
             + "and r.leaveStart <= :to and r.leaveEnd >= :from")
     List<AttendanceRequest> findActiveLeavesForSummary(@Param("employeeIds") Collection<Long> employeeIds,
                                                        @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
+     * 申請中の申請のうち、月の範囲にかかるものの数を返す（月の締めの警告）。時間外は日付、休暇は期間、
+     * 打刻の修正は希望の出勤・退勤の時刻と元の記録の出勤、取消は取り消す申請の日付で見る。
+     *
+     * @param fromDate    月の最初の日
+     * @param toDate      月の最後の日
+     * @param fromInstant 月の始まりの時刻（日付の境界）
+     * @param toInstant   次の月の始まりの時刻（含まない）
+     * @return 件数
+     */
+    @Query("select count(r) from AttendanceRequest r where r.status = jp.businesscore.attendance.request.RequestStatus.PENDING "
+            + "and ((r.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
+            + "and r.overtimeDate between :fromDate and :toDate) "
+            + "or (r.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and r.leaveStart <= :toDate and r.leaveEnd >= :fromDate) "
+            + "or (r.type = jp.businesscore.attendance.request.RequestType.PUNCH_CORRECTION "
+            + "and ((r.proposedClockIn >= :fromInstant and r.proposedClockIn < :toInstant) "
+            + "or (r.proposedClockOut >= :fromInstant and r.proposedClockOut < :toInstant) "
+            + "or exists (select 1 from WorkSession s where s.id = r.targetSessionId "
+            + "and s.clockIn >= :fromInstant and s.clockIn < :toInstant))) "
+            + "or (r.type in (jp.businesscore.attendance.request.RequestType.LEAVE_CANCEL, "
+            + "jp.businesscore.attendance.request.RequestType.OVERTIME_CANCEL) "
+            + "and exists (select 1 from AttendanceRequest t where t.id = r.targetRequestId "
+            + "and ((t.type = jp.businesscore.attendance.request.RequestType.OVERTIME "
+            + "and t.overtimeDate between :fromDate and :toDate) "
+            + "or (t.type = jp.businesscore.attendance.request.RequestType.LEAVE "
+            + "and t.leaveStart <= :toDate and t.leaveEnd >= :fromDate)))))")
+    long countPendingInMonth(@Param("fromDate") LocalDate fromDate, @Param("toDate") LocalDate toDate,
+                             @Param("fromInstant") Instant fromInstant, @Param("toInstant") Instant toInstant);
 }

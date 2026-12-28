@@ -32,7 +32,8 @@ class PunchServiceRaceTest {
         when(sessions.findByEmployee_EmployeeNoAndClockOutIsNull("E1")).thenReturn(Optional.empty());
         when(sessions.saveAndFlush(any(WorkSession.class)))
                 .thenThrow(new DataIntegrityViolationException(constraintMessage));
-        return new PunchService(sessions, employees, Clock.systemUTC());
+        return new PunchService(sessions, employees, Clock.systemUTC(),
+                mock(jp.businesscore.attendance.closing.ClosingGuard.class));
     }
 
     /** 確認のときは勤務中の記録がなく、保存のときに「勤務中は1つ」の索引の違反になる場合、利用者向けの例外になる。 */

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import jp.businesscore.attendance.closing.ClosingGuard;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.common.DbConstraints;
 import jp.businesscore.attendance.common.NotFoundException;
@@ -78,6 +79,9 @@ public class RequestService {
     /** 時計。 */
     private final Clock clock;
 
+    /** 締めた月の変更を断る検査。 */
+    private final ClosingGuard closingGuard;
+
     /**
      * サービスを作る。
      *
@@ -89,10 +93,12 @@ public class RequestService {
      * @param routes    承認ルートを返すもの
      * @param approvers 承認者の判定
      * @param clock     時計
+     * @param closingGuard 締めた月の変更を断る検査
      */
     public RequestService(RequestRepository requests, RequestEventRepository events, EmployeeRepository employees,
                           WorkSessionRepository sessions, WorkSessionRevisionRepository revisions,
-                          RouteProvider routes, ApproverResolver approvers, Clock clock) {
+                          RouteProvider routes, ApproverResolver approvers, Clock clock,
+                          ClosingGuard closingGuard) {
         this.requests = requests;
         this.events = events;
         this.employees = employees;
@@ -101,6 +107,7 @@ public class RequestService {
         this.routes = routes;
         this.approvers = approvers;
         this.clock = clock;
+        this.closingGuard = closingGuard;
     }
 
     /**
@@ -127,6 +134,8 @@ public class RequestService {
             if (target.getClockOut() == null) {
                 throw new BusinessRuleException("勤務中の記録は、先に退勤してから修正を申請してください。");
             }
+            // 直す前の記録が、締めた月にあるものは直せない
+            closingGuard.requireOpenAt(target.getClockIn(), target.getClockOut());
             // 入力欄は分までなので、分が元の記録と同じ側は、秒を含む元の時刻のままにする（触っていない時刻を変えない）
             in = keepIfSameMinute(in, target.getClockIn());
             out = keepIfSameMinute(out, target.getClockOut());
@@ -157,6 +166,7 @@ public class RequestService {
      * @throws BusinessRuleException 同時の申請と重なったとき、承認者がいないとき
      */
     Long submitNew(AttendanceRequest request, Employee applicant) {
+        requireNotClosed(request);
         List<RouteStep> route = routes.route(applicant, request.getType().routeType());
         if (route.isEmpty()) {
             throw new IllegalStateException("承認ルートに段がありません");
@@ -259,6 +269,8 @@ public class RequestService {
         Employee actor = actor(actorNo);
         AttendanceRequest request = loadVisible(id, actor);
         Acting acting = currentStepFor(request, expectedVersion, actor);
+        // 途中の段でも、締めた月に触れる申請は承認できない（最後の段の確定時にも、もう一度検査する）
+        requireNotClosed(request);
         RequestStep step = acting.step();
         String text = acting.who().mode() == ApprovalMode.PROXY ? requireText(comment, "代行の理由のコメント")
                 : optionalText(comment);
@@ -472,6 +484,8 @@ public class RequestService {
      * @throws BusinessRuleException 提出のあとに状況が変わり、反映できないとき
      */
     private void applyOnApproval(AttendanceRequest request) {
+        // 提出のあとに月が締められたときは、確定させない（差戻しはできる）
+        requireNotClosed(request);
         switch (request.getType()) {
             case PUNCH_CORRECTION -> applyCorrection(request);
             case LEAVE, OVERTIME -> { }
@@ -522,6 +536,7 @@ public class RequestService {
             if (s.getClockOut() == null) {
                 throw new BusinessRuleException("対象の記録が勤務中です。差戻ししてください。");
             }
+            closingGuard.requireOpenAt(s.getClockIn(), s.getClockOut());
             Instant beforeIn = s.getClockIn();
             Instant beforeOut = s.getClockOut();
             s.correct(workDate(in), in, out);
@@ -574,6 +589,34 @@ public class RequestService {
             return new BusinessRuleException("他の勤務の記録と時間が重なっています。差戻ししてください。");
         }
         return e;
+    }
+
+    /**
+     * 申請が触れる月が、どれも締められていないことを確かめる（提出と、確定の両方で呼ぶ）。
+     * 打刻の修正は希望の時刻、休暇は期間、時間外・休日労働は日付、取消は取り消す申請の日付で見る。
+     *
+     * @param request 申請
+     * @throws BusinessRuleException 締めた月に触れるとき
+     */
+    private void requireNotClosed(AttendanceRequest request) {
+        switch (request.getType()) {
+            case PUNCH_CORRECTION -> closingGuard.requireOpenAt(request.getProposedClockIn(),
+                    request.getProposedClockOut());
+            case LEAVE -> closingGuard.requireOpenDates(request.getLeaveStart(), request.getLeaveEnd());
+            case OVERTIME -> closingGuard.requireOpenDates(request.getOvertimeDate(), request.getOvertimeDate());
+            case LEAVE_CANCEL, OVERTIME_CANCEL -> {
+                // 元の申請は、取消の提出・確定と同じように、行をロックして読む（状態の検査が古い値にならないように）
+                AttendanceRequest target = requests.findByIdForUpdate(request.getTargetRequestId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "取り消す申請がありません: " + request.getTargetRequestId()));
+                if (target.getType() == RequestType.LEAVE) {
+                    closingGuard.requireOpenDates(target.getLeaveStart(), target.getLeaveEnd());
+                } else {
+                    closingGuard.requireOpenDates(target.getOvertimeDate(), target.getOvertimeDate());
+                }
+            }
+            default -> throw new IllegalStateException("未対応の種類: " + request.getType());
+        }
     }
 
     /**
