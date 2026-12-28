@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 画面に出す1組の出勤・退勤（日本時間に直してある）。
@@ -54,10 +55,11 @@ public record PunchEntry(Long sessionId, LocalDate workDate, LocalDateTime in, L
     /**
      * 勤務した長さ。
      *
-     * @return 退勤−出勤（勤務中は null）。休憩の控除はしない（J4 で決める）
+     * @return 退勤−出勤（勤務中は null）。休憩の控除はしない（J4 で決める）。
+     *         画面に出る「HH:mm」と一致するよう、出勤・退勤とも秒を切り捨てて引く（月次集計と同じ）
      */
     public Duration duration() {
-        return out == null ? null : Duration.between(in, out);
+        return out == null ? null : Duration.between(in.truncatedTo(ChronoUnit.MINUTES), out.truncatedTo(ChronoUnit.MINUTES));
     }
 
     /**
