@@ -2309,11 +2309,19 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasComment("商品名");
 
+                    b.Property<int?>("PrimaryUnitId")
+                        .HasColumnType("int")
+                        .HasComment("主要単位（単位マスタの Id。受注・売上の入力で最初に選ばれる単位。空なら基準単位）");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<int?>("StockUnitId")
+                        .HasColumnType("int")
+                        .HasComment("在庫単位（単位マスタの Id。在庫一覧・受払簿で最初に見る単位。空なら基準単位）");
 
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")

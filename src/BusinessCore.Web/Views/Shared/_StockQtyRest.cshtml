@@ -1,0 +1,7 @@
+@using BusinessCore.Application.Sales
+@model QtyCell
+@* 在庫単位の数量の、端数の基準単位の部分（「4本」）。小数で表示するときは空にする（stock-quantity.js）。 *@
+<span class="js-stock-qty" data-part="rest"
+      data-base="@Model.BaseQuantity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)"
+      data-conversion="@Model.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+      data-unit="@Model.Unit" data-base-unit="@Model.BaseUnit">@QuantityText.StockRest(Model.BaseQuantity, Model.ConversionQuantity, Model.Unit, Model.BaseUnit)</span>

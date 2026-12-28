@@ -12,7 +12,7 @@
 | ホーム | `/` | 全員 |
 | 得意先 一覧／登録／編集（取引区分：掛け／現金） | `/Customers`、`/Customers/Create`、`/Customers/Edit/{id}` | 得意先・納入先の権限（照会／登録・変更／無効化は取消） |
 | 納入先 一覧／登録／編集 | `/DeliveryDestinations` | 同上 |
-| 商品 一覧／登録／編集（販売単位と換算数量を含む） | `/Products` | 同上 |
+| 商品 一覧／登録／編集（販売単位と換算数量、主要単位・在庫単位を含む） | `/Products` | 同上 |
 | 単位 一覧／登録／編集 | `/Units` | 単位・明細の区分の権限（照会／登録・変更／無効化は取消） |
 | 部署 一覧／登録／編集 | `/Departments` | 部署・社員の権限 |
 | 社員 一覧／登録／編集 | `/Employees` | 同上 |
@@ -56,8 +56,8 @@
 | 入金集計（画面／CSV／PDF） | `/ReceiptSummary`、`/ReceiptSummary/Csv`、`/ReceiptSummary/Pdf` | 入金の照会 |
 | 入金残一覧（画面／CSV／PDF） | `/ReceiptBalanceList`、`/ReceiptBalanceList/Csv`、`/ReceiptBalanceList/Pdf` | 請求の照会 |
 | 貸倒引当金 一覧／設定／開始残高 | `/AllowanceProvisions`、`/AllowanceProvisions/Create`、`/AllowanceProvisions/Opening` | 請求の照会（設定と開始残高の登録は登録・変更、取消は請求の取消） |
-| 受払簿 | `/InventoryMovements` | 在庫の照会（商品ごと。倉庫・期間・並び順［日付順／登録順］。前残と残を積み上げる。在庫一覧の各行から開ける） |
-| 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。数量・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
+| 受払簿 | `/InventoryMovements` | 在庫の照会（商品ごと。倉庫・期間・並び順［日付順／登録順］。前残と残を積み上げる。在庫単位の数量は「2ケース4本」の形で表示し、スイッチで小数第3位までの小数に切り替える。在庫一覧の各行から開ける） |
+| 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。在庫単位の数量と端数（バラ）の列（スイッチで小数第3位までの小数）・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
 | 開始在庫 CSV 取り込み（雛形・取り込み） | `/InventoryOpenings/Import`、`/InventoryOpenings/Template` | 在庫の登録/変更 |
 | 開始在庫 一覧／登録／詳細／取消 | `/InventoryOpenings`、`/InventoryOpenings/Create`、`/InventoryOpenings/Details/{id}`、`/InventoryOpenings/Cancel/{id}`（POST） | 在庫の照会（登録と取消は登録/変更） |
 | 残高再計算（照合と作り直し） | `/MonthlyBalanceRebuild`、`/MonthlyBalanceRebuild/Rebuild`（POST） | 管理者だけ（権限設定の機能ではない。管理者以外はアクセス拒否の画面へ転送） |

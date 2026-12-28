@@ -35,6 +35,9 @@ public sealed record InventoryRow(
     string ProductCode, string ProductName, string UnitName, string WarehouseName, decimal Quantity, decimal Amount, int WarehouseCount = 1,
     int? WarehouseId = null)
 {
+    /// <summary>この商品の在庫単位（在庫単位を決めていなければ基準単位と同じ）。</summary>
+    public StockUnitInfo StockUnit { get; init; } = StockUnitInfo.Base;
+
     /// <summary>平均単価（評価額 ÷ 数量。数量が0なら null）。表示用で、小数3桁に丸める。</summary>
     public decimal? AverageUnitCost
         => Quantity == 0 ? null : decimal.Round(Amount / Quantity, Domain.Masters.Product.CostPriceDecimalPlaces, MidpointRounding.AwayFromZero);
@@ -106,13 +109,19 @@ public sealed class InventoryService(IAppDbContext db)
                 .Select(g => new { g.Key.Code, g.Key.Name, g.Key.UnitName, Quantity = g.Sum(x => x.b.Quantity), Amount = g.Sum(x => x.b.Amount), Count = g.Count() })
                 .OrderBy(r => r.Code)
                 .ToPagedResultAsync(search.Page, PageSize, ct);
-            var items = grouped.Items.Select(r => new InventoryRow(r.Code, r.Name, r.UnitName, string.Empty, r.Quantity, r.Amount, r.Count)).ToList();
+            var stock = await StockUnitInfo.LoadAsync(db, grouped.Items.Select(r => r.Code).ToList(), ct);
+            var items = grouped.Items.Select(r => new InventoryRow(r.Code, r.Name, r.UnitName, string.Empty, r.Quantity, r.Amount, r.Count)
+            {
+                StockUnit = stock.GetValueOrDefault(r.Code, StockUnitInfo.Base),
+            }).ToList();
             return new InventoryListResult(new PagedResult<InventoryRow>(items, grouped.Page, grouped.PageSize, grouped.TotalCount), total);
         }
 
         var rows = await query.OrderBy(x => x.p.Code).ThenBy(x => x.w.Code)
             .Select(x => new InventoryRow(x.p.Code, x.p.Name, x.u.Name, x.w.Code + " " + x.w.Name, x.b.Quantity, x.b.Amount, 1, x.b.WarehouseId))
             .ToPagedResultAsync(search.Page, PageSize, ct);
-        return new InventoryListResult(rows, total);
+        var stockUnits = await StockUnitInfo.LoadAsync(db, rows.Items.Select(r => r.ProductCode).Distinct().ToList(), ct);
+        var withUnits = rows.Items.Select(r => r with { StockUnit = stockUnits.GetValueOrDefault(r.ProductCode, StockUnitInfo.Base) }).ToList();
+        return new InventoryListResult(new PagedResult<InventoryRow>(withUnits, rows.Page, rows.PageSize, rows.TotalCount), total);
     }
 }

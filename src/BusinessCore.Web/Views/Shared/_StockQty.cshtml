@@ -1,0 +1,7 @@
+@using BusinessCore.Application.Sales
+@model QtyCell
+@* 在庫単位での数量を、「2ケース4本」の形で出す（整数の単位＋端数の基準単位）。スイッチで小数（2.333ケース）に切り替える（stock-quantity.js）。 *@
+<span class="js-stock-qty" data-part="all" title="@(string.IsNullOrEmpty(Model.Unit) ? null : QuantityText.InBase(Model.BaseQuantity, Model.ConversionQuantity, Model.BaseUnit))"
+      data-base="@Model.BaseQuantity.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)"
+      data-conversion="@Model.ConversionQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+      data-unit="@Model.Unit" data-base-unit="@Model.BaseUnit">@QuantityText.InStockUnitSplit(Model.BaseQuantity, Model.ConversionQuantity, Model.Unit, Model.BaseUnit)</span>

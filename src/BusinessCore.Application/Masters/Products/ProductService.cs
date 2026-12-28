@@ -70,6 +70,7 @@ public sealed class ProductService(IAppDbContext db)
             .Where(u => u.ProductId == id).OrderBy(u => u.DisplayOrder)
             .Select(u => new ProductUnitInput { UnitId = u.UnitId, ConversionQuantity = u.ConversionQuantity, UnitPrice = u.UnitPrice, PurchasePrice = u.PurchasePrice })
             .ToListAsync(ct);
+        input.LoadDefaultUnits(product);
         return input;
     }
 
@@ -86,6 +87,7 @@ public sealed class ProductService(IAppDbContext db)
 
         var product = new Product();
         input.ApplyTo(product);
+        input.ApplyDefaultUnits(product);
         db.Products.Add(product);
         // 商品と単位は、1回の保存（1つのトランザクション）で登録する。
         AddUnits(product, units, input.IncludeCost);
@@ -109,6 +111,7 @@ public sealed class ProductService(IAppDbContext db)
         var units = await PrepareUnitsAsync(input, existing.Select(u => u.UnitId).ToList(), ct);
 
         input.ApplyTo(product);
+        input.ApplyDefaultUnits(product);
         // 単位だけを変えた場合も商品の行バージョンで排他できるように、商品を更新済みにする。
         db.MarkModified(product);
         // 単位は、同じものは更新、なくなったものは削除、増えたものは追加にする（作成者・作成日時を書き換えない）。

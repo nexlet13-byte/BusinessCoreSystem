@@ -27,6 +27,16 @@ public sealed class ProductInput
     [Required(ErrorMessage = "{0}を選択してください。")]
     public int? UnitId { get; set; }
 
+    /// <summary>主要単位の位置（0=基準単位、1〜3=追加した単位の行）。受注・売上の入力で最初に選ばれる単位。</summary>
+    [Display(Name = "主要単位")]
+    [Range(0, ProductUnit.MaxCount - 1, ErrorMessage = "{0}が正しくありません。")]
+    public int PrimaryUnitSlot { get; set; }
+
+    /// <summary>在庫単位の位置（0=基準単位、1〜3=追加した単位の行）。在庫一覧・受払簿で最初に見る単位。</summary>
+    [Display(Name = "在庫単位")]
+    [Range(0, ProductUnit.MaxCount - 1, ErrorMessage = "{0}が正しくありません。")]
+    public int StockUnitSlot { get; set; }
+
     /// <summary>標準単価。<see cref="IsPriceTaxInclusive"/> が true なら税込、そうでなければ税抜。</summary>
     [Display(Name = "標準単価")]
     [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
@@ -107,6 +117,48 @@ public sealed class ProductInput
         }
 
         product.ValidateInventorySettings();
+    }
+
+    /// <summary>主要単位・在庫単位の位置を、単位の Id にして商品に反映する（基準単位は空にする）。</summary>
+    /// <param name="product">反映先の商品。</param>
+    internal void ApplyDefaultUnits(Product product)
+    {
+        product.PrimaryUnitId = ResolveSlot(PrimaryUnitSlot, "主要単位");
+        product.StockUnitId = ResolveSlot(StockUnitSlot, "在庫単位");
+        product.ValidateDefaultUnits(Units.Where(u => !u.IsBlank).Select(u => u.UnitId!.Value).ToList());
+    }
+
+    /// <summary>位置から単位の Id を求める。</summary>
+    /// <param name="slot">0=基準単位、n=追加した単位の n 行目。</param>
+    /// <param name="label">項目名（エラーメッセージ用）。</param>
+    /// <returns>単位の Id（基準単位は null）。</returns>
+    private int? ResolveSlot(int slot, string label)
+    {
+        if (slot == 0)
+        {
+            return null;
+        }
+
+        var row = slot >= 1 && slot - 1 < Units.Count ? Units[slot - 1] : null;
+        return row?.UnitId ?? throw new DomainException($"{label}に選んだ行の単位が空です。単位を入力するか、{label}を選び直してください。");
+    }
+
+    /// <summary>商品に保存された主要単位・在庫単位を、単位の行の位置にして入力に入れる。</summary>
+    /// <param name="p">商品。</param>
+    internal void LoadDefaultUnits(Product p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        PrimaryUnitSlot = SlotOf(p.PrimaryUnitId);
+        StockUnitSlot = SlotOf(p.StockUnitId);
+    }
+
+    /// <summary>単位の Id から位置を求める。</summary>
+    /// <param name="unitId">単位の Id（空は基準単位）。</param>
+    /// <returns>0=基準単位、n=追加した単位の n 行目。</returns>
+    private int SlotOf(int? unitId)
+    {
+        var index = unitId is null ? -1 : Units.FindIndex(u => u.UnitId == unitId);
+        return index + 1;
     }
 
     /// <summary>消費税額が出ない区分の商品を「単価は税込」にしたときの、エラーメッセージ。</summary>

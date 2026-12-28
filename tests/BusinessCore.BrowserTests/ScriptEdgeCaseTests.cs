@@ -490,6 +490,55 @@ public sealed class ScriptEdgeCaseTests(BrowserAppFixture app)
     }
 
     [Fact]
+    public async Task 在庫単位の数量は整数の単位と端数の列で表示し_スイッチで小数第3位に四捨五入した小数に切り替わる()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/Inventory");
+        await page.EvaluateAsync("localStorage.removeItem('stockQuantityDecimal')");
+
+        // 画面に、いろいろな数量（スイッチを切り替えると、描き直される）を足す。
+        await page.EvaluateAsync("""
+            () => {
+              const add = (base, conversion, part, unit, cls) => {
+                const span = document.createElement('span');
+                span.className = 'js-stock-qty ' + cls;
+                span.dataset.base = base; span.dataset.conversion = conversion; span.dataset.part = part;
+                span.dataset.unit = unit; span.dataset.baseUnit = '本';
+                document.body.appendChild(span);
+              };
+              // [基準単位の数量, 換算数量]（在庫単位は「箱」、基準単位は「本」）。
+              const cases = [[38, 24], [-38, 24], [1, 3], [2, 3], [12, 24], [0.012, 24], [-0.012, 24], [0.01, 24], [-0.01, 24], [0, 24], [7, 1], [48, 24]];
+              for (const [base, conversion] of cases) { add(base, conversion, 'all', '箱', 'test-qty'); }
+              // 28本・1ケース12本：整数の単位、端数、全体。
+              for (const part of ['whole', 'rest', 'all']) { add(28, 12, part, 'ケース', 'trio-qty'); }
+              // 在庫単位がない数量は、そのまま（端数の部分は空）。
+              add(1234.5, 1, 'whole', '', 'plain-qty');
+              add(1234.5, 1, 'rest', '', 'plain-qty');
+            }
+            """);
+
+        Task<string[]> TextsAsync(string cls) => page.EvaluateAsync<string[]>($"() => [...document.querySelectorAll('.{cls}')].map(e => e.textContent)");
+        var toggleBox = page.Locator("#stockDecimalToggle");
+
+        // 小数：第4位を四捨五入（0.5 は絶対値が大きいほうへ）。丸めて0になる数量に「-」は付けない。
+        await toggleBox.CheckAsync();
+        Assert.Equal(
+            ["1.583箱", "-1.583箱", "0.333箱", "0.667箱", "0.5箱", "0.001箱", "-0.001箱", "0箱", "0箱", "0箱", "7箱", "2箱"],
+            await TextsAsync("test-qty"));
+        Assert.Equal(["2.333ケース", "", "2.333ケース"], await TextsAsync("trio-qty"));
+        Assert.Equal("1", await page.EvaluateAsync<string>("localStorage.getItem('stockQuantityDecimal')"));
+
+        // 整数の単位と端数の基準単位（丸めない）。
+        await toggleBox.UncheckAsync();
+        Assert.Equal(
+            ["1箱14本", "-1箱-14本", "1本", "2本", "12本", "0.012本", "-0.012本", "0.01本", "-0.01本", "0箱", "7箱", "2箱"],
+            await TextsAsync("test-qty"));
+        Assert.Equal(["2ケース", "4本", "2ケース4本"], await TextsAsync("trio-qty"));
+        Assert.Equal(["1,234.5", ""], await TextsAsync("plain-qty"));
+        await page.EvaluateAsync("localStorage.removeItem('stockQuantityDecimal')");
+    }
+
+    [Fact]
     public async Task 数量の表示は負の数や端数のある数量も正しく切り替える()
     {
         var orderId = await app.MultiUnitOrderIdAsync();

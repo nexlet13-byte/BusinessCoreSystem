@@ -1,4 +1,5 @@
 @using BusinessCore.Application.Inventory
+@using BusinessCore.Application.Sales
 @model InventoryListResult
 @{
     ViewData["Title"] = "在庫一覧";
@@ -6,6 +7,8 @@
     var warehouseId = (int?)ViewBag.WarehouseId;
     var grouping = (InventoryGrouping)ViewBag.Grouping;
     var byProduct = grouping == InventoryGrouping.ByProduct;
+    // ページごとに列が変わらないよう、在庫単位の数量の列と、端数（バラ）の列は、いつも分けて出す。
+    const int columns = 8;
     var canEdit = Context.Can(PermissionFeature.Inventory, PermissionLevel.Edit);
     var productField = new LookupFieldViewModel("商品", null, InputName: "productCode", Value: (string?)ViewBag.ProductCode, ShowName: false);
 }
@@ -18,6 +21,8 @@
     }
 </div>
 <p class="text-muted small">商品 × 倉庫ごと、または商品ごと（全倉庫の合計）の数量（基準単位）と評価額です。評価は移動平均法で、平均単価は評価額 ÷ 数量（表示用）です。</p>
+
+<partial name="_StockQuantityToggle" />
 
 <form method="get" class="row g-2 align-items-end mb-3">
     <div class="col-md-3">
@@ -54,8 +59,9 @@
             <tr>
                 <th>商品</th>
                 <th>倉庫</th>
-                <th>単位</th>
-                <th class="text-end">数量</th>
+                <th>基準単位</th>
+                <th class="text-end">在庫単位の数量</th>
+                <th class="text-end">端数（バラ）</th>
                 <th class="text-end">評価額</th>
                 <th class="text-end">平均単価</th>
                 <th></th>
@@ -68,7 +74,8 @@
                     <td><span class="font-monospace small text-muted">@r.ProductCode</span> @r.ProductName</td>
                     <td>@(byProduct ? $"{r.WarehouseCount} 倉庫" : r.WarehouseName)</td>
                     <td>@r.UnitName</td>
-                    <td class="text-end">@r.Quantity.ToString("#,0.#####")</td>
+                    <td class="text-end"><partial name="_StockQtyWhole" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
+                    <td class="text-end"><partial name="_StockQtyRest" model="new QtyCell(r.Quantity, r.StockUnit.Conversion, r.StockUnit.Name, r.UnitName)" /></td>
                     <td class="text-end">@r.Amount.ToString("N0")</td>
                     <td class="text-end">@(r.AverageUnitCost?.ToString("#,0.###") ?? "-")</td>
                     <td class="text-end"><a asp-controller="InventoryMovements" asp-action="Index" asp-route-productCode="@r.ProductCode" asp-route-warehouseId="@r.WarehouseId" class="small">受払</a></td>
@@ -76,12 +83,12 @@
             }
             @if (Model.Rows.Items.Count == 0)
             {
-                <tr><td colspan="7" class="text-center text-muted py-4">在庫はありません。開始在庫を登録すると、ここに表示されます。</td></tr>
+                <tr><td colspan="@columns" class="text-center text-muted py-4">在庫はありません。開始在庫を登録すると、ここに表示されます。</td></tr>
             }
         </tbody>
         <tfoot>
             <tr class="table-light">
-                <th colspan="4" class="text-end">評価額の合計（条件に合う全件）</th>
+                <th colspan="@(columns - 3)" class="text-end">評価額の合計（条件に合う全件）</th>
                 <th class="text-end">@Model.TotalAmount.ToString("N0")</th>
                 <th></th>
                 <th></th>
@@ -95,4 +102,5 @@
 
 @section Scripts {
     <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/stock-quantity.js" asp-append-version="true"></script>
 }
