@@ -111,6 +111,9 @@ public class InventoryMovementTests(BusinessCoreWebFactory factory) : Integratio
                 MovementDate = Today.AddDays(-1 - (i * 7 % 5)), ProductId = product, WarehouseId = w1, Kind = InventoryMovementKind.Opening,
                 Quantity = i, Amount = i * 10, DocumentNumber = "IO90000000", LineNo = i,
             }));
+
+            // 受払だけを直接入れたので、在庫も合計に合わせる（後片付けの、在庫と受払の照合が合うように）。
+            db.InventoryBalances.Add(new InventoryBalance { ProductId = product, WarehouseId = w1, Quantity = 230 * 231 / 2, Amount = 230 * 231 / 2 * 10 });
             await db.SaveChangesAsync();
             return 0;
         });

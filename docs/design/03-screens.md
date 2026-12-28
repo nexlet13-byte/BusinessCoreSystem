@@ -72,7 +72,7 @@
 | 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。在庫単位の数量と端数（バラ）の列（スイッチで小数第3位までの小数）・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
 | 開始在庫 CSV 取り込み（雛形・取り込み） | `/InventoryOpenings/Import`、`/InventoryOpenings/Template` | 在庫の登録/変更 |
 | 開始在庫 一覧／登録／詳細／取消 | `/InventoryOpenings`、`/InventoryOpenings/Create`、`/InventoryOpenings/Details/{id}`、`/InventoryOpenings/Cancel/{id}`（POST） | 在庫の照会（登録と取消は登録/変更） |
-| 残高再計算（照合と作り直し） | `/MonthlyBalanceRebuild`、`/MonthlyBalanceRebuild/Rebuild`（POST） | 管理者だけ（権限設定の機能ではない。管理者以外はアクセス拒否の画面へ転送） |
+| 残高再計算（月次残高と在庫の照合と作り直し） | `/MonthlyBalanceRebuild`、`/MonthlyBalanceRebuild/Rebuild`・`/MonthlyBalanceRebuild/RebuildInventory`（POST） | 管理者だけ（権限設定の機能ではない。管理者以外はアクセス拒否の画面へ転送） |
 | API 連携（連携用アカウントと API トークン） | `/ApiClients`、`/ApiClients/Create`、`/ApiClients/Edit/{id}`、`/ApiClients/Reissue/{id}`（POST）、`/ApiClients/Revoke/{id}`（POST） | 管理者だけ（権限設定の機能ではない。トークンを発行できる人は、その権限を使えるため） |
 | 権限設定（部署別・社員別） | `/Permissions`、`/Permissions/Department/{id}`、`/Permissions/Employee/{id}` | 権限設定の照会（保存は登録・変更） |
 | 納品書 PDF（伝票の詳細から別タブで開く） | `/SalesSlips/DeliveryNote/{id}` | 出荷・売上の照会 |

@@ -28,6 +28,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\docs\sql\check-references.sql" LogicalName="check-references.sql" />
     <EmbeddedResource Include="..\..\docs\sql\check-monthly-balances.sql" LogicalName="check-monthly-balances.sql" />
+    <EmbeddedResource Include="..\..\docs\sql\check-inventory.sql" LogicalName="check-inventory.sql" />
     <EmbeddedResource Include="..\..\docs\sql\list-unassigned-payables.sql" LogicalName="list-unassigned-payables.sql" />
   </ItemGroup>
 

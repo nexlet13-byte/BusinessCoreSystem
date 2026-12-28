@@ -33,8 +33,8 @@ COPY src/BusinessCore.Infrastructure/BusinessCore.Infrastructure.csproj src/Busi
 COPY src/BusinessCore.Web/BusinessCore.Web.csproj src/BusinessCore.Web/
 RUN dotnet restore src/BusinessCore.Web/BusinessCore.Web.csproj
 
-# 月次残高の照合の SQL（アプリに埋め込む。docs/sql が正本）
-COPY docs/sql/check-monthly-balances.sql docs/sql/
+# 月次残高と在庫の照合の SQL（アプリに埋め込む。docs/sql が正本）
+COPY docs/sql/check-monthly-balances.sql docs/sql/check-inventory.sql docs/sql/
 COPY src src
 COPY --from=frontend /repo/src/BusinessCore.Web/wwwroot/dashboard src/BusinessCore.Web/wwwroot/dashboard
 COPY --from=web-scripts /repo/src/BusinessCore.Web/wwwroot/js src/BusinessCore.Web/wwwroot/js

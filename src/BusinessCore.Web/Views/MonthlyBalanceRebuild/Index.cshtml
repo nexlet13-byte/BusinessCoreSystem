@@ -1,10 +1,13 @@
 @using BusinessCore.Application.Accounting
-@model MonthlyBalanceCheck
+@model BalanceRebuildViewModel
 @{
     ViewData["Title"] = "残高再計算";
+    var monthly = Model.Monthly;
+    var stock = Model.Inventory;
 }
 
 <h1 class="h3 mb-1">残高再計算</h1>
+<h2 class="h5 mt-3">月次残高</h2>
 <p class="text-muted small">
     月次残高（月×勘定科目×補助の得意先・仕入先の借方計・貸方計）は、仕訳から求められる集計で、仕訳を保存するたびに自動で更新されます。
     SQL で仕訳を直接直したときや、障害のあとに、月次残高が仕訳とずれていないかを照合し、ずれていれば仕訳から作り直します。
@@ -16,13 +19,13 @@
 
 <div class="card mb-3">
     <div class="card-body py-2 d-flex flex-wrap gap-4">
-        <div>月次残高の行数 <strong>@Model.MonthlyRows.ToString("N0")</strong></div>
-        <div>仕訳から求めた行数 <strong>@Model.JournalRows.ToString("N0")</strong></div>
-        <div>食い違う行 <strong class="@(Model.MismatchCount == 0 ? "text-success" : "text-danger")">@Model.MismatchCount.ToString("N0")</strong></div>
+        <div>月次残高の行数 <strong>@monthly.MonthlyRows.ToString("N0")</strong></div>
+        <div>仕訳から求めた行数 <strong>@monthly.JournalRows.ToString("N0")</strong></div>
+        <div>食い違う行 <strong class="@(monthly.MismatchCount == 0 ? "text-success" : "text-danger")">@monthly.MismatchCount.ToString("N0")</strong></div>
     </div>
 </div>
 
-@if (Model.MismatchCount == 0)
+@if (monthly.MismatchCount == 0)
 {
     <div class="alert alert-success">月次残高は仕訳の集計と一致しています。</div>
 }
@@ -47,7 +50,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var m in Model.Mismatches)
+                @foreach (var m in monthly.Mismatches)
                 {
                     <tr>
                         <td>@m.MonthStart.ToString("yyyy/MM")</td>
@@ -76,13 +79,89 @@ else
             </tbody>
         </table>
     </div>
-    @if (Model.MismatchCount > Model.Mismatches.Count)
+    @if (monthly.MismatchCount > monthly.Mismatches.Count)
     {
-        <p class="text-muted small">食い違う行のうち、先頭の @Model.Mismatches.Count 行を表示しています（全部で @Model.MismatchCount.ToString("N0") 行）。</p>
+        <p class="text-muted small">食い違う行のうち、先頭の @monthly.Mismatches.Count 行を表示しています（全部で @monthly.MismatchCount.ToString("N0") 行）。</p>
     }
 }
 
 <form asp-action="Rebuild" method="post" class="d-flex gap-2 mt-3">
-    <button type="submit" class="btn @(Model.MismatchCount == 0 ? "btn-outline-danger" : "btn-danger")" data-confirm="全仕訳から月次残高を作り直します。作り直しの間、仕訳を含む保存は待たされます。よろしいですか？">仕訳から作り直す</button>
+    <button type="submit" class="btn @(monthly.MismatchCount == 0 ? "btn-outline-danger" : "btn-danger")" data-confirm="全仕訳から月次残高を作り直します。作り直しの間、仕訳を含む保存は待たされます。よろしいですか？">仕訳から作り直す</button>
     <a class="btn btn-outline-secondary" asp-action="Index">照合し直す</a>
+</form>
+
+<hr class="my-4" />
+<h2 class="h5">在庫</h2>
+<p class="text-muted small">
+    在庫（商品×倉庫×ロットの数量と評価額）は、受払の数量・金額を足し上げた集計です。受払が正で、在庫は受払から作り直せます。
+    ここでは、①在庫が受払の合計と一致しているか、②「商品」勘定の残高が、在庫の評価額の合計（と、出荷済みで売上原価に計上していない検収待ちの原価）と一致しているかを照合します。
+    作り直しの間は、在庫を動かす保存と、仕訳を含む保存が待たされます。
+</p>
+
+<div class="card mb-3" id="inventory-check">
+    <div class="card-body py-2 d-flex flex-wrap gap-4">
+        <div>在庫の行数 <strong>@stock.BalanceRows.ToString("N0")</strong></div>
+        <div>受払の合計と食い違う行 <strong class="@(stock.MismatchCount == 0 ? "text-success" : "text-danger")">@stock.MismatchCount.ToString("N0")</strong></div>
+        <div>在庫の評価額の合計 <strong>@stock.BalanceAmount.ToString("N0")</strong>円</div>
+        <div>検収待ちの原価 <strong>@stock.PendingCost.ToString("N0")</strong>円</div>
+        <div>「商品」勘定の残高 <strong>@stock.LedgerAmount.ToString("N0")</strong>円</div>
+        <div>勘定との差 <strong class="@(stock.IsAccountMatched ? "text-success" : "text-danger")">@stock.AccountDifference.ToString("N0")</strong>円</div>
+    </div>
+</div>
+
+@if (stock.IsMatched)
+{
+    <div class="alert alert-success">在庫は受払の合計と一致し、「商品」勘定の残高は在庫の評価額と一致しています。</div>
+}
+else
+{
+    @if (!stock.IsAccountMatched)
+    {
+        <div class="alert alert-warning">「商品」勘定の残高が、在庫の評価額と検収待ちの原価の合計と、@stock.AccountDifference.ToString("N0")円違います。受払と仕訳のどちらが正しいかは、元の伝票（開始在庫など）と照らして確かめてください。在庫の作り直しは、受払から在庫を作るだけで、この差は直りません。</div>
+    }
+
+    @if (stock.MismatchCount > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th rowspan="2">商品</th>
+                        <th rowspan="2">倉庫</th>
+                        <th rowspan="2">ロット</th>
+                        <th colspan="2" class="text-center">在庫</th>
+                        <th colspan="2" class="text-center">受払の合計</th>
+                    </tr>
+                    <tr>
+                        <th class="text-end">数量</th>
+                        <th class="text-end">評価額</th>
+                        <th class="text-end">数量</th>
+                        <th class="text-end">金額</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in stock.Mismatches)
+                    {
+                        <tr>
+                            <td>@m.ProductCode @m.ProductName</td>
+                            <td>@m.WarehouseCode @m.WarehouseName</td>
+                            <td>@(m.LotId == 0 ? "—" : m.LotId.ToString())</td>
+                            <td class="text-end">@m.BalanceQuantity.ToString("#,0.#####")</td>
+                            <td class="text-end">@m.BalanceAmount.ToString("N0")</td>
+                            <td class="text-end">@m.MovementQuantity.ToString("#,0.#####")</td>
+                            <td class="text-end">@m.MovementAmount.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (stock.MismatchCount > stock.Mismatches.Count)
+        {
+            <p class="text-muted small">食い違う行のうち、先頭の @stock.Mismatches.Count 行を表示しています（全部で @stock.MismatchCount.ToString("N0") 行）。</p>
+        }
+    }
+}
+
+<form asp-action="RebuildInventory" method="post" class="d-flex gap-2 mt-3">
+    <button type="submit" class="btn @(stock.MismatchCount == 0 ? "btn-outline-danger" : "btn-danger")" data-confirm="全受払から在庫を作り直します。作り直しの間、在庫や仕訳を含む保存は待たされます。よろしいですか？">受払から在庫を作り直す</button>
 </form>

@@ -25,6 +25,7 @@
 
   <ItemGroup Label="月次残高の照合の SQL（docs/sql が正本）">
     <EmbeddedResource Include="..\..\docs\sql\check-monthly-balances.sql" LogicalName="check-monthly-balances.sql" />
+    <EmbeddedResource Include="..\..\docs\sql\check-inventory.sql" LogicalName="check-inventory.sql" />
   </ItemGroup>
 
   <ItemGroup Label="郵便番号データ（日本郵便。tools/build-postal-data.js で作る）">

@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Accounting;
+using BusinessCore.Application.Inventory;
 using BusinessCore.Application.Reports;
 using BusinessCore.Infrastructure.Addresses;
 using BusinessCore.Infrastructure.Reports;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IDocumentNumberGenerator, SequenceDocumentNumberGenerator>();
         services.AddScoped<IInventoryLedger, InventoryLedger>();
         services.AddScoped<IMonthlyBalanceMaintenance, MonthlyBalanceMaintenance>();
+        services.AddScoped<IInventoryMaintenance, InventoryMaintenance>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<IPostalAddressLookup, PostalAddressLookup>();
         services.AddSingleton<IDeliveryNoteRenderer, DeliveryNoteRenderer>();

@@ -41,27 +41,31 @@ internal static class MonthlyBalanceLock
         ExclusiveTimeoutMilliseconds = DefaultExclusiveTimeoutMilliseconds;
     }
 
+    /// <summary>保存が、作り直し中で待ちきれなかったときのメッセージ（月次残高と在庫の作り直しに共通）。</summary>
+    private const string SavingMessage = "月次残高や在庫の再計算中のため、保存できません。しばらくしてからやり直してください。";
+
     /// <summary>保存のために共有ロックを取る。作り直し中は待ち、待ちきれなければ例外にする。</summary>
     /// <param name="db">データベース（トランザクションが開いていること）。</param>
     /// <param name="ct">キャンセルの通知。</param>
     /// <returns>非同期の処理。</returns>
     /// <exception cref="DomainException">残高の再計算中で、待ちきれなかったとき。</exception>
     public static async Task AcquireSharedAsync(DbContext db, CancellationToken ct)
-        => Check(await ExecuteAsync(db, "Shared", SharedTimeoutMilliseconds, ct), "月次残高の再計算中のため、仕訳を保存できません。しばらくしてからやり直してください。");
+        => Check(await ExecuteAsync(db, "Shared", SharedTimeoutMilliseconds, ct), SavingMessage);
 
     /// <summary>保存のために共有ロックを取る（同期版）。</summary>
     /// <param name="db">データベース（トランザクションが開いていること）。</param>
     /// <exception cref="DomainException">残高の再計算中で、待ちきれなかったとき。</exception>
     public static void AcquireShared(DbContext db)
-        => Check(Execute(db, "Shared", SharedTimeoutMilliseconds), "月次残高の再計算中のため、仕訳を保存できません。しばらくしてからやり直してください。");
+        => Check(Execute(db, "Shared", SharedTimeoutMilliseconds), SavingMessage);
 
     /// <summary>作り直しのために排他ロックを取る。仕訳を含む保存が終わるまで待ち、待ちきれなければ例外にする。</summary>
     /// <param name="db">データベース（トランザクションが開いていること）。</param>
     /// <param name="ct">キャンセルの通知。</param>
+    /// <param name="target">作り直すもの（待ちきれなかったときのメッセージに入れる）。</param>
     /// <returns>非同期の処理。</returns>
-    /// <exception cref="DomainException">仕訳を保存している処理が終わらず、待ちきれなかったとき。</exception>
-    public static async Task AcquireExclusiveAsync(DbContext db, CancellationToken ct)
-        => Check(await ExecuteAsync(db, "Exclusive", ExclusiveTimeoutMilliseconds, ct), "仕訳を保存している処理が終わらないため、月次残高を作り直せません。しばらくしてからやり直してください。");
+    /// <exception cref="DomainException">仕訳や在庫を保存している処理が終わらず、待ちきれなかったとき。</exception>
+    public static async Task AcquireExclusiveAsync(DbContext db, CancellationToken ct, string target = "月次残高")
+        => Check(await ExecuteAsync(db, "Exclusive", ExclusiveTimeoutMilliseconds, ct), $"仕訳や在庫を保存している処理が終わらないため、{target}を作り直せません。しばらくしてからやり直してください。");
 
     /// <summary>
     /// 戻り値を確かめる。0・1 は取得できた。-1（待ち時間の超過）だけが業務のエラーで、
