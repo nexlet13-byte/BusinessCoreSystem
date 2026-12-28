@@ -214,4 +214,10 @@ class PayrollCalculatorTest {
         assertThatThrownBy(() -> PayrollCalculator.calculate(in, rules())).isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("大きすぎ");
     }
+
+    /** 時間単価の表示値は、小数第3位を四捨五入する（2000.00625 → 2000.01）。 */
+    @Test
+    void hourlyRateIsRoundedHalfUpForDisplay() {
+        assertThat(PayrollCalculator.calculate(pay(320001, 0, 0), rules()).hourlyRate()).isEqualByComparingTo("2000.01");
+    }
 }
