@@ -1,80 +1,188 @@
-﻿@{
+﻿@using System.Globalization
+@using BusinessCore.Application.Home
+@model HomeDashboardModel
+@{
     ViewData["Title"] = "ホーム";
+    var yen = new Func<decimal, string>(v => v.ToString("N0", CultureInfo.CurrentCulture) + "円");
+    var hasCards = Model.Sales is not null || Model.Backlog is not null || Model.Receivable is not null || Model.Unmatched is not null || Model.StockAmount is not null;
 }
 
-<h1 class="h3 mb-4">ホーム</h1>
-
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <h2 class="h6 card-title">マスタ</h2>
-                <p class="card-text small text-muted">得意先（請求先・締日・入金条件）、納入先、商品、単位、部署、社員、休日を管理します。</p>
-                <div class="d-flex flex-wrap gap-1">
-                    @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Customers" asp-action="Index">得意先</a> }
-                    @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a> }
-                    @if (Context.Can(PermissionFeature.Products, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Products" asp-action="Index">商品</a> }
-                    @if (Context.Can(PermissionFeature.Units, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Units" asp-action="Index">単位</a> }
-                    @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Departments" asp-action="Index">部署</a> }
-                    @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Employees" asp-action="Index">社員</a> }
-                    @if (Context.Can(PermissionFeature.Holidays, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Holidays" asp-action="Index">休日</a> }
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <h2 class="h6 card-title">経理</h2>
-                <p class="card-text small text-muted">勘定科目と、適格請求書に印字する会社情報（登録番号・端数処理）を管理します。</p>
-                @if (Context.Can(PermissionFeature.Ledgers, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Journals" asp-action="Index">仕訳帳</a> }
-                @if (Context.Can(PermissionFeature.Accounts, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Accounts" asp-action="Index">勘定科目</a> }
-                @if (Context.Can(PermissionFeature.Company, PermissionLevel.View))
-                {
-                    <a class="btn btn-sm btn-outline-primary" asp-controller="Company" asp-action="Edit">会社マスタ</a>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <h2 class="h6 card-title">販売</h2>
-                <p class="card-text small text-muted">受注 → 出荷・売上計上（仕訳の自動生成）→ 納品書 → 請求締め → 適格請求書。</p>
-                @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="SalesOrders" asp-action="Index">受注</a> }
-                @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a> }
-                @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Invoices" asp-action="Index">請求書</a> }
-                @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View)) { <a class="btn btn-sm btn-outline-primary" asp-controller="Receipts" asp-action="Index">入金</a> }
-            </div>
-        </div>
-    </div>
+<div class="d-flex flex-wrap align-items-baseline justify-content-between mb-3">
+    <h1 class="h3 mb-0">ホーム</h1>
+    <span class="text-muted small">@Model.Today.ToString("yyyy年M月d日", CultureInfo.CurrentCulture)　現在</span>
 </div>
 
-<h2 class="h5">開発ロードマップ</h2>
-<table class="table table-sm align-middle">
-    <thead>
-        <tr><th>フェーズ</th><th>内容</th><th>簿記の論点</th><th>状態</th></tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td>Phase 0</td><td>土台（認証・マスタ・CI/CD）</td><td>勘定科目の5要素、税区分、締日</td>
-            <td><span class="badge text-bg-success">実装済み</span></td>
-        </tr>
-        <tr>
-            <td>Phase 1</td><td>受注 → 出荷・売上 → 納品書 → 請求書</td><td>売上計上基準、消費税（税抜経理）、適格請求書</td>
-            <td><span class="badge text-bg-success">実装済み</span></td>
-        </tr>
-        <tr>
-            <td>Phase 2</td><td>入金登録と消込、売掛金の年齢表、貸倒引当金</td><td>売掛金、電子記録債権、貸倒引当金</td>
-            <td><span class="badge text-bg-warning">一部実装（貸倒引当金・貸倒れまで）</span></td>
-        </tr>
-        <tr>
-            <td>Phase 3</td><td>発注 → 仕入 → 在庫</td><td>商品有高帳（移動平均法・先入先出法）、売上原価対立法、棚卸減耗</td>
-            <td><span class="badge text-bg-secondary">予定</span></td>
-        </tr>
-        <tr>
-            <td>Phase 4</td><td>製造・原価管理</td><td>個別原価計算、総合原価計算、標準原価計算と差異分析</td>
-            <td><span class="badge text-bg-secondary">予定</span></td>
-        </tr>
-    </tbody>
-</table>
+@if (hasCards)
+{
+    <div class="row g-3 mb-4" id="home-cards">
+        @if (Model.Sales is { } sales)
+        {
+            <div class="col-md-6 col-xl-4">
+                <div class="card h-100" id="card-sales">
+                    <div class="card-body">
+                        <h2 class="h6 card-title text-muted">今月の売上（税抜）</h2>
+                        <p class="fs-4 mb-1 text-end">@yen(sales.Amount)</p>
+                        <p class="small text-muted mb-2 text-end">
+                            前年同月 @yen(sales.PreviousAmount ?? 0)
+                            @if (sales.Percent is { } percent) { <text>（前年比 @percent.ToString("0.0", CultureInfo.InvariantCulture)%）</text> }
+                        </p>
+                        <partial name="_SalesBars" model="sales.Months" />
+                        <a class="small" asp-controller="Dashboard" asp-action="Index">売上ダッシュボードを見る</a>
+                    </div>
+                </div>
+            </div>
+        }
+        @if (Model.Backlog is { } backlog)
+        {
+            <div class="col-md-6 col-xl-4">
+                <div class="card h-100" id="card-backlog">
+                    <div class="card-body">
+                        <h2 class="h6 card-title text-muted">受注残</h2>
+                        <p class="fs-4 mb-1 text-end">@backlog.Count.ToString("N0")明細　@yen(backlog.Amount)</p>
+                        @if (backlog.InclusiveAmount != 0)
+                        {
+                            <p class="small text-muted mb-1 text-end">ほかに内税の明細 @yen(backlog.InclusiveAmount)（税込）</p>
+                        }
+                        <p class="small mb-2 text-end @(backlog.OverdueCount > 0 ? "text-danger" : "text-muted")">納期を過ぎた明細 @backlog.OverdueCount.ToString("N0")件</p>
+                        <a class="small" asp-controller="OrderBacklog" asp-action="Index">受注残一覧を見る</a>
+                    </div>
+                </div>
+            </div>
+        }
+        @if (Model.Receivable is { } receivable)
+        {
+            <div class="col-md-6 col-xl-4">
+                <div class="card h-100" id="card-receivable">
+                    <div class="card-body">
+                        <h2 class="h6 card-title text-muted">売掛金残高（今月末）</h2>
+                        <p class="fs-4 mb-1 text-end">@yen(receivable.Balance)</p>
+                        <p class="small mb-2 text-end @(receivable.OverdueAmount > 0 ? "text-danger" : "text-muted")">入金期限を過ぎた金額 @yen(receivable.OverdueAmount)（@receivable.OverdueCustomers.ToString("N0")社）</p>
+                        <a class="small" asp-controller="ReceivableBalances" asp-action="Index">売掛金残高一覧表を見る</a>
+                    </div>
+                </div>
+            </div>
+        }
+        @if (Model.Unmatched is { } unmatched)
+        {
+            <div class="col-md-6 col-xl-4">
+                <div class="card h-100" id="card-unmatched">
+                    <div class="card-body">
+                        <h2 class="h6 card-title text-muted">未消込の入金（確認待ち）</h2>
+                        <p class="fs-4 mb-1 text-end">@unmatched.Count.ToString("N0")件　@yen(unmatched.Amount)</p>
+                        <a class="small" asp-controller="UnmatchedReceipts" asp-action="Index">未消込の入金を見る</a>
+                    </div>
+                </div>
+            </div>
+        }
+        @if (Model.StockAmount is { } stock)
+        {
+            <div class="col-md-6 col-xl-4">
+                <div class="card h-100" id="card-stock">
+                    <div class="card-body">
+                        <h2 class="h6 card-title text-muted">在庫評価額</h2>
+                        <p class="fs-4 mb-1 text-end">@yen(stock)</p>
+                        <a class="small" asp-controller="Inventory" asp-action="Index">在庫一覧を見る</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@{
+    var hasTodo = Model.Backlog is { OverdueLines.Count: > 0 }
+        || Model.Unmatched is { Count: > 0 }
+        || Model.Receivable is { OverdueCustomers: > 0 }
+        || Model.ClosingToday is { Count: > 0 };
+    var canAny = Model.Backlog is not null || Model.Unmatched is not null || Model.Receivable is not null || Model.ClosingToday is not null;
+}
+@if (canAny)
+{
+    <h2 class="h5">要対応</h2>
+    <div id="home-todo" class="mb-4">
+        @if (!hasTodo)
+        {
+            <p class="text-muted">いま対応が必要なものはありません。</p>
+        }
+        else
+        {
+            <ul class="list-group">
+                @if (Model.ClosingToday is { Count: > 0 } closingToday)
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>今日が締日の得意先</strong>（@closingToday.Count.ToString("N0")社）
+                                <div class="small text-muted">@string.Join("、", closingToday.Take(5).Select(c => c.Name))@(closingToday.Count > 5 ? " ほか" : "")</div>
+                            </div>
+                            <a class="btn btn-sm btn-outline-primary" asp-controller="Invoices" asp-action="Closing">請求締めへ</a>
+                        </div>
+                    </li>
+                }
+                @if (Model.Unmatched is { Count: > 0 } pending)
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>未消込の入金</strong>（@pending.Count.ToString("N0")件　@yen(pending.Amount)）
+                                <div class="small text-muted">請求先と内訳を確かめて、入金として確定します。</div>
+                            </div>
+                            <a class="btn btn-sm btn-outline-primary" asp-controller="UnmatchedReceipts" asp-action="Index">確認する</a>
+                        </div>
+                    </li>
+                }
+                @if (Model.Receivable is { OverdueCustomers: > 0 } late)
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>入金期限を過ぎた請求先</strong>（@late.OverdueCustomers.ToString("N0")社　@yen(late.OverdueAmount)）
+                                <div class="small text-muted">入金予定日を過ぎても、入金残がある請求先です。</div>
+                            </div>
+                            <a class="btn btn-sm btn-outline-primary" asp-controller="ReceiptBalanceList" asp-action="Index" asp-route-overdueOnly="true">入金残一覧へ</a>
+                        </div>
+                    </li>
+                }
+                @if (Model.Backlog is { OverdueLines.Count: > 0 } overdue)
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>納期を過ぎた受注残</strong>（@overdue.OverdueCount.ToString("N0")明細）
+                                <ul class="small mb-0">
+                                    @foreach (var line in overdue.OverdueLines)
+                                    {
+                                        <li><a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@line.OrderId">@line.OrderNumber</a>　@line.Customer　@line.Product　（希望納期 @line.RequestedDate?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)）</li>
+                                    }
+                                </ul>
+                            </div>
+                            <a class="btn btn-sm btn-outline-primary" asp-controller="OrderBacklog" asp-action="Index" asp-route-overdueOnly="true">受注残一覧へ</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@{
+    var canOrder = Context.Can(PermissionFeature.SalesOrders, PermissionLevel.Edit);
+    var canSlip = Context.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit);
+    var canReceipt = Context.Can(PermissionFeature.Receipts, PermissionLevel.Edit);
+    var canClose = Context.Can(PermissionFeature.Invoices, PermissionLevel.Edit);
+}
+@if (canOrder || canSlip || canReceipt || canClose)
+{
+    <h2 class="h5">ショートカット</h2>
+    <div id="home-shortcuts" class="d-flex flex-wrap gap-2 mb-4">
+        @if (canOrder) { <a class="btn btn-outline-primary" asp-controller="SalesOrders" asp-action="Create">新規受注</a> }
+        @if (canSlip) { <a class="btn btn-outline-primary" asp-controller="SalesSlips" asp-action="Create">新規出荷・売上</a> }
+        @if (canReceipt) { <a class="btn btn-outline-primary" asp-controller="Receipts" asp-action="Create">新規入金</a> }
+        @if (canClose) { <a class="btn btn-outline-primary" asp-controller="Invoices" asp-action="Closing">請求締め</a> }
+    </div>
+}
+
+@if (!hasCards && !canAny && !(canOrder || canSlip || canReceipt || canClose))
+{
+    <p class="text-muted">表示できる項目がありません。上部のメニューから、使える画面を選んでください。</p>
+}
