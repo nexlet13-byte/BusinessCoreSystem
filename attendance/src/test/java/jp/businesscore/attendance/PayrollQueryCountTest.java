@@ -78,6 +78,7 @@ class PayrollQueryCountTest {
     void cleanUp() {
         jdbc.update("delete from payroll_slips where run_id in (select id from payroll_runs where month >= '2078-01-01')");
         jdbc.update("delete from payroll_runs where month >= '2078-01-01'");
+        jdbc.update("update employee_payroll_profiles set updated_at = '2000-01-01T00:00:00Z'");
         clock.set(2078, 12, 31, 12, 0);
         closing.history().stream().filter(c -> c.isActive() && c.getMonth().getYear() >= 2078)
                 .sorted(Comparator.comparing(MonthClosing::getMonth).reversed())

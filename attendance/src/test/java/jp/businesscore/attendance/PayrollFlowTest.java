@@ -133,6 +133,8 @@ class PayrollFlowTest {
     @BeforeEach
     void setUp() {
         jdbc.update("delete from work_sessions where clock_out is null");
+        // 他の試験クラスが、未来の時計で保存した設定が残っていると、「計算のあとに変えられた」と見えてしまう
+        jdbc.update("update employee_payroll_profiles set updated_at = '2000-01-01T00:00:00Z'");
         fx = new RequestFixtures(employeeService, patterns, punch, clock);
         clock.set(2077, 1, 5, 12, 0);
         admin = fx.employee(Role.ADMIN, null);
