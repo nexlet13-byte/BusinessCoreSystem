@@ -256,21 +256,22 @@ class MonthClosingTest {
                 " ", admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("理由");
         assertThatThrownBy(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2036, 7, 29), "08:00")),
                 "退職", admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("より後");
-        assertThatThrownBy(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2036, 8, 5), "18:00")),
-                "退職", admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class);
-        closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2036, 7, 29), "18:00")), "退職のため",
-                admin.getEmployeeNo());
+        assertThatThrownBy(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2036, 7, 30), "10:00")),
+                "退職", admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("24時間以内");
+        assertThatCode(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2036, 7, 30), "09:00")),
+                "ちょうど24時間", admin.getEmployeeNo())).doesNotThrowAnyException();
 
         assertThat(closing.preview(m).openSessions()).isZero();
         assertThat(jdbc.queryForObject("select count(*) from work_session_revisions where session_id = ? "
-                + "and request_id is null and revised_by_id = ? and reason = '退職のため' and before_clock_out is null",
+                + "and request_id is null and revised_by_id = ? and reason = 'ちょうど24時間' and before_clock_out is null",
                 Integer.class, id, admin.getId())).isEqualTo(1);
         assertThatThrownBy(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2036, 7, 29), "19:00")),
                 "もう一度", admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("すでに退勤");
         closing.close(m, admin.getEmployeeNo(), null, true);
         assertThat(summary.forClosing(m)).extracting(x -> x.employeeNo()).contains(e.getEmployeeNo());
-        assertThat(rowOf(closing.activeClosing(m).orElseThrow().getId()).toTotals(m).workMinutes()).isEqualTo(480);
+        assertThat(rowOf(closing.activeClosing(m).orElseThrow().getId()).toTotals(m).workMinutes()).isEqualTo(24 * 60 - 60);
     }
 
     /** 申請が足りない日は、警告を確認しないと締められない（確認すれば締められる）。 */
@@ -752,5 +753,32 @@ class MonthClosingTest {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** 管理者が入れる退勤の時刻は、未来にできない（24時間以内でも）。 */
+    @Test
+    void endOfOpenSessionCannotBeInTheFuture() {
+        fx.setClock(at(LocalDate.of(2056, 3, 31), "22:00"));
+        punch.clockIn(e.getEmployeeNo());
+        fx.setClock(at(LocalDate.of(2056, 4, 1), "08:00"));
+        Long id = closing.openSessions(YearMonth.of(2056, 3)).stream()
+                .filter(o -> o.employeeNo().equals(e.getEmployeeNo())).findFirst().orElseThrow().id();
+
+        assertThatThrownBy(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2056, 4, 1), "12:00")),
+                "退職", admin.getEmployeeNo())).isInstanceOf(BusinessRuleException.class).hasMessageContaining("未来");
+        assertThatCode(() -> closing.endOpenSession(id, RequestFixtures.jst(at(LocalDate.of(2056, 4, 1), "08:00")),
+                "退職", admin.getEmployeeNo())).doesNotThrowAnyException();
+    }
+
+    /** 月をまたぐ打刻の修正（出勤が前の月、退勤がその月）は、どちらの月でも「申請中」に数える。 */
+    @Test
+    void pendingCorrectionSpanningMonthsCountsInBoth() {
+        fx.setClock(at(LocalDate.of(2055, 5, 5), "12:00"));
+        requests.submitCorrection(e.getEmployeeNo(), null, RequestFixtures.jst(at(LocalDate.of(2055, 4, 30), "22:00")),
+                RequestFixtures.jst(at(LocalDate.of(2055, 5, 1), "06:00")), "夜勤の打刻漏れ");
+
+        assertThat(closing.preview(YearMonth.of(2055, 4)).pendingRequests()).isEqualTo(1);
+        assertThat(closing.preview(YearMonth.of(2055, 5)).pendingRequests()).isEqualTo(1);
+        assertThat(closing.preview(YearMonth.of(2055, 6)).pendingRequests()).isZero();
     }
 }
