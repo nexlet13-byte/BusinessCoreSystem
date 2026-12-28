@@ -29,79 +29,28 @@
                 </button>
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Suppliers") @Active("Warehouses") @Active("Holidays") @Active("Company") @Active("Permissions") @Active("ApiClients")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
-                            <ul class="dropdown-menu">
-                                @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Products, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Suppliers, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Suppliers" asp-action="Index">仕入先</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Warehouses, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Warehouses" asp-action="Index">倉庫</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Units" asp-action="Index">単位</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="LineCategories" asp-action="Index">明細の区分</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">部署</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="BankBranches" asp-action="Index">銀行（支店）</a></li>
-                                    <li><a class="dropdown-item" asp-controller="BankAccounts" asp-action="Index">銀行口座（自社）</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Permissions, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Permissions" asp-action="Index">権限設定</a></li>
-                                }
-                                @if (isAdmin)
-                                {
-                                    <li><a class="dropdown-item" asp-controller="ApiClients" asp-action="Index">API 連携</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Holidays, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Holidays" asp-action="Index">休日</a></li>
-                                }
-                                @if (Context.Can(PermissionFeature.Company, PermissionLevel.View))
-                                {
-                                    <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">会社</a></li>
-                                }
-                            </ul>
-                        </li>
-                        @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View))
+                        @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View) || Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
                         {
-                        <li class="nav-item"><a class="nav-link @Active("SalesOrders")" asp-controller="SalesOrders" asp-action="Index">受注</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("OrderBacklog")" asp-controller="OrderBacklog" asp-action="Index">受注残一覧</a></li>
-                        }
-                        @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
-                        {
-                        <li class="nav-item"><a class="nav-link @Active("SalesSlips")" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("SalesSummary")" asp-controller="SalesSummary" asp-action="Index">売上集計</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("Dashboard")" asp-controller="Dashboard" asp-action="Index">ダッシュボード</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("SalesDetails")" asp-controller="SalesDetails" asp-action="Index">売上明細一覧</a></li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle @Active("SalesOrders") @Active("OrderBacklog") @Active("SalesSlips") @Active("SalesDetails") @Active("SalesSummary") @Active("Dashboard")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">販売</a>
+                                <ul class="dropdown-menu">
+                                    @if (Context.Can(PermissionFeature.SalesOrders, PermissionLevel.View))
+                                    {
+                                        <li><h6 class="dropdown-header">受注</h6></li>
+                                        <li><a class="dropdown-item" asp-controller="SalesOrders" asp-action="Index">受注</a></li>
+                                        <li><a class="dropdown-item" asp-controller="OrderBacklog" asp-action="Index">受注残一覧</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
+                                    {
+                                        <li><h6 class="dropdown-header">出荷・売上</h6></li>
+                                        <li><a class="dropdown-item" asp-controller="SalesSlips" asp-action="Index">出荷・売上</a></li>
+                                        <li><a class="dropdown-item" asp-controller="SalesDetails" asp-action="Index">売上明細一覧</a></li>
+                                        <li><h6 class="dropdown-header">分析</h6></li>
+                                        <li><a class="dropdown-item" asp-controller="SalesSummary" asp-action="Index">売上集計</a></li>
+                                        <li><a class="dropdown-item" asp-controller="Dashboard" asp-action="Index">売上ダッシュボード</a></li>
+                                    }
+                                </ul>
+                            </li>
                         }
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("UnmatchedReceipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("ReceiptBalanceList") @Active("ReceiptDetails") @Active("ReceiptSummary") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
@@ -133,10 +82,9 @@
                                 }
                             </ul>
                         </li>
-                        @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View))
                         {
                             <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">在庫</a>
+                                <a class="nav-link dropdown-toggle @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
                                 <ul class="dropdown-menu">
                                     <li><a class="dropdown-item" asp-controller="Inventory" asp-action="Index">在庫一覧</a></li>
                                     <li><a class="dropdown-item" asp-controller="InventoryMovements" asp-action="Index">受払簿</a></li>
@@ -167,6 +115,91 @@
                                 {
                                     <li><hr class="dropdown-divider"></li>
                                     <li><a class="dropdown-item" asp-controller="MonthlyBalanceRebuild" asp-action="Index">残高再計算</a></li>
+                                }
+                            </ul>
+                        </li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle @Active("Customers") @Active("Products") @Active("DeliveryDestinations") @Active("Units") @Active("LineCategories") @Active("Departments") @Active("Employees") @Active("BankBranches") @Active("BankAccounts") @Active("Suppliers") @Active("Warehouses") @Active("Holidays") @Active("Company") @Active("Permissions") @Active("ApiClients")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">マスタ</a>
+                            <ul class="dropdown-menu">
+                                @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View) || Context.Can(PermissionFeature.Suppliers, PermissionLevel.View))
+                                {
+                                    <li><h6 class="dropdown-header">取引先</h6></li>
+                                    @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Customers" asp-action="Index">得意先</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Customers, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="DeliveryDestinations" asp-action="Index">納入先</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Suppliers, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Suppliers" asp-action="Index">仕入先</a></li>
+                                    }
+                                }
+                                @if (Context.Can(PermissionFeature.Products, PermissionLevel.View) || Context.Can(PermissionFeature.Units, PermissionLevel.View) || Context.Can(PermissionFeature.Warehouses, PermissionLevel.View))
+                                {
+                                    <li><h6 class="dropdown-header">商品</h6></li>
+                                    @if (Context.Can(PermissionFeature.Products, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Products" asp-action="Index">商品</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Units" asp-action="Index">単位</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Units, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="LineCategories" asp-action="Index">明細の区分</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Warehouses, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Warehouses" asp-action="Index">倉庫</a></li>
+                                    }
+                                }
+                                @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
+                                {
+                                    <li><h6 class="dropdown-header">組織</h6></li>
+                                    @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">部署</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.OrganizationMasters, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">社員</a></li>
+                                    }
+                                }
+                                @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
+                                {
+                                    <li><h6 class="dropdown-header">銀行</h6></li>
+                                    @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="BankBranches" asp-action="Index">銀行（支店）</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="BankAccounts" asp-action="Index">銀行口座（自社）</a></li>
+                                    }
+                                }
+                                @if (Context.Can(PermissionFeature.Permissions, PermissionLevel.View) || isAdmin || Context.Can(PermissionFeature.Holidays, PermissionLevel.View) || Context.Can(PermissionFeature.Company, PermissionLevel.View))
+                                {
+                                    <li><h6 class="dropdown-header">設定</h6></li>
+                                    @if (Context.Can(PermissionFeature.Permissions, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Permissions" asp-action="Index">権限設定</a></li>
+                                    }
+                                    @if (isAdmin)
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="ApiClients" asp-action="Index">API 連携</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Holidays, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Holidays" asp-action="Index">休日</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Company, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Company" asp-action="Edit">会社</a></li>
+                                    }
                                 }
                             </ul>
                         </li>

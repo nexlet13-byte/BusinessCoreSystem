@@ -63,3 +63,10 @@ main {
   padding-right: 1.25rem;
   white-space: nowrap;
 }
+
+/* ドロップダウンの見出し（マスタ・販売などのグループ）。2つ目以降の見出しの上に区切り線を引く。 */
+.dropdown-menu > li:not(:first-child) > .dropdown-header {
+  margin-top: 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}

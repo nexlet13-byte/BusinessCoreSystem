@@ -23,6 +23,30 @@ public sealed class OtherScreenTests(BrowserAppFixture app)
     private static async Task<bool> ExistsAsync(IPage page, string selector) => await page.Locator(selector).CountAsync() > 0;
 
     [Fact]
+    public async Task 上部メニューは開いて項目を選べ_いま開いている画面のメニューが強調される()
+    {
+        var page = await app.OpenAsAsync();
+        await page.GotoAsync(app.BaseUrl + "/");
+
+        // 販売のメニューを開いて、受注を選ぶ。
+        await page.Locator("#mainNav .dropdown-toggle", new PageLocatorOptions { HasTextString = "販売" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#mainNav .dropdown-menu.show .dropdown-header").First).ToHaveTextAsync("受注");
+        await page.Locator("#mainNav .dropdown-menu.show .dropdown-item", new PageLocatorOptions { HasTextString = "受注残一覧" }).ClickAsync();
+        await page.WaitForURLAsync("**/OrderBacklog");
+
+        // 開いている画面が属するメニュー（販売）が強調され、ほかは強調されない。
+        await Assertions.Expect(page.Locator("#mainNav .dropdown-toggle.active")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#mainNav .dropdown-toggle.active")).ToHaveTextAsync("販売");
+
+        // マスタのメニューは、見出しの下に項目が並ぶ。
+        await page.Locator("#mainNav .dropdown-toggle", new PageLocatorOptions { HasTextString = "マスタ" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#mainNav .dropdown-menu.show .dropdown-header")).ToHaveCountAsync(5);
+        await page.Locator("#mainNav .dropdown-menu.show .dropdown-item", new PageLocatorOptions { HasTextString = "仕入先" }).ClickAsync();
+        await page.WaitForURLAsync("**/Suppliers");
+        await Assertions.Expect(page.Locator("#mainNav .dropdown-toggle.active")).ToHaveTextAsync("マスタ");
+    }
+
+    [Fact]
     public async Task 得意先の入力画面は締め方と支払条件で欄が切り替わる()
     {
         var page = await app.OpenAsAsync();
