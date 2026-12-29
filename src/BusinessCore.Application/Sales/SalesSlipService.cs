@@ -81,7 +81,8 @@ public sealed class SalesSlipService(
 
                 db.SalesSlips.Add(red);
                 // 払い出した在庫を、出したときの原価のまま戻し、売上原価の仕訳も打ち消す。
-                await inventory.ReturnAsync(slip, red.SlipNumber, date, token);
+                // 受払の日付は、出荷日より前にならないようにする（起票日が出荷日より前の伝票でも、受払簿の順が逆にならない）。
+                await inventory.ReturnAsync(slip, red.SlipNumber, date > slip.ShipmentDate ? date : slip.ShipmentDate, token);
                 await inventory.ReverseCostJournalAsync(slip, red, date, token);
                 await posting.ReverseCashReceiptAsync(slip, date, token);
                 if (order is not null)
@@ -164,7 +165,7 @@ public sealed class SalesSlipService(
                 db.SalesSlips.Add(corrected);
                 // 在庫は、数量が変わらない行は動かさず、減った分は元の原価で戻し、増えた分は今の原価で払い出す。
                 // 売上原価の仕訳は、元の仕訳を赤仕訳で打ち消し、訂正後の原価で作り直す。
-                await inventory.CorrectAsync(slip, red, corrected, date, token);
+                await inventory.CorrectAsync(slip, red, corrected, date > slip.ShipmentDate ? date : slip.ShipmentDate, token);
                 await inventory.ReverseCostJournalAsync(slip, red, date, token);
                 await inventory.AttachCostJournalAsync(corrected, date, token);
                 // 現金売りは、元の入金を取り消し、訂正後の金額で入金を登録し直す。

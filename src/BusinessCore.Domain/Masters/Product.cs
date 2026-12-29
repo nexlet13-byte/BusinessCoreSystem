@@ -106,7 +106,9 @@ public class Product : AuditableEntity, IActivatable
             return;
         }
 
-        if (hasStock)
+        // 「管理しない」の商品に在庫が残っているのは、管理していたときの出荷を、あとで赤伝や訂正で戻したとき。
+        // 管理するように戻して、在庫を使えるようにする（詰まらないように、断らない）。
+        if (hasStock && InventoryControl != InventoryControl.None)
         {
             throw new DomainException(StockRemainsMessage);
         }

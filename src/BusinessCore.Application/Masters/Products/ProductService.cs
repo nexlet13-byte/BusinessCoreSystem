@@ -108,8 +108,17 @@ public sealed class ProductService(IAppDbContext db)
     /// <returns>変えられない設定の理由（変えられるものは null）。</returns>
     public async Task<ProductChangeLocks> GetChangeLocksAsync(int id, CancellationToken ct = default)
         => new(
-            await HasStockAsync(id, ct) ? Product.StockRemainsMessage : await HasOpenPurchasingAsync(id, ct) ? Product.OpenPurchasingMessage : null,
+            await HasStockAsync(id, ct) && await IsStockControlledAsync(id, ct)
+                ? Product.StockRemainsMessage
+                : await HasOpenPurchasingAsync(id, ct) ? Product.OpenPurchasingMessage : null,
             await IsInUseAsync(id, ct) ? Product.BaseUnitInUseMessage : null);
+
+    /// <summary>商品が、いま在庫を管理する区分かを調べる。</summary>
+    /// <param name="productId">商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>在庫を管理する区分なら true。</returns>
+    private Task<bool> IsStockControlledAsync(int productId, CancellationToken ct)
+        => db.Products.AnyAsync(p => p.Id == productId && p.InventoryControl != InventoryControl.None, ct);
 
     /// <summary>全倉庫に、数量か評価額が0でない在庫があるかを調べる。</summary>
     /// <param name="productId">商品の Id。</param>

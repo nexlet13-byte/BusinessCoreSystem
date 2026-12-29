@@ -62,8 +62,8 @@ public sealed class SalesInventoryService(IAppDbContext db, IInventoryLedger led
             throw new DomainException("在庫管理の商品のサンプル・返品は、まだ出荷で扱えません。");
         }
 
-        var id = warehouseId ?? await DefaultWarehouseIdAsync(ct)
-            ?? throw new DomainException("出荷元の倉庫を選択してください。");
+        // 倉庫の初期値（会社マスタの既定の倉庫）は、出荷の画面の初期値に入れる。空のまま送られたときは、黙って補わず、断る。
+        var id = warehouseId ?? throw new DomainException("出荷元の倉庫を選択してください。");
         var warehouse = await db.Warehouses.AsNoTracking().SingleOrDefaultAsync(w => w.Id == id, ct);
         if (warehouse is null || !warehouse.IsActive)
         {
@@ -80,8 +80,8 @@ public sealed class SalesInventoryService(IAppDbContext db, IInventoryLedger led
                 continue;
             }
 
-            line.CostAmount = await ledger.IssueAsync(
-                new InventoryMovementRequest(InventoryMovementKind.Shipment, date, line.ProductId!.Value, id, slip.SlipNumber, line.LineNo), quantity, ct);
+            line.CostAmount = await IssueLineAsync(
+                new InventoryMovementRequest(InventoryMovementKind.Shipment, date, line.ProductId!.Value, id, slip.SlipNumber, line.LineNo), line, quantity, ct);
             line.CostKind = SalesLineCostKind.StockIssue;
         }
     }
@@ -203,12 +203,30 @@ public sealed class SalesInventoryService(IAppDbContext db, IInventoryLedger led
             var extra = target.BaseQuantity - keepQuantity;
             if (extra > 0)
             {
-                cost += await ledger.IssueAsync(
-                    new InventoryMovementRequest(InventoryMovementKind.Shipment, date, source.ProductId!.Value, warehouseId, corrected.SlipNumber, target.LineNo), extra, ct);
+                cost += await IssueLineAsync(
+                    new InventoryMovementRequest(InventoryMovementKind.Shipment, date, source.ProductId!.Value, warehouseId, corrected.SlipNumber, target.LineNo), target, extra, ct);
             }
 
             target.CostAmount = cost;
             target.CostKind = SalesLineCostKind.StockIssue;
+        }
+    }
+
+    /// <summary>1行ぶんの在庫を払い出す。在庫が足りないときは、どの行の商品かが分かる文にして断る。</summary>
+    /// <param name="request">受払の内容。</param>
+    /// <param name="line">伝票の行。</param>
+    /// <param name="quantity">払い出す数量（基準単位）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>払出の評価額。</returns>
+    private async Task<decimal> IssueLineAsync(InventoryMovementRequest request, SalesSlipLine line, decimal quantity, CancellationToken ct)
+    {
+        try
+        {
+            return await ledger.IssueAsync(request, quantity, ct);
+        }
+        catch (DomainException ex)
+        {
+            throw new DomainException($"{line.LineNo}行目「{line.ProductName}」：{ex.Message}");
         }
     }
 

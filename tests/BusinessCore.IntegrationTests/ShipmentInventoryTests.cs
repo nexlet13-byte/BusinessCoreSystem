@@ -63,20 +63,26 @@ public class ShipmentInventoryTests(BusinessCoreWebFactory factory) : Integratio
     }
 
     /// <summary>受注を登録する（数量を、単価300円で）。</summary>
-    private Task<int> OrderAsync(Setup s, decimal quantity, decimal price = 300)
+    private Task<int> OrderAsync(Setup s, decimal quantity, decimal price = 300, int daysAgo = 0)
         => WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
         {
-            CustomerId = s.Customer, OrderDate = Today,
+            CustomerId = s.Customer, OrderDate = Today.AddDays(-daysAgo),
             Lines = [new SalesOrderLineInput { ProductId = s.Product, Quantity = quantity, UnitPrice = price }],
         }));
 
     /// <summary>受注を出荷する（数量を指定しなければ受注残の全部。倉庫の指定が null なら、画面の既定のまま）。</summary>
-    private Task<int> ShipAsync(int order, int? warehouse, decimal? quantity = null)
+    private Task<int> ShipAsync(int order, int? warehouse, decimal? quantity = null, Guid? token = null, DateOnly? issueDate = null)
         => WithAsync(async sp =>
         {
             var shipments = sp.GetRequiredService<ShipmentService>();
             var (_, input) = await shipments.PrepareAsync(order);
             input.WarehouseId = warehouse;
+            input.SubmissionToken = token;
+            if (issueDate is not null)
+            {
+                input.IssueDate = issueDate;
+            }
+
             if (quantity is { } q)
             {
                 input.Lines[0].Quantity = q;
@@ -159,19 +165,21 @@ public class ShipmentInventoryTests(BusinessCoreWebFactory factory) : Integratio
     }
 
     [Fact]
-    public async Task 倉庫の指定がなければ会社の既定の倉庫を使い_どちらもなければ断る()
+    public async Task 会社の既定の倉庫は画面の初期値になり_空のまま送られたときは補わずに断る()
     {
         var s = await SetupAsync(10, 1_000);
         var before = await DbAsync(db => db.CompanyProfiles.OrderBy(p => p.Id).Select(p => p.DefaultWarehouseId).FirstOrDefaultAsync());
         try
         {
-            await SetDefaultWarehouseAsync(null);
-            var ex = await Assert.ThrowsAsync<DomainException>(async () => await ShipAsync(await OrderAsync(s, 1), null));
-            Assert.Contains("倉庫", ex.Message, StringComparison.Ordinal);
-
             await SetDefaultWarehouseAsync(s.Warehouse);
-            var slip = await SlipAsync(await ShipAsync(await OrderAsync(s, 1), null));
-            Assert.Equal(s.Warehouse, slip.WarehouseId);
+            var order = await OrderAsync(s, 1);
+            var (_, input) = await WithAsync(sp => sp.GetRequiredService<ShipmentService>().PrepareAsync(order));
+            Assert.Equal(s.Warehouse, input.WarehouseId);
+
+            // 既定の倉庫があっても、空で送られたら、黙って既定の倉庫から出さない。
+            var ex = await Assert.ThrowsAsync<DomainException>(() => ShipAsync(order, null));
+            Assert.Contains("出荷元の倉庫", ex.Message, StringComparison.Ordinal);
+            Assert.Equal((10m, 1_000m), await StockAsync(s));
         }
         finally
         {
@@ -492,5 +500,125 @@ public class ShipmentInventoryTests(BusinessCoreWebFactory factory) : Integratio
         Assert.Contains("data-warehouse", salesDetails, StringComparison.Ordinal);
         Assert.DoesNotContain("data-line-cost", salesDetails, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"cost-journal\"", salesDetails, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 同じ送信番号の同時の2送信は_在庫をちょうど使い切る出荷でも_登録済みの伝票を返す()
+    {
+        var s = await SetupAsync(5, 500);
+        var order = await OrderAsync(s, 5);
+        var token = Guid.NewGuid();
+
+        var ids = await Task.WhenAll(
+            Enumerable.Range(0, 4).Select(async _ =>
+            {
+                try
+                {
+                    return await ShipAsync(order, s.Warehouse, token: token);
+                }
+                catch (ConcurrencyException)
+                {
+                    return 0;
+                }
+            }));
+
+        // 在庫が1回分しかなくても、2つ目以降は「在庫が足りません」にならず、登録済みの伝票の Id が返る（失敗したのは、排他の競合だけ）。
+        Assert.Single(ids.Where(i => i > 0).Distinct());
+        Assert.Equal((0m, 0m), await StockAsync(s));
+        Assert.Equal(1, await DbAsync(db => db.SalesSlips.CountAsync(x => x.SalesOrderId == order)));
+    }
+
+    [Fact]
+    public async Task 区分を管理しないに変えたあとの赤伝で在庫が戻っても_管理するに戻せる()
+    {
+        var s = await SetupAsync(4, 400);
+        var slipId = await ShipAsync(await OrderAsync(s, 4), s.Warehouse);
+        Assert.Equal((0m, 0m), await StockAsync(s));
+
+        // 在庫が0で、入荷も発注残も検収待ちもないので、管理しないに変えられる。
+        await ChangeControlAsync(s, InventoryControl.None);
+        await WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<SalesSlipService>().ReverseAsync(slipId, Today, await RowVersionAsync(slipId));
+            return 0;
+        });
+        Assert.Equal((4m, 400m), await StockAsync(s));
+
+        // 戻った在庫があっても、管理するに戻せる（詰まらない）。管理するのまま、在庫を変える変更は、断る。
+        Assert.Null((await WithAsync(sp => sp.GetRequiredService<ProductService>().GetChangeLocksAsync(s.Product))).InventorySettings);
+        await ChangeControlAsync(s, InventoryControl.ByWarehouse);
+        var locks = await WithAsync(sp => sp.GetRequiredService<ProductService>().GetChangeLocksAsync(s.Product));
+        Assert.Equal(Product.StockRemainsMessage, locks.InventorySettings);
+    }
+
+    private async Task ChangeControlAsync(Setup s, InventoryControl control)
+        => await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<ProductService>();
+            var input = await service.GetForEditAsync(s.Product);
+            input.InventoryControl = control;
+            await service.UpdateAsync(s.Product, input);
+            return 0;
+        });
+
+    [Fact]
+    public async Task 起票日が出荷日より前の伝票を赤伝や訂正をしても_戻しの受払は出荷日より前にならない()
+    {
+        var s = await SetupAsync(10, 1_000, RevenueRecognitionBasis.SalesDate);
+        var order = await OrderAsync(s, 6, daysAgo: 3);
+        var slipId = await ShipAsync(order, s.Warehouse, 6, issueDate: Today.AddDays(-2));
+        var slip = await SlipAsync(slipId);
+        Assert.True(slip.SalesDate < slip.ShipmentDate);
+
+        // 売上日（起票日）の売上で、訂正の戻しの日付は、売上の日付ではなく、出荷日以降。
+        var corrected = await SlipAsync(await CorrectAsync(slipId, quantity: 4));
+        var movements = await MovementsAsync(s);
+        Assert.All(movements.Where(m => m.Kind == InventoryMovementKind.ShipmentReturn), m => Assert.True(m.MovementDate >= slip.ShipmentDate));
+        Assert.Equal((6m, 600m), await StockAsync(s));
+        Assert.Equal(SalesSlipStatus.Posted, corrected.Status);
+    }
+
+    [Fact]
+    public async Task 割り切れない原価の訂正を重ねて赤伝まで切ると_在庫は元の評価額にぴったり戻る()
+    {
+        var s = await SetupAsync(10, 1_000);
+        var slipId = await ShipAsync(await OrderAsync(s, 3), s.Warehouse);
+        Assert.Equal((7m, 700m), await StockAsync(s));
+
+        // 3個・300円 → 2個 → 1個 と減らし、最後に赤伝：丸めても、戻した額の合計は出した額と一致する。
+        var two = await SlipAsync(await CorrectAsync(slipId, quantity: 2));
+        Assert.Equal(200m, two.Lines.Single().CostAmount);
+        var one = await SlipAsync(await CorrectAsync(two.Id, quantity: 1));
+        Assert.Equal(100m, one.Lines.Single().CostAmount);
+        await WithAsync(async sp =>
+        {
+            await sp.GetRequiredService<SalesSlipService>().ReverseAsync(one.Id, Today, await RowVersionAsync(one.Id));
+            return 0;
+        });
+        Assert.Equal((10m, 1_000m), await StockAsync(s));
+    }
+
+    [Fact]
+    public async Task 在庫が足りないときのエラーは_どの行の商品かを示す()
+    {
+        var s = await SetupAsync(2, 200);
+        var ex = await Assert.ThrowsAsync<DomainException>(() => ShipAsync(OrderAsync(s, 5).GetAwaiter().GetResult(), s.Warehouse));
+        Assert.Contains("1行目", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("在庫商品", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 訂正で戻す額の円未満は四捨五入し_残す額と戻す額の合計は元の原価と一致する()
+    {
+        var s = await SetupAsync(3, 100);
+        var slipId = await ShipAsync(await OrderAsync(s, 2), s.Warehouse);
+        // 3個・100円から2個を出す：100 × 2 ÷ 3 = 66.67 → 67円。在庫は 1個・33円。
+        Assert.Equal((1m, 33m), await StockAsync(s));
+        Assert.Equal(67m, (await SlipAsync(slipId)).Lines.Single().CostAmount);
+
+        // 2個を1個に訂正：残す原価は 67 × 1 ÷ 2 = 33.5 → 34円（四捨五入）、戻す原価は 67 − 34 = 33円。
+        var corrected = await SlipAsync(await CorrectAsync(slipId, quantity: 1));
+        Assert.Equal(34m, corrected.Lines.Single().CostAmount);
+        Assert.Equal((2m, 66m), await StockAsync(s));
     }
 }
