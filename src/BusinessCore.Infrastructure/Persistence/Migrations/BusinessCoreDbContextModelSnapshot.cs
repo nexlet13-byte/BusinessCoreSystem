@@ -3239,6 +3239,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("出荷元の倉庫（任意。出荷の画面の初期値。null は会社マスタの既定の倉庫）");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
@@ -3253,6 +3257,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("StaffEmployeeId");
+
+                    b.HasIndex("WarehouseId");
 
                     b.ToTable("SalesOrders", null, t =>
                         {
@@ -3651,7 +3657,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("CostAmount")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)")
-                        .HasComment("原価（円。在庫管理品の行は、出荷で払い出した在庫の評価額。赤伝はマイナス。原価のない行は null）");
+                        .HasComment("原価（円。在庫管理品の行は、払い出した在庫の評価額。在庫に戻した返品の行は戻した評価額のマイナス。赤伝は符号が逆。原価のない行（廃棄した返品を含む）は null）");
 
                     b.Property<int?>("CostKind")
                         .HasColumnType("int")
@@ -4471,6 +4477,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                     b.HasOne("BusinessCore.Domain.Masters.Employee", null)
                         .WithMany()
                         .HasForeignKey("StaffEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

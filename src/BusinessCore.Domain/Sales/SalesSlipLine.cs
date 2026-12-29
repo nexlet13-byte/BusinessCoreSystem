@@ -64,11 +64,19 @@ public class SalesSlipLine
     /// <summary>消費税の税区分。</summary>
     public TaxCategory TaxCategory { get; set; }
 
-    /// <summary>原価（円）。在庫管理品の行は、出荷で払い出した在庫の評価額（赤伝はマイナス）。原価のない行は null。</summary>
+    /// <summary>
+    /// 原価（円）。在庫管理品の行は、出荷で払い出した在庫の評価額（赤伝はマイナス）。
+    /// 在庫に戻した返品の行は、戻した評価額のマイナス（売上原価を減らす向き。赤伝はプラス）。原価のない行は null。
+    /// </summary>
     public decimal? CostAmount { get; set; }
 
-    /// <summary>原価の種類。原価のない行は null。</summary>
+    /// <summary>原価の種類。原価のない行（在庫に戻さず廃棄した返品を含む）は null。</summary>
     public SalesLineCostKind? CostKind { get; set; }
+
+    /// <summary>
+    /// 訂正で作った明細の、訂正前の伝票での行番号（在庫の払出・戻しを、元の行と対応させるため。保存しない）。訂正で作った明細以外は null。
+    /// </summary>
+    public int? CorrectionSourceLineNo { get; internal set; }
 
     /// <summary>金額（円）。数量×単価のまま。外税の行は税抜金額、内税の行は税込金額。</summary>
     public decimal Amount { get; set; }

@@ -39,6 +39,11 @@ public sealed class DirectSaleService(
     public DirectSaleInput NewDirectInput()
         => new() { SalesDate = timeProvider.Today(), Lines = [new SalesOrderLineInput()] };
 
+    /// <summary>会社マスタに登録した、在庫を動かす倉庫の初期値（なければ null）。</summary>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>倉庫の Id。</returns>
+    public Task<int?> DefaultWarehouseIdAsync(CancellationToken ct = default) => inventory.DefaultWarehouseIdAsync(ct);
+
     /// <summary>直接売上の入力中の合計（画面のプレビュー用）。</summary>
     /// <param name="input">入力内容。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -144,7 +149,10 @@ public sealed class DirectSaleService(
         }
     }
 
-    /// <summary>直接売上を登録して、売上日で計上する。</summary>
+    /// <summary>
+    /// 直接売上を登録して、売上日で計上する。在庫管理の商品は、登録と同じトランザクションで在庫を動かし、売上原価を決める
+    /// （売上は払出、サンプルは払出して見本品費、返品は在庫に戻す。廃棄を選んだ返品は在庫も原価も動かさない）。
+    /// </summary>
     /// <param name="input">入力内容。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>伝票の Id。</returns>
@@ -156,6 +164,29 @@ public sealed class DirectSaleService(
             return existing;
         }
 
+        string? slipNumber = null;
+        SalesSlip? saved = null;
+
+        // 在庫の動き・売上原価の仕訳・伝票を、1つのトランザクションで保存する（再試行のときは、全体をやり直す）。
+        return await submissions.SaveAsync(
+            async () => await db.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    saved = await BuildAndAddAsync(input, number => slipNumber = number, token);
+                    return 0;
+                },
+                async token => slipNumber is not null && await db.SalesSlips.AnyAsync(s => s.SlipNumber == slipNumber, token),
+                ct),
+            input.SubmissionToken, SubmissionKind.SalesSlip, () => saved!.Id, ct);
+    }
+
+    /// <summary>直接売上の伝票を作り、在庫を動かし、計上して、保存まで行う（トランザクションの中で呼ぶ）。</summary>
+    /// <param name="input">入力内容。</param>
+    /// <param name="numberAssigned">伝票番号を採番したときに呼ぶ処理（コミット済みかの確認に使う）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>保存した伝票。</returns>
+    private async Task<SalesSlip> BuildAndAddAsync(DirectSaleInput input, Action<string> numberAssigned, CancellationToken ct)
+    {
         var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == input.CustomerId, ct);
         if (customer is null)
         {
@@ -165,13 +196,6 @@ public sealed class DirectSaleService(
         var date = input.SalesDate ?? throw new DomainException("売上日を入力してください。");
         var isExportTrade = input.IsExportTrade ?? customer.IsExportTrade;
         var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], new ExportTrade(isExportTrade), ct);
-        // 直接売上は、まだ在庫を扱えない（払出・原価・返品の在庫への戻しがない）ので、在庫管理の商品は、受注からの出荷で売る。
-        var stockLines = specs.Where(s => s.ProductId != null && s.Behavior is LineBehavior.Normal or LineBehavior.Sample or LineBehavior.Return)
-            .Select(s => s.ProductId!.Value);
-        if ((await inventory.StockProductIdsAsync(stockLines, ct)).Count > 0)
-        {
-            throw new DomainException("在庫管理の商品は、直接売上では扱えません。受注から出荷してください。");
-        }
 
         // 取引をやめた（無効な）得意先には、新しい売上は登録できないが、取引後の返品や値引きは処理できるようにする。
         var negativeOnly = specs.All(s => s.Behavior.IsNegative() || (s.Behavior.IsAdjustment() && s.Amount < 0));
@@ -184,18 +208,23 @@ public sealed class DirectSaleService(
         await CheckRelatedSlipsAsync(specs.Select(s => s.RelatedSlipNumber), billingId, ct);
         var (staffId, departmentId) = await ResolveStaffAsync(input, customer, specs.Select(s => s.RelatedSlipNumber), negativeOnly, ct);
 
+        var number = await numbers.NextAsync(DocumentType.SalesSlip, ct);
+        numberAssigned(number);
         var slip = SalesSlip.Direct(
-            await numbers.NextAsync(DocumentType.SalesSlip, ct), customer.Id, billingId, date,
+            number, customer.Id, billingId, date,
             await SettingsForAsync(customer, ct, ownSettings: billingId == customer.Id), specs, staffId, departmentId, SalesPosting.Entered(input.TaxAdjustments), input.Note,
             input.BillingDate, isExportTrade);
         SalesPosting.CheckBillingDate(input.BillingDate, date);
+
+        // 在庫管理の商品は、売上日に在庫を動かして、行の原価を決める。行番号は、入力の行の順（明細の行番号と同じ）。
+        await inventory.IssueAsync(slip, input.WarehouseId, date, line => input.Lines[line.LineNo - 1].ReturnToStock, ct);
         await posting.PostAsync(slip, date, ct);
 
         await posting.RecordPrintSnapshotAsync(slip, ct);
         db.SalesSlips.Add(slip);
         submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
-        return await submissions.SaveAsync(
-            () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
+        await posting.SaveAsync(ct);
+        return slip;
     }
 
     /// <summary>得意先に請求先があれば請求先の設定、なければ得意先と会社の設定。</summary>

@@ -56,6 +56,10 @@ public sealed class SalesOrderInput
     [Display(Name = "担当者")]
     public int? StaffEmployeeId { get; set; }
 
+    /// <summary>出荷元の倉庫（任意）。出荷の画面の倉庫の初期値になる。空欄なら会社マスタの既定の倉庫。</summary>
+    [Display(Name = "出荷元の倉庫")]
+    public int? WarehouseId { get; set; }
+
     /// <summary>備考。</summary>
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
@@ -149,6 +153,13 @@ public sealed class SalesOrderLineInput
     [Display(Name = "金額")]
     [Range(typeof(decimal), "-999999999", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
     public decimal? Amount { get; set; }
+
+    /// <summary>
+    /// 直接売上の返品の行で、在庫管理の商品を在庫に戻すか（true。既定）、戻さず廃棄するか（false。原価も戻さない）。
+    /// 返品以外の行と、在庫を管理しない商品の行では使わない。
+    /// </summary>
+    [Display(Name = "返品の扱い")]
+    public bool ReturnToStock { get; set; } = true;
 
     /// <summary>売上の調整の行で、調整する元の伝票番号（任意）。</summary>
     [Display(Name = "元伝票番号")]

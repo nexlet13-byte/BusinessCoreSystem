@@ -42,6 +42,7 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.WarehouseId).HasComment("出荷元の倉庫（在庫管理品を出荷した伝票だけ。赤伝・訂正後の伝票は元と同じ）");
         builder.Property(s => s.CostJournalEntryId).HasComment("売上原価の仕訳（売上の仕訳とは別。原価が0の伝票は null）");
         builder.Ignore(s => s.StockCostAmount);
+        builder.Ignore(s => s.SampleCostAmount);
         builder.HasOne<Warehouse>().WithMany().HasForeignKey(s => s.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(s => s.CostJournalEntry).WithOne().HasForeignKey<SalesSlip>(s => s.CostJournalEntryId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(s => s.DeliveryName).HasMaxLength(100);
@@ -105,7 +106,8 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("金額（円。数量×単価。単価が税込の行は税込）");
         builder.Property(l => l.NetAmount).HasPrecision(18, 0).HasComment("税抜金額（円。単価が税抜の行は金額と同じ）");
-        builder.Property(l => l.CostAmount).HasPrecision(18, 0).HasComment("原価（円。在庫管理品の行は、出荷で払い出した在庫の評価額。赤伝はマイナス。原価のない行は null）");
+        builder.Property(l => l.CostAmount).HasPrecision(18, 0).HasComment("原価（円。在庫管理品の行は、払い出した在庫の評価額。在庫に戻した返品の行は戻した評価額のマイナス。赤伝は符号が逆。原価のない行（廃棄した返品を含む）は null）");
+        builder.Ignore(l => l.CorrectionSourceLineNo);
         builder.Property(l => l.CostKind).HasComment("原価の種類（1=在庫の払出原価、null=原価なし）");
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
     }

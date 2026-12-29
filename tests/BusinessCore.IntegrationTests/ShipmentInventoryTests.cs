@@ -400,40 +400,6 @@ public class ShipmentInventoryTests(BusinessCoreWebFactory factory) : Integratio
     }
 
     [Fact]
-    public async Task 在庫管理の商品は_直接売上では扱えず_在庫管理でない商品は今までどおり()
-    {
-        var s = await SetupAsync(5, 500);
-        var plain = await DbAsync(db => db.Products.Where(p => p.InventoryControl == InventoryControl.None).Select(p => p.Id).FirstAsync());
-
-        async Task<int> DirectAsync(int product)
-            => await WithAsync(sp => sp.GetRequiredService<DirectSaleService>().CreateDirectAsync(new DirectSaleInput
-            {
-                SubmissionToken = Guid.NewGuid(), CustomerId = s.Customer, SalesDate = Today,
-                Lines = [new SalesOrderLineInput { ProductId = product, Quantity = 1, UnitPrice = 100 }],
-            }));
-
-        var ex = await Assert.ThrowsAsync<DomainException>(() => DirectAsync(s.Product));
-        Assert.Contains("直接売上", ex.Message, StringComparison.Ordinal);
-        Assert.Equal((5m, 500m), await StockAsync(s));
-        Assert.True(await DirectAsync(plain) > 0);
-    }
-
-    [Fact]
-    public async Task 在庫管理の商品のサンプルは_まだ出荷で扱えない()
-    {
-        var s = await SetupAsync(5, 500);
-        var categoryId = await DbAsync(db => db.LineCategories.Where(c => c.SlipKind == SlipKind.SalesOrder && c.Behavior == LineBehavior.Sample).Select(c => c.Id).FirstAsync());
-        var order = await WithAsync(sp => sp.GetRequiredService<SalesOrderService>().CreateAsync(new SalesOrderInput
-        {
-            CustomerId = s.Customer, OrderDate = Today,
-            Lines = [new SalesOrderLineInput { LineCategoryId = categoryId, ProductId = s.Product, Quantity = 1, UnitPrice = 0 }],
-        }));
-
-        await Assert.ThrowsAsync<DomainException>(() => ShipAsync(order, s.Warehouse));
-        Assert.Equal((5m, 500m), await StockAsync(s));
-    }
-
-    [Fact]
     public async Task 検収待ちの出荷がある商品は_在庫が0でも区分と評価方法を変えられない()
     {
         var s = await SetupAsync(4, 400, RevenueRecognitionBasis.Acceptance);

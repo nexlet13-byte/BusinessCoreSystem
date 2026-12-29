@@ -35,6 +35,15 @@
         <input asp-for="ProductName" class="form-control form-control-sm js-free-part @Hidden(!free)" placeholder="品名" aria-label="品名" maxlength="100" />
         <input asp-for="RelatedSlipNumber" class="form-control form-control-sm mt-1 font-monospace js-adjust-part @Hidden(!adjustment)"
                placeholder="元伝票番号（任意）" aria-label="元伝票番号" maxlength="10" />
+        @* 直接売上の返品の行：在庫管理の商品を在庫に戻すか、廃棄して在庫も原価も動かさないか（在庫を管理しない商品では使わない）。 *@
+        @if (ViewBag.ShowReturnToStock == true)
+        {
+            <select asp-for="ReturnToStock" class="form-select form-select-sm mt-1 js-return-part @Hidden(!returned)" aria-label="返品の扱い" data-enter-skip
+                    title="在庫を管理する商品の返品だけに効きます">
+                <option value="true" selected="@Model.ReturnToStock">在庫に戻す</option>
+                <option value="false" selected="@(!Model.ReturnToStock)">廃棄（在庫に戻さない）</option>
+            </select>
+        }
         <span asp-validation-for="ProductId" class="text-danger small"></span>
     </td>
     <td>

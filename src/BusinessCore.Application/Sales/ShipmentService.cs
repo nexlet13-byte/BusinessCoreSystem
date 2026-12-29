@@ -53,7 +53,8 @@ public sealed class ShipmentService(
             // 納品日の初期値は希望納期（過ぎていれば出荷日）。
             DeliveryDate = order.RequestedDeliveryDate is { } requested && requested > shipment ? requested : shipment,
             OrderRowVersion = Convert.ToBase64String(order.RowVersion),
-            WarehouseId = source.HasStockLines ? await inventory.DefaultWarehouseIdAsync(ct) : null,
+            // 倉庫の初期値は、受注に指定した倉庫、なければ会社マスタの既定の倉庫。
+            WarehouseId = source.HasStockLines ? order.WarehouseId ?? await inventory.DefaultWarehouseIdAsync(ct) : null,
             Lines = source.Lines.Select(DefaultShipLine).ToList(),
             TaxAdjustments = wholeOrder
                 ? order.TaxAdjustments.Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount }).ToList()
@@ -153,7 +154,10 @@ public sealed class ShipmentService(
                         units: ShipUnits(order, input.Lines, await UnitOptionsAsync(order, token), strict: true));
 
                     // 在庫管理の商品は、出荷日に払い出して、行の原価を決める（検収基準でも、出荷した時点で在庫から出る）。
-                    await inventory.IssueAsync(slip, input.WarehouseId, shipmentDate, token);
+                    // サンプルは払い出して見本品費にし、返品は在庫に戻す（廃棄を選んだ行は在庫も原価も動かさない）。
+                    await inventory.IssueAsync(
+                        slip, input.WarehouseId, shipmentDate,
+                        line => input.Lines.FirstOrDefault(i => i.OrderLineNo == line.OrderLineNo)?.ReturnToStock ?? true, token);
 
                     // 検収基準以外は、登録した時点で基準の日付の売上にする（納品日が先の日付でも）。
                     if (slip.RecognitionBasis != Domain.Masters.RevenueRecognitionBasis.Acceptance)
@@ -191,6 +195,7 @@ public sealed class ShipmentService(
         var productIds = order.Lines.Select(l => l.ProductId).OfType<int>().ToList();
         var codes = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
         var options = await UnitOptionsAsync(order, ct);
+        var stockIds = await inventory.StockProductIdsAsync(productIds, ct);
 
         return new ShipSource(
             order.Id, order.OrderNumber, order.OrderDate, customer.Code, customer.Name, order.DeliveryName,
@@ -198,11 +203,12 @@ public sealed class ShipmentService(
             order.Lines.OrderBy(l => l.LineNo)
                 .Select(l => new ShipSourceLine(
                     l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.ProductName, l.Unit, l.UnitPrice, l.Quantity, l.ShippedQuantity,
-                    l.RemainingQuantity, l.BaseUnit, l.ConversionQuantity, options[l.LineNo], l.IsTaxInclusive))
+                    l.RemainingQuantity, l.BaseUnit, l.ConversionQuantity, options[l.LineNo], l.IsTaxInclusive,
+                    l.Behavior == LineBehavior.Return && l.ProductId is { } id && stockIds.Contains(id)))
                 .ToList(),
             customer.Id,
             order.RequestedDeliveryDate,
-            (await inventory.StockProductIdsAsync(productIds, ct)).Count > 0);
+            stockIds.Count > 0);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Inventory;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
@@ -13,7 +14,8 @@ namespace BusinessCore.Web.Controllers;
 
 /// <summary>受注。照会は全員、登録・変更・取消は営業と管理者。</summary>
 [RequirePermission(PermissionFeature.SalesOrders, PermissionLevel.View)]
-public sealed class SalesOrdersController(SalesOrderService service, SalesSlipQueryService slips, MasterLookupService lookup)
+public sealed class SalesOrdersController(
+    SalesOrderService service, SalesSlipQueryService slips, MasterLookupService lookup, InventoryService inventory)
     : AppController
 {
     /// <summary>受注の一覧画面を表示する。</summary>
@@ -219,6 +221,15 @@ public sealed class SalesOrdersController(SalesOrderService service, SalesSlipQu
         var customers = await lookup.GetByIdsAsync(LookupType.Customer, customerIds, ct);
         ViewBag.CustomerItem = customers.Values.FirstOrDefault();
         ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
+        var warehouses = (await inventory.WarehouseOptionsAsync(activeOnly: true, ct)).ToList();
+        if (input.WarehouseId is { } chosen && warehouses.All(w => w.Id != chosen)
+            && (await inventory.WarehouseOptionsAsync(activeOnly: false, ct)).FirstOrDefault(w => w.Id == chosen) is { } inactive)
+        {
+            // すでに指定している倉庫が無効になっていても、選択肢に残す（黙って「指定なし」にしない）。
+            warehouses.Add(inactive with { Label = $"{inactive.Label}（無効）" });
+        }
+
+        ViewBag.Warehouses = warehouses;
         ViewBag.LineCategories = await service.LineCategoriesAsync(input.OrderId, ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
         ViewBag.TotalsEditable = true;

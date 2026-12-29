@@ -45,6 +45,29 @@ public class SalesSlipCostTests
     }
 
     [Fact]
+    public void サンプルの行の原価は_見本品費の分として分け_返品を戻した行の原価はマイナスのまま合計に入る()
+    {
+        var slip = PostedWithCost();
+        slip.Lines.Add(new SalesSlipLine { LineNo = 2, Behavior = LineBehavior.Sample, CostAmount = 105, CostKind = SalesLineCostKind.StockIssue });
+        slip.Lines.Add(new SalesSlipLine { LineNo = 3, Behavior = LineBehavior.Return, CostAmount = -210, CostKind = SalesLineCostKind.StockIssue });
+
+        Assert.Equal(105m, slip.SampleCostAmount);
+        Assert.Equal(315m, slip.StockCostAmount);
+    }
+
+    [Fact]
+    public void 受注の出荷元の倉庫は_任意で決めて_あとから空にもできる()
+    {
+        var order = new SalesOrder();
+        order.SetContents(1, Day, null, null, [new SalesOrderLineSpec(1, "商品", "個", 10, 100, TaxCategory.Standard)]);
+
+        order.SetWarehouse(3);
+        Assert.Equal(3, order.WarehouseId);
+        order.SetWarehouse(null);
+        Assert.Null(order.WarehouseId);
+    }
+
+    [Fact]
     public void 売上原価の仕訳は_計上済みの伝票に1回だけ付けられる()
     {
         var slip = PostedWithCost();
