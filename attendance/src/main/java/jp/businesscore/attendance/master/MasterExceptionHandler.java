@@ -19,7 +19,8 @@ import org.springframework.web.servlet.support.RequestContextUtils;
     "jp.businesscore.attendance.punch",
     "jp.businesscore.attendance.request", "jp.businesscore.attendance.delegation",
     "jp.businesscore.attendance.paidleave", "jp.businesscore.attendance.labor",
-    "jp.businesscore.attendance.summary", "jp.businesscore.attendance.closing"})
+    "jp.businesscore.attendance.summary", "jp.businesscore.attendance.closing",
+    "jp.businesscore.attendance.payroll"})
 public class MasterExceptionHandler {
 
     /**
@@ -48,7 +49,7 @@ public class MasterExceptionHandler {
      */
     static String sectionOf(String uri) {
         for (String section : new String[] {"/masters/employees", "/masters/departments", "/masters/work-patterns", "/masters/holidays",
-            "/masters/paid-leave", "/masters/labor-agreement", "/masters/closing", "/masters/summary", "/summary", "/paid-leave", "/account/password", "/punch", "/approvals", "/requests", "/delegations"}) {
+            "/masters/paid-leave", "/masters/labor-agreement", "/masters/closing", "/masters/payroll-settings", "/masters/payroll-profiles", "/masters/payroll", "/masters/summary", "/summary", "/paid-leave", "/account/password", "/punch", "/approvals", "/requests", "/delegations"}) {
             if (uri.startsWith(section)) {
                 return section;
             }

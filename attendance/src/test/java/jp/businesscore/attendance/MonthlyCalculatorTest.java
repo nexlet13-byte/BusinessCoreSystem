@@ -324,6 +324,10 @@ class MonthlyCalculatorTest {
         DayResult sat = r.get(5);
         assertThat(sat.overtime()).as("週の超過は最後の勤務日に移る").isEqualTo(480);
         assertThat(sat.scheduled()).isZero();
+        assertThat(sat.shiftedScheduled()).as("所定内の480分が、時間外に移った（月給に含まれる分）").isEqualTo(480);
+        assertThat(r.get(0).shiftedScheduled()).isZero();
+        assertThat(MonthlyCalculator.totals(r).values().stream().mapToInt(MonthTotals::shiftedScheduled).sum())
+                .isEqualTo(480);
         assertThat(sat.mark()).as("所定どおり働いた日は未承認にしない").isEqualTo(OvertimeMark.NONE);
         assertThat(r.get(2).mark()).as("所定休日の労働は申請が要る").isEqualTo(OvertimeMark.UNAPPROVED);
     }

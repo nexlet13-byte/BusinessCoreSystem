@@ -89,7 +89,8 @@ public final class MonthlyCalculator {
                     d.holidayMinutes(), Seg.nightTotal(d.holiday()), d.realBreak(), d.autoDeduct(),
                     d.lateMinutes(), d.earlyMinutes(), d.open(), appr, pend,
                     mark(d.workMinutes() - (input.type() == DayType.WORK
-                            ? Math.min(inside, rule.scheduledMinutes()) : 0), appr, pend)));
+                            ? Math.min(inside, rule.scheduledMinutes()) : 0), appr, pend),
+                    input.type() == DayType.WORK ? Math.min(inside, rule.scheduledMinutes()) - scheduled : 0));
         }
         return results;
     }
@@ -132,7 +133,7 @@ public final class MonthlyCalculator {
                     t.autoDeduct() + r.autoDeduct(), t.late() + r.late(), t.early() + r.early(),
                     t.workedDays() + (worked ? 1 : 0),
                     t.unapprovedDays() + (r.mark() == OvertimeMark.UNAPPROVED ? 1 : 0),
-                    t.openDays() + (r.open() ? 1 : 0)));
+                    t.openDays() + (r.open() ? 1 : 0), t.shiftedScheduled() + r.shiftedScheduled()));
         }
         return map;
     }
