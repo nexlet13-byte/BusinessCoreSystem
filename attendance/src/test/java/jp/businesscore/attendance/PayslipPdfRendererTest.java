@@ -92,12 +92,32 @@ class PayslipPdfRendererTest {
     }
 
     @Test
-    void longNamesAndUnsupportedCharactersDoNotFail() throws IOException {
+    void longNamesAreCutAndUnsupportedCharactersBecomeQuestionMarks() throws IOException {
         String longName = "あ".repeat(200);
         byte[] pdf = PayslipPdfRenderer.render(List.of(view("E1", longName), view("E2", "絵文字😀と\u0007制御")));
 
         assertThat(pages(pdf)).isEqualTo(2);
-        assertThat(text(pdf)).contains("E2").contains("と").contains("制御");
+        String t = text(pdf);
+        // 切って（200字は描かない）、はみ出さずに描く。描けない文字と制御文字は「?」
+        assertThat(t.chars().filter(c -> c == 'あ').count()).isBetween(10L, 199L);
+        assertThat(t).contains("E2").contains("絵文字?と?制御");
+    }
+
+    @Test
+    void cuttingALongNameDoesNotSplitSurrogatePairs() throws IOException {
+        // 「𠮟」（U+20B9F）は同梱フォントにある補助文字。末尾が補助文字でも、全員分の PDF は失敗しない
+        byte[] pdf = PayslipPdfRenderer.render(List.of(view("E1", "𠮟".repeat(200)), view("E2", "あ".repeat(60) + "𠮟".repeat(30))));
+
+        assertThat(pages(pdf)).isEqualTo(2);
+        assertThat(text(pdf)).contains("𠮟").doesNotContain("?");
+    }
+
+    @Test
+    void variationSelectorsAreDroppedAndDecomposedKanaAreComposed() throws IOException {
+        // 異体字セレクタ（U+E0100）は取り除いて基本の字で描く。分解された濁点（か＋U+3099）は「が」にまとめる
+        String t = text(PayslipPdfRenderer.render(List.of(view("E1", "葛\uDB40\uDD00城　か\u3099"))));
+
+        assertThat(t).contains("葛城").contains("が").doesNotContain("?");
     }
 
     @Test
@@ -111,7 +131,6 @@ class PayslipPdfRendererTest {
         byte[] many = PayslipPdfRenderer.render(
                 java.util.stream.IntStream.range(0, 50).mapToObj(i -> view("E" + i, "山田")).toList());
 
-        System.out.println("PDF size 1 page = " + pdf.length + ", 50 pages = " + many.length);
         assertThat(pdf.length).isLessThan(1_000_000);
         assertThat(many.length).isLessThan(pdf.length + 50 * 20_000);
     }

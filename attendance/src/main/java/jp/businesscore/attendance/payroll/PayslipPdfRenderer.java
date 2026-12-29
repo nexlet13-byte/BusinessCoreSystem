@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -258,8 +259,9 @@ public final class PayslipPdfRenderer {
             while (s > MIN_NAME_SIZE && width(font, s, t) > maxWidth) {
                 s -= 0.5f;
             }
-            while (t.length() > 1 && width(font, s, t) > maxWidth) {
-                t = t.substring(0, t.length() - 1);
+            while (t.codePointCount(0, t.length()) > 1 && width(font, s, t) > maxWidth) {
+                // 補助文字（サロゲートペア）を割らないように、1文字（コードポイント）ずつ削る
+                t = t.substring(0, t.offsetByCodePoints(t.length(), -1));
             }
             text(font, s, x, y, t);
         }
@@ -311,7 +313,8 @@ public final class PayslipPdfRenderer {
         }
 
         /**
-         * フォントにない文字・制御文字を「?」に置き換える（描けない文字で文書全体が失敗しないように）。
+         * 描ける文字列にする。NFC に正規化し（分解された濁点を合成する）、異体字セレクタは取り除き（基本の字で描く）、
+         * フォントにない文字・制御文字は「?」に置き換える（描けない文字で文書全体が失敗しないように）。
          *
          * @param font フォント
          * @param text 元の文字列
@@ -320,11 +323,23 @@ public final class PayslipPdfRenderer {
         String clean(PDFont font, String text) {
             StringBuilder sb = new StringBuilder();
             Map<Integer, Boolean> cache = supported.get(font);
-            text.codePoints().forEach(cp -> {
-                boolean ok = cache.computeIfAbsent(cp, c -> canDraw(font, c));
-                sb.appendCodePoint(ok ? cp : '?');
-            });
+            Normalizer.normalize(text, Normalizer.Form.NFC).codePoints()
+                    .filter(cp -> !isVariationSelector(cp))
+                    .forEach(cp -> {
+                        boolean ok = cache.computeIfAbsent(cp, c -> canDraw(font, c));
+                        sb.appendCodePoint(ok ? cp : '?');
+                    });
             return sb.toString();
+        }
+
+        /**
+         * 異体字セレクタか。
+         *
+         * @param codePoint 文字
+         * @return 異体字セレクタのとき true
+         */
+        private static boolean isVariationSelector(int codePoint) {
+            return codePoint >= 0xFE00 && codePoint <= 0xFE0F || codePoint >= 0xE0100 && codePoint <= 0xE01EF;
         }
 
         /**

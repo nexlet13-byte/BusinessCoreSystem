@@ -39,15 +39,16 @@ public record PayslipView(YearMonth month, String paymentDate, String employeeNo
     /**
      * 給与の1回の計算と社員の結果から、明細を作る。
      *
-     * @param run  給与計算（確定したもの）
-     * @param slip 社員の結果
+     * @param run               給与計算（確定したもの）
+     * @param slip              社員の結果
+     * @param compensatoryTaken その月に取った代休の日数（締めの確定値。有給でも無給でも取った日数）
      * @return 明細
      */
-    public static PayslipView of(PayrollRun run, PayrollSlip slip) {
+    public static PayslipView of(PayrollRun run, PayrollSlip slip, BigDecimal compensatoryTaken) {
         List<Line> work = new ArrayList<>();
         work.add(new Line("所定労働日数", slip.getScheduledDays() + " 日"));
         work.add(new Line("欠勤日数", days(slip.getAbsenceDays())));
-        work.add(new Line("代休日数", days(slip.getCompensatoryDays())));
+        work.add(new Line("代休日数", days(compensatoryTaken)));
         work.add(new Line("法定内残業", Minutes.format(slip.getLegalOvertimeMin())));
         work.add(new Line("時間外（60時間以内）", Minutes.format(slip.getOvertimeMin())));
         work.add(new Line("時間外（60時間超）", Minutes.format(slip.getOver60Min())));
@@ -64,7 +65,9 @@ public record PayslipView(YearMonth month, String paymentDate, String employeeNo
         pay.add(new Line("時間外手当（60時間超）", yen(slip.getOver60Pay())));
         pay.add(new Line("休日労働手当", yen(slip.getHolidayPay())));
         pay.add(new Line("深夜手当", yen(slip.getNightPay())));
-        pay.add(new Line("欠勤控除", yen(-slip.getAbsenceDeduction())));
+        // 無給の代休の控除は、欠勤と同じ式で、欠勤控除の額に含まれている
+        String absenceLabel = slip.getCompensatoryDays().signum() > 0 ? "欠勤・代休控除" : "欠勤控除";
+        pay.add(new Line(absenceLabel, yen(-slip.getAbsenceDeduction())));
         pay.add(new Line("遅刻・早退控除", yen(-slip.getLateEarlyDeduction())));
         pay.add(new Line("週40時間の調整", yen(-slip.getShiftedOffset())));
 

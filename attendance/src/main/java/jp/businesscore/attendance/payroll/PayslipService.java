@@ -1,7 +1,12 @@
 package jp.businesscore.attendance.payroll;
 
+import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import jp.businesscore.attendance.closing.MonthClosingTotals;
+import jp.businesscore.attendance.closing.MonthClosingTotalsRepository;
 import jp.businesscore.attendance.common.NotFoundException;
 import jp.businesscore.attendance.employee.Employee;
 import jp.businesscore.attendance.employee.EmployeeRepository;
@@ -24,17 +29,23 @@ public class PayslipService {
     /** 社員のリポジトリ。 */
     private final EmployeeRepository employees;
 
+    /** 締めた時点の確定値のリポジトリ（取った代休の日数を引く）。 */
+    private final MonthClosingTotalsRepository totals;
+
     /**
      * サービスを作る。
      *
      * @param runs      給与計算のリポジトリ
      * @param slips     社員ごとの結果のリポジトリ
      * @param employees 社員のリポジトリ
+     * @param totals    締めた時点の確定値のリポジトリ
      */
-    public PayslipService(PayrollRunRepository runs, PayrollSlipRepository slips, EmployeeRepository employees) {
+    public PayslipService(PayrollRunRepository runs, PayrollSlipRepository slips, EmployeeRepository employees,
+                          MonthClosingTotalsRepository totals) {
         this.runs = runs;
         this.slips = slips;
         this.employees = employees;
+        this.totals = totals;
     }
 
     /**
@@ -63,7 +74,7 @@ public class PayslipService {
                 .orElseThrow(() -> new NotFoundException("明細がありません"));
         PayrollSlip slip = slips.findById(new PayrollSlip.Key(run.getId(), employeeId))
                 .orElseThrow(() -> new NotFoundException("明細がありません"));
-        return PayslipView.of(run, slip);
+        return PayslipView.of(run, slip, taken(run, employeeId, slip));
     }
 
     /**
@@ -79,7 +90,7 @@ public class PayslipService {
         PayrollRun run = confirmedRun(runId);
         PayrollSlip slip = slips.findById(new PayrollSlip.Key(run.getId(), employeeId))
                 .orElseThrow(() -> new NotFoundException("明細がありません"));
-        return PayslipView.of(run, slip);
+        return PayslipView.of(run, slip, taken(run, employeeId, slip));
     }
 
     /**
@@ -92,12 +103,32 @@ public class PayslipService {
     @Transactional(readOnly = true)
     public List<PayslipView> allForAdmin(Long runId) {
         PayrollRun run = confirmedRun(runId);
+        Map<Long, BigDecimal> taken = new HashMap<>();
+        for (MonthClosingTotals t : totals.findByClosingIdOrderByEmployeeNo(run.getClosingId())) {
+            if (t.getCompensatoryDays() != null) {
+                taken.put(t.getEmployeeId(), t.getCompensatoryDays());
+            }
+        }
         List<PayslipView> views = slips.findByRunIdOrderByEmployeeNo(run.getId()).stream()
-                .map(s -> PayslipView.of(run, s)).toList();
+                .map(s -> PayslipView.of(run, s, taken.getOrDefault(s.getEmployeeId(), s.getCompensatoryDays())))
+                .toList();
         if (views.isEmpty()) {
             throw new NotFoundException("明細がありません");
         }
         return views;
+    }
+
+    /**
+     * その月に取った代休の日数を、締めの確定値から引く（確定値がなければ、結果に残る無給の分）。
+     *
+     * @param run        給与計算
+     * @param employeeId 社員の主キー
+     * @param slip       社員の結果
+     * @return 日数
+     */
+    private BigDecimal taken(PayrollRun run, Long employeeId, PayrollSlip slip) {
+        return totals.findById(new MonthClosingTotals.Key(run.getClosingId(), employeeId))
+                .map(MonthClosingTotals::getCompensatoryDays).orElse(slip.getCompensatoryDays());
     }
 
     /**

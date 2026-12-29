@@ -365,7 +365,7 @@
 ### PDF
 
 - Apache PDFBox 3（Apache License 2.0）。A4 縦、1人1ページ。全員分は1つの文書で、フォントは文書内に1回だけ埋め込む。
-- **日本語フォントを同梱する**（CI の Linux やコンテナに日本語フォントがないため）。**BIZ UDGothic**（Regular・Bold。SIL Open Font License 1.1。https://github.com/googlefonts/morisawa-biz-ud-gothic ）。基幹側の Noto Sans JP は OTF（CFF）で、PDFBox は CFF を埋め込めない（実際に `True Type fonts using CFF outlines are not supported` で失敗した）ので、TrueType の BIZ UDGothic にした。元は1つ約4.6MB のため、**JIS X 0208・JIS X 0213・Windows の拡張（髙・﨑など）と ASCII に絞って**約3.5MB にした（作り方は `src/main/resources/fonts/README.md`）。範囲外の文字（絵文字など）は PDF では「?」で描く。1ページの PDF は約21KB、50ページで約63KB（使った文字の分だけが埋め込まれる）。
+- **日本語フォントを同梱する**（CI の Linux やコンテナに日本語フォントがないため）。**BIZ UDGothic**（Regular・Bold。SIL Open Font License 1.1。https://github.com/googlefonts/morisawa-biz-ud-gothic ）。基幹側の Noto Sans JP は OTF（CFF）で、PDFBox は CFF を埋め込めない（実際に `True Type fonts using CFF outlines are not supported` で失敗した）ので、TrueType の BIZ UDGothic にした。元は1つ約4.6MB のため、**JIS X 0208・JIS X 0213:2004・Windows の拡張（髙・﨑など）と ASCII に絞って**約3.5MB にした（作り方は `src/main/resources/fonts/README.md`）。描く前に氏名を NFC に正規化し（分解された濁点を合成）、異体字セレクタは取り除いて基本の字で描く。範囲外の文字（絵文字など）は PDF では「?」で描く。**元の BIZ UDGothic に字がない 𠮷（U+20BB7、つちよし）は描けない**（「?」になる）。1ページの PDF は約21KB、50ページで約63KB（使った文字の分だけが埋め込まれる）。
 - 長い氏名は、文字を縮め、それでも収まらなければ切る（はみ出さない）。
 - 応答は `application/pdf`、`Content-Disposition: attachment`（ファイル名は ASCII だけ：`payslip-2026-12-E0001.pdf`、全員分は `payslips-2026-12.pdf`）、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`（個人情報なのでキャッシュさせず、種類の推測もさせない）。
 
@@ -374,7 +374,9 @@
 - **給与明細の記載事項・電子交付の条件（本人の承諾など）は、条文を確かめていない（未確認）**。ポートフォリオのサンプルで、法定の記載事項を満たすことは保証しない。
 - 会社名・会社の住所は載せない（設定がない）。振込先の口座も載せない。
 - 本人が見たことの記録（既読）、メールでの通知、PDF のパスワード保護は作らない。
-- 氏名の文字は、同梱フォントの範囲（上記）に限る。
+- 氏名の文字は、同梱フォントの範囲（上記）に限る。𠮷（つちよし）は「?」になる。
+- 「代休日数」は、締めの確定値（その月に取った日数）を出す。無給の設定では、代休の控除は欠勤と同じ式で「欠勤・代休控除」の行に入る（欠勤日数と代休日数を別々に控除額へ按分して見せることはしない）。
+- 控除が支給を超え、住民税が 0 の人は、総支給額が 0 円で下限になるため、支給の行の合計が総支給額と合わないことがある（住民税があれば差引がマイナスになり、計算の時点で断る）。
 
 ## 給与・預り金の仕訳
 
