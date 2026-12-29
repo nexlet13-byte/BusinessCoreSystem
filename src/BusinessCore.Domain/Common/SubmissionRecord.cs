@@ -11,6 +11,8 @@ public enum SubmissionKind
     Receipt = 3,
     /// <summary>開始在庫の登録。</summary>
     InventoryOpening = 4,
+    /// <summary>発注の登録。</summary>
+    PurchaseOrder = 5,
 }
 
 /// <summary>

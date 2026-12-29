@@ -158,6 +158,22 @@ SELECT N'Products' AS TableName, N'UnitId' AS ColumnName, N'Units' AS Referenced
 FROM [Products] AS x
 WHERE x.[UnitId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Units] AS r WHERE r.[Id] = x.[UnitId])
 UNION ALL
+SELECT N'PurchaseOrderLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
+FROM [PurchaseOrderLines] AS x
+WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'PurchaseOrderLines' AS TableName, N'PurchaseOrderId' AS ColumnName, N'PurchaseOrders' AS ReferencedTable, x.[Id], x.[PurchaseOrderId] AS MissingValue
+FROM [PurchaseOrderLines] AS x
+WHERE x.[PurchaseOrderId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [PurchaseOrders] AS r WHERE r.[Id] = x.[PurchaseOrderId])
+UNION ALL
+SELECT N'PurchaseOrders' AS TableName, N'SupplierId' AS ColumnName, N'Suppliers' AS ReferencedTable, x.[Id], x.[SupplierId] AS MissingValue
+FROM [PurchaseOrders] AS x
+WHERE x.[SupplierId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Suppliers] AS r WHERE r.[Id] = x.[SupplierId])
+UNION ALL
+SELECT N'PurchaseOrders' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [PurchaseOrders] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
 SELECT N'ReceiptLines' AS TableName, N'BankAccountId' AS ColumnName, N'BankAccounts' AS ReferencedTable, x.[Id], x.[BankAccountId] AS MissingValue
 FROM [ReceiptLines] AS x
 WHERE x.[BankAccountId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [BankAccounts] AS r WHERE r.[Id] = x.[BankAccountId])

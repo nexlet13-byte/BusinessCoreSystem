@@ -28,6 +28,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("JournalNumbers");
 
+            modelBuilder.HasSequence("PurchaseOrderNumbers");
+
             modelBuilder.HasSequence("ReceiptNumbers");
 
             modelBuilder.HasSequence("SalesOrderNumbers");
@@ -1116,7 +1118,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Kind")
                         .HasColumnType("int")
-                        .HasComment("種類（1=受注、2=出荷・売上、3=入金）");
+                        .HasComment("種類（1=受注、2=出荷・売上、3=入金、4=開始在庫、5=発注）");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2780,6 +2782,170 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.PurchaseOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountRounding")
+                        .HasColumnType("int")
+                        .HasComment("発注時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateOnly?>("ExpectedDate")
+                        .HasColumnType("date")
+                        .HasComment("納期（入荷の予定日）");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("備考");
+
+                    b.Property<DateOnly>("OrderDate")
+                        .HasColumnType("date")
+                        .HasComment("発注日");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("発注番号");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=発注済、9=取消）");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int")
+                        .HasComment("仕入先");
+
+                    b.Property<int>("TaxRounding")
+                        .HasColumnType("int")
+                        .HasComment("発注時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("入荷先の倉庫");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderDate");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("SupplierId", "OrderDate");
+
+                    b.ToTable("PurchaseOrders", null, t =>
+                        {
+                            t.HasComment("発注（仕入先への注文。入荷するまで、仕訳も在庫も動かない）");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.PurchaseOrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("金額（円。税抜。数量×単価）");
+
+                    b.Property<string>("BaseUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("基準単位の名称");
+
+                    b.Property<decimal>("ConversionQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(1m)
+                        .HasComment("換算数量（発注した単位1つが基準単位いくつか）");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int")
+                        .HasComment("商品");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("発注時点の商品名");
+
+                    b.Property<int>("PurchaseOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasComment("数量（発注した単位）");
+
+                    b.Property<int>("TaxCategory")
+                        .HasColumnType("int")
+                        .HasComment("発注時点の税区分（1=標準、2=軽減、4=不課税、9=非課税）");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("発注した単位（数量と単価はこの単位）");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("単価（税抜。発注した単位あたり）");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PurchaseOrderId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseOrderLines", null, t =>
+                        {
+                            t.HasComment("発注明細");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Conversion", "[ConversionQuantity] > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Quantity", "[Quantity] > 0");
+                        });
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -3985,6 +4151,36 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.PurchaseOrder", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.PurchaseOrderLine", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Purchasing.PurchaseOrder", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Masters.Customer", null)
@@ -4176,6 +4372,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Inventory.InventoryOpening", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.PurchaseOrder", b =>
                 {
                     b.Navigation("Lines");
                 });
