@@ -727,5 +727,27 @@ public class PayrollJournalsApiTests(BusinessCoreWebFactory factory) : Integrati
         var retry = await SendAsync(NewClient(), HttpMethod.Post, "/api/payroll-journals", apiToken, PayrollBody(submission, M(22), D(22, 25)));
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
     }
+
+    /// <summary>仕訳番号の末尾の連番を返す（番号は、接頭辞と 0 埋めの連番）。</summary>
+    /// <param name="number">仕訳番号。</param>
+    /// <returns>連番。</returns>
+    private static long Sequence(string number) => long.Parse(new string(number.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray()), System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task 断られた送信は仕訳番号を使わず次の登録の番号は続きになる()
+    {
+        var apiToken = await TokenAsync();
+        var first = Numbers(await JsonAsync(await SendAsync(NewClient(), HttpMethod.Post, "/api/payroll-journals", apiToken, PayrollBody(Guid.NewGuid(), M(23), D(23, 25)))));
+
+        // 同じ月を別の送信番号で送る（409）、不正な金額を送る（400）、内容違いの再送（409）。どれも番号を使わない。
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(NewClient(), HttpMethod.Post, "/api/payroll-journals", apiToken, PayrollBody(Guid.NewGuid(), M(23), D(23, 25)))).StatusCode);
+        var invalid = PayrollBody(Guid.NewGuid(), M(24), D(24, 25));
+        invalid["netPay"] = 1;
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(NewClient(), HttpMethod.Post, "/api/payroll-journals", apiToken, invalid)).StatusCode);
+
+        var next = Numbers(await JsonAsync(await SendAsync(NewClient(), HttpMethod.Post, "/api/payroll-journals", apiToken, PayrollBody(Guid.NewGuid(), M(24), D(24, 25)))));
+
+        Assert.Equal(Sequence(first[^1]) + 1, Sequence(next[0]));
+    }
 }
 
