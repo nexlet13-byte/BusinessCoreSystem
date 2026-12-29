@@ -38,7 +38,11 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
     /// <param name="IsApi">JSON API か（API は、拒否をリダイレクトでなく 403 で返す）。</param>
     /// <param name="AdminOnly">管理者だけが使える入口か（<c>[Authorize(Roles = Roles.Admin)]</c>。機能ごとの権限は持たない）。</param>
     /// <param name="TokenOnly">API トークン（Bearer）だけで呼べる入口か（画面のログイン Cookie では呼べない）。</param>
-    private sealed record Endpoint(string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false, bool AdminOnly = false, bool TokenOnly = false);
+    /// <param name="IsDelete">DELETE か（IsPost が false で IsDelete も false なら GET）。</param>
+    /// <param name="HasRouteParam">URL に値を埋める部分（送信番号など）があるか。あるときの URL は、存在しない値（空の UUID）を入れたもの。</param>
+    private sealed record Endpoint(
+        string Name, string Url, bool IsPost, PermissionLevel? Required, bool IsApi = false, bool AdminOnly = false, bool TokenOnly = false,
+        bool IsDelete = false, bool HasRouteParam = false);
 
     /// <summary>アクション（またはコントローラー）が、管理者のロールだけに限られているか（匿名の許可がないこと）。</summary>
     /// <param name="method">アクション。</param>
@@ -118,7 +122,12 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
                     : $"/{name}/{action}/1";
                 var tokenOnly = method.GetCustomAttributes().OfType<AuthorizeAttribute>()
                     .Any(a => a.AuthenticationSchemes?.Split(',').Contains(ApiTokenAuthentication.Scheme) == true);
-                result.Add(new Endpoint($"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi, IsAdminOnly(method), tokenOnly));
+                var hasRouteParam = url.Contains('{', StringComparison.Ordinal);
+                // 送信番号などの値を埋める部分は、存在しない値（空の UUID）にする（権限の確認は、値を調べる前に行われる）。
+                url = System.Text.RegularExpressions.Regex.Replace(url, @"\{[^}]+\}", Guid.Empty.ToString());
+                result.Add(new Endpoint(
+                    $"{name}.{action}", url, method.GetCustomAttribute<HttpPostAttribute>() is not null, required, isApi, IsAdminOnly(method), tokenOnly,
+                    method.GetCustomAttribute<HttpDeleteAttribute>() is not null, hasRouteParam));
             }
         }
 
@@ -180,6 +189,10 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         Assert.Contains(endpoints, e => e is { IsApi: true, Name: "ReceiptsApi.BillingCustomers", Url: "/api/billing-customers" } && e.Required == PermissionLevel.View);
         Assert.Contains(endpoints, e => e is { IsApi: true, Name: "ReceiptsApi.ReceiptCategories", Url: "/api/receipt-categories" } && e.Required == PermissionLevel.View);
         Assert.Contains(endpoints, e => e is { IsApi: true, IsPost: true, TokenOnly: true, Name: "ReceiptsApi.Register", Url: "/api/receipts" } && e.Required == PermissionLevel.Edit);
+        // 給与仕訳の API（登録は Edit、取消の DELETE は Cancel、状態の照会は View）が、送信番号つきの URL で集められていること。
+        Assert.Contains(endpoints, e => e is { IsApi: true, IsPost: true, TokenOnly: true, Name: "PayrollJournalsApi.RegisterPayroll", Url: "/api/payroll-journals" } && e.Required == PermissionLevel.Edit);
+        Assert.Contains(endpoints, e => e is { IsApi: true, IsDelete: true, TokenOnly: true, HasRouteParam: true, Name: "PayrollJournalsApi.CancelPayroll" } && e.Required == PermissionLevel.Cancel);
+        Assert.Contains(endpoints, e => e is { IsApi: true, IsPost: false, IsDelete: false, TokenOnly: true, HasRouteParam: true, Name: "PayrollJournalsApi.GetPayment" } && e.Required == PermissionLevel.View);
         // 管理者だけの入口が拾えていること（拾えないと、次の確認が空振りする）。
         Assert.Contains(endpoints, e => e is { AdminOnly: true, Name: "MonthlyBalanceRebuild.Rebuild", IsPost: true });
         var missing = endpoints
@@ -188,7 +201,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         Assert.True(missing.Count == 0, $"権限の指定がないアクション: {string.Join(", ", missing)}");
 
         // 登録・変更・取消をする POST は、照会だけの権限で通ってはいけない。
-        var weakPosts = endpoints.Where(e => e.IsPost && e.Required == PermissionLevel.View).Select(e => e.Name).ToList();
+        var weakPosts = endpoints.Where(e => (e.IsPost || e.IsDelete) && e.Required == PermissionLevel.View).Select(e => e.Name).ToList();
         Assert.True(weakPosts.Count == 0, $"照会の権限だけで呼べる POST: {string.Join(", ", weakPosts)}");
 
         // 登録・変更の入力画面（GET）も、照会の権限だけで開けてはいけない（属性の書き換えに気づけるよう、名前で決めている）。会社の画面は、照会のユーザーには入力欄を無効にして同じ URL で見せるので除く。
@@ -217,9 +230,9 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
         foreach (var endpoint in endpoints)
         {
             var allowed = (int)endpoint.Required!.Value <= level;
-            if (allowed && endpoint.IsPost)
+            if (allowed && (endpoint.IsPost || endpoint.IsDelete))
             {
-                continue; // 通る POST は、実際に登録・取消をしてしまうので呼ばない。
+                continue; // 通る POST・DELETE は、実際に登録・取消をしてしまうので呼ばない。
             }
 
             // 画面のログイン（Cookie）で呼ぶ。Bearer だけの入口は、Cookie では呼べない（別に確かめる）。
@@ -234,7 +247,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
             // JSON API は、同じ段階の権限を持つ API トークン（Bearer）でも呼ぶ。
             if (endpoint.IsApi)
             {
-                using var request = new HttpRequestMessage(endpoint.IsPost ? HttpMethod.Post : HttpMethod.Get, endpoint.Url);
+                using var request = new HttpRequestMessage(endpoint.IsPost ? HttpMethod.Post : endpoint.IsDelete ? HttpMethod.Delete : HttpMethod.Get, endpoint.Url);
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiToken);
                 if (endpoint.IsPost)
                 {
@@ -247,7 +260,7 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
 
         void Check(Endpoint endpoint, HttpResponseMessage response, bool allowed, string how)
         {
-            var label = $"{(endpoint.IsPost ? "POST" : "GET")} {endpoint.Url}（{how}）";
+            var label = $"{(endpoint.IsPost ? "POST" : endpoint.IsDelete ? "DELETE" : "GET")} {endpoint.Url}（{how}）";
             if (!allowed && !IsDenied(response, endpoint.IsApi))
             {
                 notDenied.Add($"{label}（{response.StatusCode}）");
@@ -256,7 +269,8 @@ public class PermissionCoverageTests(BusinessCoreWebFactory factory) : Integrati
             {
                 wronglyDenied.Add(label);
             }
-            else if (allowed && how == "Bearer" && !endpoint.IsPost && !response.IsSuccessStatusCode)
+            else if (allowed && how == "Bearer" && !endpoint.IsPost && !response.IsSuccessStatusCode
+                && !(endpoint.HasRouteParam && response.StatusCode == HttpStatusCode.NotFound))
             {
                 // 権限がある GET の API は、成功する（401 や 500 を見逃さない）。
                 wronglyDenied.Add($"{label}（{response.StatusCode}）");

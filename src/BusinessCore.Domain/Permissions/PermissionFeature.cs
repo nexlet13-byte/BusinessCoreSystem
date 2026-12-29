@@ -47,6 +47,8 @@ public enum PermissionFeature
     Payments = 21,
     /// <summary>原価（原価単価・粗利を見られる。照会だけで使う）。</summary>
     Costs = 22,
+    /// <summary>給与仕訳（勤怠システムから送る給与・預り金の仕訳）。</summary>
+    PayrollJournals = 23,
 }
 
 /// <summary>権限の操作。登録・変更か取消を許可すると、照会も使える。</summary>
@@ -93,6 +95,7 @@ public static class PermissionFeatures
         PermissionFeature.Stocktakes => "棚卸",
         PermissionFeature.Payments => "支払",
         PermissionFeature.Costs => "原価",
+        PermissionFeature.PayrollJournals => "給与仕訳",
         _ => feature.ToString(),
     };
 
@@ -118,6 +121,6 @@ public static class PermissionFeatures
             or PermissionFeature.OrganizationMasters or PermissionFeature.Holidays or PermissionFeature.SalesOrders
             or PermissionFeature.SalesSlips or PermissionFeature.Invoices or PermissionFeature.Receipts
             or PermissionFeature.Suppliers or PermissionFeature.Warehouses or PermissionFeature.PurchaseOrders
-            or PermissionFeature.Receivings or PermissionFeature.Purchases or PermissionFeature.Payments,
+            or PermissionFeature.Receivings or PermissionFeature.Purchases or PermissionFeature.Payments or PermissionFeature.PayrollJournals,
     };
 }

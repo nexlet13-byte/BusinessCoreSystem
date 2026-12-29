@@ -181,6 +181,11 @@ public class JournalSourceTypeTests(BusinessCoreWebFactory factory) : Integratio
                 expected.Add((p.CancelJournalEntryId, JournalSourceType.AllowanceProvision));
             }
 
+            foreach (var p in await db.PayrollPostings.Select(x => new { x.JournalEntryId, x.EmployerJournalEntryId, x.CancelJournalEntryId, x.CancelEmployerJournalEntryId }).ToListAsync())
+            {
+                expected.AddRange(new[] { p.JournalEntryId, p.EmployerJournalEntryId, p.CancelJournalEntryId, p.CancelEmployerJournalEntryId }.Select(i => (i, JournalSourceType.Payroll)));
+            }
+
             return (
                 all.Count(j => !Enum.IsDefined(j.Value)),
                 expected.Count(e => e.EntryId is { } id && all[id] != e.Type));
