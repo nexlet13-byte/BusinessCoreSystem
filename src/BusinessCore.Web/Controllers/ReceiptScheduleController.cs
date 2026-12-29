@@ -17,11 +17,12 @@ public sealed class ReceiptScheduleController(PurchaseOrderService service, Inve
     /// <param name="warehouseId">入荷先の倉庫の Id。</param>
     /// <param name="to">納期の終わり。</param>
     /// <param name="page">ページ番号。</param>
+    /// <param name="from">納期の始まり。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>画面。</returns>
-    public async Task<IActionResult> Index(string? supplierCode, int? warehouseId, DateOnly? to, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? supplierCode, int? warehouseId, DateOnly? to, int page = 1, DateOnly? from = null, CancellationToken ct = default)
     {
-        var search = new ReceiptScheduleSearch(supplierCode, warehouseId, to, page);
+        var search = new ReceiptScheduleSearch(supplierCode, warehouseId, to, page, from);
         var result = await service.ScheduleAsync(search, ct);
         ViewBag.Search = search;
         ViewBag.Supplier = string.IsNullOrWhiteSpace(supplierCode)
@@ -33,6 +34,7 @@ public sealed class ReceiptScheduleController(PurchaseOrderService service, Inve
             ["supplierCode"] = supplierCode,
             ["warehouseId"] = warehouseId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["to"] = PagerViewModel.DateText(to),
+            ["from"] = PagerViewModel.DateText(from),
         });
         return View(result);
     }

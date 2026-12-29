@@ -319,6 +319,11 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
             query = query.Where(x => x.Order.WarehouseId == warehouseId);
         }
 
+        if (search.From is { } from)
+        {
+            query = query.Where(x => x.Order.ExpectedDate != null && x.Order.ExpectedDate >= from);
+        }
+
         if (search.To is { } to)
         {
             query = query.Where(x => x.Order.ExpectedDate != null && x.Order.ExpectedDate <= to);
