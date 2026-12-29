@@ -41,7 +41,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** 給与明細（本人の画面・PDF と、管理者の PDF）の権限と中身を、DB を使って確かめる。月は、他の試験と重ならない 2074 年を使う。 */
+/** 給与明細（本人の画面・PDF と、管理者の PDF）の権限と中身を、DB を使って確かめる。月は、他の試験と重ならない 2073・2074 年を使う。月の締めは前の月から順なので、試験ごとに、隣り合わない月（奇数月）を使う。 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({PostgresTestConfig.class, MutableClock.Config.class, TestRoutes.Config.class})
@@ -112,7 +112,8 @@ class PayslipFlowTest {
         jdbc.update("delete from work_sessions where clock_out is null");
         jdbc.update("update employee_payroll_profiles set updated_at = '2000-01-01T00:00:00Z'");
         fx = new RequestFixtures(employeeService, patterns, punch, clock);
-        clock.set(2074, 1, 5, 12, 0);
+        // 給与の設定の更新日時が、計算日時より後（古い下書きの判定）にならないよう、使う月より前に決める
+        clock.set(2073, 1, 5, 12, 0);
         admin = fx.employee(Role.ADMIN, null);
         boss = fx.employee(Role.APPROVER, null);
         e = fx.employee(Role.EMPLOYEE, boss);
@@ -122,12 +123,12 @@ class PayslipFlowTest {
     /** 試験で作った給与計算と締めを消し、時計を戻す。 */
     @AfterEach
     void cleanUp() {
-        jdbc.update("delete from payroll_slips where run_id in (select id from payroll_runs where month >= '2074-01-01' and month < '2075-01-01')");
-        jdbc.update("delete from payroll_runs where month >= '2074-01-01' and month < '2075-01-01'");
+        jdbc.update("delete from payroll_slips where run_id in (select id from payroll_runs where month >= '2073-01-01' and month < '2075-01-01')");
+        jdbc.update("delete from payroll_runs where month >= '2073-01-01' and month < '2075-01-01'");
         jdbc.update("update employee_payroll_profiles set updated_at = '2000-01-01T00:00:00Z'");
         clock.set(2074, 12, 31, 12, 0);
         routes.reset();
-        closing.history().stream().filter(c -> c.isActive() && c.getMonth().getYear() == 2074)
+        closing.history().stream().filter(c -> c.isActive() && c.getMonth().getYear() >= 2073 && c.getMonth().getYear() <= 2074)
                 .sorted(Comparator.comparing(MonthClosing::getMonth).reversed())
                 .forEach(c -> closing.reopen(c.getId(), c.getVersion(), "試験の後始末", admin.getEmployeeNo()));
         clock.set(2026, 12, 25, 12, 0);
@@ -339,45 +340,45 @@ class PayslipFlowTest {
     /** 代休日数は、締めの確定値（取った日数）を出す。有給の設定では、給与の結果に残る無給の分は 0 日でも。 */
     @Test
     void compensatoryDaysComeFromTheClosingTotals() throws Exception {
-        YearMonth m = YearMonth.of(2074, 6);
+        YearMonth m = YearMonth.of(2073, 9);
         PayrollRun run = confirmed(m);
         assertThat(slipOf(m, e).getCompensatoryDays()).isEqualByComparingTo("0");
         jdbc.update("update month_closing_totals set compensatory_days = 1.5 where closing_id = ? and employee_id = ?",
                 run.getClosingId(), e.getId());
 
-        MvcResult page = mvc.perform(get("/payslips/2074-06").with(as(e))).andExpect(status().isOk()).andReturn();
+        MvcResult page = mvc.perform(get("/payslips/2073-09").with(as(e))).andExpect(status().isOk()).andReturn();
         assertThat(page.getResponse().getContentAsString().replaceAll("<[^>]+>|\\s+", "")).contains("代休日数1.5日");
-        MvcResult pdf = mvc.perform(get("/payslips/2074-06.pdf").with(as(e))).andExpect(status().isOk()).andReturn();
+        MvcResult pdf = mvc.perform(get("/payslips/2073-09.pdf").with(as(e))).andExpect(status().isOk()).andReturn();
         assertThat(text(pdf.getResponse().getContentAsByteArray())).contains("1.5 日");
     }
 
     /** 確定したあとに社員の氏名を変えても、確定済みの明細は、締めの時点の氏名のまま。 */
     @Test
     void confirmedSlipKeepsTheNameAtClosing() throws Exception {
-        YearMonth m = YearMonth.of(2074, 8);
+        YearMonth m = YearMonth.of(2073, 11);
         confirmed(m);
         String original = slipOf(m, e).getEmployeeName();
         jdbc.update("update employees set name = '変更後の氏名' where id = ?", e.getId());
 
-        mvc.perform(get("/payslips/2074-08").with(as(e))).andExpect(status().isOk())
+        mvc.perform(get("/payslips/2073-11").with(as(e))).andExpect(status().isOk())
                 .andExpect(content().string(containsString(original)))
                 .andExpect(content().string(not(containsString("変更後の氏名"))));
-        MvcResult pdf = mvc.perform(get("/payslips/2074-08.pdf").with(as(e))).andExpect(status().isOk()).andReturn();
+        MvcResult pdf = mvc.perform(get("/payslips/2073-11.pdf").with(as(e))).andExpect(status().isOk()).andReturn();
         assertThat(text(pdf.getResponse().getContentAsByteArray())).contains(original).doesNotContain("変更後の氏名");
     }
 
     /** 確定したあとに社員の給与設定を変えても、確定済みの明細は変わらない。 */
     @Test
     void confirmedSlipDoesNotChangeWhenProfileChanges() throws Exception {
-        YearMonth m = YearMonth.of(2074, 4);
+        YearMonth m = YearMonth.of(2074, 1);
         confirmed(m);
         String net = String.format("%,d", slipOf(m, e).getNetPay());
         profiles.save(e.getId(), 999_000, 0, 0, 0, version(e), admin.getEmployeeNo());
 
-        mvc.perform(get("/payslips/2074-04").with(as(e))).andExpect(status().isOk())
+        mvc.perform(get("/payslips/2074-01").with(as(e))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("320,000")))
                 .andExpect(content().string(containsString(net)))
                 .andExpect(content().string(not(containsString("999,000"))));
-        assertThat(payroll.view(m).run().getPaymentDate()).isEqualTo(LocalDate.of(2074, 5, 25));
+        assertThat(payroll.view(m).run().getPaymentDate()).isEqualTo(LocalDate.of(2074, 2, 25));
     }
 }
