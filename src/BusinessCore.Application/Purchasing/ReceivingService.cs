@@ -126,6 +126,9 @@ public sealed class ReceivingService(
         }
 
         var views = await journals.ToViewsAsync(entries, ct);
+        var invoice = receiving.SupplierInvoiceId is { } invoiceId
+            ? await db.SupplierInvoices.AsNoTracking().Where(i => i.Id == invoiceId).Select(i => new { i.Id, i.InvoiceNumber }).SingleAsync(ct)
+            : null;
         return new ReceivingDetail(
             receiving.Id, receiving.ReceivingNumber, receiving.ReceivingDate, supplier.Code, supplier.Name, warehouse, receiving.Note, receiving.Status,
             receiving.Lines.OrderBy(l => l.LineNo).Select(l => new ReceivingLineDetail(
@@ -134,7 +137,8 @@ public sealed class ReceivingService(
                 l.PurchaseOrderLineId is { } lineId && orders.TryGetValue(lineId, out var order) ? order.Id : null,
                 l.PurchaseOrderLineId is { } lineId2 && orders.TryGetValue(lineId2, out var order2) ? order2.OrderNumber : null)).ToList(),
             new SalesOrderTotals(receiving.CalculateTax(), receiving.Settings), views[0], views.Count > 1 ? views[1] : null,
-            receiving.CreatedBy, BusinessCalendar.ToJapanTime(receiving.CreatedAt), Convert.ToBase64String(receiving.RowVersion));
+            receiving.CreatedBy, BusinessCalendar.ToJapanTime(receiving.CreatedAt), Convert.ToBase64String(receiving.RowVersion),
+            invoice is null ? null : (invoice.Id, invoice.InvoiceNumber));
     }
 
     /// <summary>

@@ -130,7 +130,8 @@ public sealed record ReceivingLineDetail(
 /// <param name="CreatedBy">登録した人。</param>
 /// <param name="CreatedAt">登録した日時（日本時間）。</param>
 /// <param name="RowVersion">行バージョン。</param>
+/// <param name="Invoice">仕入を確定した請求書の Id と社内番号（未仕入なら null）。</param>
 public sealed record ReceivingDetail(
     int Id, string ReceivingNumber, DateOnly ReceivingDate, string SupplierCode, string SupplierName, string WarehouseName, string? Note,
     ReceivingStatus Status, IReadOnlyList<ReceivingLineDetail> Lines, SalesOrderTotals Totals, JournalView? Journal, JournalView? CancelJournal,
-    string CreatedBy, DateTime CreatedAt, string RowVersion);
+    string CreatedBy, DateTime CreatedAt, string RowVersion, (int Id, string Number)? Invoice = null);

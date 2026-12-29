@@ -43,4 +43,8 @@ public enum JournalSourceType
     /// <summary>売上原価（出荷した在庫の原価。売上の仕訳とは別。赤伝・訂正の戻しを含む）。</summary>
     [Display(Name = "売上原価")]
     SalesCost = 9,
+
+    /// <summary>仕入（仕入先の請求書の確定。暫定との差の調整と、取消を含む）。</summary>
+    [Display(Name = "仕入")]
+    SupplierInvoice = 10,
 }

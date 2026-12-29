@@ -19,6 +19,8 @@ public enum DocumentType
     PurchaseOrder,
     /// <summary>入荷。</summary>
     Receiving,
+    /// <summary>仕入先の請求書（仕入）。</summary>
+    SupplierInvoice,
 }
 
 /// <summary>

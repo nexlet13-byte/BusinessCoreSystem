@@ -101,6 +101,9 @@ internal sealed class ReceivingConfiguration : IEntityTypeConfiguration<Receivin
         builder.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.ReceivingId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(r => r.JournalEntry).WithOne().HasForeignKey<Receiving>(r => r.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(r => r.CancelJournalEntry).WithOne().HasForeignKey<Receiving>(r => r.CancelJournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(r => r.SupplierInvoiceId).HasComment("仕入を確定した請求書（空なら未仕入。請求書の取消で空に戻る）");
+        builder.HasIndex(r => r.SupplierInvoiceId);
+        builder.HasOne(r => r.SupplierInvoice).WithMany().HasForeignKey(r => r.SupplierInvoiceId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -141,3 +144,99 @@ internal sealed class ReceivingLineConfiguration : IEntityTypeConfiguration<Rece
     }
 }
 
+
+/// <summary>仕入先の請求書（仕入）のテーブル定義。</summary>
+internal sealed class SupplierInvoiceConfiguration : IEntityTypeConfiguration<SupplierInvoice>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<SupplierInvoice> builder)
+    {
+        builder.ToTable("SupplierInvoices", t => t.HasComment("仕入先の請求書（入荷と突き合わせて仕入を確定する。買掛金は請求額）"));
+        builder.ConfigureAudit();
+
+        builder.HasIndex(i => i.InvoiceNumber).IsUnique();
+        // 同じ仕入先・請求書番号は、確定している間は二重に登録できない（取り消したあとは、同じ番号で登録し直せる）。
+        builder.HasIndex(i => new { i.SupplierId, i.SupplierInvoiceNumber }).IsUnique().HasFilter("[Status] = 1");
+        builder.HasIndex(i => new { i.SupplierId, i.InvoiceDate });
+        builder.Property(i => i.InvoiceNumber).HasMaxLength(10).IsRequired().HasComment("社内の請求書番号");
+        builder.Property(i => i.SupplierId).HasComment("仕入先");
+        builder.Property(i => i.SupplierInvoiceNumber).HasMaxLength(SupplierInvoice.SupplierNumberMaxLength).IsRequired().HasComment("仕入先が付けた請求書番号");
+        builder.Property(i => i.InvoiceDate).HasComment("請求日（確定の仕訳の日付）");
+        builder.Property(i => i.DueDate).HasComment("支払期日");
+        builder.Property(i => i.Note).HasMaxLength(SupplierInvoice.NoteMaxLength).HasComment("備考");
+        builder.Property(i => i.TaxRounding).HasComment("確定時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(i => i.AmountRounding).HasComment("確定時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(i => i.Status).HasComment("状態（1=確定、9=取消）");
+        builder.Property(i => i.ProvisionalTaxAmount).HasPrecision(18, 0).HasComment("突き合わせた入荷の暫定の消費税の合計");
+        builder.Property(i => i.JournalEntryId).HasComment("確定の仕訳（請求額と暫定額に差がなければ空）");
+        builder.Property(i => i.CancelJournalEntryId).HasComment("取消の仕訳");
+        builder.Ignore(i => i.AmountExcludingTax);
+        builder.Ignore(i => i.TaxAmount);
+        builder.Ignore(i => i.AmountIncludingTax);
+        builder.Ignore(i => i.ProvisionalAmount);
+        builder.Ignore(i => i.PriceVariance);
+        builder.Ignore(i => i.TaxVariance);
+        builder.Ignore(i => i.PayableAdjustment);
+
+        builder.HasOne<Supplier>().WithMany().HasForeignKey(i => i.SupplierId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(i => i.Lines).WithOne().HasForeignKey(l => l.SupplierInvoiceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(i => i.Taxes).WithOne().HasForeignKey(t => t.SupplierInvoiceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(i => i.JournalEntry).WithOne().HasForeignKey<SupplierInvoice>(i => i.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(i => i.CancelJournalEntry).WithOne().HasForeignKey<SupplierInvoice>(i => i.CancelJournalEntryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>仕入先の請求書の明細のテーブル定義。</summary>
+internal sealed class SupplierInvoiceLineConfiguration : IEntityTypeConfiguration<SupplierInvoiceLine>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<SupplierInvoiceLine> builder)
+    {
+        builder.ToTable("SupplierInvoiceLines", t =>
+        {
+            t.HasComment("仕入先の請求書の明細（入荷の明細に結びつく行と、勘定科目で入れる行）");
+            t.HasCheckConstraint("CK_SupplierInvoiceLines_Kind", "([ReceivingLineId] IS NOT NULL AND [AccountId] IS NULL) OR ([ReceivingLineId] IS NULL AND [AccountId] IS NOT NULL)");
+        });
+
+        builder.HasIndex(l => new { l.SupplierInvoiceId, l.LineNo }).IsUnique();
+        builder.HasIndex(l => l.ReceivingLineId);
+        builder.HasIndex(l => l.ProductId);
+        builder.HasIndex(l => l.AccountId);
+        builder.Property(l => l.LineNo).HasComment("行番号");
+        builder.Property(l => l.ReceivingLineId).HasComment("結びつけた入荷の明細（結びつかない行は空）");
+        builder.Property(l => l.ProductId).HasComment("商品（入荷に結びつく行だけ）");
+        builder.Property(l => l.AccountId).HasComment("勘定科目（入荷に結びつかない行だけ）");
+        builder.Property(l => l.Description).HasMaxLength(SupplierInvoice.DescriptionMaxLength).IsRequired().HasComment("品名（入荷に結びつく行）または摘要");
+        builder.Property(l => l.Unit).HasMaxLength(10).HasComment("入荷した単位（入荷に結びつく行）");
+        builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
+            .HasComment("換算数量（1つが基準単位いくつか）");
+        builder.Property(l => l.Quantity).HasPrecision(18, 2).HasComment("請求数量（入荷した単位。結びつかない行は0）");
+        builder.Property(l => l.UnitPrice).HasPrecision(18, ProductUnit.PurchasePriceDecimalPlaces).HasComment("請求書の単価（税抜。入荷した単位あたり）");
+        builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、4=不課税、9=非課税）");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("請求書の金額（円。税抜。値引きなどはマイナス）");
+        builder.Property(l => l.ProvisionalAmount).HasPrecision(18, 0).HasComment("入荷の暫定の金額（円。税抜。結びつく行だけ）");
+        builder.Ignore(l => l.BaseQuantity);
+
+        builder.HasOne<ReceivingLine>().WithMany().HasForeignKey(l => l.ReceivingLineId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Domain.Accounting.Account>().WithMany().HasForeignKey(l => l.AccountId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>仕入先の請求書の税率ごとの内訳のテーブル定義。</summary>
+internal sealed class SupplierInvoiceTaxConfiguration : IEntityTypeConfiguration<SupplierInvoiceTax>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<SupplierInvoiceTax> builder)
+    {
+        builder.ToTable("SupplierInvoiceTaxes", t => t.HasComment("仕入先の請求書の税率ごとの金額と消費税（確定した時点の値）"));
+
+        builder.HasIndex(t => new { t.SupplierInvoiceId, t.TaxCategory }).IsUnique();
+        builder.Property(t => t.TaxCategory).HasComment("税区分");
+        builder.Property(t => t.TaxRate).HasPrecision(5, 4).HasComment("税率（0.10は10%）");
+        builder.Property(t => t.AmountExcludingTax).HasPrecision(18, 0).HasComment("この税率の税抜金額");
+        builder.Property(t => t.TaxAmount).HasPrecision(18, 0).HasComment("この税率の消費税額（請求書に書かれた額。なければ自社の計算）");
+        builder.Property(t => t.CalculatedTaxAmount).HasPrecision(18, 0).HasComment("自社の計算による消費税額");
+        builder.Property(t => t.IsEntered).HasComment("請求書に書かれた額を入力したか");
+    }
+}

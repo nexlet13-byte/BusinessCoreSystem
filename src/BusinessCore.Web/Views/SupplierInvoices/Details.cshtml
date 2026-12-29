@@ -1,0 +1,129 @@
+@using BusinessCore.Application.Purchasing
+@using BusinessCore.Domain.Purchasing
+@model SupplierInvoiceDetail
+@{
+    ViewData["Title"] = $"仕入 {Model.InvoiceNumber}";
+    var canCancel = Context.Can(PermissionFeature.Purchases, PermissionLevel.Cancel) && Model.Status == SupplierInvoiceStatus.Confirmed;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">
+        仕入 <span class="font-monospace">@Model.InvoiceNumber</span>
+        <span class="fs-6 align-middle"><partial name="_StatusBadge" model="Model.Status" /></span>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (canCancel)
+        {
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-danger" data-confirm="仕入 @Model.InvoiceNumber を取り消します（入荷は未仕入に戻り、確定の仕訳を取り消します）。よろしいですか？">取消</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">仕入先</dt>
+            <dd class="col-sm-10">@Model.SupplierCode　@Model.SupplierName</dd>
+            <dt class="col-sm-2">請求書番号</dt>
+            <dd class="col-sm-10 font-monospace">@Model.SupplierInvoiceNumber</dd>
+            <dt class="col-sm-2">請求日</dt>
+            <dd class="col-sm-10">@Model.InvoiceDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">支払期日</dt>
+            <dd class="col-sm-10">@Model.DueDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">突き合わせた入荷</dt>
+            <dd class="col-sm-10">
+                @foreach (var r in Model.Receivings)
+                {
+                    <a class="me-2 font-monospace" asp-controller="Receivings" asp-action="Details" asp-route-id="@r.Id">@r.Number</a>
+                }
+            </dd>
+            <dt class="col-sm-2">備考</dt>
+            <dd class="col-sm-10">@Model.Note</dd>
+            <dt class="col-sm-2">登録</dt>
+            <dd class="col-sm-10 mb-0 text-muted small">@Model.CreatedAt.ToString("yyyy/MM/dd HH:mm")　@Model.CreatedBy</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>行</th>
+                <th>商品・摘要</th>
+                <th>単位</th>
+                <th class="text-end">数量</th>
+                <th class="text-end">単価（税抜）</th>
+                <th>税区分</th>
+                <th class="text-end">金額（税抜）</th>
+                <th class="text-end">暫定の金額</th>
+                <th class="text-end">差</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td>@l.LineNo</td>
+                    <td>
+                        @if (l.IsLinked)
+                        {
+                            <span class="font-monospace small text-muted">@l.ProductCode</span> @l.Description
+                        }
+                        else
+                        {
+                            <span class="small text-muted">@l.AccountName</span> @l.Description
+                        }
+                    </td>
+                    <td>@l.Unit</td>
+                    <td class="text-end">@(l.IsLinked ? l.Quantity.ToString("#,##0.##") : "")</td>
+                    <td class="text-end">@(l.IsLinked ? l.UnitPrice.ToString("#,##0.###") : "")</td>
+                    <td>@l.TaxCategory.DisplayName()</td>
+                    <td class="text-end">@l.Amount.ToString("N0")</td>
+                    <td class="text-end">@(l.IsLinked ? l.ProvisionalAmount.ToString("N0") : "")</td>
+                    <td class="text-end">@(l.IsLinked ? l.Difference.ToString("+#,##0;-#,##0;0") : "")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="row justify-content-end mb-3">
+    <div class="col-md-7 col-lg-5">
+        <table class="table table-sm mb-1 align-middle">
+            <tbody>
+                @foreach (var t in Model.Taxes)
+                {
+                    <tr>
+                        <th scope="row" class="fw-normal">@t.Label</th>
+                        <td class="text-end">@t.AmountExcludingTax.ToString("N0") 円</td>
+                        <td class="text-end text-muted">消費税 @t.TaxAmount.ToString("N0") 円@(t.IsEntered ? "（請求書の額）" : "")</td>
+                    </tr>
+                }
+                <tr><th scope="row" class="fw-normal">税抜合計</th><td class="text-end">@Model.AmountExcludingTax.ToString("N0") 円</td><td></td></tr>
+                <tr><th scope="row" class="fw-normal">消費税</th><td class="text-end">@Model.TaxAmount.ToString("N0") 円</td><td></td></tr>
+                <tr class="table-light"><th scope="row">税込合計（請求額）</th><td class="text-end fw-bold">@Model.AmountIncludingTax.ToString("N0") 円</td><td></td></tr>
+                <tr><th scope="row" class="fw-normal">仕入価格差異</th><td class="text-end">@Model.PriceVariance.ToString("+#,##0;-#,##0;0") 円</td><td></td></tr>
+                <tr><th scope="row" class="fw-normal">消費税の差</th><td class="text-end">@Model.TaxVariance.ToString("+#,##0;-#,##0;0") 円</td><td></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Journal is not null)
+{
+    <partial name="_Journal" model="Model.Journal" />
+}
+else
+{
+    <p class="text-muted small">暫定の金額と請求額に差がないので、確定の仕訳はありません。</p>
+}
+
+@if (Model.CancelJournal is not null)
+{
+    <partial name="_Journal" model="Model.CancelJournal" />
+}
