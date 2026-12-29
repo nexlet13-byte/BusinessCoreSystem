@@ -1,9 +1,12 @@
 @using BusinessCore.Application.Purchasing
+@using BusinessCore.Domain.Purchasing
 @model PurchaseOrderDetail
 @{
     ViewData["Title"] = $"発注 {Model.OrderNumber}";
     var canEdit = Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.Edit) && Model.CanModify;
-    var canCancel = Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.Cancel) && Model.CanModify;
+    var canCancel = Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.Cancel) && Model.CanCancel;
+    var canReceive = Context.Can(PermissionFeature.Receivings, PermissionLevel.Edit) && Model.CanReceive;
+    var canClose = Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.Cancel) && Model.Status == PurchaseOrderStatus.PartiallyReceived;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -13,9 +16,20 @@
     </h1>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (canReceive)
+        {
+            <a class="btn btn-success" asp-controller="Receivings" asp-action="Create" asp-route-orderId="@Model.Id">入荷する</a>
+        }
         @if (canEdit)
         {
             <a class="btn btn-primary" asp-action="Edit" asp-route-id="@Model.Id">変更</a>
+        }
+        @if (canClose)
+        {
+            <form asp-action="Close" asp-route-id="@Model.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-secondary" data-confirm="発注 @Model.OrderNumber の残りは入荷しないことにします（打ち切り）。元に戻せません。よろしいですか？">打ち切り</button>
+            </form>
         }
         @if (canCancel)
         {
@@ -62,6 +76,7 @@
                 <th class="text-end">単価（税抜）</th>
                 <th>税区分</th>
                 <th class="text-end">金額（税抜）</th>
+                <th class="text-end">入荷済</th>
                 <th class="text-end">発注残</th>
             </tr>
         </thead>
@@ -76,12 +91,35 @@
                     <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
                     <td>@l.TaxCategory.DisplayName()</td>
                     <td class="text-end">@l.Amount.ToString("N0")</td>
+                    <td class="text-end"><partial name="_Qty" model="new QtyCell(l.ReceivedQuantity, l.ConversionQuantity, l.Unit, l.BaseUnit)" /></td>
                     <td class="text-end"><partial name="_Qty" model="new QtyCell(l.RemainingQuantity, l.ConversionQuantity, l.Unit, l.BaseUnit)" /></td>
                 </tr>
             }
         </tbody>
     </table>
 </div>
+
+@if (Model.Receivings.Count > 0)
+{
+    <h2 class="h6 mt-3">この発注からの入荷</h2>
+    <ul class="list-unstyled small">
+        @foreach (var r in Model.Receivings)
+        {
+            <li>
+                @if (Context.Can(PermissionFeature.Receivings, PermissionLevel.View))
+                {
+                    <a class="font-monospace" asp-controller="Receivings" asp-action="Details" asp-route-id="@r.Id">@r.ReceivingNumber</a>
+                }
+                else
+                {
+                    <span class="font-monospace">@r.ReceivingNumber</span>
+                }
+                @r.ReceivingDate.ToString("yyyy/MM/dd")
+                @if (r.Status == ReceivingStatus.Cancelled) { <span class="badge text-bg-secondary">取消</span> }
+            </li>
+        }
+    </ul>
+}
 
 <div class="row justify-content-end">
     <div class="col-md-7 col-lg-5">

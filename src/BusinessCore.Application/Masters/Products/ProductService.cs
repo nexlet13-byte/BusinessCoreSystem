@@ -2,6 +2,7 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
+using BusinessCore.Domain.Purchasing;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
@@ -106,7 +107,7 @@ public sealed class ProductService(IAppDbContext db)
     /// <returns>変えられない設定の理由（変えられるものは null）。</returns>
     public async Task<ProductChangeLocks> GetChangeLocksAsync(int id, CancellationToken ct = default)
         => new(
-            await HasStockAsync(id, ct) ? Product.StockRemainsMessage : null,
+            await HasStockAsync(id, ct) ? Product.StockRemainsMessage : await HasOpenPurchasingAsync(id, ct) ? Product.OpenPurchasingMessage : null,
             await IsInUseAsync(id, ct) ? Product.BaseUnitInUseMessage : null);
 
     /// <summary>全倉庫に、数量か評価額が0でない在庫があるかを調べる。</summary>
@@ -116,7 +117,21 @@ public sealed class ProductService(IAppDbContext db)
     private Task<bool> HasStockAsync(int productId, CancellationToken ct)
         => db.InventoryBalances.AnyAsync(b => b.ProductId == productId && (b.Quantity != 0 || b.Amount != 0), ct);
 
-    /// <summary>受注・売上・発注・在庫の受払のどれかに、商品が使われているかを調べる。</summary>
+    /// <summary>
+    /// 未仕入の入荷（取り消していない入荷）か、入荷待ちの発注残があるかを調べる。
+    /// （仕入の確定を作る PR で、確定した入荷は、未仕入から外す。）
+    /// </summary>
+    /// <param name="productId">商品の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>あれば true。</returns>
+    private async Task<bool> HasOpenPurchasingAsync(int productId, CancellationToken ct)
+        => await db.Receivings.AnyAsync(r => r.Status == ReceivingStatus.Received && r.Lines.Any(l => l.ProductId == productId), ct)
+           || await db.PurchaseOrders
+               .Where(o => o.Status == PurchaseOrderStatus.Ordered || o.Status == PurchaseOrderStatus.PartiallyReceived)
+               .SelectMany(o => o.Lines)
+               .AnyAsync(l => l.ProductId == productId && l.Quantity * l.ConversionQuantity > l.ReceivedQuantity, ct);
+
+    /// <summary>受注・売上・発注・入荷・在庫の受払のどれかに、商品が使われているかを調べる。</summary>
     /// <param name="productId">商品の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>使われていれば true。</returns>
@@ -125,7 +140,8 @@ public sealed class ProductService(IAppDbContext db)
            || await db.InventoryBalances.AnyAsync(b => b.ProductId == productId, ct)
            || await db.SalesOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct)
            || await db.SalesSlips.SelectMany(s => s.Lines).AnyAsync(l => l.ProductId == productId, ct)
-           || await db.PurchaseOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct);
+           || await db.PurchaseOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct)
+           || await db.Receivings.SelectMany(r => r.Lines).AnyAsync(l => l.ProductId == productId, ct);
 
     /// <summary>商品と単位を更新する。</summary>
     /// <param name="id">商品の Id。</param>
@@ -145,7 +161,8 @@ public sealed class ProductService(IAppDbContext db)
         // 在庫区分・評価方法・基準単位は、変えるときだけ、変えてよい状態かを調べる（調べる問い合わせは、変えるときだけ行う）。
         if (input.InventoryControl != product.InventoryControl || input.InventoryValuation != product.InventoryValuation)
         {
-            product.EnsureInventorySettingsChangeable(input.InventoryControl, input.InventoryValuation, await HasStockAsync(id, ct));
+            product.EnsureInventorySettingsChangeable(
+                input.InventoryControl, input.InventoryValuation, await HasStockAsync(id, ct), await HasOpenPurchasingAsync(id, ct));
         }
 
         if (input.UnitId is { } newUnitId && newUnitId != product.UnitId)

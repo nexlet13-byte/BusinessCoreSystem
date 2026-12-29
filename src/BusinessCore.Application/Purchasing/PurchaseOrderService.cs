@@ -96,13 +96,20 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
         var warehouse = await db.Warehouses.AsNoTracking().Where(w => w.Id == order.WarehouseId).Select(w => w.Code + " " + w.Name).SingleAsync(ct);
         var productIds = order.Lines.Select(l => l.ProductId).ToList();
         var codes = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+        var lineIds = order.Lines.Select(l => l.Id).ToList();
+        var hasReceivingHistory = await HasReceivingHistoryAsync(lineIds, ct);
+        var receivings = (await db.Receivings.AsNoTracking()
+                .Where(r => r.Lines.Any(l => l.PurchaseOrderLineId != null && lineIds.Contains(l.PurchaseOrderLineId.Value)))
+                .OrderBy(r => r.ReceivingDate).ThenBy(r => r.Id)
+                .Select(r => new PurchaseOrderReceivingItem(r.Id, r.ReceivingNumber, r.ReceivingDate, r.Status))
+                .ToListAsync(ct));
 
         return new PurchaseOrderDetail(
             order.Id, order.OrderNumber, order.OrderDate, order.ExpectedDate, supplier.Code, supplier.Name, warehouse, order.Note, order.Status,
-            order.CanModify,
+            order.CanModify && !hasReceivingHistory, order.CanModify, order.CanReceive, receivings,
             order.Lines.OrderBy(l => l.LineNo).Select(l => new PurchaseOrderLineDetail(
                 l.LineNo, codes.GetValueOrDefault(l.ProductId, string.Empty), l.ProductName, l.Unit, l.Quantity, l.ConversionQuantity, l.BaseUnit,
-                l.UnitPrice, l.TaxCategory, l.Amount, l.RemainingQuantity)).ToList(),
+                l.UnitPrice, l.TaxCategory, l.Amount, l.RemainingQuantity, l.ReceivedQuantity)).ToList(),
             new SalesOrderTotals(order.CalculateTax(), order.Settings),
             order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion));
     }
@@ -126,9 +133,10 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
     public async Task<(string OrderNumber, PurchaseOrderInput Input)> GetForEditAsync(int id, CancellationToken ct = default)
     {
         var order = await FindAsync(db.PurchaseOrders.AsNoTracking(), id, ct);
+        await EnsureNoReceivingHistoryAsync(order, ct);
         if (!order.CanModify)
         {
-            throw new DomainException("取り消した発注は変更できません。");
+            throw new DomainException(order.Status == PurchaseOrderStatus.Cancelled ? "取り消した発注は変更できません。" : "入荷が始まった発注は変更できません。");
         }
 
         return (order.OrderNumber, new PurchaseOrderInput
@@ -173,6 +181,19 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
             () => db.SaveChangesAsync(ct), input.SubmissionToken, SubmissionKind.PurchaseOrder, () => order.Id, ct);
     }
 
+    /// <summary>発注を打ち切る（残りは入荷しないことにする）。一部入荷の発注だけできる。</summary>
+    /// <param name="id">発注の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    /// <exception cref="DomainException">一部入荷でないとき。</exception>
+    public async Task CloseAsync(int id, string rowVersion, CancellationToken ct = default)
+    {
+        var order = await FindAsync(db.PurchaseOrders, id, ct);
+        order.Close();
+        await SaveWithConcurrencyCheckAsync(order, rowVersion, ct);
+    }
+
     /// <summary>発注を変更する。</summary>
     /// <param name="id">発注の Id。</param>
     /// <param name="input">入力内容。</param>
@@ -183,11 +204,34 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
         ArgumentNullException.ThrowIfNull(input);
 
         var order = await FindAsync(db.PurchaseOrders, id, ct);
+        await EnsureNoReceivingHistoryAsync(order, ct);
         await ApplyAsync(order, input, ct);
 
         // 明細だけを変えた場合も発注の行バージョンが進むように、発注を更新対象にする。
         db.MarkModified(order);
         await SaveWithConcurrencyCheckAsync(order, input.RowVersion, ct);
+    }
+
+    /// <summary>入荷の記録（取り消した入荷を含む）がある発注かを調べる。</summary>
+    /// <param name="lineIds">発注明細の Id。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>ある場合は true。</returns>
+    private Task<bool> HasReceivingHistoryAsync(List<int> lineIds, CancellationToken ct)
+        => db.Receivings.AnyAsync(r => r.Lines.Any(l => l.PurchaseOrderLineId != null && lineIds.Contains(l.PurchaseOrderLineId.Value)), ct);
+
+    /// <summary>
+    /// 入荷の記録がある発注の変更を断る。行を消したり商品を替えたりすると、入荷の明細が指す発注明細がなくなる（取り消した入荷も履歴として指している）。
+    /// </summary>
+    /// <param name="order">発注。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>非同期の処理。</returns>
+    /// <exception cref="DomainException">入荷の記録があるとき。</exception>
+    private async Task EnsureNoReceivingHistoryAsync(PurchaseOrder order, CancellationToken ct)
+    {
+        if (order.CanModify && await HasReceivingHistoryAsync(order.Lines.Select(l => l.Id).ToList(), ct))
+        {
+            throw new DomainException("入荷の記録がある発注は変更できません（入荷を取り消した後も同じです）。取り消して、発注し直してください。");
+        }
     }
 
     /// <summary>発注を取り消す。</summary>
@@ -256,7 +300,9 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
 
         var today = timeProvider.Today();
         var query =
-            from l in db.PurchaseOrders.AsNoTracking().Where(o => o.Status == PurchaseOrderStatus.Ordered).SelectMany(o => o.Lines.Select(l => new { Order = o, Line = l }))
+            from l in db.PurchaseOrders.AsNoTracking()
+                .Where(o => o.Status == PurchaseOrderStatus.Ordered || o.Status == PurchaseOrderStatus.PartiallyReceived)
+                .SelectMany(o => o.Lines.Where(l => l.Quantity * l.ConversionQuantity > l.ReceivedQuantity).Select(l => new { Order = o, Line = l }))
             join s in db.Suppliers.AsNoTracking() on l.Order.SupplierId equals s.Id
             join w in db.Warehouses.AsNoTracking() on l.Order.WarehouseId equals w.Id
             join p in db.Products.AsNoTracking() on l.Line.ProductId equals p.Id
@@ -282,7 +328,7 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
             .OrderBy(x => x.Order.ExpectedDate == null).ThenBy(x => x.Order.ExpectedDate).ThenBy(x => x.Order.OrderNumber).ThenBy(x => x.Line.LineNo)
             .Select(x => new ReceiptScheduleItem(
                 x.Order.Id, x.Order.OrderNumber, x.Line.LineNo, x.Order.ExpectedDate, x.Supplier.Name, x.Warehouse.Code + " " + x.Warehouse.Name,
-                x.Product.Code, x.Line.ProductName, x.Line.Unit, x.Line.Quantity, x.Line.Quantity * x.Line.ConversionQuantity, x.Line.BaseUnit,
+                x.Product.Code, x.Line.ProductName, x.Line.Unit, x.Line.Quantity, x.Line.Quantity * x.Line.ConversionQuantity - x.Line.ReceivedQuantity, x.Line.BaseUnit,
                 x.Order.ExpectedDate != null && x.Order.ExpectedDate < today))
             .ToPagedResultAsync(search.Page, SchedulePageSize, ct);
     }
@@ -351,7 +397,7 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
             }
 
             var baseUnit = before?.BaseUnit is { Length: > 0 } ? before.BaseUnit : units[product.UnitId];
-            var (unit, conversion) = ChooseUnit(line, lineNo, before, baseUnit, productId, extraUnits, units);
+            var (unit, conversion) = ChooseUnit(line.ProductUnit, line.ConversionQuantity, lineNo, before?.Unit, before?.ConversionQuantity ?? 1, baseUnit, productId, extraUnits, units);
             specs.Add(new PurchaseOrderLineSpec(
                 productId, before?.ProductName ?? product.Name, unit, baseUnit, conversion, line.Quantity ?? 0, line.UnitPrice ?? -1,
                 before?.TaxCategory ?? product.TaxCategory));
@@ -381,22 +427,24 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
     /// 明細の単位と換算数量。単位の指定がなければ基準単位。
     /// 基準単位の換算数量は1。ほかの単位は、入力した換算数量（空ならマスタの値）。
     /// </summary>
-    /// <param name="line">入力した明細。</param>
+    /// <param name="unitName">選んだ単位の名称（空なら基準単位）。</param>
+    /// <param name="conversionInput">入力した換算数量（空ならマスタの値）。</param>
     /// <param name="lineNo">行番号（エラーメッセージ用）。</param>
-    /// <param name="before">変更前の同じ行。</param>
+    /// <param name="beforeUnit">変更前の同じ行の単位（なければ null。マスタから外れていても引き継ぐ）。</param>
+    /// <param name="beforeConversion">変更前の同じ行の換算数量。</param>
     /// <param name="baseUnit">基準単位。</param>
     /// <param name="productId">商品の Id。</param>
     /// <param name="extraUnits">商品の追加の単位。</param>
     /// <param name="units">単位の Id と名称。</param>
     /// <returns>単位と換算数量。</returns>
-    private static (string Unit, decimal Conversion) ChooseUnit(
-        PurchaseOrderLineInput line, int lineNo, PurchaseOrderLine? before, string baseUnit, int productId,
+    internal static (string Unit, decimal Conversion) ChooseUnit(
+        string? unitName, decimal? conversionInput, int lineNo, string? beforeUnit, decimal beforeConversion, string baseUnit, int productId,
         IReadOnlyList<ProductUnit> extraUnits, Dictionary<int, string> units)
     {
-        var chosen = string.IsNullOrWhiteSpace(line.ProductUnit) ? null : line.ProductUnit.Trim();
+        var chosen = string.IsNullOrWhiteSpace(unitName) ? null : unitName.Trim();
         if (chosen is null || chosen == baseUnit)
         {
-            if (line.ConversionQuantity is { } given && given != 1)
+            if (conversionInput is { } given && given != 1)
             {
                 throw new DomainException($"{lineNo}行目：基準単位の換算数量は1です。");
             }
@@ -408,15 +456,15 @@ public sealed class PurchaseOrderService(IAppDbContext db, IDocumentNumberGenera
         if (master is null)
         {
             // 変更前の明細と同じ単位なら、マスタから外れていても引き継ぐ。
-            if (before is not null && before.Unit == chosen)
+            if (beforeUnit == chosen)
             {
-                return (chosen, line.ConversionQuantity ?? before.ConversionQuantity);
+                return (chosen, conversionInput ?? beforeConversion);
             }
 
             throw new DomainException($"{lineNo}行目：単位「{chosen}」は、この商品に登録されていません。");
         }
 
-        return (chosen, line.ConversionQuantity ?? master.ConversionQuantity);
+        return (chosen, conversionInput ?? master.ConversionQuantity);
     }
 
     /// <summary>

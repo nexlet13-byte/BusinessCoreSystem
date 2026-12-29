@@ -82,6 +82,9 @@ public interface IAppDbContext
     /// <summary>発注。</summary>
     DbSet<PurchaseOrder> PurchaseOrders { get; }
 
+    /// <summary>入荷。</summary>
+    DbSet<Receiving> Receivings { get; }
+
     /// <summary>在庫の受払。</summary>
     DbSet<InventoryMovement> InventoryMovements { get; }
 

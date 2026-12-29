@@ -13,6 +13,8 @@ public enum SubmissionKind
     InventoryOpening = 4,
     /// <summary>発注の登録。</summary>
     PurchaseOrder = 5,
+    /// <summary>入荷の登録。</summary>
+    Receiving = 6,
 }
 
 /// <summary>

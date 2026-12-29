@@ -70,6 +70,9 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
 
     /// <inheritdoc/>
+    public DbSet<Receiving> Receivings => Set<Receiving>();
+
+    /// <inheritdoc/>
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
 
     /// <inheritdoc/>
@@ -166,6 +169,7 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.ReceiptSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.InventoryOpeningSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.PurchaseOrderSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.ReceivingSequence);
         builder.ApplyConfigurationsFromAssembly(typeof(BusinessCoreDbContext).Assembly);
     }
 }

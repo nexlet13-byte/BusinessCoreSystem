@@ -32,6 +32,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("ReceiptNumbers");
 
+            modelBuilder.HasSequence("ReceivingNumbers");
+
             modelBuilder.HasSequence("SalesOrderNumbers");
 
             modelBuilder.HasSequence("SalesSlipNumbers");
@@ -2829,7 +2831,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("int")
-                        .HasComment("状態（1=発注済、9=取消）");
+                        .HasComment("状態（1=発注済、2=一部入荷、3=入荷完了、4=打ち切り、9=取消）");
 
                     b.Property<int>("SupplierId")
                         .HasColumnType("int")
@@ -2914,6 +2916,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasComment("数量（発注した単位）");
 
+                    b.Property<decimal>("ReceivedQuantity")
+                        .HasPrecision(18, 5)
+                        .HasColumnType("decimal(18,5)")
+                        .HasComment("入荷した数量（基準単位。合格した数量。入荷の取消で減る）");
+
                     b.Property<int>("TaxCategory")
                         .HasColumnType("int")
                         .HasComment("発注時点の税区分（1=標準、2=軽減、4=不課税、9=非課税）");
@@ -2943,6 +2950,196 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PurchaseOrderLines_Conversion", "[ConversionQuantity] > 0");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Received", "[ReceivedQuantity] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.Receiving", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountRounding")
+                        .HasColumnType("int")
+                        .HasComment("入荷時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
+
+                    b.Property<int?>("CancelJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("取消の仕訳");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("JournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("入荷の仕訳");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("備考");
+
+                    b.Property<DateOnly>("ReceivingDate")
+                        .HasColumnType("date")
+                        .HasComment("入荷日（在庫と仕訳の日付）");
+
+                    b.Property<string>("ReceivingNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("入荷番号");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=入荷済、9=取消）");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int")
+                        .HasComment("仕入先");
+
+                    b.Property<int>("TaxRounding")
+                        .HasColumnType("int")
+                        .HasComment("入荷時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("入荷先の倉庫");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CancelJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("JournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[JournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("ReceivingDate");
+
+                    b.HasIndex("ReceivingNumber")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("SupplierId", "ReceivingDate");
+
+                    b.ToTable("Receivings", null, t =>
+                        {
+                            t.HasComment("入荷（検品して在庫に入れる。金額は暫定の単価。仕入先の請求書で確定するまでは未仕入）");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.ReceivingLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("金額（円。税抜。合格した数量×単価。在庫に入る評価額と同じ）");
+
+                    b.Property<string>("BaseUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("基準単位の名称");
+
+                    b.Property<decimal>("ConversionQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(1m)
+                        .HasComment("換算数量（入荷した単位1つが基準単位いくつか）");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasComment("行番号");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int")
+                        .HasComment("商品");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("入荷時点の商品名");
+
+                    b.Property<int?>("PurchaseOrderLineId")
+                        .HasColumnType("int")
+                        .HasComment("元の発注明細（発注のない入荷は空）");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasComment("納品された数量（入荷した単位）");
+
+                    b.Property<int>("ReceivingId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("RejectedQuantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasComment("検品で不合格にした数量（入荷した単位。在庫に入らず、発注残に戻る）");
+
+                    b.Property<int>("TaxCategory")
+                        .HasColumnType("int")
+                        .HasComment("入荷時点の税区分（1=標準、2=軽減、4=不課税、9=非課税）");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasComment("入荷した単位（数量と単価はこの単位）");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasComment("暫定の単価（税抜。入荷した単位あたり）");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PurchaseOrderLineId");
+
+                    b.HasIndex("ReceivingId", "LineNo")
+                        .IsUnique();
+
+                    b.ToTable("ReceivingLines", null, t =>
+                        {
+                            t.HasComment("入荷明細");
+
+                            t.HasCheckConstraint("CK_ReceivingLines_Conversion", "[ConversionQuantity] > 0");
+
+                            t.HasCheckConstraint("CK_ReceivingLines_Quantity", "[Quantity] > 0 AND [RejectedQuantity] >= 0 AND [RejectedQuantity] <= [Quantity]");
                         });
                 });
 
@@ -4181,6 +4378,55 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.Receiving", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Purchasing.Receiving", "CancelJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "JournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Purchasing.Receiving", "JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CancelJournalEntry");
+
+                    b.Navigation("JournalEntry");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.ReceivingLine", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Masters.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BusinessCore.Domain.Purchasing.PurchaseOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Purchasing.Receiving", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("ReceivingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BusinessCore.Domain.Sales.SalesOrder", b =>
                 {
                     b.HasOne("BusinessCore.Domain.Masters.Customer", null)
@@ -4377,6 +4623,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Purchasing.PurchaseOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Purchasing.Receiving", b =>
                 {
                     b.Navigation("Lines");
                 });

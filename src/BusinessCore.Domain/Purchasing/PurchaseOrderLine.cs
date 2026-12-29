@@ -35,11 +35,24 @@ public class PurchaseOrderLine
     /// <summary>基準単位での発注数量。</summary>
     public decimal BaseQuantity => Quantity * ConversionQuantity;
 
-    /// <summary>
-    /// 発注残（基準単位）。入荷した数量はまだ記録しないので、発注数量のまま
-    /// （入荷を作るときに、入荷した数量と打ち切りの数量を引く）。
-    /// </summary>
-    public decimal RemainingQuantity => BaseQuantity;
+    /// <summary>入荷した数量（基準単位。検品に合格した数量。入荷を取り消すと減る）。</summary>
+    public decimal ReceivedQuantity { get; private set; }
+
+    /// <summary>発注残（基準単位）。発注した数量から、入荷した数量を引いた値（0未満にはならない）。</summary>
+    public decimal RemainingQuantity => Math.Max(0, BaseQuantity - ReceivedQuantity);
+
+    /// <summary>入荷した数量を増減する（取消のときは負の値）。</summary>
+    /// <param name="quantity">増減する数量（基準単位）。</param>
+    /// <exception cref="Common.DomainException">入荷した数量が0未満になるとき。</exception>
+    internal void AddReceived(decimal quantity)
+    {
+        if (ReceivedQuantity + quantity < 0)
+        {
+            throw new Common.DomainException($"{LineNo}行目：入荷した数量より多く戻せません。");
+        }
+
+        ReceivedQuantity += quantity;
+    }
 
     /// <summary>単価（税抜。発注した単位あたり）。</summary>
     public decimal UnitPrice { get; private set; }

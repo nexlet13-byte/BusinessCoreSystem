@@ -62,6 +62,12 @@ erDiagram
     Suppliers ||--o{ PurchaseOrders : "発注する"
     Warehouses ||--o{ PurchaseOrders : "入荷先"
     PurchaseOrders ||--|{ PurchaseOrderLines : "明細"
+    Suppliers ||--o{ Receivings : "入荷する"
+    Warehouses ||--o{ Receivings : "入荷先"
+    Receivings ||--|{ ReceivingLines : "明細"
+    PurchaseOrderLines |o--o{ ReceivingLines : "発注から入荷"
+    Products ||--o{ ReceivingLines : "入荷する商品"
+    JournalEntries |o--o{ Receivings : "入荷・取消の仕訳"
     Products ||--o{ PurchaseOrderLines : "発注する商品"
     LineCategories
     SealImages |o--o| CompanyProfiles : "社印"
@@ -82,7 +88,7 @@ erDiagram
 | 金額と数量 | 金額（円）は `decimal(18,0)`、単価は `decimal(18,3)`、換算数量は `decimal(18,3)`。数量は、受注の明細が `decimal(18,2)`、出荷・売上の明細と出荷済み・失注の数量が `decimal(18,5)` |
 | 日付と時刻 | 業務日付は `date`（日本時間で決める）。作成・更新日時は UTC |
 | 列挙値 | `int` で保存し、列のコメントに値の意味を書く |
-| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC`、開始在庫 `IO`、発注 `PO` ＋数字8桁の固定桁。例：`SL00000123`）。欠番はありうる。桁を固定するのは、文字列として並べたときに番号の順になるようにするため（桁が増えると `SL1000000` が `SL999999` より前に並ぶ）。上限は1種類あたり 99,999,999 番で、超える番号は発行せずエラーにする（列は10文字）。主キー `Id`（int、約21億）とは別。以前の6桁の番号は、移行（`FixedWidthDocumentNumbers`）で8桁に直す（直すのは、番号の列と、アプリが書いた文章の番号＝取消・赤伝・現金売りの備考と仕訳の摘要。利用者が書いた備考は直さない。200文字ぎりぎりで、直すと列の長さを超える文章は直さずに残す。移行の間だけ、問い合わせの待ち時間を30分にする。仕訳60万件・売上伝票60万件のダミーデータで 2分33秒かかり、既定の30秒を超えた）。移行の前に外へ出した番号（印刷した納品書・請求書、PDF のファイル名、連携ツールが持つ伝票番号）は、直らない。画面の検索と元伝票番号の入力は、以前の6〜7桁の番号を入れても8桁に直して探す。連携ツール（`tools/sales-sender`）は、移行の後に同じ伝票を送り直すと、番号が変わっているので別の伝票として二重に登録される。移行の後は、送り直さない |
+| 伝票番号 | SQL Server の SEQUENCE で採番（受注 `SO`、出荷・売上 `SL`、仕訳 `JE`、請求 `IV`、入金 `RC`、開始在庫 `IO`、発注 `PO`、入荷 `RV` ＋数字8桁の固定桁。例：`SL00000123`）。欠番はありうる。桁を固定するのは、文字列として並べたときに番号の順になるようにするため（桁が増えると `SL1000000` が `SL999999` より前に並ぶ）。上限は1種類あたり 99,999,999 番で、超える番号は発行せずエラーにする（列は10文字）。主キー `Id`（int、約21億）とは別。以前の6桁の番号は、移行（`FixedWidthDocumentNumbers`）で8桁に直す（直すのは、番号の列と、アプリが書いた文章の番号＝取消・赤伝・現金売りの備考と仕訳の摘要。利用者が書いた備考は直さない。200文字ぎりぎりで、直すと列の長さを超える文章は直さずに残す。移行の間だけ、問い合わせの待ち時間を30分にする。仕訳60万件・売上伝票60万件のダミーデータで 2分33秒かかり、既定の30秒を超えた）。移行の前に外へ出した番号（印刷した納品書・請求書、PDF のファイル名、連携ツールが持つ伝票番号）は、直らない。画面の検索と元伝票番号の入力は、以前の6〜7桁の番号を入れても8桁に直して探す。連携ツール（`tools/sales-sender`）は、移行の後に同じ伝票を送り直すと、番号が変わっているので別の伝票として二重に登録される。移行の後は、送り直さない |
 | DB の制約 | CHECK 制約：得意先の入金日（1〜28 または 99）、受注明細の数量・換算数量（0より大きい）と出荷済数量（0〜数量×換算数量）、仕訳明細の借方・貸方（どちらか一方が0）と得意先・仕入先（NULL か 1以上。月次残高は補助なしを0で持つため）と補助は得意先か仕入先の一方だけ、月次残高の月（月の初日）と補助は一方だけ。一意制約は各テーブルの「一意制約」を参照（請求書と社員のログインユーザー名は、条件つきの一意制約） |
 
 ### 監査項目（明細と税の内訳のテーブル、月次残高を除く、すべての業務テーブル）
@@ -349,7 +355,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | OrderDate / ExpectedDate | date / date（○） |  |  | 発注日／納期（空は未定。発注日以降） |
 | Note | nvarchar(200) | ○ |  | 備考 |
 | TaxRounding / AmountRounding | int |  |  | 発注時点の消費税・金額の端数処理（仕入先の設定、なければ会社の設定。伝票単位で税を計算する） |
-| Status | int |  |  | 1=発注済、9=取消（打ち切りは入荷のある PR4b で足す） |
+| Status | int |  |  | 1=発注済、2=一部入荷、3=入荷完了、4=打ち切り、9=取消 |
 
 | 列（PurchaseOrderLines） | 型 | 説明 |
 |---|---|---|
@@ -361,8 +367,38 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | UnitPrice | decimal(18,3) | 単価（税抜。発注した単位あたり。初期値は単位ごとの仕入単価、なければ 原価単価×換算数量） |
 | TaxCategory | int | 発注時点の税区分 |
 | Amount | decimal(18,0) | 金額（税抜。数量×単価を端数処理） |
+| ReceivedQuantity | decimal(18,5) | 入荷した数量（基準単位。検品に合格した数量。入荷の取消で減る）。発注残は 数量×換算数量 − この値 |
 
 一意制約：PurchaseOrders (OrderNumber)、PurchaseOrderLines (PurchaseOrderId, LineNo)。CHECK 制約：数量>0、換算数量>0。
+
+#### Receivings（入荷）と ReceivingLines（入荷明細）
+
+検品して在庫に入れる（検収基準。Phase 3 PR4b）。番号は `RV` ＋数字8桁。金額は、仕入先の請求書で確定するまでは暫定（発注の単価、発注のない入荷は商品の原価単価）。登録した入荷は変更できず、誤りは取り消して登録し直す。
+
+| 列（Receivings） | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| ReceivingNumber | nvarchar(10) |  |  | 入荷番号（一意） |
+| SupplierId | int |  | FK → Suppliers | 仕入先 |
+| WarehouseId | int |  | FK → Warehouses | 入荷先の倉庫（1伝票1倉庫） |
+| ReceivingDate | date |  |  | 入荷日（在庫と仕訳の日付。2000-01-01〜今日） |
+| Note | nvarchar(200) | ○ |  | 備考 |
+| TaxRounding / AmountRounding | int |  |  | 入荷時点の消費税・金額の端数処理 |
+| Status | int |  |  | 1=入荷済、9=取消 |
+| JournalEntryId / CancelJournalEntryId | int / int（○） |  | FK → JournalEntries | 入荷の仕訳／取消の仕訳（赤仕訳） |
+
+| 列（ReceivingLines） | 型 | 説明 |
+|---|---|---|
+| ReceivingId, LineNo | int | 入荷と行番号（1〜50行） |
+| PurchaseOrderLineId | int（○。FK → PurchaseOrderLines） | 元の発注明細（発注のない入荷は空） |
+| ProductId | int（FK → Products） | 商品 |
+| ProductName / Unit / BaseUnit / ConversionQuantity | 入荷時点の値 | 品名、入荷した単位、基準単位、換算数量 |
+| Quantity / RejectedQuantity | decimal(18,2) | 納品された数量／検品で不合格にした数量（入荷した単位）。合格 ＝ 納品 − 不合格 |
+| UnitPrice | decimal(18,3) | 暫定の単価（税抜。入荷した単位あたり） |
+| TaxCategory | int | 入荷時点の税区分（発注から入荷する行は発注時点の区分） |
+| Amount | decimal(18,0) | 金額（税抜。合格した数量×単価を端数処理。在庫に入る評価額と同じ） |
+
+一意制約：Receivings (ReceivingNumber)、ReceivingLines (ReceivingId, LineNo)。CHECK 制約：納品>0、0≦不合格≦納品、換算数量>0。
 
 #### Warehouses（倉庫マスタ）
 

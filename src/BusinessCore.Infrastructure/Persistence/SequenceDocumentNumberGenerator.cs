@@ -32,6 +32,9 @@ public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : 
     /// <summary>発注番号の SEQUENCE 名。</summary>
     public const string PurchaseOrderSequence = "PurchaseOrderNumbers";
 
+    /// <summary>入荷番号の SEQUENCE 名。</summary>
+    public const string ReceivingSequence = "ReceivingNumbers";
+
     /// <inheritdoc/>
     public async Task<string> NextAsync(DocumentType type, CancellationToken cancellationToken = default)
     {
@@ -44,6 +47,7 @@ public sealed class SequenceDocumentNumberGenerator(BusinessCoreDbContext db) : 
             DocumentType.Receipt => ($"SELECT NEXT VALUE FOR dbo.{ReceiptSequence} AS [Value]", "RC"),
             DocumentType.InventoryOpening => ($"SELECT NEXT VALUE FOR dbo.{InventoryOpeningSequence} AS [Value]", "IO"),
             DocumentType.PurchaseOrder => ($"SELECT NEXT VALUE FOR dbo.{PurchaseOrderSequence} AS [Value]", "PO"),
+            DocumentType.Receiving => ($"SELECT NEXT VALUE FOR dbo.{ReceivingSequence} AS [Value]", "RV"),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
 

@@ -1,0 +1,105 @@
+@using BusinessCore.Application.Purchasing
+@using BusinessCore.Domain.Purchasing
+@model ReceivingDetail
+@{
+    ViewData["Title"] = $"入荷 {Model.ReceivingNumber}";
+    var canCancel = Context.Can(PermissionFeature.Receivings, PermissionLevel.Cancel) && Model.Status == ReceivingStatus.Received;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">
+        入荷 <span class="font-monospace">@Model.ReceivingNumber</span>
+        <span class="fs-6 align-middle"><partial name="_StatusBadge" model="Model.Status" /></span>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (canCancel)
+        {
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-danger" data-confirm="入荷 @Model.ReceivingNumber を取り消します（在庫・仕訳・発注の入荷数量を戻します）。よろしいですか？">取消</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">仕入先</dt>
+            <dd class="col-sm-10">@Model.SupplierCode　@Model.SupplierName</dd>
+            <dt class="col-sm-2">入荷先の倉庫</dt>
+            <dd class="col-sm-10">@Model.WarehouseName</dd>
+            <dt class="col-sm-2">入荷日</dt>
+            <dd class="col-sm-10">@Model.ReceivingDate.ToString("yyyy/MM/dd")</dd>
+            <dt class="col-sm-2">備考</dt>
+            <dd class="col-sm-10">@Model.Note</dd>
+            <dt class="col-sm-2">登録</dt>
+            <dd class="col-sm-10 mb-0 text-muted small">@Model.CreatedAt.ToString("yyyy/MM/dd HH:mm")　@Model.CreatedBy</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>行</th>
+                <th>商品</th>
+                <th>発注</th>
+                <th class="text-end">納品数量</th>
+                <th class="text-end">不合格</th>
+                <th class="text-end">合格</th>
+                <th>単位</th>
+                <th class="text-end">単価（税抜）</th>
+                <th>税区分</th>
+                <th class="text-end">金額（税抜）</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td>@l.LineNo</td>
+                    <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
+                    <td class="font-monospace small">
+                        @if (l.OrderId is { } orderId && Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View))
+                        {
+                            <a asp-controller="PurchaseOrders" asp-action="Details" asp-route-id="@orderId">@l.OrderNumber</a>
+                        }
+                        else
+                        {
+                            @l.OrderNumber
+                        }
+                    </td>
+                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
+                    <td class="text-end">@(l.RejectedQuantity == 0 ? "" : l.RejectedQuantity.ToString("#,##0.##"))</td>
+                    <td class="text-end">@((l.Quantity - l.RejectedQuantity).ToString("#,##0.##"))</td>
+                    <td>@l.Unit@if (l.ConversionQuantity != 1) { <span class="text-muted small">（1@l.Unit＝@l.ConversionQuantity.ToString("0.###")@l.BaseUnit）</span> }</td>
+                    <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
+                    <td>@l.TaxCategory.DisplayName()</td>
+                    <td class="text-end">@l.Amount.ToString("N0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="row justify-content-end mb-3">
+    <div class="col-md-7 col-lg-5">
+        @{
+            ViewBag.TotalsNote = "暫定の単価で計算した金額です。仕入先の請求書で確定するまでは、この金額で在庫と買掛金に計上しています。";
+        }
+        <partial name="_Totals" model="Model.Totals" />
+    </div>
+</div>
+
+@if (Model.Journal is not null)
+{
+    <partial name="_Journal" model="Model.Journal" />
+}
+
+@if (Model.CancelJournal is not null)
+{
+    <partial name="_Journal" model="Model.CancelJournal" />
+}

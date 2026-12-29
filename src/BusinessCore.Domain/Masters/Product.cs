@@ -82,9 +82,13 @@ public class Product : AuditableEntity, IActivatable
     public const string StockRemainsMessage =
         "在庫が残っている（数量または評価額が0でない倉庫がある）ため、在庫区分と評価方法は変えられません。在庫を0にしてから変えてください。";
 
+    /// <summary>未仕入の入荷か発注残がある商品の、在庫区分・評価方法の変更を断る文。</summary>
+    public const string OpenPurchasingMessage =
+        "未仕入の入荷か、入荷待ちの発注残があるため、在庫区分と評価方法は変えられません。入荷の取消・仕入の確定・発注の打ち切りなどで片づけてから変えてください。";
+
     /// <summary>取引のある商品の、基準単位の変更を断る文。</summary>
     public const string BaseUnitInUseMessage =
-        "受注・売上・発注・在庫の受払に使っているため、基準単位は変えられません（数量の意味が変わるため）。新しい商品として登録してください。";
+        "受注・売上・発注・入荷・在庫の受払に使っているため、基準単位は変えられません（数量の意味が変わるため）。新しい商品として登録してください。";
 
     /// <summary>
     /// 在庫区分・評価方法を変えてよいかを確認する。変えないときは常に通る。変えるときは、在庫が残っていなければ通る
@@ -93,12 +97,23 @@ public class Product : AuditableEntity, IActivatable
     /// <param name="newControl">変更後の在庫区分。</param>
     /// <param name="newValuation">変更後の評価方法。</param>
     /// <param name="hasStock">全倉庫に、数量か評価額が0でない在庫があるか。</param>
-    /// <exception cref="DomainException">変えようとしていて、在庫が残っているとき。</exception>
-    public void EnsureInventorySettingsChangeable(InventoryControl newControl, InventoryValuation newValuation, bool hasStock)
+    /// <param name="hasOpenPurchasing">未仕入の入荷か、入荷待ちの発注残があるか。</param>
+    /// <exception cref="DomainException">変えようとしていて、在庫が残っているか、未仕入の入荷・発注残があるとき。</exception>
+    public void EnsureInventorySettingsChangeable(InventoryControl newControl, InventoryValuation newValuation, bool hasStock, bool hasOpenPurchasing = false)
     {
-        if (hasStock && (newControl != InventoryControl || newValuation != InventoryValuation))
+        if (newControl == InventoryControl && newValuation == InventoryValuation)
+        {
+            return;
+        }
+
+        if (hasStock)
         {
             throw new DomainException(StockRemainsMessage);
+        }
+
+        if (hasOpenPurchasing)
+        {
+            throw new DomainException(OpenPurchasingMessage);
         }
     }
 

@@ -85,15 +85,19 @@
                             </ul>
                         </li>
                         }
-                        @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View) || Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View))
+                        @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View) || Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View) || Context.Can(PermissionFeature.Receivings, PermissionLevel.View))
                         {
                             <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @Active("PurchaseOrders") @Active("ReceiptSchedule") @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
+                                <a class="nav-link dropdown-toggle @Active("PurchaseOrders") @Active("ReceiptSchedule") @Active("Receivings") @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
                                 <ul class="dropdown-menu">
                                     @if (Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View))
                                     {
                                         <li><a class="dropdown-item" asp-controller="PurchaseOrders" asp-action="Index">発注</a></li>
                                         <li><a class="dropdown-item" asp-controller="ReceiptSchedule" asp-action="Index">入荷予定</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Receivings, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Receivings" asp-action="Index">入荷</a></li>
                                     }
                                     @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View))
                                     {

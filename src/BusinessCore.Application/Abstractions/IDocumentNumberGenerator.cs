@@ -17,6 +17,8 @@ public enum DocumentType
     InventoryOpening,
     /// <summary>発注。</summary>
     PurchaseOrder,
+    /// <summary>入荷。</summary>
+    Receiving,
 }
 
 /// <summary>

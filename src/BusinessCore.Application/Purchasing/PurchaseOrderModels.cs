@@ -114,9 +114,17 @@ public sealed record PurchaseOrderListItem(
 /// <param name="TaxCategory">税区分。</param>
 /// <param name="Amount">金額（税抜）。</param>
 /// <param name="RemainingQuantity">発注残（基準単位）。</param>
+/// <param name="ReceivedQuantity">入荷した数量（基準単位）。</param>
 public sealed record PurchaseOrderLineDetail(
     int LineNo, string ProductCode, string ProductName, string Unit, decimal Quantity, decimal ConversionQuantity, string BaseUnit,
-    decimal UnitPrice, TaxCategory TaxCategory, decimal Amount, decimal RemainingQuantity);
+    decimal UnitPrice, TaxCategory TaxCategory, decimal Amount, decimal RemainingQuantity, decimal ReceivedQuantity);
+
+/// <summary>発注の詳細に出す、その発注から入荷した入荷の1件。</summary>
+/// <param name="Id">入荷の Id。</param>
+/// <param name="ReceivingNumber">入荷番号。</param>
+/// <param name="ReceivingDate">入荷日。</param>
+/// <param name="Status">状態。</param>
+public sealed record PurchaseOrderReceivingItem(int Id, string ReceivingNumber, DateOnly ReceivingDate, ReceivingStatus Status);
 
 /// <summary>発注の詳細。</summary>
 /// <param name="Id">発注の Id。</param>
@@ -128,7 +136,10 @@ public sealed record PurchaseOrderLineDetail(
 /// <param name="WarehouseName">入荷先の倉庫名。</param>
 /// <param name="Note">備考。</param>
 /// <param name="Status">状態。</param>
-/// <param name="CanModify">変更・取消ができるか。</param>
+/// <param name="CanModify">変更ができるか（発注済で、入荷の記録がない）。</param>
+/// <param name="CanCancel">取消ができるか（発注済）。</param>
+/// <param name="CanReceive">入荷できるか（発注済か一部入荷）。</param>
+/// <param name="Receivings">この発注から入荷した入荷（取消を含む）。</param>
 /// <param name="Lines">明細。</param>
 /// <param name="Totals">合計と消費税。</param>
 /// <param name="CreatedBy">登録した人。</param>
@@ -136,7 +147,8 @@ public sealed record PurchaseOrderLineDetail(
 /// <param name="RowVersion">行バージョン。</param>
 public sealed record PurchaseOrderDetail(
     int Id, string OrderNumber, DateOnly OrderDate, DateOnly? ExpectedDate, string SupplierCode, string SupplierName, string WarehouseName,
-    string? Note, PurchaseOrderStatus Status, bool CanModify, IReadOnlyList<PurchaseOrderLineDetail> Lines, SalesOrderTotals Totals,
+    string? Note, PurchaseOrderStatus Status, bool CanModify, bool CanCancel, bool CanReceive, IReadOnlyList<PurchaseOrderReceivingItem> Receivings,
+    IReadOnlyList<PurchaseOrderLineDetail> Lines, SalesOrderTotals Totals,
     string CreatedBy, DateTime CreatedAt, string RowVersion);
 
 /// <summary>入荷予定の検索条件。仕入先コードは完全一致。</summary>
