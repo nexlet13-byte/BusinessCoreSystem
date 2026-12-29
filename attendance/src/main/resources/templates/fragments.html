@@ -24,6 +24,7 @@
         <li class="nav-item"><a class="nav-link" th:href="@{/requests}">申請</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/summary}">集計</a></li>
         <li class="nav-item"><a class="nav-link" th:href="@{/paid-leave}">有給</a></li>
+        <li class="nav-item"><a class="nav-link" th:href="@{/payslips}">給与明細</a></li>
         <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/approvals}">承認</a></li>
         <li class="nav-item" sec:authorize="hasAnyRole('APPROVER', 'ADMIN')"><a class="nav-link" th:href="@{/delegations}">代理承認</a></li>
         <li class="nav-item dropdown" sec:authorize="hasRole('ADMIN')">

@@ -51,6 +51,12 @@
       <groupId>org.webjars</groupId>
       <artifactId>webjars-locator-lite</artifactId>
     </dependency>
+    <!-- 給与明細の PDF（Apache 2.0）。日本語フォントは resources/fonts に同梱する -->
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>3.0.8</version>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-jpa</artifactId>
