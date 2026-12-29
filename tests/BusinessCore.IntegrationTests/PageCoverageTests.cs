@@ -131,6 +131,7 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
             "/CustomerLedgers/Csv?from=2020-01-01&to=2030-12-31", "/CustomerLedgers/Pdf?from=2020-01-01&to=2030-12-31",
             "/PurchaseOrders", "/PurchaseOrders?searched=true&supplierCode=S0001&from=2020-01-01&to=2030-12-31", "/PurchaseOrders/Create",
             "/ReceiptSchedule", "/ReceiptSchedule?searched=true&to=2030-12-31",
+            "/Receivings", "/Receivings?searched=true&supplierCode=S0001&from=2020-01-01&to=2030-12-31", "/Receivings/Create",
             "/Receipts", "/Receipts?searched=true", "/Receipts?searched=true&customerCode=C0001&from=2020-01-01&to=2030-12-31", "/Receipts/Create",
             "/GeneralLedger", "/GeneralLedger?accountCode=1130&customerCode=C0001&from=2020-01-01&to=2030-12-31",
             "/Journals", "/Journals?searched=true&from=2020-01-01&to=2030-12-31",
@@ -181,7 +182,7 @@ public class PageCoverageTests(BusinessCoreWebFactory factory) : IntegrationTest
         {
             "/Customers/Edit/999999", "/Products/Edit/999999", "/DeliveryDestinations/Edit/999999", "/Employees/Edit/999999",
             "/Departments/Edit/999999", "/BankBranches/Edit/999999", "/Suppliers/Edit/999999", "/Warehouses/Edit/999999", "/BankAccounts/Edit/999999", "/Units/Edit/999999", "/LineCategories/Edit/999999", "/Holidays/Edit/999999",
-            "/SalesOrders/Details/999999", "/SalesSlips/Details/999999", "/Invoices/Details/999999", "/Receipts/Details/999999", "/PurchaseOrders/Details/999999",
+            "/SalesOrders/Details/999999", "/SalesSlips/Details/999999", "/Invoices/Details/999999", "/Receipts/Details/999999", "/PurchaseOrders/Details/999999", "/Receivings/Details/999999",
             "/Permissions/Department/999999", "/Permissions/Employee/999999", "/Seals/Image/999999",
         })
         {

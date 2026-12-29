@@ -147,6 +147,27 @@ public sealed class PurchaseOrdersController(PurchaseOrderService service, Inven
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>発注を打ち切る（残りは入荷しないことにする）。</summary>
+    /// <param name="id">対象の Id。</param>
+    /// <param name="rowVersion">画面を開いた時点の行バージョン。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>処理の結果の画面。</returns>
+    [RequirePermission(PermissionFeature.PurchaseOrders, PermissionLevel.Cancel)]
+    [HttpPost]
+    public async Task<IActionResult> Close(int id, string rowVersion, CancellationToken ct)
+    {
+        if (await TryExecuteAsync(() => service.CloseAsync(id, rowVersion, ct)))
+        {
+            SetSuccessMessage("発注を打ち切りました。");
+        }
+        else
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     /// <summary>入力中の明細の合計と消費税（Ajax）。税計算はサーバー側だけで行う。</summary>
     /// <param name="input">入力中の発注。</param>
     /// <param name="ct">キャンセル通知。</param>

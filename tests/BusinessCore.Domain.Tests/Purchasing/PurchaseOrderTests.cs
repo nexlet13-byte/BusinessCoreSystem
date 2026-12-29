@@ -167,6 +167,73 @@ public class PurchaseOrderTests
         Assert.Equal(50, order.Lines.Count);
     }
 
+    private static PurchaseOrder TwoLineOrder()
+    {
+        var order = Order(Line(10, 100, productId: 1), Line(5, 100, productId: 2));
+        order.Lines[0].Id = 11;
+        order.Lines[1].Id = 12;
+        return order;
+    }
+
+    [Fact]
+    public void 入荷を足すと_発注残が減り_状態が一部入荷_入荷完了へ進み_戻すと元に戻る()
+    {
+        var order = TwoLineOrder();
+
+        order.RecordReceipts(new Dictionary<int, decimal> { [11] = 4 });
+        Assert.Equal(PurchaseOrderStatus.PartiallyReceived, order.Status);
+        Assert.Equal([6m, 5m], order.Lines.Select(l => l.RemainingQuantity));
+        Assert.False(order.CanModify);
+        Assert.True(order.CanReceive);
+
+        order.RecordReceipts(new Dictionary<int, decimal> { [11] = 6, [12] = 5 });
+        Assert.Equal(PurchaseOrderStatus.Received, order.Status);
+        Assert.False(order.CanReceive);
+        Assert.Throws<DomainException>(() => order.RecordReceipts(new Dictionary<int, decimal> { [11] = 1 }));
+
+        order.RevertReceipts(new Dictionary<int, decimal> { [11] = 6, [12] = 5 });
+        Assert.Equal(PurchaseOrderStatus.PartiallyReceived, order.Status);
+        order.RevertReceipts(new Dictionary<int, decimal> { [11] = 4 });
+        Assert.Equal(PurchaseOrderStatus.Ordered, order.Status);
+        Assert.True(order.CanModify);
+    }
+
+    [Fact]
+    public void 発注残を超える入荷と_入荷した数量より多い戻しは断る_断った入荷は何も足さない()
+    {
+        var order = TwoLineOrder();
+
+        Assert.Contains("発注残", Assert.Throws<DomainException>(() => order.RecordReceipts(new Dictionary<int, decimal> { [11] = 10.00001m })).Message, StringComparison.Ordinal);
+        Assert.Throws<DomainException>(() => order.RevertReceipts(new Dictionary<int, decimal> { [11] = 1 }));
+        Assert.Equal(PurchaseOrderStatus.Ordered, order.Status);
+    }
+
+    [Fact]
+    public void 打ち切りは一部入荷のときだけでき_打ち切ると入荷できず_戻しても打ち切りのまま()
+    {
+        var order = TwoLineOrder();
+        Assert.Throws<DomainException>(order.Close);
+
+        order.RecordReceipts(new Dictionary<int, decimal> { [11] = 4 });
+        order.Close();
+        Assert.Equal(PurchaseOrderStatus.Closed, order.Status);
+        Assert.False(order.CanReceive);
+        Assert.Throws<DomainException>(order.Close);
+        Assert.Throws<DomainException>(() => order.RecordReceipts(new Dictionary<int, decimal> { [11] = 1 }));
+        order.RevertReceipts(new Dictionary<int, decimal> { [11] = 4 });
+        Assert.Equal(PurchaseOrderStatus.Closed, order.Status);
+    }
+
+    [Fact]
+    public void 入荷が始まった発注は_変更も取消もできない()
+    {
+        var order = TwoLineOrder();
+        order.RecordReceipts(new Dictionary<int, decimal> { [11] = 1 });
+
+        Assert.Contains("入荷が始まった", Assert.Throws<DomainException>(order.Cancel).Message, StringComparison.Ordinal);
+        Assert.Throws<DomainException>(() => order.SetContents(1, 2, OrderDate, null, null, [Line()], Floor));
+    }
+
     [Fact]
     public void 仕入単価は登録がなければ原価単価に換算数量を掛ける()
     {

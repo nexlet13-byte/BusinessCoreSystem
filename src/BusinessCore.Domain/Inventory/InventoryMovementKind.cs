@@ -12,4 +12,12 @@ public enum InventoryMovementKind
     /// <summary>開始在庫の取消（登録した数量と評価額を戻す）。</summary>
     [Display(Name = "開始在庫の取消")]
     OpeningCancel = 2,
+
+    /// <summary>入荷（検品に合格した数量を、暫定の単価で在庫に入れる）。</summary>
+    [Display(Name = "入荷")]
+    Receiving = 3,
+
+    /// <summary>入荷の取消（入れた数量と評価額をそのまま戻す）。</summary>
+    [Display(Name = "入荷の取消")]
+    ReceivingCancel = 4,
 }

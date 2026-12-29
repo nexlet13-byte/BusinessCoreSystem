@@ -4,6 +4,8 @@
     var color = Model switch
     {
         PurchaseOrderStatus.Ordered => "text-bg-primary",
+        PurchaseOrderStatus.PartiallyReceived => "text-bg-warning",
+        PurchaseOrderStatus.Received => "text-bg-success",
         _ => "text-bg-secondary",
     };
 }

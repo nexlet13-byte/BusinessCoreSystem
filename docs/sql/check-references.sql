@@ -206,6 +206,34 @@ SELECT N'Receipts' AS TableName, N'SalesSlipId' AS ColumnName, N'SalesSlips' AS 
 FROM [Receipts] AS x
 WHERE x.[SalesSlipId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesSlips] AS r WHERE r.[Id] = x.[SalesSlipId])
 UNION ALL
+SELECT N'ReceivingLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
+FROM [ReceivingLines] AS x
+WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'ReceivingLines' AS TableName, N'PurchaseOrderLineId' AS ColumnName, N'PurchaseOrderLines' AS ReferencedTable, x.[Id], x.[PurchaseOrderLineId] AS MissingValue
+FROM [ReceivingLines] AS x
+WHERE x.[PurchaseOrderLineId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [PurchaseOrderLines] AS r WHERE r.[Id] = x.[PurchaseOrderLineId])
+UNION ALL
+SELECT N'ReceivingLines' AS TableName, N'ReceivingId' AS ColumnName, N'Receivings' AS ReferencedTable, x.[Id], x.[ReceivingId] AS MissingValue
+FROM [ReceivingLines] AS x
+WHERE x.[ReceivingId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Receivings] AS r WHERE r.[Id] = x.[ReceivingId])
+UNION ALL
+SELECT N'Receivings' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
+FROM [Receivings] AS x
+WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
+UNION ALL
+SELECT N'Receivings' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
+FROM [Receivings] AS x
+WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
+UNION ALL
+SELECT N'Receivings' AS TableName, N'SupplierId' AS ColumnName, N'Suppliers' AS ReferencedTable, x.[Id], x.[SupplierId] AS MissingValue
+FROM [Receivings] AS x
+WHERE x.[SupplierId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Suppliers] AS r WHERE r.[Id] = x.[SupplierId])
+UNION ALL
+SELECT N'Receivings' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [Receivings] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
 SELECT N'SalesOrderLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
 FROM [SalesOrderLines] AS x
 WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])

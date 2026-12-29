@@ -13,6 +13,18 @@ public enum PurchaseOrderStatus
     [Display(Name = "発注済")]
     Ordered = 1,
 
+    /// <summary>一部入荷。発注数に満たない入荷がある（残りは発注残として、入荷予定に出る）。</summary>
+    [Display(Name = "一部入荷")]
+    PartiallyReceived = 2,
+
+    /// <summary>入荷完了。発注数をすべて入荷した（入荷予定から消える）。</summary>
+    [Display(Name = "入荷完了")]
+    Received = 3,
+
+    /// <summary>打ち切り。残りは入荷しないと決めた（入荷予定から消える）。</summary>
+    [Display(Name = "打ち切り")]
+    Closed = 4,
+
     /// <summary>取り消した。</summary>
     [Display(Name = "取消")]
     Cancelled = 9,
@@ -150,11 +162,82 @@ public class PurchaseOrder : AuditableEntity
     }
 
     /// <summary>発注を取り消す。</summary>
-    /// <exception cref="DomainException">すでに取り消しているとき。</exception>
+    /// <exception cref="DomainException">すでに取り消しているとき、入荷があるとき。</exception>
     public void Cancel()
     {
         EnsureModifiable("取消");
         Status = PurchaseOrderStatus.Cancelled;
+    }
+
+    /// <summary>入荷できる状態か（発注済か一部入荷）。</summary>
+    public bool CanReceive => Status is PurchaseOrderStatus.Ordered or PurchaseOrderStatus.PartiallyReceived;
+
+    /// <summary>
+    /// 入荷した数量を、明細に足す。発注残を超える入荷は断る。状態は、すべての明細が入荷済みなら入荷完了、
+    /// 入荷のある明細があれば一部入荷にする。
+    /// </summary>
+    /// <param name="quantities">明細の Id ごとの、入荷した数量（基準単位。合格した数量）。</param>
+    /// <exception cref="DomainException">入荷できない状態のとき、発注残を超えるとき。</exception>
+    public void RecordReceipts(IReadOnlyDictionary<int, decimal> quantities)
+    {
+        ArgumentNullException.ThrowIfNull(quantities);
+        if (!CanReceive)
+        {
+            throw new DomainException($"発注 {OrderNumber} は、取消・入荷完了・打ち切りのいずれかのため、入荷できません。");
+        }
+
+        foreach (var (lineId, quantity) in quantities)
+        {
+            var line = Lines.Single(l => l.Id == lineId);
+            if (quantity > line.RemainingQuantity)
+            {
+                throw new DomainException(
+                    $"発注 {OrderNumber} の{line.LineNo}行目：入荷の数量（{quantity:0.#####}{line.BaseUnit}）が、発注残（{line.RemainingQuantity:0.#####}{line.BaseUnit}）を超えています。");
+            }
+
+            line.AddReceived(quantity);
+        }
+
+        RefreshStatus();
+    }
+
+    /// <summary>入荷の取消で、入荷した数量を明細から引き、状態を直す。打ち切りの発注は、打ち切りのまま。</summary>
+    /// <param name="quantities">明細の Id ごとの、取り消す数量（基準単位）。</param>
+    /// <exception cref="DomainException">入荷した数量より多く引くとき。</exception>
+    public void RevertReceipts(IReadOnlyDictionary<int, decimal> quantities)
+    {
+        ArgumentNullException.ThrowIfNull(quantities);
+        foreach (var (lineId, quantity) in quantities)
+        {
+            Lines.Single(l => l.Id == lineId).AddReceived(-quantity);
+        }
+
+        if (Status != PurchaseOrderStatus.Closed)
+        {
+            RefreshStatus();
+        }
+    }
+
+    /// <summary>残りは入荷しないことにする（打ち切り）。一部入荷のときだけできる。</summary>
+    /// <exception cref="DomainException">一部入荷でないとき。</exception>
+    public void Close()
+    {
+        if (Status != PurchaseOrderStatus.PartiallyReceived)
+        {
+            throw new DomainException(Status == PurchaseOrderStatus.Closed
+                ? "この発注は打ち切り済みです。"
+                : "打ち切りできるのは、一部入荷の発注だけです（入荷がない発注は、取り消してください）。");
+        }
+
+        Status = PurchaseOrderStatus.Closed;
+    }
+
+    /// <summary>入荷した数量から、状態を決め直す。</summary>
+    private void RefreshStatus()
+    {
+        Status = Lines.All(l => l.RemainingQuantity <= 0)
+            ? PurchaseOrderStatus.Received
+            : Lines.Any(l => l.ReceivedQuantity > 0) ? PurchaseOrderStatus.PartiallyReceived : PurchaseOrderStatus.Ordered;
     }
 
     /// <summary>発注の税率ごとの消費税。</summary>
@@ -205,7 +288,9 @@ public class PurchaseOrder : AuditableEntity
     {
         if (!CanModify)
         {
-            throw new DomainException($"取り消した発注は{operation}できません。");
+            throw new DomainException(Status == PurchaseOrderStatus.Cancelled
+                ? $"取り消した発注は{operation}できません。"
+                : $"入荷が始まった発注は{operation}できません。");
         }
     }
 }

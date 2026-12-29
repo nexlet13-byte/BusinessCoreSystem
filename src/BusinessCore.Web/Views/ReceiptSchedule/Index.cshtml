@@ -5,6 +5,7 @@
 @{
     ViewData["Title"] = "入荷予定";
     var search = (ReceiptScheduleSearch)ViewBag.Search;
+    var canReceive = Context.Can(PermissionFeature.Receivings, PermissionLevel.Edit);
     var supplier = (LookupItem?)ViewBag.Supplier;
     var warehouses = (IReadOnlyList<WarehouseOption>)ViewBag.Warehouses;
 }
@@ -56,6 +57,7 @@
                 <th class="text-end">発注数</th>
                 <th>単位</th>
                 <th class="text-end">発注残（基準単位）</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -71,11 +73,17 @@
                     <td class="text-end">@s.Quantity.ToString("#,##0.##")</td>
                     <td>@s.Unit</td>
                     <td class="text-end">@s.RemainingQuantity.ToString("#,##0.#####") @s.BaseUnit</td>
+                    <td>
+                        @if (canReceive)
+                        {
+                            <a class="btn btn-sm btn-outline-success" asp-controller="Receivings" asp-action="Create" asp-route-orderId="@s.OrderId">入荷</a>
+                        }
+                    </td>
                 </tr>
             }
             @if (Model.Items.Count == 0)
             {
-                <tr><td colspan="9" class="text-center text-muted py-4">入荷予定はありません。</td></tr>
+                <tr><td colspan="10" class="text-center text-muted py-4">入荷予定はありません。</td></tr>
             }
         </tbody>
     </table>

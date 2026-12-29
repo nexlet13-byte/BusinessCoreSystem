@@ -1,0 +1,34 @@
+@using BusinessCore.Domain.Purchasing
+@model BusinessCore.Application.Purchasing.ReceivingInput
+@{
+    ViewData["Title"] = "入荷の登録";
+}
+
+<h1 class="h3 mb-1">入荷の登録</h1>
+<p class="text-muted small mb-3">
+    届いた商品を検品して、合格した数量を在庫に入れます。単価は税抜で、請求書が来るまでは暫定の単価（発注の単価、なければ商品の原価単価）で計上します。
+    不合格の数量は在庫に入らず、発注残に戻ります。登録した入荷は変更できません（誤りは、取り消して登録し直します）。
+</p>
+<partial name="_KeyboardHint" />
+
+<form id="purchaseOrderForm" asp-action="Create" method="post"
+      data-preview-url="@Url.Action("PreviewTotals")" data-price-url="@Url.Action("ConvertedPrice", "Lookup")" data-max-lines="@Receiving.MaxLines"
+      data-enter-nav data-enter-lines="#orderLines tbody" data-enter-add="#addLine">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
+    <partial name="_Form" model="Model" />
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">登録</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">戻る</a>
+    </div>
+</form>
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
+<partial name="_LookupModal" />
+
+@section Scripts {
+    <script src="~/js/master-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/purchase-order-form.js" asp-append-version="true"></script>
+    <script src="~/js/enter-navigation.js" asp-append-version="true"></script>
+}

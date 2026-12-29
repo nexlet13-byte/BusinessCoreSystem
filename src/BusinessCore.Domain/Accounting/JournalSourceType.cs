@@ -35,4 +35,8 @@ public enum JournalSourceType
     /// <summary>在庫の開始残高（開始在庫と、その取消）。</summary>
     [Display(Name = "開始在庫")]
     InventoryOpening = 7,
+
+    /// <summary>入荷（暫定の仕入。入荷の取消を含む）。</summary>
+    [Display(Name = "入荷")]
+    Receiving = 8,
 }
