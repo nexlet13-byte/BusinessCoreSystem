@@ -35,6 +35,9 @@ public enum LookupType
 
     /// <summary>仕入先。</summary>
     Supplier,
+
+    /// <summary>仕入・発注で選ぶ商品（在庫を管理する商品だけ。単価は仕入単価）。</summary>
+    PurchaseProduct,
 }
 
 /// <summary>無効な得意先を、残っているものがある場合だけ候補にする画面。</summary>
@@ -197,13 +200,19 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         }
 
         var products = db.Products.AsNoTracking().Where(p => includeInactive || p.IsActive);
+        if (type == LookupType.PurchaseProduct)
+        {
+            products = products.Where(p => p.InventoryControl != InventoryControl.None);
+        }
+
         if (!string.IsNullOrEmpty(k))
         {
             products = products.Where(p => p.Code.Contains(code) || p.Name.Contains(k));
         }
 
         var result = await products.OrderBy(p => p.Code).ToPagedResultAsync(page, PageSize, ct);
-        return new PagedResult<LookupItem>(await ToItemsAsync(result.Items, ct), result.Page, result.PageSize, result.TotalCount);
+        return new PagedResult<LookupItem>(
+            await ToItemsAsync(result.Items, type == LookupType.PurchaseProduct, ct), result.Page, result.PageSize, result.TotalCount);
     }
 
     /// <summary>
@@ -284,9 +293,10 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
                 .FirstOrDefaultAsync(ct);
         }
 
+        var purchase = type == LookupType.PurchaseProduct;
         var product = await db.Products.AsNoTracking()
-            .FirstOrDefaultAsync(p => (includeInactive || p.IsActive) && p.Code == normalized, ct);
-        return product is null ? null : (await ToItemsAsync([product], ct))[0];
+            .FirstOrDefaultAsync(p => (includeInactive || p.IsActive) && p.Code == normalized && (!purchase || p.InventoryControl != InventoryControl.None), ct);
+        return product is null ? null : (await ToItemsAsync([product], purchase, ct))[0];
     }
 
     /// <summary>候補にする得意先。無効な得意先は、指定した画面で処理するものが残っている場合だけにする。</summary>
@@ -368,7 +378,7 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         }
 
         var products = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
-        return (await ToItemsAsync(products, ct)).ToDictionary(p => p.Id);
+        return (await ToItemsAsync(products, type == LookupType.PurchaseProduct, ct)).ToDictionary(p => p.Id);
     }
 
     /// <summary>受注番号か得意先名で検索する。受注番号の降順。名称欄には受注日と得意先名を出す。</summary>
@@ -450,9 +460,10 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
 
     /// <summary>商品を検索の1件にする（単位と税率を付ける）。</summary>
     /// <param name="products">商品。</param>
+    /// <param name="purchase">仕入で使うか（単価を、販売単価でなく仕入単価にし、単価は常に税抜にする）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>検索の結果。</returns>
-    private async Task<List<LookupItem>> ToItemsAsync(IReadOnlyList<Product> products, CancellationToken ct)
+    private async Task<List<LookupItem>> ToItemsAsync(IReadOnlyList<Product> products, bool purchase, CancellationToken ct)
     {
         var productIds = products.Select(p => p.Id).ToList();
         var extra = await db.ProductUnits.AsNoTracking()
@@ -461,15 +472,15 @@ public sealed class MasterLookupService(IAppDbContext db, TimeProvider timeProvi
         var names = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
         return products.Select(p => new LookupItem(
-            p.Id, p.Code, p.Name, names[p.UnitId], p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label)
+            p.Id, p.Code, p.Name, names[p.UnitId], purchase ? p.CostPrice : p.UnitPrice, TaxRateTable.Get(p.TaxCategory, timeProvider.Today()).Label)
         {
             IsTaxable = p.TaxCategory.IsTaxable(),
-            IsTaxInclusive = p.IsPriceTaxInclusive,
+            IsTaxInclusive = !purchase && p.IsPriceTaxInclusive,
             TaxCategory = (int)p.TaxCategory,
             PrimaryUnit = PrimaryUnitName(p, extra, names),
             Units = extra.Where(u => u.ProductId == p.Id)
-                .Select(u => new UnitOption(names[u.UnitId], u.ConversionQuantity, u.PriceFor(p.UnitPrice)))
-                .Prepend(new UnitOption(names[p.UnitId], 1, p.UnitPrice))
+                .Select(u => new UnitOption(names[u.UnitId], u.ConversionQuantity, purchase ? u.PurchasePriceFor(p.CostPrice) : u.PriceFor(p.UnitPrice)))
+                .Prepend(new UnitOption(names[p.UnitId], 1, purchase ? p.CostPrice : p.UnitPrice))
                 .ToList(),
         }).ToList();
     }

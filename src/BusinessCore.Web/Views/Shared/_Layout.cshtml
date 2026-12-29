@@ -52,6 +52,8 @@
                                 </ul>
                             </li>
                         }
+                        @if (Context.Can(PermissionFeature.Invoices, PermissionLevel.View) || Context.Can(PermissionFeature.Receipts, PermissionLevel.View))
+                        {
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle @Active("Invoices") @Active("Receipts") @Active("UnmatchedReceipts") @Active("OpeningBalances") @Active("ReceivableBalances") @Active("ReceivableAging") @Active("ReceiptBalanceList") @Active("ReceiptDetails") @Active("ReceiptSummary") @Active("AllowanceProvisions") @Active("InvoiceSummary") @Active("CustomerLedgers")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">請求・入金</a>
                             <ul class="dropdown-menu">
@@ -82,13 +84,23 @@
                                 }
                             </ul>
                         </li>
+                        }
+                        @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View) || Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View))
                         {
                             <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
+                                <a class="nav-link dropdown-toggle @Active("PurchaseOrders") @Active("ReceiptSchedule") @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
                                 <ul class="dropdown-menu">
-                                    <li><a class="dropdown-item" asp-controller="Inventory" asp-action="Index">在庫一覧</a></li>
-                                    <li><a class="dropdown-item" asp-controller="InventoryMovements" asp-action="Index">受払簿</a></li>
-                                    <li><a class="dropdown-item" asp-controller="InventoryOpenings" asp-action="Index">開始在庫</a></li>
+                                    @if (Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="PurchaseOrders" asp-action="Index">発注</a></li>
+                                        <li><a class="dropdown-item" asp-controller="ReceiptSchedule" asp-action="Index">入荷予定</a></li>
+                                    }
+                                    @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View))
+                                    {
+                                        <li><a class="dropdown-item" asp-controller="Inventory" asp-action="Index">在庫一覧</a></li>
+                                        <li><a class="dropdown-item" asp-controller="InventoryMovements" asp-action="Index">受払簿</a></li>
+                                        <li><a class="dropdown-item" asp-controller="InventoryOpenings" asp-action="Index">開始在庫</a></li>
+                                    }
                                 </ul>
                             </li>
                         }

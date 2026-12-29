@@ -81,7 +81,8 @@ internal sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<
         builder.ToTable("InventoryMovements", t => t.HasComment("在庫の受払（在庫の変動の記録。Id は登録の順。在庫は、これの合計と一致する）"));
         builder.ConfigureAudit();
 
-        builder.HasIndex(m => new { m.ProductId, m.WarehouseId, m.MovementDate });
+        // 受払簿（商品ごとに、日付と登録の順で読む）用。並べ替えと残の積み上げに要る列を含めて、表を読みに行かずに済ませる（測定は設計書 08）。
+        builder.HasIndex(m => new { m.ProductId, m.MovementDate, m.Id }).IncludeProperties(m => new { m.WarehouseId, m.Quantity, m.Amount });
         builder.HasIndex(m => m.DocumentNumber);
         builder.Property(m => m.MovementDate).HasComment("受払の日付");
         builder.Property(m => m.ProductId).HasComment("商品");

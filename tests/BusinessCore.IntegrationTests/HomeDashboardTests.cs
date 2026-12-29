@@ -151,16 +151,24 @@ public class HomeDashboardTests(BusinessCoreWebFactory factory) : IntegrationTes
     public async Task 今日が締日の得意先を数える_締日が違う_都度締め_無効_現金の得意先は数えない()
     {
         var before = (await BuildAsync(Everything)).ClosingTodayCount;
-        var day = Today.Day;
+        // 締日は1〜28日と末日だけなので、月末でない29・30日は、今日が締日の得意先を作れない（末日は99で表す）。
+        var lastDay = DateTime.DaysInMonth(Today.Year, Today.Month);
+        if (Today.Day > 28 && Today.Day != lastDay)
+        {
+            return;
+        }
+
+        var day = Today.Day == lastDay ? ClosingDay.EndOfMonthValue : Today.Day;
         await CustomerAsync([day]);
-        await CustomerAsync([day, day == 1 ? 15 : 1]);
-        await CustomerAsync([day == 1 ? 2 : day - 1]);
+        var other = day == 1 ? 2 : 1;
+        await CustomerAsync([day, other == 1 ? 15 : 1]);
+        await CustomerAsync([other]);
         await CustomerAsync([day], active: false);
         await CustomerAsync([day], settlement: SettlementType.Cash);
         await CustomerAsync([day], type: ClosingType.PerTransaction);
 
         // 請求先が別の得意先（請求先の得意先が、まとめて締める）は、数えない。
-        var parent = await CustomerAsync([day + 0 == 1 ? 2 : day - 1]);
+        var parent = await CustomerAsync([other]);
         await CustomerAsync([day], billingCustomerId: parent);
 
         Assert.Equal(before + 2, (await BuildAsync(Everything)).ClosingTodayCount);

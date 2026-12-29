@@ -12,7 +12,7 @@
 |---|---|---|
 | 販売 | 受注／出荷・売上／分析 | 受注、受注残一覧／出荷・売上、売上明細一覧／売上集計、売上ダッシュボード |
 | 請求・入金 | （なし） | 請求締め、請求書、開始残高、入金、未消込の入金、入金明細一覧、入金集計、得意先元帳、請求一覧表、売掛金残高一覧表、売掛金年齢表、入金残一覧、貸倒引当金 |
-| 仕入・在庫 | （なし） | 在庫一覧、受払簿、開始在庫（Phase 3 で、発注・入荷・仕入・支払をここに足す） |
+| 仕入・在庫 | （なし） | 発注、入荷予定、在庫一覧、受払簿、開始在庫（Phase 3 で、入荷・仕入・支払をここに足す） |
 | 経理 | （なし） | 仕訳帳、総勘定元帳、試算表、勘定科目、残高再計算（管理者のみ） |
 | マスタ | 取引先／商品／組織／銀行／設定 | 得意先・納入先・仕入先／商品・単位・明細の区分・倉庫／部署・社員／銀行（支店）・銀行口座（自社）／権限設定・API 連携（管理者のみ）・休日・会社 |
 
@@ -71,6 +71,8 @@
 | 受払簿 | `/InventoryMovements` | 在庫の照会（商品ごと。倉庫・期間・並び順［日付順／登録順］。前残と残を積み上げる。在庫単位の数量は「2ケース4本」の形で表示し、スイッチで小数第3位までの小数に切り替える。在庫一覧の各行から開ける） |
 | 在庫一覧 | `/Inventory` | 在庫の照会（表示は 商品×倉庫別／商品別（全倉庫の合計）。倉庫は商品×倉庫別のときだけ、商品コードは前方一致で絞り込み。在庫単位の数量と端数（バラ）の列（スイッチで小数第3位までの小数）・評価額・平均単価。ロット別は、ロットを入れる Pull Request で足す） |
 | 開始在庫 CSV 取り込み（雛形・取り込み） | `/InventoryOpenings/Import`、`/InventoryOpenings/Template` | 在庫の登録/変更 |
+| 発注 一覧／登録／詳細／変更／取消 | `/PurchaseOrders`、`/PurchaseOrders/Create`、`/PurchaseOrders/Details/{id}`、`/PurchaseOrders/Edit/{id}`、`/PurchaseOrders/Cancel/{id}` | 発注（照会／登録・変更／取消）。明細の単位は基準単位と商品の単位から選ぶ。税は伝票単位の合計を画面で確認できる |
+| 入荷予定 | `/ReceiptSchedule` | 発注（照会）。発注残のある明細を納期順に一覧（仕入先・倉庫・納期で絞り込み。納期超過を示す） |
 | 開始在庫 一覧／登録／詳細／取消 | `/InventoryOpenings`、`/InventoryOpenings/Create`、`/InventoryOpenings/Details/{id}`、`/InventoryOpenings/Cancel/{id}`（POST） | 在庫の照会（登録と取消は登録/変更） |
 | 残高再計算（月次残高と在庫の照合と作り直し） | `/MonthlyBalanceRebuild`、`/MonthlyBalanceRebuild/Rebuild`・`/MonthlyBalanceRebuild/RebuildInventory`（POST） | 管理者だけ（権限設定の機能ではない。管理者以外はアクセス拒否の画面へ転送） |
 | API 連携（連携用アカウントと API トークン） | `/ApiClients`、`/ApiClients/Create`、`/ApiClients/Edit/{id}`、`/ApiClients/Reissue/{id}`（POST）、`/ApiClients/Revoke/{id}`（POST） | 管理者だけ（権限設定の機能ではない。トークンを発行できる人は、その権限を使えるため） |

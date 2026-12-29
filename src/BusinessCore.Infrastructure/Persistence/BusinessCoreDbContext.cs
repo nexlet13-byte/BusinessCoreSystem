@@ -6,6 +6,7 @@ using BusinessCore.Domain.Integration;
 using BusinessCore.Domain.Inventory;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Permissions;
+using BusinessCore.Domain.Purchasing;
 using BusinessCore.Domain.Sales;
 using BusinessCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -64,6 +65,9 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
 
     /// <inheritdoc/>
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>();
+
+    /// <inheritdoc/>
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
 
     /// <inheritdoc/>
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
@@ -161,6 +165,7 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.InvoiceSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.ReceiptSequence);
         builder.HasSequence<long>(SequenceDocumentNumberGenerator.InventoryOpeningSequence);
+        builder.HasSequence<long>(SequenceDocumentNumberGenerator.PurchaseOrderSequence);
         builder.ApplyConfigurationsFromAssembly(typeof(BusinessCoreDbContext).Assembly);
     }
 }

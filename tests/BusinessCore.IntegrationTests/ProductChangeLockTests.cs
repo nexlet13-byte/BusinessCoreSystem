@@ -1,5 +1,6 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Inventory;
+using BusinessCore.Application.Purchasing;
 using BusinessCore.Application.Masters.Products;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Common;
@@ -149,6 +150,24 @@ public class ProductChangeLockTests(BusinessCoreWebFactory factory) : Integratio
 
         Assert.Equal(Product.BaseUnitInUseMessage, ex.Message);
         Assert.Equal(await UnitIdAsync("本"), await DbAsync(db => db.Products.Where(p => p.Id == id).Select(p => p.UnitId).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task 発注に使った商品は基準単位を変えられない()
+    {
+        var id = await CreateAsync();
+        var supplier = await SupplierIdAsync($"T-{Guid.NewGuid():N}"[..8]);
+        var warehouse = await WarehouseIdAsync($"T-{Guid.NewGuid():N}"[..8]);
+        await WithAsync(sp => sp.GetRequiredService<PurchaseOrderService>().CreateAsync(new PurchaseOrderInput
+        {
+            SubmissionToken = Guid.NewGuid(), SupplierId = supplier, WarehouseId = warehouse, OrderDate = Today,
+            Lines = [new PurchaseOrderLineInput { ProductId = id, Quantity = 1, UnitPrice = 100 }],
+        }));
+
+        Assert.Equal(Product.BaseUnitInUseMessage, (await LocksAsync(id)).BaseUnit);
+        var input = await EditAsync(id);
+        input.UnitId = await UnitIdAsync("箱");
+        await Assert.ThrowsAsync<DomainException>(() => UpdateAsync(id, input));
     }
 
     [Fact]

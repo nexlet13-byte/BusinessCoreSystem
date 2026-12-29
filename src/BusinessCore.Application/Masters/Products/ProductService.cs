@@ -116,7 +116,7 @@ public sealed class ProductService(IAppDbContext db)
     private Task<bool> HasStockAsync(int productId, CancellationToken ct)
         => db.InventoryBalances.AnyAsync(b => b.ProductId == productId && (b.Quantity != 0 || b.Amount != 0), ct);
 
-    /// <summary>受注・売上・在庫の受払のどれかに、商品が使われているかを調べる。</summary>
+    /// <summary>受注・売上・発注・在庫の受払のどれかに、商品が使われているかを調べる。</summary>
     /// <param name="productId">商品の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>使われていれば true。</returns>
@@ -124,7 +124,8 @@ public sealed class ProductService(IAppDbContext db)
         => await db.InventoryMovements.AnyAsync(m => m.ProductId == productId, ct)
            || await db.InventoryBalances.AnyAsync(b => b.ProductId == productId, ct)
            || await db.SalesOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct)
-           || await db.SalesSlips.SelectMany(s => s.Lines).AnyAsync(l => l.ProductId == productId, ct);
+           || await db.SalesSlips.SelectMany(s => s.Lines).AnyAsync(l => l.ProductId == productId, ct)
+           || await db.PurchaseOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct);
 
     /// <summary>商品と単位を更新する。</summary>
     /// <param name="id">商品の Id。</param>
