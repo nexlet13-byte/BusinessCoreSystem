@@ -107,6 +107,12 @@ class PayslipViewTest {
     }
 
     @Test
+    void fileNamesKeepOnlyAsciiLettersDigitsHyphenAndUnderscore() {
+        assertThat(PayslipDownload.safe("E-001_a")).isEqualTo("E-001_a");
+        assertThat(PayslipDownload.safe("E/1 \"あ\r\n;x")).isEqualTo("E_1______x");
+    }
+
+    @Test
     void compensatoryDaysShowTheDaysTakenEvenWhenPaid() {
         // 有給の設定では、結果に残る無給の代休は 0 日でも、取った日数を出す
         assertThat(pairs(view("0", "1.5").attendance())).contains("代休日数=1.5 日");
