@@ -53,6 +53,10 @@ erDiagram
     OpeningBalances |o--o| JournalEntries : "開始残高の仕訳"
     AllowanceProvisions |o--o| JournalEntries : "貸倒引当金の設定の仕訳"
     AllowanceOpeningBalances |o--o| JournalEntries : "貸倒引当金の開始残高の仕訳"
+    PayrollPostings |o--o| JournalEntries : "給与の支給（納付）の仕訳"
+    PayrollPostings |o--o| JournalEntries : "会社負担の仕訳"
+    PayrollPostings |o--o| JournalEntries : "支給（納付）の取消の赤仕訳"
+    PayrollPostings |o--o| JournalEntries : "会社負担の取消の赤仕訳"
     SalesSlips |o--o{ Receipts : "現金売りの入金"
     Receipts ||--|{ ReceiptLines : "入金明細"
     Customers |o--o{ UnmatchedReceipts : "候補の請求先"
@@ -933,7 +937,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | 列 | 型 | NULL | キー | 説明 |
 |---|---|---|---|---|
 | Id | int |  | PK | 主キー |
-| SourceType | int |  |  | 仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫）。取消の赤仕訳は元と同じ種別 |
+| SourceType | int |  |  | 仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫、8=入荷、9=売上原価、10=給与）。取消の赤仕訳は元と同じ種別 |
 | EntryNumber | nvarchar(10) |  |  | 仕訳番号 |
 | EntryDate | date |  |  | 仕訳の日付 |
 | Description | nvarchar(200) |  |  | 摘要 |
@@ -1013,3 +1017,24 @@ CHECK 制約：借方・貸方のどちらか一方が0、得意先・仕入先�
 | DocumentNumber | nvarchar(20) |  |  | 登録した伝票の番号（外部キーは張らない） |
 
 一意制約：(Token)。登録画面を開くたびに送信番号を発行し、伝票と同じ保存で記録する。同じ番号の2回目の送信は、登録せずに、登録済みの伝票を返す。
+
+#### PayrollPostings（勤怠システムから送られた給与・預り金の仕訳の記録）
+
+勤怠システム（Java）が API で送る、給与の支給・会社負担・預り金の納付の仕訳の記録（J6）。送信番号で二重登録を防ぎ、同じ月の給与を二重に計上しない。
+
+| 列 | 型 | NULL | キー | 説明 |
+|---|---|---|---|---|
+| Id | int |  | PK | 主キー |
+| Token | uniqueidentifier |  |  | 勤怠システムが付けた送信番号 |
+| Kind | int |  |  | 種類（1=給与の支給、2=預り金の納付） |
+| Signature | nvarchar(300) |  |  | 送信の内容を表す文字列（同じ送信番号で内容が違う再送を見分ける） |
+| PayrollMonth | date | ○ |  | 対象月の初日（給与のみ） |
+| PostingDate | date |  |  | 仕訳の日付（給与は支給日、納付は納付日） |
+| Status | int |  |  | 状態（1=有効、9=取消） |
+| JournalEntryId | int | ○ | FK → JournalEntries | 主な仕訳（給与は支給の仕訳、納付は納付の仕訳） |
+| EmployerJournalEntryId | int | ○ | FK → JournalEntries | 会社負担の仕訳（給与のみ。会社負担が 0 円なら null） |
+| CancelJournalEntryId | int | ○ | FK → JournalEntries | 主な仕訳の取消の赤仕訳 |
+| CancelEmployerJournalEntryId | int | ○ | FK → JournalEntries | 会社負担の仕訳の取消の赤仕訳 |
+
+一意制約：(Token)、(CancelEmployerJournalEntryId)、(CancelJournalEntryId)、(EmployerJournalEntryId)、(JournalEntryId)、(PayrollMonth)（種類が給与で状態が有効のものだけ。同じ月の給与は、取り消されていない記録を1つだけ）。外部キーは、他の業務テーブルと同じく**DB の制約を作らず、論理的な関係**として示す（参照の確認 SQL の対象）。
+
