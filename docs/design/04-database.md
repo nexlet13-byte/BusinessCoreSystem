@@ -39,6 +39,8 @@ erDiagram
     SalesSlips |o--o| SalesSlips : "赤伝"
     SalesSlips |o--o{ SalesSlips : "訂正"
     SalesSlips |o--o| JournalEntries : "売上の仕訳"
+    SalesSlips |o--o| JournalEntries : "売上原価の仕訳"
+    Warehouses |o--o{ SalesSlips : "出荷元の倉庫"
     JournalEntries ||--|{ JournalLines : "仕訳明細"
     Accounts ||--o{ JournalLines : "勘定科目"
     Accounts ||--o{ MonthlyBalances : "勘定科目（月次残高）"
@@ -633,6 +635,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | AmountExcludingTax | decimal(18,0) |  |  | 税抜金額（円） |
 | TaxAmount | decimal(18,0) |  |  | 消費税（円） |
 | JournalEntryId | int | ○ | FK → JournalEntries | 売上の仕訳 |
+| CostJournalEntryId | int | ○ | FK → JournalEntries | 売上原価の仕訳（借方 売上原価／貸方 商品。売上の仕訳とは別。在庫を払い出していない・原価が0の伝票は null。赤伝は赤仕訳、訂正後の伝票は新しい仕訳） |
+| WarehouseId | int | ○ | FK → Warehouses | 出荷元の倉庫（在庫管理の商品を出荷した伝票だけ。赤伝・訂正後の伝票は元と同じ） |
 | InvoiceId | int | ○ | FK → Invoices | 請求した請求書（null=未請求） |
 | IsCashSale | bit |  |  | 現金売り（現金の得意先の売上。請求日を付けず、売上と同時に現金の入金を登録する） |
 | BillingDate | date | ○ |  | 請求日（締めの対象を決める。現金売りは null） |
@@ -641,7 +645,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | CorrectionOfId | int | ○ | FK → SalesSlips | 訂正後の伝票の場合の元の伝票 |
 | PrintSnapshot | nvarchar(max) | ○ |  | 出荷した時点の、納品書に印字するマスタの内容（JSON） |
 
-一意制約：(JournalEntryId)、(ReversalOfId)、(SlipNumber)
+一意制約：(JournalEntryId)、(CostJournalEntryId)、(ReversalOfId)、(SlipNumber)
 
 #### SalesSlipLines（出荷・売上明細）
 
@@ -660,6 +664,8 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
 | Amount | decimal(18,0) |  |  | 金額（円。数量×単価。内税の行は税込） |
 | NetAmount | decimal(18,0) |  |  | 税抜金額（円。外税の行は Amount と同じ。内税の行は税率ごとの合計が伝票の税抜金額に合うように決める） |
+| CostAmount | decimal(18,0) | ○ |  | 原価（円）。在庫管理の商品の行は、出荷で払い出した在庫の評価額（赤伝はマイナス）。原価のない行は null |
+| CostKind | int | ○ |  | 原価の種類（1=在庫の払出原価。null=原価なし） |
 | Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整） |
 | CategoryName | nvarchar(20) |  |  | 区分名 |
 | IsAmountOverridden | bit |  |  | 金額を直接変えた |

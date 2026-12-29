@@ -23,9 +23,10 @@ namespace BusinessCore.Application.Sales;
 /// <param name="currentUser">ログイン中のユーザー。</param>
 /// <param name="submissions">二重登録の防止。</param>
 /// <param name="posting">売上の計上と保存の共通処理。</param>
+/// <param name="inventory">在庫と売上伝票のつなぎ（在庫管理の商品の確認）。</param>
 public sealed class DirectSaleService(
     IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, LineSpecBuilder lineSpecs,
-    ICurrentUser currentUser, SubmissionGuard submissions, SalesPosting posting)
+    ICurrentUser currentUser, SubmissionGuard submissions, SalesPosting posting, SalesInventoryService inventory)
 {
     /// <summary>直接売上で選べる区分を返す。</summary>
     /// <param name="ct">キャンセル通知。</param>
@@ -164,6 +165,14 @@ public sealed class DirectSaleService(
         var date = input.SalesDate ?? throw new DomainException("売上日を入力してください。");
         var isExportTrade = input.IsExportTrade ?? customer.IsExportTrade;
         var specs = await lineSpecs.BuildAsync(input.Lines, Domain.Masters.SlipKind.Sales, [], new ExportTrade(isExportTrade), ct);
+        // 直接売上は、まだ在庫を扱えない（払出・原価・返品の在庫への戻しがない）ので、在庫管理の商品は、受注からの出荷で売る。
+        var stockLines = specs.Where(s => s.ProductId != null && s.Behavior is LineBehavior.Normal or LineBehavior.Sample or LineBehavior.Return)
+            .Select(s => s.ProductId!.Value);
+        if ((await inventory.StockProductIdsAsync(stockLines, ct)).Count > 0)
+        {
+            throw new DomainException("在庫管理の商品は、直接売上では扱えません。受注から出荷してください。");
+        }
+
         // 取引をやめた（無効な）得意先には、新しい売上は登録できないが、取引後の返品や値引きは処理できるようにする。
         var negativeOnly = specs.All(s => s.Behavior.IsNegative() || (s.Behavior.IsAdjustment() && s.Amount < 0));
         if (!customer.IsActive && !negativeOnly)

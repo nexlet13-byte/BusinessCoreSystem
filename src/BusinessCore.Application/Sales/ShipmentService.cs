@@ -15,15 +15,17 @@ namespace BusinessCore.Application.Sales;
 
 /// <summary>
 /// 受注からの出荷の準備・プレビュー・登録。基準によっては売上の計上まで行う。
-/// 在庫を扱うようになったときの出庫は、ここ（<see cref="CreateAsync"/>）に足す。
+/// 在庫管理の商品を出荷するときは、出荷の登録と同じトランザクションで在庫を払い出し、売上原価を決める。
 /// </summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
 /// <param name="timeProvider">現在時刻の提供元。</param>
 /// <param name="submissions">二重登録の防止。</param>
 /// <param name="posting">売上の計上と保存の共通処理。</param>
+/// <param name="inventory">在庫と売上伝票のつなぎ（払出と売上原価）。</param>
 public sealed class ShipmentService(
-    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, SubmissionGuard submissions, SalesPosting posting)
+    IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider, SubmissionGuard submissions, SalesPosting posting,
+    SalesInventoryService inventory)
 {
     /// <summary>出荷の画面の内容と初期値。受注残のすべてを出荷する状態にする。</summary>
     /// <param name="orderId">受注の Id。</param>
@@ -51,6 +53,7 @@ public sealed class ShipmentService(
             // 納品日の初期値は希望納期（過ぎていれば出荷日）。
             DeliveryDate = order.RequestedDeliveryDate is { } requested && requested > shipment ? requested : shipment,
             OrderRowVersion = Convert.ToBase64String(order.RowVersion),
+            WarehouseId = source.HasStockLines ? await inventory.DefaultWarehouseIdAsync(ct) : null,
             Lines = source.Lines.Select(DefaultShipLine).ToList(),
             TaxAdjustments = wholeOrder
                 ? order.TaxAdjustments.Select(a => new TaxAdjustmentInput { TaxCategory = a.TaxCategory, TaxAmount = a.TaxAmount }).ToList()
@@ -119,10 +122,7 @@ public sealed class ShipmentService(
             return existing;
         }
 
-        var order = await SalesPosting.FindOrderAsync(db.SalesOrders, input.OrderId, ct);
-        var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, ct);
         var shipmentDate = input.ShipmentDate ?? throw new DomainException("出荷日を入力してください。");
-
         if (input.Lines.GroupBy(l => l.OrderLineNo).Any(g => g.Count() > 1))
         {
             throw new DomainException("同じ受注の行が、出荷の行に重複しています。画面を開き直してください。");
@@ -132,32 +132,53 @@ public sealed class ShipmentService(
             .GroupBy(l => l.OrderLineNo)
             .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity ?? 0));
 
-        var slip = SalesSlip.Ship(
-            await numbers.NextAsync(DocumentType.SalesSlip, ct), order, quantities, shipmentDate,
-            customer.RevenueRecognitionBasis, customer.BillingCustomerId ?? customer.Id, SalesPosting.Entered(input), input.Note,
-            issueDate: input.IssueDate ?? (timeProvider.Today() < order.OrderDate ? order.OrderDate : timeProvider.Today()),
-            deliveryDate: input.DeliveryDate,
-            billingDate: input.BillingDate,
-            units: ShipUnits(order, input.Lines, await UnitOptionsAsync(order, ct), strict: true));
+        string? slipNumber = null;
+        SalesSlip? saved = null;
 
-        // 検収基準以外は、登録した時点で基準の日付の売上にする（納品日が先の日付でも）。
-        if (slip.RecognitionBasis != Domain.Masters.RevenueRecognitionBasis.Acceptance)
-        {
-            SalesPosting.CheckBillingDate(input.BillingDate, slip.PlannedSalesDate);
-            await posting.PostAsync(slip, slip.PlannedSalesDate, ct);
-        }
+        // 在庫の払出・売上原価の仕訳・伝票・受注残を、1つのトランザクションで保存する（再試行のときは、全体をやり直す）。
+        return await submissions.SaveAsync(
+            async () => await db.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    var order = await SalesPosting.FindOrderAsync(db.SalesOrders, input.OrderId, token);
+                    var customer = await db.Customers.AsNoTracking().SingleAsync(c => c.Id == order.CustomerId, token);
+                    slipNumber = await numbers.NextAsync(DocumentType.SalesSlip, token);
 
-        await posting.RecordPrintSnapshotAsync(slip, ct);
-        db.SalesSlips.Add(slip);
-        // 受注残が変わるので受注も更新し、同じ受注の同時出荷を行バージョンで防ぐ。
-        db.MarkModified(order);
-        if (!string.IsNullOrEmpty(input.OrderRowVersion))
-        {
-            db.SetOriginalRowVersion(order, input.OrderRowVersion);
-        }
+                    var slip = SalesSlip.Ship(
+                        slipNumber, order, quantities, shipmentDate,
+                        customer.RevenueRecognitionBasis, customer.BillingCustomerId ?? customer.Id, SalesPosting.Entered(input), input.Note,
+                        issueDate: input.IssueDate ?? (timeProvider.Today() < order.OrderDate ? order.OrderDate : timeProvider.Today()),
+                        deliveryDate: input.DeliveryDate,
+                        billingDate: input.BillingDate,
+                        units: ShipUnits(order, input.Lines, await UnitOptionsAsync(order, token), strict: true));
 
-        submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
-        return await submissions.SaveAsync(() => posting.SaveAsync(ct), input.SubmissionToken, SubmissionKind.SalesSlip, () => slip.Id, ct);
+                    // 在庫管理の商品は、出荷日に払い出して、行の原価を決める（検収基準でも、出荷した時点で在庫から出る）。
+                    await inventory.IssueAsync(slip, input.WarehouseId, shipmentDate, token);
+
+                    // 検収基準以外は、登録した時点で基準の日付の売上にする（納品日が先の日付でも）。
+                    if (slip.RecognitionBasis != Domain.Masters.RevenueRecognitionBasis.Acceptance)
+                    {
+                        SalesPosting.CheckBillingDate(input.BillingDate, slip.PlannedSalesDate);
+                        await posting.PostAsync(slip, slip.PlannedSalesDate, token);
+                    }
+
+                    await posting.RecordPrintSnapshotAsync(slip, token);
+                    db.SalesSlips.Add(slip);
+                    // 受注残が変わるので受注も更新し、同じ受注の同時出荷を行バージョンで防ぐ。
+                    db.MarkModified(order);
+                    if (!string.IsNullOrEmpty(input.OrderRowVersion))
+                    {
+                        db.SetOriginalRowVersion(order, input.OrderRowVersion);
+                    }
+
+                    submissions.Record(input.SubmissionToken, SubmissionKind.SalesSlip, slip.SlipNumber);
+                    await posting.SaveAsync(token);
+                    saved = slip;
+                    return 0;
+                },
+                async token => slipNumber is not null && await db.SalesSlips.AnyAsync(s => s.SlipNumber == slipNumber, token),
+                ct),
+            input.SubmissionToken, SubmissionKind.SalesSlip, () => saved!.Id, ct);
     }
 
     /// <summary>受注から出荷の画面に表示する内容を作る。</summary>
@@ -180,7 +201,8 @@ public sealed class ShipmentService(
                     l.RemainingQuantity, l.BaseUnit, l.ConversionQuantity, options[l.LineNo], l.IsTaxInclusive))
                 .ToList(),
             customer.Id,
-            order.RequestedDeliveryDate);
+            order.RequestedDeliveryDate,
+            (await inventory.StockProductIdsAsync(productIds, ct)).Count > 0);
     }
 
     /// <summary>

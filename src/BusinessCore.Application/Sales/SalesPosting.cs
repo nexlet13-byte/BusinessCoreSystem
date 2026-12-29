@@ -16,12 +16,13 @@ namespace BusinessCore.Application.Sales;
 
 /// <summary>
 /// 売上の計上（仕訳づくり）と、売上伝票の読み込み・保存の共通処理。出荷・直接売上・訂正が同じ手順で計上する。
-/// 在庫を扱うようになったときの売上原価の仕訳は、ここ（<see cref="PostAsync"/>）に足す。
+/// 在庫管理品を出荷した伝票は、計上のときに売上原価の仕訳（売上の仕訳とは別）も付ける。
 /// </summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
 /// <param name="prints">印字するマスタの内容。</param>
-public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numbers, PrintSnapshotFactory prints)
+/// <param name="inventory">在庫と売上伝票のつなぎ（売上原価の仕訳）。</param>
+public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numbers, PrintSnapshotFactory prints, SalesInventoryService inventory)
 {
     /// <summary>出荷した時点の会社と得意先の内容を伝票に残す（納品書を再発行しても変わらないように）。</summary>
     /// <param name="slip">登録する伝票。</param>
@@ -43,6 +44,7 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
 
     /// <summary>
     /// 売上を計上して仕訳を作る：借方 売掛金（税込）／貸方 売上（税抜）、仮受消費税。
+    /// 在庫を払い出した行があれば、売上原価の仕訳（借方 売上原価／貸方 商品）も、同じ日付で付ける。
     /// </summary>
     /// <param name="slip">伝票。</param>
     /// <param name="salesDate">計上日。</param>
@@ -62,6 +64,7 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
         }
 
         slip.Post(salesDate, posted => SalesJournal(posted, journalNumber, salesDate, accounts));
+        await inventory.AttachCostJournalAsync(slip, salesDate, ct);
         await AddCashReceiptAsync(slip, salesDate, ct);
     }
 
@@ -192,6 +195,7 @@ public sealed class SalesPosting(IAppDbContext db, IDocumentNumberGenerator numb
     /// <returns>伝票。</returns>
     internal static async Task<SalesSlip> FindAsync(IQueryable<SalesSlip> query, int id, CancellationToken ct)
         => await query.Include(s => s.Lines).Include(s => s.Taxes).Include(s => s.JournalEntry!).ThenInclude(j => j.Lines)
+            .Include(s => s.CostJournalEntry!).ThenInclude(j => j.Lines)
             .SingleOrDefaultAsync(s => s.Id == id, ct)
             ?? throw NotFoundException.For<SalesSlip>(id);
 

@@ -88,7 +88,7 @@ internal sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<
         builder.Property(m => m.ProductId).HasComment("商品");
         builder.Property(m => m.WarehouseId).HasComment("倉庫");
         builder.Property(m => m.LotId).HasComment("ロット（ロットなしは 0）");
-        builder.Property(m => m.Kind).HasComment("種類（1=開始在庫、2=開始在庫の取消）");
+        builder.Property(m => m.Kind).HasComment("種類（1=開始在庫、2=開始在庫の取消、3=入荷、4=入荷の取消、5=出荷、6=出荷の戻し）");
         builder.Property(m => m.Quantity).HasPrecision(18, 5).HasComment("数量（基準単位。入庫はプラス、払出はマイナス）");
         builder.Property(m => m.Amount).HasPrecision(18, 0).HasComment("評価額（円。入庫はプラス、払出はマイナス）");
         builder.Property(m => m.DocumentNumber).HasMaxLength(InventoryMovement.DocumentNumberMaxLength).IsRequired().HasComment("元になった伝票の番号");

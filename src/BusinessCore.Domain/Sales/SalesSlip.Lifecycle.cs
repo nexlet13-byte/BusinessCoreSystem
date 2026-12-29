@@ -74,6 +74,26 @@ public partial class SalesSlip
         }
     }
 
+    /// <summary>出荷元の倉庫を決める（在庫を払い出した伝票。出荷を登録する前に呼ぶ）。</summary>
+    /// <param name="warehouseId">倉庫の Id。</param>
+    public void SetWarehouse(int warehouseId) => WarehouseId = warehouseId;
+
+    /// <summary>
+    /// 売上原価の仕訳を付ける。計上済みの伝票に、1回だけ付けられる。
+    /// 赤伝は、元の伝票の売上原価の仕訳を打ち消した赤仕訳を付ける。
+    /// </summary>
+    /// <param name="journal">売上原価の仕訳。</param>
+    public void AttachCostJournal(JournalEntry journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        if (Status != SalesSlipStatus.Posted || CostJournalEntry is not null || CostJournalEntryId is not null)
+        {
+            throw new DomainException("売上原価の仕訳は、計上済みの伝票に1回だけ付けられます。");
+        }
+
+        CostJournalEntry = journal;
+    }
+
     /// <summary>
     /// 現金の得意先の売上にする（計上する前に呼ぶ）。請求日を付けず、請求の対象にしない。
     /// 請求書がなく、納品書を適格請求書として渡すので、消費税の計算単位は、受注の時点の設定にかかわらず伝票にそろえる
@@ -164,6 +184,7 @@ public partial class SalesSlip
         StaffEmployeeId = StaffEmployeeId,
         DepartmentId = DepartmentId,
         IsCashSale = IsCashSale,
+        WarehouseId = WarehouseId,
         DeliveryName = DeliveryName,
         DeliveryPostalCode = DeliveryPostalCode,
         DeliveryAddress = DeliveryAddress,

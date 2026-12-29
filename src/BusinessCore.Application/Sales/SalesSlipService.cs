@@ -16,14 +16,17 @@ namespace BusinessCore.Application.Sales;
 /// <summary>
 /// 登録済みの出荷・売上伝票への操作（検収・赤伝・訂正・出荷取消・請求日の変更）。
 /// 1つの操作（受注残の更新、伝票、仕訳）は1回の保存でまとめて反映する。
-/// 在庫を扱うようになったときの戻しは、ここ（赤伝・訂正・出荷取消）に足す。
+/// 在庫を払い出した伝票の赤伝・訂正・出荷取消は、同じトランザクションで、払い出したときの原価のまま在庫に戻す。
 /// </summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
 /// <param name="queries">伝票の照会。</param>
 /// <param name="posting">売上の計上と保存の共通処理。</param>
+/// <param name="inventory">在庫と売上伝票のつなぎ（在庫の戻しと売上原価の仕訳）。</param>
+/// <param name="timeProvider">今日の日付を決める時計。</param>
 public sealed class SalesSlipService(
-    IAppDbContext db, IDocumentNumberGenerator numbers, SalesSlipQueryService queries, SalesPosting posting)
+    IAppDbContext db, IDocumentNumberGenerator numbers, SalesSlipQueryService queries, SalesPosting posting, SalesInventoryService inventory,
+    TimeProvider timeProvider)
 {
     /// <summary>未請求の伝票の請求日を変える。</summary>
     /// <param name="id">伝票の Id。</param>
@@ -61,25 +64,39 @@ public sealed class SalesSlipService(
     /// <returns>赤伝の Id。</returns>
     public async Task<int> ReverseAsync(int id, DateOnly date, string rowVersion, CancellationToken ct = default)
     {
-        var slip = await SalesPosting.FindAsync(db.SalesSlips, id, ct);
-        var order = slip.SalesOrderId is { } orderId ? await SalesPosting.FindOrderAsync(db.SalesOrders, orderId, ct) : null;
-        var slipNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
-        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
+        string? redNumber = null;
+        SalesSlip? saved = null;
+        await db.ExecuteInTransactionAsync(
+            async token =>
+            {
+                var slip = await SalesPosting.FindAsync(db.SalesSlips, id, token);
+                var order = slip.SalesOrderId is { } orderId ? await SalesPosting.FindOrderAsync(db.SalesOrders, orderId, token) : null;
+                var slipNumber = await numbers.NextAsync(DocumentType.SalesSlip, token);
+                var journalNumber = await numbers.NextAsync(DocumentType.Journal, token);
+                redNumber = slipNumber;
 
-        var red = slip.Reverse(
-            slipNumber, date, order,
-            original => original.Reverse(journalNumber, date, $"売上の取消 {slipNumber}（元伝票 {slip.SlipNumber}）"));
+                var red = slip.Reverse(
+                    slipNumber, date, order,
+                    original => original.Reverse(journalNumber, date, $"売上の取消 {slipNumber}（元伝票 {slip.SlipNumber}）"));
 
-        db.SalesSlips.Add(red);
-        await posting.ReverseCashReceiptAsync(slip, date, ct);
-        if (order is not null)
-        {
-            db.MarkModified(order);
-        }
+                db.SalesSlips.Add(red);
+                // 払い出した在庫を、出したときの原価のまま戻し、売上原価の仕訳も打ち消す。
+                await inventory.ReturnAsync(slip, red.SlipNumber, date, token);
+                await inventory.ReverseCostJournalAsync(slip, red, date, token);
+                await posting.ReverseCashReceiptAsync(slip, date, token);
+                if (order is not null)
+                {
+                    db.MarkModified(order);
+                }
 
-        posting.SetRowVersion(slip, rowVersion);
-        await posting.SaveAsync(ct);
-        return red.Id;
+                posting.SetRowVersion(slip, rowVersion);
+                await posting.SaveAsync(token);
+                saved = red;
+                return 0;
+            },
+            async token => redNumber is not null && await db.SalesSlips.AnyAsync(s => s.SlipNumber == redNumber, token),
+            ct);
+        return saved!.Id;
     }
 
     /// <summary>訂正の画面の初期値（現在の明細）。</summary>
@@ -122,35 +139,50 @@ public sealed class SalesSlipService(
     public async Task<int> CorrectAsync(int id, SlipCorrectionInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var slip = await SalesPosting.FindAsync(db.SalesSlips, id, ct);
-        var order = slip.SalesOrderId is { } orderId ? await SalesPosting.FindOrderAsync(db.SalesOrders, orderId, ct) : null;
-        var redNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
-        var correctedNumber = await numbers.NextAsync(DocumentType.SalesSlip, ct);
-        var reverseNumber = await numbers.NextAsync(DocumentType.Journal, ct);
-        var journalNumber = await numbers.NextAsync(DocumentType.Journal, ct);
-        var accounts = await posting.SalesAccountsAsync(ct);
-        var date = slip.SalesDate ?? throw new DomainException("訂正できるのは、計上済みで請求前の伝票だけです。");
+        string? correctedNumber = null;
+        SalesSlip? saved = null;
+        await db.ExecuteInTransactionAsync(
+            async token =>
+            {
+                var slip = await SalesPosting.FindAsync(db.SalesSlips, id, token);
+                var order = slip.SalesOrderId is { } orderId ? await SalesPosting.FindOrderAsync(db.SalesOrders, orderId, token) : null;
+                var redNumber = await numbers.NextAsync(DocumentType.SalesSlip, token);
+                correctedNumber = await numbers.NextAsync(DocumentType.SalesSlip, token);
+                var reverseNumber = await numbers.NextAsync(DocumentType.Journal, token);
+                var journalNumber = await numbers.NextAsync(DocumentType.Journal, token);
+                var accounts = await posting.SalesAccountsAsync(token);
+                var date = slip.SalesDate ?? throw new DomainException("訂正できるのは、計上済みで請求前の伝票だけです。");
 
-        var (red, corrected) = slip.Correct(
-            redNumber, correctedNumber,
-            input.Lines.Select(l => new SlipLineCorrection(l.LineNo, l.Quantity ?? 0, l.UnitPrice ?? 0, l.Amount)).ToList(),
-            order,
-            original => original.Reverse(reverseNumber, date, $"売上の訂正 {redNumber}（元伝票 {slip.SlipNumber}）"),
-            posted => SalesPosting.SalesJournal(posted, journalNumber, date, accounts));
+                var (red, corrected) = slip.Correct(
+                    redNumber, correctedNumber,
+                    input.Lines.Select(l => new SlipLineCorrection(l.LineNo, l.Quantity ?? 0, l.UnitPrice ?? 0, l.Amount)).ToList(),
+                    order,
+                    original => original.Reverse(reverseNumber, date, $"売上の訂正 {redNumber}（元伝票 {slip.SlipNumber}）"),
+                    posted => SalesPosting.SalesJournal(posted, journalNumber, date, accounts));
 
-        db.SalesSlips.Add(red);
-        db.SalesSlips.Add(corrected);
-        // 現金売りは、元の入金を取り消し、訂正後の金額で入金を登録し直す。
-        await posting.ReverseCashReceiptAsync(slip, date, ct);
-        await posting.AddCashReceiptAsync(corrected, date, ct);
-        if (order is not null)
-        {
-            db.MarkModified(order);
-        }
+                db.SalesSlips.Add(red);
+                db.SalesSlips.Add(corrected);
+                // 在庫は、数量が変わらない行は動かさず、減った分は元の原価で戻し、増えた分は今の原価で払い出す。
+                // 売上原価の仕訳は、元の仕訳を赤仕訳で打ち消し、訂正後の原価で作り直す。
+                await inventory.CorrectAsync(slip, red, corrected, date, token);
+                await inventory.ReverseCostJournalAsync(slip, red, date, token);
+                await inventory.AttachCostJournalAsync(corrected, date, token);
+                // 現金売りは、元の入金を取り消し、訂正後の金額で入金を登録し直す。
+                await posting.ReverseCashReceiptAsync(slip, date, token);
+                await posting.AddCashReceiptAsync(corrected, date, token);
+                if (order is not null)
+                {
+                    db.MarkModified(order);
+                }
 
-        posting.SetRowVersion(slip, input.RowVersion);
-        await posting.SaveAsync(ct);
-        return corrected.Id;
+                posting.SetRowVersion(slip, input.RowVersion);
+                await posting.SaveAsync(token);
+                saved = corrected;
+                return 0;
+            },
+            async token => correctedNumber is not null && await db.SalesSlips.AnyAsync(s => s.SlipNumber == correctedNumber, token),
+            ct);
+        return saved!.Id;
     }
 
     /// <summary>未検収の出荷を取り消して、受注残に戻す。</summary>
@@ -160,15 +192,27 @@ public sealed class SalesSlipService(
     /// <returns>非同期の処理。</returns>
     public async Task CancelShipmentAsync(int id, string rowVersion, CancellationToken ct = default)
     {
-        var slip = await SalesPosting.FindAsync(db.SalesSlips, id, ct);
-        var order = slip.SalesOrderId is { } orderId ? await SalesPosting.FindOrderAsync(db.SalesOrders, orderId, ct) : null;
-        slip.CancelShipment(order);
-        if (order is not null)
-        {
-            db.MarkModified(order);
-        }
+        string? slipNumber = null;
+        await db.ExecuteInTransactionAsync(
+            async token =>
+            {
+                var slip = await SalesPosting.FindAsync(db.SalesSlips, id, token);
+                slipNumber = slip.SlipNumber;
+                var order = slip.SalesOrderId is { } orderId ? await SalesPosting.FindOrderAsync(db.SalesOrders, orderId, token) : null;
+                slip.CancelShipment(order);
+                // 払い出した在庫を、出したときの原価のまま戻す（受払の日付は、出荷日と今日の遅いほう）。
+                var today = timeProvider.Today();
+                await inventory.ReturnAsync(slip, slip.SlipNumber, slip.ShipmentDate > today ? slip.ShipmentDate : today, token);
+                if (order is not null)
+                {
+                    db.MarkModified(order);
+                }
 
-        posting.SetRowVersion(slip, rowVersion);
-        await posting.SaveAsync(ct);
+                posting.SetRowVersion(slip, rowVersion);
+                await posting.SaveAsync(token);
+                return 0;
+            },
+            async token => slipNumber is not null && await db.SalesSlips.AnyAsync(s => s.SlipNumber == slipNumber && s.Status == SalesSlipStatus.Cancelled, token),
+            ct);
     }
 }

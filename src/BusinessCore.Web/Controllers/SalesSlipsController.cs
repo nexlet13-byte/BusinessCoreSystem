@@ -1,5 +1,6 @@
 using BusinessCore.Domain.Permissions;
 using BusinessCore.Application.Common;
+using BusinessCore.Application.Inventory;
 using BusinessCore.Application.Lookup;
 using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
@@ -16,7 +17,7 @@ namespace BusinessCore.Web.Controllers;
 [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.View)]
 public sealed class SalesSlipsController(
     SalesSlipService service, SalesSlipQueryService queries, ShipmentService shipments, DirectSaleService directSales,
-    SalesDetailCsvService detailCsv, DeliveryNoteService deliveryNotes, MasterLookupService lookup)
+    SalesDetailCsvService detailCsv, DeliveryNoteService deliveryNotes, MasterLookupService lookup, InventoryService inventory)
     : AppController
 {
     /// <summary>出荷・売上の一覧画面を表示する。</summary>
@@ -381,6 +382,7 @@ public sealed class SalesSlipsController(
     private async Task<IActionResult> FormViewAsync(ShipSource source, SalesSlipInput input, CancellationToken ct)
     {
         ViewBag.Source = source;
+        ViewBag.Warehouses = source.HasStockLines ? await inventory.WarehouseOptionsAsync(activeOnly: true, ct) : Array.Empty<WarehouseOption>();
         ViewBag.Totals = await shipments.PreviewAsync(input, ct);
         SetTotalsViewData();
         return View("Create", input);

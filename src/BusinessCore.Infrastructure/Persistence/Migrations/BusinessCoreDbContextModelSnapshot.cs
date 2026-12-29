@@ -141,7 +141,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("SourceType")
                         .HasColumnType("int")
-                        .HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫）");
+                        .HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫、8=入荷、9=売上原価）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -1361,7 +1361,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Kind")
                         .HasColumnType("int")
-                        .HasComment("種類（1=開始在庫、2=開始在庫の取消）");
+                        .HasComment("種類（1=開始在庫、2=開始在庫の取消、3=入荷、4=入荷の取消、5=出荷、6=出荷の戻し）");
 
                     b.Property<int>("LineNo")
                         .HasColumnType("int")
@@ -3433,6 +3433,10 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasComment("訂正後の伝票の場合の元の伝票");
 
+                    b.Property<int?>("CostJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("売上原価の仕訳（売上の仕訳とは別。原価が0の伝票は null）");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -3554,11 +3558,19 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int")
+                        .HasComment("出荷元の倉庫（在庫管理品を出荷した伝票だけ。赤伝・訂正後の伝票は元と同じ）");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BillingDate");
 
                     b.HasIndex("CorrectionOfId");
+
+                    b.HasIndex("CostJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CostJournalEntryId] IS NOT NULL");
 
                     b.HasIndex("DepartmentId");
 
@@ -3582,6 +3594,8 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("StaffEmployeeId");
+
+                    b.HasIndex("WarehouseId");
 
                     b.HasIndex("BillingCustomerId", "InvoiceId");
 
@@ -3633,6 +3647,15 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(1m)
                         .HasComment("換算数量（伝票の単位1つが基準単位いくつか）");
+
+                    b.Property<decimal?>("CostAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasComment("原価（円。在庫管理品の行は、出荷で払い出した在庫の評価額。赤伝はマイナス。原価のない行は null）");
+
+                    b.Property<int?>("CostKind")
+                        .HasColumnType("int")
+                        .HasComment("原価の種類（1=在庫の払出原価、null=原価なし）");
 
                     b.Property<bool>("IsAmountOverridden")
                         .HasColumnType("bit")
@@ -4487,6 +4510,11 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CorrectionOfId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CostJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Sales.SalesSlip", "CostJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("BusinessCore.Domain.Masters.Customer", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -4522,6 +4550,13 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("StaffEmployeeId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Masters.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CostJournalEntry");
 
                     b.Navigation("Invoice");
 

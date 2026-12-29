@@ -3,6 +3,7 @@ using BusinessCore.Application.Common;
 using BusinessCore.Domain.Common;
 using BusinessCore.Domain.Masters;
 using BusinessCore.Domain.Purchasing;
+using BusinessCore.Domain.Sales;
 using BusinessCore.Domain.Tax;
 using Microsoft.EntityFrameworkCore;
 
@@ -118,8 +119,8 @@ public sealed class ProductService(IAppDbContext db)
         => db.InventoryBalances.AnyAsync(b => b.ProductId == productId && (b.Quantity != 0 || b.Amount != 0), ct);
 
     /// <summary>
-    /// 未仕入の入荷（取り消していない入荷）か、入荷待ちの発注残があるかを調べる。
-    /// （仕入の確定を作る PR で、確定した入荷は、未仕入から外す。）
+    /// 未仕入の入荷（取り消していない入荷）、入荷待ちの発注残、検収待ちの出荷（出荷して在庫を払い出したが、売上と売上原価が未計上のもの）が
+    /// あるかを調べる。（仕入の確定を作る PR で、確定した入荷は、未仕入から外す。）
     /// </summary>
     /// <param name="productId">商品の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
@@ -129,7 +130,11 @@ public sealed class ProductService(IAppDbContext db)
            || await db.PurchaseOrders
                .Where(o => o.Status == PurchaseOrderStatus.Ordered || o.Status == PurchaseOrderStatus.PartiallyReceived)
                .SelectMany(o => o.Lines)
-               .AnyAsync(l => l.ProductId == productId && l.Quantity * l.ConversionQuantity > l.ReceivedQuantity, ct);
+               .AnyAsync(l => l.ProductId == productId && l.Quantity * l.ConversionQuantity > l.ReceivedQuantity, ct)
+           || await db.SalesSlips
+               .Where(s => s.Status == SalesSlipStatus.AwaitingAcceptance)
+               .SelectMany(s => s.Lines)
+               .AnyAsync(l => l.ProductId == productId && l.CostKind == SalesLineCostKind.StockIssue, ct);
 
     /// <summary>受注・売上・発注・入荷・在庫の受払のどれかに、商品が使われているかを調べる。</summary>
     /// <param name="productId">商品の Id。</param>

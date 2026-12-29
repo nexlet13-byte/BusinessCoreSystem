@@ -4,6 +4,7 @@ using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Inventory;
 using BusinessCore.Domain.Accounting;
 using BusinessCore.Domain.Common;
+using BusinessCore.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -69,7 +70,11 @@ public sealed partial class InventoryMaintenance(BusinessCoreDbContext db, ICurr
             var ledger = await db.JournalEntries.AsNoTracking().SelectMany(j => j.Lines)
                 .Where(l => db.Accounts.Any(a => a.Id == l.AccountId && a.Code == SystemAccountCodes.Merchandise))
                 .SumAsync(l => (decimal?)(l.Debit - l.Credit), ct) ?? 0;
-            return new InventoryCheck(rows, count, mismatches, balanceAmount, ledger);
+            // 出荷して在庫から出したが、売上（と売上原価）が未計上の原価。「商品」勘定には、検収で計上されるまで残っている。
+            var pending = await db.SalesSlips.AsNoTracking().Where(s => s.Status == SalesSlipStatus.AwaitingAcceptance)
+                .SelectMany(s => s.Lines).Where(l => l.CostKind == SalesLineCostKind.StockIssue)
+                .SumAsync(l => (decimal?)l.CostAmount, ct) ?? 0;
+            return new InventoryCheck(rows, count, mismatches, balanceAmount, ledger, pending);
         }
         finally
         {

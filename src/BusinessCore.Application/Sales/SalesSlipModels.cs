@@ -41,6 +41,10 @@ public sealed class SalesSlipInput
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Note { get; set; }
 
+    /// <summary>出荷元の倉庫の Id（在庫管理の商品を出荷するときだけ使う。空なら会社マスタの既定の倉庫）。</summary>
+    [Display(Name = "出荷元の倉庫")]
+    public int? WarehouseId { get; set; }
+
     /// <summary>出荷する明細。</summary>
     public List<ShipLineInput> Lines { get; set; } = [];
 
@@ -134,10 +138,11 @@ public sealed record ShipSourceLine(
 /// <param name="Lines">出荷できる明細。</param>
 /// <param name="CustomerId">得意先の Id。</param>
 /// <param name="RequestedDeliveryDate">希望納期。</param>
+/// <param name="HasStockLines">在庫管理の商品の明細があるか（あれば、出荷元の倉庫を選ぶ）。</param>
 public sealed record ShipSource(
     int OrderId, string OrderNumber, DateOnly OrderDate, string CustomerCode, string CustomerName,
     string? DeliveryName, RevenueRecognitionBasis RecognitionBasis, IReadOnlyList<ShipSourceLine> Lines, int CustomerId,
-    DateOnly? RequestedDeliveryDate);
+    DateOnly? RequestedDeliveryDate, bool HasStockLines = false);
 
 /// <summary>出荷・売上伝票の検索条件。</summary>
 /// <param name="SlipNumber">伝票番号（部分一致）。</param>
@@ -212,6 +217,12 @@ public sealed record SalesSlipDetail(
 
     /// <summary>訂正した場合の訂正後の伝票。</summary>
     public SlipReference? CorrectedBy { get; init; }
+
+    /// <summary>出荷元の倉庫（コード付き）。在庫管理品を出荷した伝票だけ。</summary>
+    public string? WarehouseName { get; init; }
+
+    /// <summary>売上原価の仕訳。原価が0の伝票・未計上の伝票は null。</summary>
+    public JournalView? CostJournal { get; init; }
 
     /// <summary>入金予定日。請求書を発行済みなら請求書の日付、未請求なら見込み。決まらないときは null。</summary>
     public DateOnly? DueDate { get; init; }
