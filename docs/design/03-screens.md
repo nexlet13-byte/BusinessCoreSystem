@@ -41,7 +41,7 @@
 | 受注 詳細 | `/SalesOrders/Details/{id}` | 受注の照会 |
 | 受注 登録／変更 | `/SalesOrders/Create`、`/SalesOrders/Edit/{id}` | 受注の登録・変更（取消・失注は取消） |
 | 出荷・売上 一覧／詳細 | `/SalesSlips`、`/SalesSlips/Details/{id}` | 出荷・売上の照会 |
-| 出荷の登録 | `/SalesSlips/Create?orderId={id}`（指定がなければ受注番号を入力） | 出荷・売上の登録・変更 |
+| 出荷の登録 | `/SalesSlips/Create?orderId={id}`（指定がなければ受注番号を入力。在庫管理の商品があれば、出荷元の倉庫を選ぶ。初期値は会社マスタの既定の倉庫） | 出荷・売上の登録・変更 |
 | 仕訳帳 | `/Journals` | 仕訳・元帳・試算表の照会（仕訳には、売上・入金などの種別を表示。伝票・入金・請求書の詳細の仕訳にも出す） |
 | 総勘定元帳 | `/GeneralLedger` | 同上 |
 | 合計残高試算表 | `/TrialBalance` | 同上 |

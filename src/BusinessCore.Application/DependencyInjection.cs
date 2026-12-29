@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<SubmissionGuard>();
         services.AddScoped<SalesOrderService>();
         services.AddScoped<SalesPosting>();
+        services.AddScoped<SalesInventoryService>();
         services.AddScoped<SalesSlipQueryService>();
         services.AddScoped<SalesDetailCsvService>();
         services.AddScoped<ShipmentService>();

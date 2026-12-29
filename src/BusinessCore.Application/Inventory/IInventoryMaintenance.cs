@@ -20,7 +20,7 @@ public sealed record InventoryMismatch(
 /// <param name="Mismatches">食い違う行（画面に出す分だけ。多いときは先頭から）。</param>
 /// <param name="BalanceAmount">在庫の評価額の合計。</param>
 /// <param name="LedgerAmount">「商品」勘定の残高（借方 − 貸方）。</param>
-/// <param name="PendingCost">出荷済みで売上原価に計上していない（検収待ちの）原価。出荷で払い出す PR（Phase 3 の PR5）までは 0。</param>
+/// <param name="PendingCost">出荷済みで売上原価に計上していない（検収待ちの）原価。出荷した在庫管理品のうち、検収基準で検収前の伝票の払出原価の合計。</param>
 public sealed record InventoryCheck(
     int BalanceRows, int MismatchCount, IReadOnlyList<InventoryMismatch> Mismatches, decimal BalanceAmount, decimal LedgerAmount, decimal PendingCost = 0)
 {

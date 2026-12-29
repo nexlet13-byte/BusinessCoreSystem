@@ -42,9 +42,10 @@ public sealed record InventoryMovementSearch(
 /// <param name="Amount">評価額（入庫はプラス、払出はマイナス）。</param>
 /// <param name="BalanceQuantity">この行までの数量の残（表示の順に積み上げる）。</param>
 /// <param name="BalanceAmount">この行までの評価額の残。</param>
+/// <param name="SalesSlipId">元が出荷・売上伝票（出荷と出荷の戻し）のときの、その Id（詳細へのリンク用）。</param>
 public sealed record InventoryMovementRow(
     long Id, DateOnly Date, string WarehouseName, InventoryMovementKind Kind, string DocumentNumber, int LineNo, int? OpeningId, int? ReceivingId,
-    decimal Quantity, decimal Amount, decimal BalanceQuantity, decimal BalanceAmount);
+    decimal Quantity, decimal Amount, decimal BalanceQuantity, decimal BalanceAmount, int? SalesSlipId = null);
 
 /// <summary>受払簿の結果。</summary>
 /// <param name="ProductCode">商品コード。</param>
@@ -146,6 +147,7 @@ public sealed class InventoryMovementService(IAppDbContext db)
                                m.Id, m.MovementDate, WarehouseName = w.Code + " " + w.Name, m.Kind, m.DocumentNumber, m.LineNo, m.Quantity, m.Amount,
                                OpeningId = db.InventoryOpenings.Where(o => o.OpeningNumber == m.DocumentNumber).Select(o => (int?)o.Id).FirstOrDefault(),
                                ReceivingId = db.Receivings.Where(r => r.ReceivingNumber == m.DocumentNumber).Select(r => (int?)r.Id).FirstOrDefault(),
+                               SalesSlipId = db.SalesSlips.Where(s => s.SlipNumber == m.DocumentNumber).Select(s => (int?)s.Id).FirstOrDefault(),
                            }).ToListAsync(ct);
 
         var balanceQuantity = carryQuantity + skippedQuantity;
@@ -156,7 +158,7 @@ public sealed class InventoryMovementService(IAppDbContext db)
             balanceQuantity += i.Quantity;
             balanceAmount += i.Amount;
             rows.Add(new InventoryMovementRow(
-                i.Id, i.MovementDate, i.WarehouseName, i.Kind, i.DocumentNumber, i.LineNo, i.OpeningId, i.ReceivingId, i.Quantity, i.Amount, balanceQuantity, balanceAmount));
+                i.Id, i.MovementDate, i.WarehouseName, i.Kind, i.DocumentNumber, i.LineNo, i.OpeningId, i.ReceivingId, i.Quantity, i.Amount, balanceQuantity, balanceAmount, i.SalesSlipId));
         }
 
         var stock = await StockUnitInfo.LoadAsync(db, [product.Code], ct);

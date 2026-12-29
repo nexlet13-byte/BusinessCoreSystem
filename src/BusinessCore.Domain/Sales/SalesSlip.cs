@@ -162,6 +162,18 @@ public partial class SalesSlip : AuditableEntity
     /// <summary>売上の仕訳の Id。</summary>
     public int? JournalEntryId { get; private set; }
 
+    /// <summary>出荷元の倉庫の Id。在庫管理品を出荷した伝票だけ。</summary>
+    public int? WarehouseId { get; private set; }
+
+    /// <summary>売上原価の仕訳（売上の仕訳とは別）。在庫管理品の原価が0より大きい、計上済みの伝票だけ。</summary>
+    public JournalEntry? CostJournalEntry { get; private set; }
+
+    /// <summary>売上原価の仕訳の Id。</summary>
+    public int? CostJournalEntryId { get; private set; }
+
+    /// <summary>在庫の払出原価の合計（赤伝はマイナス）。在庫を払い出した行がなければ 0。</summary>
+    public decimal StockCostAmount => Lines.Where(l => l.CostKind == SalesLineCostKind.StockIssue).Sum(l => l.CostAmount ?? 0);
+
     /// <summary>伝票の明細。</summary>
     public List<SalesSlipLine> Lines { get; private set; } = [];
 

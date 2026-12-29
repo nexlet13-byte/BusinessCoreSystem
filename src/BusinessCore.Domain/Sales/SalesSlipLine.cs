@@ -3,6 +3,13 @@ using BusinessCore.Domain.Tax;
 
 namespace BusinessCore.Domain.Sales;
 
+/// <summary>売上明細の原価の種類。値は DB に保存するので変更しない。</summary>
+public enum SalesLineCostKind
+{
+    /// <summary>在庫の払出原価（在庫の評価方法で決まる。売上原価の仕訳と、赤伝の戻しに使う）。</summary>
+    StockIssue = 1,
+}
+
 /// <summary>出荷・売上伝票の明細。内容は出荷した受注明細の写し。赤伝は数量と金額がマイナス。</summary>
 public class SalesSlipLine
 {
@@ -57,6 +64,12 @@ public class SalesSlipLine
     /// <summary>消費税の税区分。</summary>
     public TaxCategory TaxCategory { get; set; }
 
+    /// <summary>原価（円）。在庫管理品の行は、出荷で払い出した在庫の評価額（赤伝はマイナス）。原価のない行は null。</summary>
+    public decimal? CostAmount { get; set; }
+
+    /// <summary>原価の種類。原価のない行は null。</summary>
+    public SalesLineCostKind? CostKind { get; set; }
+
     /// <summary>金額（円）。数量×単価のまま。外税の行は税抜金額、内税の行は税込金額。</summary>
     public decimal Amount { get; set; }
 
@@ -105,6 +118,8 @@ public class SalesSlipLine
         line.Amount = -Amount;
         line.NetAmount = -NetAmount;
         line.TaxDelta = -TaxDelta;
+        line.CostAmount = -CostAmount;
+        line.CostKind = CostKind;
         return line;
     }
 }

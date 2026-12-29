@@ -20,4 +20,12 @@ public enum InventoryMovementKind
     /// <summary>入荷の取消（入れた数量と評価額をそのまま戻す）。</summary>
     [Display(Name = "入荷の取消")]
     ReceivingCancel = 4,
+
+    /// <summary>出荷（売上伝票の在庫管理品の行。払出の原価は、評価方法で決まる）。</summary>
+    [Display(Name = "出荷")]
+    Shipment = 5,
+
+    /// <summary>出荷の戻し（出荷の取消・赤伝・訂正で、出した数量を、出したときの原価のまま在庫に戻す）。</summary>
+    [Display(Name = "出荷の戻し")]
+    ShipmentReturn = 6,
 }

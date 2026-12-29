@@ -278,6 +278,10 @@ SELECT N'SalesSlips' AS TableName, N'CorrectionOfId' AS ColumnName, N'SalesSlips
 FROM [SalesSlips] AS x
 WHERE x.[CorrectionOfId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesSlips] AS r WHERE r.[Id] = x.[CorrectionOfId])
 UNION ALL
+SELECT N'SalesSlips' AS TableName, N'CostJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CostJournalEntryId] AS MissingValue
+FROM [SalesSlips] AS x
+WHERE x.[CostJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CostJournalEntryId])
+UNION ALL
 SELECT N'SalesSlips' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
 FROM [SalesSlips] AS x
 WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId])
@@ -305,6 +309,10 @@ UNION ALL
 SELECT N'SalesSlips' AS TableName, N'StaffEmployeeId' AS ColumnName, N'Employees' AS ReferencedTable, x.[Id], x.[StaffEmployeeId] AS MissingValue
 FROM [SalesSlips] AS x
 WHERE x.[StaffEmployeeId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Employees] AS r WHERE r.[Id] = x.[StaffEmployeeId])
+UNION ALL
+SELECT N'SalesSlips' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [SalesSlips] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
 UNION ALL
 SELECT N'SalesSlipTaxes' AS TableName, N'SalesSlipId' AS ColumnName, N'SalesSlips' AS ReferencedTable, x.[Id], x.[SalesSlipId] AS MissingValue
 FROM [SalesSlipTaxes] AS x

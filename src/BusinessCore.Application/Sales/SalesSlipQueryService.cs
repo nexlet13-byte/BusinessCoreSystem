@@ -118,6 +118,8 @@ public sealed class SalesSlipQueryService(
         var reversalOf = await ReferenceAsync(s => s.Id == slip.ReversalOfId, ct);
         var reversedBy = await ReferenceAsync(s => s.ReversalOfId == slip.Id, ct);
         var journal = slip.JournalEntry is null ? null : (await journals.ToViewsAsync([slip.JournalEntry], ct))[0];
+        var costJournal = slip.CostJournalEntry is null ? null : (await journals.ToViewsAsync([slip.CostJournalEntry], ct))[0];
+        var warehouseName = await db.Warehouses.Where(w => w.Id == slip.WarehouseId).Select(w => w.Code + " " + w.Name).FirstOrDefaultAsync(ct);
         var correctionOf = await ReferenceAsync(s => s.Id == slip.CorrectionOfId, ct);
         var correctedBy = await ReferenceAsync(s => s.CorrectionOfId == slip.Id, ct);
 
@@ -156,6 +158,8 @@ public sealed class SalesSlipQueryService(
             DueDateIsConfirmed = confirmed,
             InvoiceNumber = invoiceNumber,
             DueDateNote = dueNote,
+            WarehouseName = warehouseName,
+            CostJournal = costJournal,
         };
     }
 

@@ -6,16 +6,24 @@ namespace BusinessCore.Domain.Tests.Masters;
 /// <summary>商品の在庫区分・評価方法・基準単位を変えられる条件。</summary>
 public class ProductChangeRuleTests
 {
-    [Theory]
-    [InlineData(InventoryControl.None, InventoryControl.ByWarehouse)]
-    [InlineData(InventoryControl.ByWarehouse, InventoryControl.None)]
-    public void 在庫が残っているときは_在庫区分を変えられない(InventoryControl from, InventoryControl to)
+    [Fact]
+    public void 在庫を管理している商品は_在庫が残っているとき_在庫区分を変えられない()
     {
-        var product = new Product { InventoryControl = from };
+        var product = new Product { InventoryControl = InventoryControl.ByWarehouse };
 
-        var ex = Assert.Throws<DomainException>(() => product.EnsureInventorySettingsChangeable(to, product.InventoryValuation, hasStock: true));
+        var ex = Assert.Throws<DomainException>(
+            () => product.EnsureInventorySettingsChangeable(InventoryControl.None, product.InventoryValuation, hasStock: true));
 
         Assert.Equal(Product.StockRemainsMessage, ex.Message);
+    }
+
+    [Fact]
+    public void 管理しない商品に在庫が残っているときは_管理するに戻せる()
+    {
+        // 管理していたときの出荷を、管理しないに変えたあとで赤伝にして、在庫が戻った商品。詰まらないように戻せる。
+        var product = new Product { InventoryControl = InventoryControl.None };
+
+        product.EnsureInventorySettingsChangeable(InventoryControl.ByWarehouse, product.InventoryValuation, hasStock: true);
     }
 
     [Fact]

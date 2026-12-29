@@ -10,6 +10,9 @@
     var canEdit = Context.Can(PermissionFeature.SalesSlips, PermissionLevel.Edit);
     var canCancel = Context.Can(PermissionFeature.SalesSlips, PermissionLevel.Cancel);
     var today = Clock.Today().ToString("yyyy-MM-dd");
+    // 原価は、専用の権限（原価の照会）のある人にだけ見せる。
+    var canSeeCost = Context.Can(PermissionFeature.Costs, PermissionLevel.View);
+    var hasCost = canSeeCost && slip.Lines.Any(l => l.CostKind != null);
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -123,6 +126,11 @@
                 <dt class="col-sm-2">入金予定日</dt>
                 <dd class="col-sm-4 text-muted">@dueNote</dd>
             }
+            @if (Model.WarehouseName is { } warehouseName)
+            {
+                <dt class="col-sm-2">出荷元の倉庫</dt>
+                <dd class="col-sm-4" data-warehouse>@warehouseName</dd>
+            }
             <dt class="col-sm-2">備考</dt>
             <dd class="col-sm-4 mb-0">@slip.Note</dd>
         </dl>
@@ -140,6 +148,10 @@
                 <th class="text-end">単価</th>
                 <th>税区分</th>
                 <th class="text-end">金額</th>
+                @if (hasCost)
+                {
+                    <th class="text-end">原価</th>
+                }
             </tr>
         </thead>
         <tbody>
@@ -178,6 +190,10 @@
                         }
                         @l.Amount.ToString("N0")
                     </td>
+                    @if (hasCost)
+                    {
+                        <td class="text-end" data-line-cost>@(l.CostAmount?.ToString("N0"))</td>
+                    }
                 </tr>
             }
         </tbody>
@@ -232,6 +248,13 @@
 else
 {
     <partial name="_Journal" model="Model.Journal" />
+}
+
+@if (canSeeCost && Model.CostJournal is not null)
+{
+    <h2 class="h5">売上原価の仕訳</h2>
+    <p class="small text-muted">在庫を払い出した原価です。売上の仕訳とは別に、同じ日付で作ります。</p>
+    <div id="cost-journal"><partial name="_Journal" model="Model.CostJournal" /></div>
 }
 
 @if ((canEdit || canCancel) && slip.Status == SalesSlipStatus.AwaitingAcceptance)

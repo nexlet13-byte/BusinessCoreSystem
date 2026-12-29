@@ -39,6 +39,11 @@ internal sealed class SalesSlipConfiguration : IEntityTypeConfiguration<SalesSli
         builder.Property(s => s.AmountExcludingTax).HasPrecision(18, 0).HasComment("税抜金額（円）");
         builder.Property(s => s.TaxAmount).HasPrecision(18, 0).HasComment("消費税（円）");
         builder.Property(s => s.JournalEntryId).HasComment("売上の仕訳");
+        builder.Property(s => s.WarehouseId).HasComment("出荷元の倉庫（在庫管理品を出荷した伝票だけ。赤伝・訂正後の伝票は元と同じ）");
+        builder.Property(s => s.CostJournalEntryId).HasComment("売上原価の仕訳（売上の仕訳とは別。原価が0の伝票は null）");
+        builder.Ignore(s => s.StockCostAmount);
+        builder.HasOne<Warehouse>().WithMany().HasForeignKey(s => s.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(s => s.CostJournalEntry).WithOne().HasForeignKey<SalesSlip>(s => s.CostJournalEntryId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(s => s.DeliveryName).HasMaxLength(100);
         builder.Property(s => s.DeliveryPostalCode).HasMaxLength(8);
         builder.Property(s => s.DeliveryAddress).HasMaxLength(200);
@@ -100,6 +105,8 @@ internal sealed class SalesSlipLineConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税）");
         builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("金額（円。数量×単価。単価が税込の行は税込）");
         builder.Property(l => l.NetAmount).HasPrecision(18, 0).HasComment("税抜金額（円。単価が税抜の行は金額と同じ）");
+        builder.Property(l => l.CostAmount).HasPrecision(18, 0).HasComment("原価（円。在庫管理品の行は、出荷で払い出した在庫の評価額。赤伝はマイナス。原価のない行は null）");
+        builder.Property(l => l.CostKind).HasComment("原価の種類（1=在庫の払出原価、null=原価なし）");
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -133,7 +140,7 @@ internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<Journ
         builder.ConfigureAudit();
         builder.HasIndex(j => j.EntryNumber).IsUnique();
         builder.HasIndex(j => j.EntryDate);
-        builder.Property(j => j.SourceType).HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫）");
+        builder.Property(j => j.SourceType).HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫、8=入荷、9=売上原価）");
         builder.Property(j => j.EntryNumber).HasMaxLength(10).IsRequired().HasComment("仕訳番号");
         builder.Property(j => j.EntryDate).HasComment("仕訳の日付");
         builder.Property(j => j.Description).HasMaxLength(200).IsRequired().HasComment("摘要");

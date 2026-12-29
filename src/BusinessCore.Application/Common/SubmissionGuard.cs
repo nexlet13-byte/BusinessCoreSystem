@@ -81,6 +81,18 @@ public sealed class SubmissionGuard(IAppDbContext db)
             // 同じ送信番号が、ほかの種類の伝票（受注・売上・入金のうち別のもの）で使われていると、ここで見つからない。
             return await FindAsync(token, kind, ct) ?? throw new DomainException("この送信番号は、別の種類の登録ですでに使われています。");
         }
+        catch (DomainException) when (token is not null)
+        {
+            // 同じ送信番号の2つ目が、1つ目の登録で変わった状態（在庫・受注残など）に当たって断られた。
+            // 同じ送信番号がすでに登録されていれば、それは二重送信なので、登録済みの伝票を返す（なければ、本当の入力の誤り）。
+            var registered = await FindAsync(token, kind, ct);
+            if (registered is null)
+            {
+                throw;
+            }
+
+            return registered.Value;
+        }
         catch (ConcurrencyException) when (token is not null)
         {
             // 出荷のように受注の行バージョンも更新する登録では、同じ送信番号の同時送信が、先に排他の競合になることがある。

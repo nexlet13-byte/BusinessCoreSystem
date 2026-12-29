@@ -127,6 +127,10 @@ else
                             {
                                 <a asp-controller="Receivings" asp-action="Details" asp-route-id="@receivingId" class="font-monospace">@r.DocumentNumber</a>
                             }
+                            else if (r.SalesSlipId is { } slipId && Context.Can(PermissionFeature.SalesSlips, PermissionLevel.View))
+                            {
+                                <a asp-controller="SalesSlips" asp-action="Details" asp-route-id="@slipId" class="font-monospace">@r.DocumentNumber</a>
+                            }
                             else
                             {
                                 <span class="font-monospace">@r.DocumentNumber</span>
