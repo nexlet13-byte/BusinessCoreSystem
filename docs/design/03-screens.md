@@ -12,7 +12,7 @@
 |---|---|---|
 | 販売 | 受注／出荷・売上／分析 | 受注、受注残一覧／出荷・売上、売上明細一覧／売上集計、売上ダッシュボード |
 | 請求・入金 | （なし） | 請求締め、請求書、開始残高、入金、未消込の入金、入金明細一覧、入金集計、得意先元帳、請求一覧表、売掛金残高一覧表、売掛金年齢表、入金残一覧、貸倒引当金 |
-| 仕入・在庫 | （なし） | 発注、入荷予定、入荷、入荷済み・未仕入、仕入（請求書）、在庫一覧、受払簿、開始在庫（Phase 3 で、支払をここに足す） |
+| 仕入・在庫 | （なし） | 発注、入荷予定、入荷、仕入返品、入荷済み・未仕入、仕入（請求書）、在庫一覧、受払簿、開始在庫（Phase 3 で、支払をここに足す） |
 | 経理 | （なし） | 仕訳帳、総勘定元帳、試算表、勘定科目、残高再計算（管理者のみ） |
 | マスタ | 取引先／商品／組織／銀行／設定 | 得意先・納入先・仕入先／商品・単位・明細の区分・倉庫／部署・社員／銀行（支店）・銀行口座（自社）／権限設定・API 連携（管理者のみ）・休日・会社 |
 
@@ -75,8 +75,9 @@
 | 入荷予定 | `/ReceiptSchedule` | 発注（照会）。発注残のある明細を納期順に一覧（仕入先・倉庫・納期で絞り込み。納期超過を示す）。各行から入荷の登録へ進める |
 | 発注 打ち切り | `/PurchaseOrders/Close/{id}`（POST） | 発注の取消権限。一部入荷の発注の残りを入荷しないことにする |
 | 入荷 一覧／登録／詳細／取消 | `/Receivings`、`/Receivings/Create`（`?orderId=` で発注から）、`/Receivings/Details/{id}`、`/Receivings/Cancel/{id}` | 入荷（照会／登録／取消）。納品数量と不合格数量を入れ、合格だけが在庫に入る。単位を切り替えられる。登録のあとは変更できない |
-| 入荷済み・未仕入 | `/SupplierInvoices/Unpurchased` | 仕入（照会）。仕入を確定していない入荷を入荷日の順に一覧。仕入先ごとに請求書の登録へ進める |
-| 仕入（請求書） 一覧／登録／詳細／取消 | `/SupplierInvoices`、`/SupplierInvoices/Create?supplierId=`、`/SupplierInvoices/Details/{id}`、`/SupplierInvoices/Cancel/{id}` | 仕入（照会／登録／取消）。未仕入の入荷を選び、請求数量・単価・金額、送料などの行、請求書の消費税額を入れて確定する（「合計を計算し直す」で税を確認）。確定の仕訳は詳細で見る |
+| 仕入返品 一覧／登録／詳細／取消 | `/PurchaseReturns`、`/PurchaseReturns/Create`、`/PurchaseReturns/Details/{id}`、`/PurchaseReturns/Cancel/{id}` | 入荷（照会／登録／取消）。仕入先・出庫元の倉庫・商品・数量・暫定の単価を入れる。在庫から出した評価額は、在庫の照会権限のある人に出す。登録のあとは変更できない |
+| 入荷済み・未仕入 | `/SupplierInvoices/Unpurchased` | 仕入（照会）。仕入を確定していない入荷と、未確定の返品を日付の順に一覧。仕入先ごとに請求書の登録へ進める |
+| 仕入（請求書） 一覧／登録／詳細／取消 | `/SupplierInvoices`、`/SupplierInvoices/Create?supplierId=`、`/SupplierInvoices/Details/{id}`、`/SupplierInvoices/Cancel/{id}` | 仕入（照会／登録／取消）。未仕入の入荷・返品（赤伝）を選び、請求数量・単価・金額、送料などの行、請求書の消費税額を入れて確定する（「合計を計算し直す」で税を確認）。確定の仕訳は詳細で見る |
 | 開始在庫 一覧／登録／詳細／取消 | `/InventoryOpenings`、`/InventoryOpenings/Create`、`/InventoryOpenings/Details/{id}`、`/InventoryOpenings/Cancel/{id}`（POST） | 在庫の照会（登録と取消は登録/変更） |
 | 残高再計算（月次残高と在庫の照合と作り直し） | `/MonthlyBalanceRebuild`、`/MonthlyBalanceRebuild/Rebuild`・`/MonthlyBalanceRebuild/RebuildInventory`（POST） | 管理者だけ（権限設定の機能ではない。管理者以外はアクセス拒否の画面へ転送） |
 | API 連携（連携用アカウントと API トークン） | `/ApiClients`、`/ApiClients/Create`、`/ApiClients/Edit/{id}`、`/ApiClients/Reissue/{id}`（POST）、`/ApiClients/Revoke/{id}`（POST） | 管理者だけ（権限設定の機能ではない。トークンを発行できる人は、その権限を使えるため） |

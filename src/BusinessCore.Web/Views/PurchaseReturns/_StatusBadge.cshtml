@@ -1,0 +1,6 @@
+@using BusinessCore.Domain.Purchasing
+@model PurchaseReturnStatus
+@{
+    var color = Model == PurchaseReturnStatus.Returned ? "text-bg-success" : "text-bg-secondary";
+}
+<span class="badge @color">@Model.DisplayName()</span>

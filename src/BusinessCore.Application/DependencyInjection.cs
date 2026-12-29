@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<PurchaseOrderService>();
         services.AddScoped<ReceivingService>();
         services.AddScoped<SupplierInvoiceService>();
+        services.AddScoped<PurchaseReturnService>();
         services.AddScoped<InventoryMovementService>();
         services.AddScoped<InvoiceSummaryService>();
         services.AddScoped<SalesSummaryService>();

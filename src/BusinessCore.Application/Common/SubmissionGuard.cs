@@ -43,6 +43,7 @@ public sealed class SubmissionGuard(IAppDbContext db)
             SubmissionKind.PurchaseOrder => await db.PurchaseOrders.AsNoTracking().Where(o => o.OrderNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct),
             SubmissionKind.Receiving => await db.Receivings.AsNoTracking().Where(o => o.ReceivingNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct),
             SubmissionKind.SupplierInvoice => await db.SupplierInvoices.AsNoTracking().Where(o => o.InvoiceNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct),
+            SubmissionKind.PurchaseReturn => await db.PurchaseReturns.AsNoTracking().Where(o => o.ReturnNumber == number).Select(o => (int?)o.Id).FirstOrDefaultAsync(ct),
             _ => await db.Receipts.AsNoTracking().Where(r => r.ReceiptNumber == number).Select(r => (int?)r.Id).FirstOrDefaultAsync(ct),
         };
     }

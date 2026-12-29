@@ -88,6 +88,9 @@ public interface IAppDbContext
     /// <summary>入荷。</summary>
     DbSet<Receiving> Receivings { get; }
 
+    /// <summary>仕入返品。</summary>
+    DbSet<PurchaseReturn> PurchaseReturns { get; }
+
     /// <summary>仕入先の請求書（仕入）。</summary>
     DbSet<SupplierInvoice> SupplierInvoices { get; }
 

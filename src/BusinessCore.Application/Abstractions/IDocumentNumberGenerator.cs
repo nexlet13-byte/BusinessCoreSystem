@@ -21,6 +21,8 @@ public enum DocumentType
     Receiving,
     /// <summary>仕入先の請求書（仕入）。</summary>
     SupplierInvoice,
+    /// <summary>仕入返品。</summary>
+    PurchaseReturn,
 }
 
 /// <summary>

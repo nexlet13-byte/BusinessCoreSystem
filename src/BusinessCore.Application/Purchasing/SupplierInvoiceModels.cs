@@ -27,6 +27,28 @@ public sealed class InvoiceLineInput
     public decimal? Amount { get; set; }
 }
 
+/// <summary>請求書の、仕入返品の明細に結びつく行（仕入先の赤伝）の入力。数量と金額はプラスで入れる。</summary>
+public sealed class InvoiceReturnLineInput
+{
+    /// <summary>仕入返品の明細の Id。</summary>
+    public int ReturnLineId { get; set; }
+
+    /// <summary>返品の数量（返品した単位。プラスで入れる）。</summary>
+    [Display(Name = "返品数量")]
+    [Range(typeof(decimal), "0.01", "999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Quantity { get; set; }
+
+    /// <summary>赤伝の単価（税抜。返品した単位あたり）。</summary>
+    [Display(Name = "単価")]
+    [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? UnitPrice { get; set; }
+
+    /// <summary>赤伝の金額（税抜。プラスで入れる）。空なら数量×単価。</summary>
+    [Display(Name = "金額")]
+    [Range(typeof(decimal), "0", "999999999", ErrorMessage = "{0}は{1}〜{2}で入力してください。")]
+    public decimal? Amount { get; set; }
+}
+
 /// <summary>請求書の、入荷に結びつかない行（送料・経費・値引き・割戻しなど）の入力。</summary>
 public sealed class InvoiceFreeLineInput
 {
@@ -89,8 +111,14 @@ public sealed class SupplierInvoiceInput
     /// <summary>突き合わせる入荷の Id（選んだ入荷。明細は、すべて請求書に載せる）。</summary>
     public List<int> ReceivingIds { get; set; } = [];
 
+    /// <summary>突き合わせる仕入返品の Id（選んだ返品。明細は、すべて請求書に載せる）。</summary>
+    public List<int> ReturnIds { get; set; } = [];
+
     /// <summary>入荷の明細に結びつく行（選んだ入荷の、すべての明細）。</summary>
     public List<InvoiceLineInput> Lines { get; set; } = [];
+
+    /// <summary>仕入返品の明細に結びつく行（選んだ返品の、すべての明細。仕入先の赤伝）。</summary>
+    public List<InvoiceReturnLineInput> ReturnLines { get; set; } = [];
 
     /// <summary>入荷に結びつかない行。</summary>
     public List<InvoiceFreeLineInput> FreeLines { get; set; } = [];
@@ -125,6 +153,33 @@ public sealed record UnpurchasedLine(
 public sealed record UnpurchasedReceiving(
     int Id, string ReceivingNumber, DateOnly ReceivingDate, int SupplierId, string SupplierCode, string SupplierName, string Warehouse,
     decimal Amount, decimal Tax, IReadOnlyList<UnpurchasedLine> Lines);
+
+/// <summary>未仕入の仕入返品の明細。</summary>
+/// <param name="ReturnLineId">返品の明細の Id。</param>
+/// <param name="LineNo">行番号。</param>
+/// <param name="ProductCode">商品コード。</param>
+/// <param name="ProductName">品名。</param>
+/// <param name="Unit">返品した単位。</param>
+/// <param name="Quantity">返品した数量（返品した単位）。</param>
+/// <param name="UnitPrice">暫定の単価（税抜）。</param>
+/// <param name="Amount">暫定の金額（税抜）。</param>
+public sealed record UnpurchasedReturnLine(
+    int ReturnLineId, int LineNo, string ProductCode, string ProductName, string Unit, decimal Quantity, decimal UnitPrice, decimal Amount);
+
+/// <summary>未仕入の仕入返品（返品済みで、請求書の赤伝で確定していない返品）。</summary>
+/// <param name="Id">返品の Id。</param>
+/// <param name="ReturnNumber">返品番号。</param>
+/// <param name="ReturnDate">返品日。</param>
+/// <param name="SupplierId">仕入先の Id。</param>
+/// <param name="SupplierCode">仕入先コード。</param>
+/// <param name="SupplierName">仕入先名。</param>
+/// <param name="Warehouse">出庫元の倉庫。</param>
+/// <param name="Amount">暫定の税抜金額。</param>
+/// <param name="Tax">暫定の消費税。</param>
+/// <param name="Lines">明細。</param>
+public sealed record UnpurchasedReturn(
+    int Id, string ReturnNumber, DateOnly ReturnDate, int SupplierId, string SupplierCode, string SupplierName, string Warehouse,
+    decimal Amount, decimal Tax, IReadOnlyList<UnpurchasedReturnLine> Lines);
 
 /// <summary>請求書の検索条件。</summary>
 /// <param name="InvoiceNumber">社内番号（部分一致）。</param>
@@ -196,6 +251,7 @@ public sealed record SupplierInvoiceTaxDetail(string Label, decimal AmountExclud
 /// <param name="PriceVariance">仕入価格差異。</param>
 /// <param name="TaxVariance">消費税の差。</param>
 /// <param name="Receivings">突き合わせた入荷（Id と番号）。</param>
+/// <param name="Returns">突き合わせた仕入返品（Id と番号）。</param>
 /// <param name="Journal">確定の仕訳（なければ null）。</param>
 /// <param name="CancelJournal">取消の仕訳。</param>
 /// <param name="CreatedBy">登録者。</param>
@@ -205,7 +261,7 @@ public sealed record SupplierInvoiceDetail(
     int Id, string InvoiceNumber, string SupplierInvoiceNumber, DateOnly InvoiceDate, DateOnly DueDate, string SupplierCode, string SupplierName,
     string? Note, SupplierInvoiceStatus Status, IReadOnlyList<SupplierInvoiceLineDetail> Lines, IReadOnlyList<SupplierInvoiceTaxDetail> Taxes,
     decimal AmountExcludingTax, decimal TaxAmount, decimal PriceVariance, decimal TaxVariance,
-    IReadOnlyList<(int Id, string Number)> Receivings, JournalView? Journal, JournalView? CancelJournal,
+    IReadOnlyList<(int Id, string Number)> Receivings, IReadOnlyList<(int Id, string Number)> Returns, JournalView? Journal, JournalView? CancelJournal,
     string CreatedBy, DateTime CreatedAt, string RowVersion)
 {
     /// <summary>請求額（税込）。</summary>

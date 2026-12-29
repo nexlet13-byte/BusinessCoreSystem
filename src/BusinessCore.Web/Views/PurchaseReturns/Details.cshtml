@@ -1,0 +1,124 @@
+@using BusinessCore.Application.Purchasing
+@using BusinessCore.Domain.Purchasing
+@model PurchaseReturnDetail
+@{
+    ViewData["Title"] = $"仕入返品 {Model.ReturnNumber}";
+    var canCancel = Context.Can(PermissionFeature.Receivings, PermissionLevel.Cancel) && Model.Status == PurchaseReturnStatus.Returned && Model.Invoice is null;
+    var canSeeCost = Context.Can(PermissionFeature.Inventory, PermissionLevel.View);
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">
+        仕入返品 <span class="font-monospace">@Model.ReturnNumber</span>
+        <span class="fs-6 align-middle"><partial name="_StatusBadge" model="Model.Status" /></span>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" asp-action="Index">一覧へ</a>
+        @if (canCancel)
+        {
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="m-0">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <button type="submit" class="btn btn-outline-danger" data-confirm="返品 @Model.ReturnNumber を取り消します（出した在庫と仕訳を戻します）。よろしいですか？">取消</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">仕入先</dt>
+            <dd class="col-sm-10">@Model.SupplierCode　@Model.SupplierName</dd>
+            <dt class="col-sm-2">出庫元の倉庫</dt>
+            <dd class="col-sm-10">@Model.WarehouseName</dd>
+            <dt class="col-sm-2">返品日</dt>
+            <dd class="col-sm-10">@Model.ReturnDate.ToString("yyyy/MM/dd")</dd>
+            @if (Model.Status == PurchaseReturnStatus.Returned)
+            {
+                <dt class="col-sm-2">仕入</dt>
+                <dd class="col-sm-10">
+                    @if (Model.Invoice is { } invoice)
+                    {
+                        <span class="badge text-bg-success">仕入済み</span>
+                        @if (Context.Can(PermissionFeature.Purchases, PermissionLevel.View))
+                        {
+                            <a class="ms-2 font-monospace" asp-controller="SupplierInvoices" asp-action="Details" asp-route-id="@invoice.Id">@invoice.Number</a>
+                        }
+                        else
+                        {
+                            <span class="ms-2 font-monospace">@invoice.Number</span>
+                        }
+                        <span class="text-muted small ms-2">（取り消すには、先に仕入の確定を取り消します）</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-warning">未仕入</span>
+                        <span class="text-muted small ms-2">仕入先の赤伝（請求書）で確定するまでは、暫定の金額です。</span>
+                    }
+                </dd>
+            }
+            <dt class="col-sm-2">備考</dt>
+            <dd class="col-sm-10">@Model.Note</dd>
+            <dt class="col-sm-2">登録</dt>
+            <dd class="col-sm-10 mb-0 text-muted small">@Model.CreatedAt.ToString("yyyy/MM/dd HH:mm")　@Model.CreatedBy</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>行</th>
+                <th>商品</th>
+                <th class="text-end">返品数量</th>
+                <th>単位</th>
+                <th class="text-end">単価（税抜）</th>
+                <th>税区分</th>
+                <th class="text-end">金額（税抜）</th>
+                @if (canSeeCost)
+                {
+                    <th class="text-end">在庫から出した評価額</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td>@l.LineNo</td>
+                    <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
+                    <td class="text-end">@l.Quantity.ToString("#,##0.##")</td>
+                    <td>@l.Unit@if (l.ConversionQuantity != 1) { <span class="text-muted small">（1@l.Unit＝@l.ConversionQuantity.ToString("0.###")@l.BaseUnit）</span> }</td>
+                    <td class="text-end">@l.UnitPrice.ToString("#,##0.###")</td>
+                    <td>@l.TaxCategory.DisplayName()</td>
+                    <td class="text-end">@l.Amount.ToString("N0")</td>
+                    @if (canSeeCost)
+                    {
+                        <td class="text-end">@l.IssuedAmount.ToString("N0")</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="row justify-content-end mb-3">
+    <div class="col-md-7 col-lg-5">
+        @{
+            ViewBag.TotalsNote = "暫定の単価で計算した金額です。仕入先の赤伝（請求書）で確定するまでは、この金額で買掛金から減らしています。";
+        }
+        <partial name="_Totals" model="Model.Totals" />
+    </div>
+</div>
+
+@* 仕訳の「商品」「仕入価格差異」から払出の評価額が分かるので、明細と同じく在庫の照会権限のある人だけに出す。 *@
+@if (canSeeCost && Model.Journal is not null)
+{
+    <partial name="_Journal" model="Model.Journal" />
+}
+
+@if (canSeeCost && Model.CancelJournal is not null)
+{
+    <partial name="_Journal" model="Model.CancelJournal" />
+}

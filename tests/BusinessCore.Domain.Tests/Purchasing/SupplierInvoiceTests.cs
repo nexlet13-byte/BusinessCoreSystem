@@ -27,8 +27,8 @@ public class SupplierInvoiceTests
 
     private static SupplierInvoice Register(Receiving receiving, decimal quantity, decimal price, int supplierId = 1, DateOnly? invoiceDate = null)
         => SupplierInvoice.Register(
-            "PI00000001", supplierId, "INV-1", invoiceDate ?? Date.AddDays(5), Date.AddDays(35), null, Floor, [receiving],
-            [new InvoiceReceivingLineSpec(11, quantity, price, null)], [], NoTax, _ => null);
+            "PI00000001", supplierId, "INV-1", invoiceDate ?? Date.AddDays(5), Date.AddDays(35), null, Floor, [receiving], [],
+            [new InvoiceReceivingLineSpec(11, quantity, price, null)], [], [], NoTax, _ => null);
 
     [Fact]
     public void 請求額と暫定の額の差は_仕入価格差異になり_消費税の差は税率ごとの計算の差になる()
@@ -51,7 +51,7 @@ public class SupplierInvoiceTests
 
         Assert.False(receiving.SupplierInvoiceId is null && receiving.SupplierInvoice is null);
 
-        invoice.Cancel([receiving], j => j);
+        invoice.Cancel([receiving], [], j => j);
         Assert.Equal(SupplierInvoiceStatus.Cancelled, invoice.Status);
         Assert.Null(receiving.SupplierInvoice);
     }

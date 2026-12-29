@@ -117,6 +117,11 @@ public sealed class SupplierInvoiceService(
             .Where(r => r.Lines.Any(l => receivingLineIds.Contains(l.Id)))
             .OrderBy(r => r.ReceivingDate).ThenBy(r => r.Id)
             .Select(r => new { r.Id, r.ReceivingNumber }).ToListAsync(ct);
+        var returnLineIds = invoice.Lines.Where(l => l.PurchaseReturnLineId != null).Select(l => l.PurchaseReturnLineId!.Value).ToList();
+        var returns = await db.PurchaseReturns.AsNoTracking()
+            .Where(r => r.Lines.Any(l => returnLineIds.Contains(l.Id)))
+            .OrderBy(r => r.ReturnDate).ThenBy(r => r.Id)
+            .Select(r => new { r.Id, r.ReturnNumber }).ToListAsync(ct);
 
         var entries = new List<JournalEntry>();
         if (invoice.JournalEntry is not null)
@@ -136,11 +141,12 @@ public sealed class SupplierInvoiceService(
             invoice.Lines.OrderBy(l => l.LineNo).Select(l => new SupplierInvoiceLineDetail(
                 l.LineNo, codes.GetValueOrDefault(l.ProductId ?? 0, string.Empty), l.Description,
                 l.AccountId is { } accountId ? accounts.GetValueOrDefault(accountId) : null,
-                l.Unit, l.Quantity, l.UnitPrice, l.TaxCategory, l.Amount, l.ProvisionalAmount, l.ReceivingLineId != null)).ToList(),
+                l.Unit, l.Quantity, l.UnitPrice, l.TaxCategory, l.Amount, l.ProvisionalAmount, l.IsLinked)).ToList(),
             invoice.Taxes.OrderBy(t => t.TaxCategory).Select(t => new SupplierInvoiceTaxDetail(
                 new TaxRate(t.TaxCategory, t.TaxRate).Label, t.AmountExcludingTax, t.TaxAmount, t.CalculatedTaxAmount, t.IsEntered)).ToList(),
             invoice.AmountExcludingTax, invoice.TaxAmount, invoice.PriceVariance, invoice.TaxVariance,
             receivings.Select(r => (r.Id, r.ReceivingNumber)).ToList(),
+            returns.Select(r => (r.Id, r.ReturnNumber)).ToList(),
             invoice.JournalEntry is null ? null : views[0],
             invoice.CancelJournalEntry is null ? null : views[^1],
             invoice.CreatedBy, BusinessCalendar.ToJapanTime(invoice.CreatedAt), Convert.ToBase64String(invoice.RowVersion));
@@ -175,19 +181,49 @@ public sealed class SupplierInvoiceService(
             .ToList();
     }
 
+    /// <summary>未仕入の仕入返品（返品済みで、請求書の赤伝で確定していない返品）を、返品日の順で返す。</summary>
+    /// <param name="supplierId">仕入先の Id（空なら全部）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>未仕入の仕入返品。</returns>
+    public async Task<IReadOnlyList<UnpurchasedReturn>> UnpurchasedReturnsAsync(int? supplierId, CancellationToken ct = default)
+    {
+        var query = db.PurchaseReturns.AsNoTracking().Include(r => r.Lines)
+            .Where(r => r.Status == PurchaseReturnStatus.Returned && r.SupplierInvoiceId == null);
+        if (supplierId is { } id)
+        {
+            query = query.Where(r => r.SupplierId == id);
+        }
+
+        var items = await query.OrderBy(r => r.ReturnDate).ThenBy(r => r.Id).ToListAsync(ct);
+        var supplierIds = items.Select(r => r.SupplierId).Distinct().ToList();
+        var suppliers = await db.Suppliers.AsNoTracking().Where(s => supplierIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
+        var warehouseIds = items.Select(r => r.WarehouseId).Distinct().ToList();
+        var warehouses = await db.Warehouses.AsNoTracking().Where(w => warehouseIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.Code + " " + w.Name, ct);
+        var productIds = items.SelectMany(r => r.Lines).Select(l => l.ProductId).Distinct().ToList();
+        var codes = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+
+        return items.Select(r => new UnpurchasedReturn(
+            r.Id, r.ReturnNumber, r.ReturnDate, r.SupplierId, suppliers[r.SupplierId].Code, suppliers[r.SupplierId].Name, warehouses[r.WarehouseId],
+            r.AmountExcludingTax, r.CalculateTax().Sum(t => t.TaxAmount),
+            r.Lines.OrderBy(l => l.LineNo).Select(l => new UnpurchasedReturnLine(
+                l.Id, l.LineNo, codes.GetValueOrDefault(l.ProductId, string.Empty), l.ProductName, l.Unit, l.Quantity, l.UnitPrice, l.Amount)).ToList()))
+            .ToList();
+    }
+
     /// <summary>
-    /// 新規登録の画面の初期値を作る。仕入先の未仕入の入荷をすべて選んだ状態にして、請求数量・単価は入荷（暫定）の値にする。
+    /// 新規登録の画面の初期値を作る。仕入先の未仕入の入荷・返品をすべて選んだ状態にして、請求数量・単価は入荷・返品（暫定）の値にする。
     /// 支払期日は、仕入先の締日・支払日から求める。
     /// </summary>
     /// <param name="supplierId">仕入先の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>入力内容と、選べる未仕入の入荷。</returns>
+    /// <returns>入力内容と、選べる未仕入の入荷・返品。</returns>
     /// <exception cref="NotFoundException">仕入先がないとき。</exception>
-    public async Task<(SupplierInvoiceInput Input, IReadOnlyList<UnpurchasedReceiving> Receivings)> NewInputAsync(int supplierId, CancellationToken ct = default)
+    public async Task<(SupplierInvoiceInput Input, IReadOnlyList<UnpurchasedReceiving> Receivings, IReadOnlyList<UnpurchasedReturn> Returns)> NewInputAsync(int supplierId, CancellationToken ct = default)
     {
         var supplier = await db.Suppliers.AsNoTracking().SingleOrDefaultAsync(s => s.Id == supplierId, ct)
             ?? throw NotFoundException.For<Supplier>(supplierId);
         var receivings = await UnpurchasedAsync(supplierId, ct);
+        var returns = await UnpurchasedReturnsAsync(supplierId, ct);
         var today = timeProvider.Today();
         var input = new SupplierInvoiceInput
         {
@@ -197,9 +233,14 @@ public sealed class SupplierInvoiceService(
             {
                 ReceivingLineId = l.ReceivingLineId, Quantity = l.AcceptedQuantity, UnitPrice = l.UnitPrice,
             }).ToList(),
+            ReturnIds = returns.Select(r => r.Id).ToList(),
+            ReturnLines = returns.SelectMany(r => r.Lines).Select(l => new InvoiceReturnLineInput
+            {
+                ReturnLineId = l.ReturnLineId, Quantity = l.Quantity, UnitPrice = l.UnitPrice,
+            }).ToList(),
             FreeLines = [new InvoiceFreeLineInput()],
         };
-        return (input, receivings);
+        return (input, receivings, returns);
     }
 
     /// <summary>費用の勘定科目（入荷に結びつかない行で選べる科目）を、コード順で返す。</summary>
@@ -236,6 +277,23 @@ public sealed class SupplierInvoiceService(
 
                     var amount = entered.Amount ?? Rounding.ToYen(entered.Quantity!.Value * entered.UnitPrice!.Value, settings.AmountRounding);
                     lines.Add(new TaxableLine(amount, TaxRateTable.Get(source.TaxCategory, receiving.ReceivingDate)));
+                }
+            }
+
+            var returns = await db.PurchaseReturns.AsNoTracking().Include(r => r.Lines)
+                .Where(r => input.ReturnIds.Contains(r.Id)).ToListAsync(ct);
+            foreach (var purchaseReturn in returns)
+            {
+                foreach (var source in purchaseReturn.Lines)
+                {
+                    var entered = input.ReturnLines.FirstOrDefault(l => l.ReturnLineId == source.Id);
+                    if (entered is not { Quantity: > 0 and <= 999_999, UnitPrice: >= 0 and <= 999_999_999 })
+                    {
+                        continue;
+                    }
+
+                    var amount = entered.Amount ?? Rounding.ToYen(entered.Quantity!.Value * entered.UnitPrice!.Value, settings.AmountRounding);
+                    lines.Add(new TaxableLine(-amount, TaxRateTable.Get(source.TaxCategory, purchaseReturn.ReturnDate)));
                 }
             }
 
@@ -301,6 +359,13 @@ public sealed class SupplierInvoiceService(
                                 throw new DomainException("選んだ入荷が見つかりません。画面を開き直してください。");
                             }
 
+                            var returnIds = input.ReturnIds.Distinct().ToList();
+                            var returns = await db.PurchaseReturns.Include(r => r.Lines).Where(r => returnIds.Contains(r.Id)).OrderBy(r => r.Id).ToListAsync(token);
+                            if (returns.Count != returnIds.Count)
+                            {
+                                throw new DomainException("選んだ返品が見つかりません。画面を開き直してください。");
+                            }
+
                             var supplierNumber = input.SupplierInvoiceNumber?.Trim() ?? string.Empty;
                             if (await db.SupplierInvoices.AnyAsync(
                                     i => i.SupplierId == supplierId && i.SupplierInvoiceNumber == supplierNumber && i.Status == SupplierInvoiceStatus.Confirmed, token))
@@ -311,6 +376,9 @@ public sealed class SupplierInvoiceService(
                             var lineIds = receivings.SelectMany(r => r.Lines).Where(l => l.AcceptedQuantity > 0).Select(l => l.Id).ToHashSet();
                             var linked = input.Lines.Where(l => lineIds.Contains(l.ReceivingLineId))
                                 .Select(l => new InvoiceReceivingLineSpec(l.ReceivingLineId, l.Quantity ?? 0, l.UnitPrice ?? -1, l.Amount)).ToList();
+                            var returnLineIds = returns.SelectMany(r => r.Lines).Select(l => l.Id).ToHashSet();
+                            var returnLines = input.ReturnLines.Where(l => returnLineIds.Contains(l.ReturnLineId))
+                                .Select(l => new InvoiceReturnLineSpec(l.ReturnLineId, l.Quantity ?? 0, l.UnitPrice ?? -1, l.Amount)).ToList();
                             var free = input.FreeLines.Where(l => !l.IsBlank).Select(l =>
                             {
                                 if (l.AccountId is not { } accountId || !expenseIds.Contains(accountId))
@@ -322,7 +390,7 @@ public sealed class SupplierInvoiceService(
                             }).ToList();
 
                             var invoice = SupplierInvoice.Register(
-                                invoiceNumber, supplierId, supplierNumber, invoiceDate, dueDate, input.Note, settings, receivings, linked, free,
+                                invoiceNumber, supplierId, supplierNumber, invoiceDate, dueDate, input.Note, settings, receivings, returns, linked, returnLines, free,
                                 SalesPosting.Entered(input.TaxAdjustments),
                                 i => ConfirmationJournal(i, journalNumber, supplier.Name, accounts));
                             await UpdateCostPricesAsync(invoice, token);
@@ -338,7 +406,7 @@ public sealed class SupplierInvoiceService(
                 }
                 catch (DbUpdateConcurrencyException ex)
                 {
-                    throw new ConcurrencyException("同じ入荷が、同時に仕入として確定されました。画面を開き直してから、もう一度登録してください。", ex);
+                    throw new ConcurrencyException("同じ入荷・返品が、同時に仕入として確定されました。画面を開き直してから、もう一度登録してください。", ex);
                 }
                 catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("IX_SupplierInvoices_SupplierId_SupplierInvoiceNumber", StringComparison.Ordinal) == true)
                 {
@@ -379,7 +447,8 @@ public sealed class SupplierInvoiceService(
                     var invoice = await db.SupplierInvoices.Include(i => i.Lines).Include(i => i.JournalEntry!).ThenInclude(j => j.Lines)
                         .SingleAsync(i => i.Id == id, token);
                     var receivings = await db.Receivings.Where(r => r.SupplierInvoiceId == id).ToListAsync(token);
-                    invoice.Cancel(receivings, j => j.Reverse(journalNumber, invoice.InvoiceDate, $"仕入の取消（元 {j.EntryNumber}）"));
+                    var returns = await db.PurchaseReturns.Where(r => r.SupplierInvoiceId == id).ToListAsync(token);
+                    invoice.Cancel(receivings, returns, j => j.Reverse(journalNumber, invoice.InvoiceDate, $"仕入の取消（元 {j.EntryNumber}）"));
                     db.SetOriginalRowVersion(invoice, rowVersion);
                     db.MarkModified(invoice);
                     await db.SaveChangesAsync(token);
@@ -440,25 +509,28 @@ public sealed class SupplierInvoiceService(
     /// <summary>
     /// 確定した商品の原価単価を、更新方法に従って更新する（固定・先入先出は更新しない）。
     /// 原価単価の列だけを1文の UPDATE で行い、商品の Id の昇順で更新する（商品の行バージョンも変わるので、開いたままの編集画面からの保存は、競合として断られる）。
-    /// 最終仕入は請求書の最後の行の単価（基準単位あたり）、移動平均は確定前の在庫（全倉庫の合計から、確定する入荷の分を除く）で加重平均する。
+    /// 最終仕入は請求書の最後の行の単価（返品の行は使わない）（基準単位あたり）、移動平均は確定前の在庫（全倉庫の合計から、確定する入荷の分を除き、確定する返品の分を足し戻す）で加重平均する。
     /// </summary>
     /// <param name="invoice">確定する請求書。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>非同期の処理。</returns>
     private async Task UpdateCostPricesAsync(SupplierInvoice invoice, CancellationToken ct)
     {
-        var productIds = invoice.Lines.Where(l => l.ProductId != null).Select(l => l.ProductId!.Value).Distinct().OrderBy(id => id).ToList();
+        var productIds = invoice.Lines.Where(l => l.ReceivingLineId != null).Select(l => l.ProductId!.Value).Distinct().OrderBy(id => id).ToList();
         var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id))
             .Select(p => new { p.Id, p.CostUpdateMethod, p.CostPrice }).ToDictionaryAsync(p => p.Id, ct);
         foreach (var productId in productIds)
         {
             var product = products[productId];
-            var lines = invoice.Lines.Where(l => l.ProductId == productId).OrderBy(l => l.LineNo).ToList();
+            var lines = invoice.Lines.Where(l => l.ReceivingLineId != null && l.ProductId == productId).OrderBy(l => l.LineNo).ToList();
             var quantity = lines.Sum(l => l.BaseQuantity);
+
+            // この請求書で確定する返品の数量（赤伝の行は数量がマイナス）。返品は今の在庫からすでに引かれているので、確定前の在庫には足し戻す。
+            var returned = -invoice.Lines.Where(l => l.PurchaseReturnLineId != null && l.ProductId == productId).Sum(l => l.BaseQuantity);
             decimal? price = product.CostUpdateMethod switch
             {
                 CostUpdateMethod.LastPurchase => Math.Round(lines[^1].UnitPrice / lines[^1].ConversionQuantity, Product.CostPriceDecimalPlaces, MidpointRounding.AwayFromZero),
-                CostUpdateMethod.MovingAverage when quantity > 0 => await MovingAveragePriceAsync(productId, product.CostPrice, quantity, lines.Sum(l => l.Amount), ct),
+                CostUpdateMethod.MovingAverage when quantity > 0 => await MovingAveragePriceAsync(productId, product.CostPrice, quantity, returned, lines.Sum(l => l.Amount), ct),
                 _ => null,
             };
             if (price is { } value && value >= 0 && value <= Product.MaxCostPrice && value != product.CostPrice)
@@ -468,17 +540,18 @@ public sealed class SupplierInvoiceService(
         }
     }
 
-    /// <summary>移動平均の原価単価（小数3桁に四捨五入）。確定前の在庫数量は、全倉庫の合計から確定する数量を引き、0未満は0にする。</summary>
+    /// <summary>移動平均の原価単価（小数3桁に四捨五入）。確定前の在庫数量は、全倉庫の合計から確定する数量を引き、確定する返品の数量を足し戻して、0未満は0にする。</summary>
     /// <param name="productId">商品の Id。</param>
     /// <param name="costPrice">今の原価単価。</param>
-    /// <param name="quantity">確定する数量（基準単位）。</param>
-    /// <param name="amount">確定する金額（税抜）。</param>
+    /// <param name="quantity">確定する入荷の数量（基準単位）。</param>
+    /// <param name="returned">同じ請求書で確定する返品の数量（基準単位、正の数）。</param>
+    /// <param name="amount">確定する入荷の金額（税抜）。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>新しい原価単価。</returns>
-    private async Task<decimal> MovingAveragePriceAsync(int productId, decimal costPrice, decimal quantity, decimal amount, CancellationToken ct)
+    private async Task<decimal> MovingAveragePriceAsync(int productId, decimal costPrice, decimal quantity, decimal returned, decimal amount, CancellationToken ct)
     {
         var onHand = await db.InventoryBalances.Where(b => b.ProductId == productId).SumAsync(b => (decimal?)b.Quantity, ct) ?? 0;
-        var before = Math.Max(0, onHand - quantity);
+        var before = Math.Max(0, onHand - quantity + returned);
         return Math.Round((costPrice * before + amount) / (before + quantity), Product.CostPriceDecimalPlaces, MidpointRounding.AwayFromZero);
     }
 

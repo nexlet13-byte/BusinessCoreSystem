@@ -174,6 +174,34 @@ SELECT N'PurchaseOrders' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouse
 FROM [PurchaseOrders] AS x
 WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
 UNION ALL
+SELECT N'PurchaseReturnLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
+FROM [PurchaseReturnLines] AS x
+WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'PurchaseReturnLines' AS TableName, N'PurchaseReturnId' AS ColumnName, N'PurchaseReturns' AS ReferencedTable, x.[Id], x.[PurchaseReturnId] AS MissingValue
+FROM [PurchaseReturnLines] AS x
+WHERE x.[PurchaseReturnId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [PurchaseReturns] AS r WHERE r.[Id] = x.[PurchaseReturnId])
+UNION ALL
+SELECT N'PurchaseReturns' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
+FROM [PurchaseReturns] AS x
+WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
+UNION ALL
+SELECT N'PurchaseReturns' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
+FROM [PurchaseReturns] AS x
+WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId])
+UNION ALL
+SELECT N'PurchaseReturns' AS TableName, N'SupplierId' AS ColumnName, N'Suppliers' AS ReferencedTable, x.[Id], x.[SupplierId] AS MissingValue
+FROM [PurchaseReturns] AS x
+WHERE x.[SupplierId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Suppliers] AS r WHERE r.[Id] = x.[SupplierId])
+UNION ALL
+SELECT N'PurchaseReturns' AS TableName, N'SupplierInvoiceId' AS ColumnName, N'SupplierInvoices' AS ReferencedTable, x.[Id], x.[SupplierInvoiceId] AS MissingValue
+FROM [PurchaseReturns] AS x
+WHERE x.[SupplierInvoiceId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SupplierInvoices] AS r WHERE r.[Id] = x.[SupplierInvoiceId])
+UNION ALL
+SELECT N'PurchaseReturns' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [PurchaseReturns] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
 SELECT N'ReceiptLines' AS TableName, N'BankAccountId' AS ColumnName, N'BankAccounts' AS ReferencedTable, x.[Id], x.[BankAccountId] AS MissingValue
 FROM [ReceiptLines] AS x
 WHERE x.[BankAccountId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [BankAccounts] AS r WHERE r.[Id] = x.[BankAccountId])
@@ -333,6 +361,10 @@ UNION ALL
 SELECT N'SupplierInvoiceLines' AS TableName, N'ProductId' AS ColumnName, N'Products' AS ReferencedTable, x.[Id], x.[ProductId] AS MissingValue
 FROM [SupplierInvoiceLines] AS x
 WHERE x.[ProductId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Products] AS r WHERE r.[Id] = x.[ProductId])
+UNION ALL
+SELECT N'SupplierInvoiceLines' AS TableName, N'PurchaseReturnLineId' AS ColumnName, N'PurchaseReturnLines' AS ReferencedTable, x.[Id], x.[PurchaseReturnLineId] AS MissingValue
+FROM [SupplierInvoiceLines] AS x
+WHERE x.[PurchaseReturnLineId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [PurchaseReturnLines] AS r WHERE r.[Id] = x.[PurchaseReturnLineId])
 UNION ALL
 SELECT N'SupplierInvoiceLines' AS TableName, N'ReceivingLineId' AS ColumnName, N'ReceivingLines' AS ReferencedTable, x.[Id], x.[ReceivingLineId] AS MissingValue
 FROM [SupplierInvoiceLines] AS x

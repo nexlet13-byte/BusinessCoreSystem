@@ -59,10 +59,14 @@ public sealed class SupplierInvoicesController(SupplierInvoiceService service, M
     /// <returns>画面。</returns>
     public async Task<IActionResult> Details(int id, CancellationToken ct) => View(await service.GetDetailAsync(id, ct));
 
-    /// <summary>未仕入の入荷（請求書で仕入を確定していない入荷）の一覧画面を表示する。</summary>
+    /// <summary>未仕入の入荷・返品（請求書で仕入を確定していないもの）の一覧画面を表示する。</summary>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>画面。</returns>
-    public async Task<IActionResult> Unpurchased(CancellationToken ct) => View(await service.UnpurchasedAsync(null, ct));
+    public async Task<IActionResult> Unpurchased(CancellationToken ct)
+    {
+        ViewBag.Returns = await service.UnpurchasedReturnsAsync(null, ct);
+        return View(await service.UnpurchasedAsync(null, ct));
+    }
 
     /// <summary>請求書の登録画面を表示する。仕入先の未仕入の入荷を、すべて選んだ状態で開く。</summary>
     /// <param name="supplierId">仕入先の Id。</param>
@@ -89,7 +93,7 @@ public sealed class SupplierInvoicesController(SupplierInvoiceService service, M
 
         try
         {
-            var (input, _) = await service.NewInputAsync(supplierId.Value, ct);
+            var (input, _, _) = await service.NewInputAsync(supplierId.Value, ct);
             return await FormViewAsync(input, ct);
         }
         catch (NotFoundException)
@@ -142,7 +146,7 @@ public sealed class SupplierInvoicesController(SupplierInvoiceService service, M
     {
         if (await TryExecuteAsync(() => service.CancelAsync(id, rowVersion, ct)))
         {
-            SetSuccessMessage("請求書を取り消しました。入荷は未仕入に戻りました。");
+            SetSuccessMessage("請求書を取り消しました。入荷・返品は未仕入に戻りました。");
         }
         else
         {
@@ -166,6 +170,7 @@ public sealed class SupplierInvoicesController(SupplierInvoiceService service, M
         var supplierId = input.SupplierId ?? 0;
         ViewBag.Supplier = (await lookup.GetByIdsAsync(LookupType.Supplier, [supplierId], ct)).Values.FirstOrDefault();
         ViewBag.Candidates = await service.UnpurchasedAsync(supplierId, ct);
+        ViewBag.ReturnCandidates = await service.UnpurchasedReturnsAsync(supplierId, ct);
         ViewBag.Accounts = await service.ExpenseAccountsAsync(ct);
         ViewBag.Totals = await service.PreviewTotalsAsync(input, ct);
         ViewBag.TotalsEditable = true;
