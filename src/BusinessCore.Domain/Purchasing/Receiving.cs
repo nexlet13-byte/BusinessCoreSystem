@@ -74,6 +74,12 @@ public class Receiving : AuditableEntity
     /// <summary>明細。</summary>
     public List<ReceivingLine> Lines { get; private set; } = [];
 
+    /// <summary>仕入を確定した請求書の Id（空なら未仕入）。</summary>
+    public int? SupplierInvoiceId { get; private set; }
+
+    /// <summary>仕入を確定した請求書。</summary>
+    public SupplierInvoice? SupplierInvoice { get; private set; }
+
     /// <summary>入荷の仕訳。</summary>
     public JournalEntry? JournalEntry { get; private set; }
 
@@ -165,8 +171,34 @@ public class Receiving : AuditableEntity
             throw new DomainException("この入荷は取り消し済みです。");
         }
 
+        if (SupplierInvoiceId != null || SupplierInvoice != null)
+        {
+            throw new DomainException("仕入を確定した入荷は取り消せません。先に、仕入（請求書）の確定を取り消してください。");
+        }
+
         Status = ReceivingStatus.Cancelled;
         CancelJournalEntry = reverseJournal(JournalEntry!);
+    }
+
+    /// <summary>仕入の確定（請求書）に結びつける。</summary>
+    /// <param name="invoice">確定する請求書。</param>
+    /// <exception cref="DomainException">取消済み、またはすでに仕入を確定しているとき。</exception>
+    public void AttachInvoice(SupplierInvoice invoice)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        if (Status != ReceivingStatus.Received || SupplierInvoiceId != null || SupplierInvoice != null)
+        {
+            throw new DomainException("この入荷は、取り消し済みか、すでに仕入を確定しています。");
+        }
+
+        SupplierInvoice = invoice;
+    }
+
+    /// <summary>仕入の確定を外して、未仕入に戻す（請求書の取消）。</summary>
+    public void DetachInvoice()
+    {
+        SupplierInvoice = null;
+        SupplierInvoiceId = null;
     }
 
     /// <summary>入荷の税率ごとの消費税（暫定）。</summary>

@@ -1,0 +1,69 @@
+@using BusinessCore.Application.Purchasing
+@model IReadOnlyList<UnpurchasedReceiving>
+@{
+    ViewData["Title"] = "入荷済み・未仕入";
+    var canEdit = Context.Can(PermissionFeature.Purchases, PermissionLevel.Edit);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">入荷済み・未仕入</h1>
+    <a class="btn btn-link" asp-action="Index">請求書の一覧へ</a>
+</div>
+<p class="text-muted small">入荷して在庫と買掛金に計上したが、仕入先の請求書で仕入を確定していない入荷です。仕入先ごとに、請求書を登録して確定します。</p>
+
+@if (canEdit)
+{
+    <form method="get" asp-action="Create" class="row g-2 align-items-end mb-3">
+        <div class="col-auto">
+            <label class="form-label small mb-1" for="supplierCode">入荷のない請求書（送料・値引きだけなど）</label>
+            <input id="supplierCode" name="supplierCode" class="form-control font-monospace" placeholder="仕入先コード" />
+        </div>
+        <div class="col-auto"><button type="submit" class="btn btn-outline-secondary">請求書を登録</button></div>
+    </form>
+}
+
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>仕入先</th>
+                <th>入荷番号</th>
+                <th>入荷日</th>
+                <th>倉庫</th>
+                <th class="text-end">暫定の金額（税抜）</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td>@r.SupplierName</td>
+                    <td class="font-monospace">
+                        @if (Context.Can(PermissionFeature.Receivings, PermissionLevel.View))
+                        {
+                            <a asp-controller="Receivings" asp-action="Details" asp-route-id="@r.Id">@r.ReceivingNumber</a>
+                        }
+                        else
+                        {
+                            @r.ReceivingNumber
+                        }
+                    </td>
+                    <td>@r.ReceivingDate.ToString("yyyy/MM/dd")</td>
+                    <td>@r.Warehouse</td>
+                    <td class="text-end">@r.Amount.ToString("N0")</td>
+                    <td class="text-end">
+                        @if (canEdit)
+                        {
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Create" asp-route-supplierId="@r.SupplierId">請求書を登録</a>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="text-center text-muted py-4">未仕入の入荷はありません。</td></tr>
+            }
+        </tbody>
+    </table>
+</div>

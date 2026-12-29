@@ -47,4 +47,8 @@ public enum JournalSourceType
     /// <summary>給与（勤怠システムから送られた給与の支給・会社負担・預り金の納付。取消を含む）。</summary>
     [Display(Name = "給与")]
     Payroll = 10,
+
+    /// <summary>仕入（仕入先の請求書の確定。暫定との差の調整と、取消を含む）。</summary>
+    [Display(Name = "仕入")]
+    SupplierInvoice = 11,
 }

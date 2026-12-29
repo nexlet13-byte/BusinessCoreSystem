@@ -1,0 +1,162 @@
+@using BusinessCore.Application.Purchasing
+@using BusinessCore.Application.Lookup
+@using BusinessCore.Domain.Tax
+@model SupplierInvoiceInput
+@{
+    ViewData["Title"] = "仕入の確定（請求書の登録）";
+    var supplier = (LookupItem?)ViewBag.Supplier;
+    var candidates = (IReadOnlyList<UnpurchasedReceiving>)ViewBag.Candidates;
+    var accounts = (IReadOnlyList<(int Id, string Label)>)ViewBag.Accounts;
+    var index = 0;
+}
+
+<h1 class="h3 mb-1">仕入の確定（請求書の登録）</h1>
+<p class="text-muted small mb-3">
+    仕入先の請求書と入荷を突き合わせて、仕入を確定します。入荷のときの暫定の金額との差（単価の違い）は仕入価格差異に、消費税の差は仮払消費税に計上し、買掛金を請求額に合わせます。
+    入荷は、明細をすべて請求書に載せます（一部の明細だけを確定することはできません）。登録した請求書は変更できません（誤りは、取り消して登録し直します）。
+</p>
+
+<form asp-action="Create" method="post">
+    <input type="hidden" name="SubmissionToken" value="@(Model.SubmissionToken ?? Guid.NewGuid())" />
+    <input type="hidden" asp-for="SupplierId" />
+    <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-md-6">
+                <span class="form-label d-block">仕入先</span>
+                <div class="form-control-plaintext">@supplier?.Code　@supplier?.Name</div>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="SupplierInvoiceNumber" class="form-label required"></label>
+                <input asp-for="SupplierInvoiceNumber" class="form-control font-monospace" />
+                <span asp-validation-for="SupplierInvoiceNumber" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="InvoiceDate" class="form-label required"></label>
+                <input asp-for="InvoiceDate" class="form-control" />
+                <span asp-validation-for="InvoiceDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="DueDate" class="form-label required"></label>
+                <input asp-for="DueDate" class="form-control" />
+                <span asp-validation-for="DueDate" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" />
+                <span asp-validation-for="Note" class="text-danger small"></span>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="h5">突き合わせる入荷</h2>
+    @if (candidates.Count == 0)
+    {
+        <p class="text-muted">この仕入先の未仕入の入荷はありません。入荷に結びつかない行（送料・値引きなど）だけの請求書も、下の欄から登録できます。</p>
+    }
+
+    @foreach (var r in candidates)
+    {
+        <div class="card mb-3">
+            <div class="card-header d-flex align-items-center gap-3">
+                <div class="form-check m-0">
+                    <input class="form-check-input" type="checkbox" name="ReceivingIds" value="@r.Id" id="receiving@(r.Id)" checked="@Model.ReceivingIds.Contains(r.Id)" />
+                    <label class="form-check-label" for="receiving@(r.Id)"><span class="font-monospace">@r.ReceivingNumber</span>　@r.ReceivingDate.ToString("yyyy/MM/dd")　@r.Warehouse</label>
+                </div>
+                <span class="ms-auto small text-muted">暫定 @r.Amount.ToString("N0") 円（消費税 @r.Tax.ToString("N0") 円）</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>商品</th>
+                            <th>単位</th>
+                            <th class="text-end">暫定の単価</th>
+                            <th class="text-end" style="width: 8rem">請求数量</th>
+                            <th class="text-end" style="width: 9rem">請求単価（税抜）</th>
+                            <th class="text-end" style="width: 9rem">金額（税抜・空なら数量×単価）</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in r.Lines)
+                        {
+                            var entered = Model.Lines.FirstOrDefault(x => x.ReceivingLineId == l.ReceivingLineId);
+                            <tr>
+                                <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
+                                <td>@l.Unit</td>
+                                <td class="text-end">@l.UnitPrice.ToString("#,##0.###")（合格 @l.AcceptedQuantity.ToString("#,##0.##")）</td>
+                                <td>
+                                    <input type="hidden" name="Lines[@index].ReceivingLineId" value="@l.ReceivingLineId" />
+                                    <input type="text" inputmode="decimal" name="Lines[@index].Quantity" value="@entered?.Quantity?.ToString("0.##")" class="form-control form-control-sm text-end" />
+                                </td>
+                                <td><input type="text" inputmode="decimal" name="Lines[@index].UnitPrice" value="@entered?.UnitPrice?.ToString("0.###")" class="form-control form-control-sm text-end" /></td>
+                                <td><input type="text" inputmode="decimal" name="Lines[@index].Amount" value="@entered?.Amount?.ToString("0")" class="form-control form-control-sm text-end" /></td>
+                            </tr>
+                            index++;
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <h2 class="h5">入荷に結びつかない行（送料・経費・値引き・割戻しなど）</h2>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>勘定科目（費用）</th>
+                    <th>摘要</th>
+                    <th style="width: 9rem">税区分</th>
+                    <th class="text-end" style="width: 9rem">金額（税抜・値引きはマイナス）</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < Model.FreeLines.Count; i++)
+                {
+                    var f = Model.FreeLines[i];
+                    <tr>
+                        <td>
+                            <select name="FreeLines[@i].AccountId" class="form-select form-select-sm">
+                                <option value="">（なし）</option>
+                                @foreach (var a in accounts)
+                                {
+                                    <option value="@a.Id" selected="@(f.AccountId == a.Id)">@a.Label</option>
+                                }
+                            </select>
+                        </td>
+                        <td><input type="text" name="FreeLines[@i].Description" value="@f.Description" class="form-control form-control-sm" /></td>
+                        <td>
+                            <select name="FreeLines[@i].TaxCategory" class="form-select form-select-sm">
+                                @foreach (var c in TaxCategoryRules.ForProduct)
+                                {
+                                    <option value="@c" selected="@(f.TaxCategory == c)">@c.DisplayName()</option>
+                                }
+                            </select>
+                        </td>
+                        <td><input type="text" inputmode="decimal" name="FreeLines[@i].Amount" value="@f.Amount?.ToString("0")" class="form-control form-control-sm text-end" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="row justify-content-end">
+        <div class="col-md-7 col-lg-5">
+            <div id="totals" aria-live="polite">
+                <partial name="_Totals" model="(BusinessCore.Application.Sales.SalesOrderTotals)ViewBag.Totals" />
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">仕入を確定</button>
+        <button type="submit" class="btn btn-outline-secondary" asp-action="Recalculate">合計を計算し直す</button>
+        <a class="btn btn-outline-secondary" asp-action="Unpurchased">戻る</a>
+    </div>
+</form>
+
+@section Validation {
+    <partial name="_ValidationScriptsPartial" />
+}
