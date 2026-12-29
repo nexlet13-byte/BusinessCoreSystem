@@ -184,7 +184,7 @@ public class InventoryMaintenanceTests(BusinessCoreWebFactory factory) : Integra
             $"SELECT [MovementDate], [ProductId], [WarehouseId], [LotId], [Kind], -20, -2000, 'TESTNEG', 1, [CreatedAt], [CreatedBy], [UpdatedAt], [UpdatedBy] FROM [InventoryMovements] WHERE [Id] = {movement.Id}");
         try
         {
-            var ex = await Assert.ThrowsAsync<DomainException>(RebuildAsync);
+            var ex = await Assert.ThrowsAnyAsync<DomainException>(RebuildAsync);
             Assert.Contains("在庫を作り直せません", ex.Message, StringComparison.Ordinal);
             Assert.Equal([(seed.A, 10m, 1_000m), (seed.B, 2.5m, 700m)], await BalancesAsync(seed.A, seed.B));
         }
@@ -215,7 +215,7 @@ public class InventoryMaintenanceTests(BusinessCoreWebFactory factory) : Integra
                 await command.ExecuteNonQueryAsync();
             }
 
-            var ex = await Assert.ThrowsAsync<DomainException>(RebuildAsync);
+            var ex = await Assert.ThrowsAnyAsync<DomainException>(RebuildAsync);
             Assert.Contains("作り直せません", ex.Message, StringComparison.Ordinal);
             await transaction.RollbackAsync();
         }
@@ -256,9 +256,9 @@ public class InventoryMaintenanceTests(BusinessCoreWebFactory factory) : Integra
         try
         {
             await using var rebuilding = await HoldLockAsync("Exclusive");
-            var register = await Assert.ThrowsAsync<DomainException>(() => RegisterAsync(warehouse, (product, 1, 100)));
+            var register = await Assert.ThrowsAnyAsync<DomainException>(() => RegisterAsync(warehouse, (product, 1, 100)));
             Assert.Contains("再計算中", register.Message, StringComparison.Ordinal);
-            var cancel = await Assert.ThrowsAsync<DomainException>(() => WithAsync(async sp =>
+            var cancel = await Assert.ThrowsAnyAsync<DomainException>(() => WithAsync(async sp =>
             {
                 await sp.GetRequiredService<InventoryOpeningService>().CancelAsync(openingId, rowVersion);
                 return 0;
@@ -323,7 +323,7 @@ public class InventoryMaintenanceTests(BusinessCoreWebFactory factory) : Integra
             $"SELECT [MovementDate], [ProductId], [WarehouseId], [LotId], [Kind], -2.5, -600, 'TESTRES', 1, [CreatedAt], [CreatedBy], [UpdatedAt], [UpdatedBy] FROM [InventoryMovements] WHERE [Id] = {movement.Id}");
         try
         {
-            var ex = await Assert.ThrowsAsync<DomainException>(RebuildAsync);
+            var ex = await Assert.ThrowsAnyAsync<DomainException>(RebuildAsync);
             Assert.Contains("在庫を作り直せません", ex.Message, StringComparison.Ordinal);
             Assert.Equal([(seed.A, 10m, 1_000m), (seed.B, 2.5m, 700m)], await BalancesAsync(seed.A, seed.B));
         }

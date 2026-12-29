@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Common;
 using BusinessCore.Domain.Accounting;
@@ -48,9 +47,8 @@ public sealed class PayrollJournalInput
 /// <summary>納付の1行の入力。</summary>
 public sealed class PayrollPaymentItemInput
 {
-    /// <summary>納付の種類（<c>WithholdingTax</c>、<c>ResidentTax</c>、<c>SocialInsurance</c>、<c>EmploymentInsurance</c>、<c>LaborInsurance</c>）。</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter))]
-    public PayrollPaymentKind? Kind { get; set; }
+    /// <summary>納付の種類を表す名前（<c>WithholdingTax</c>、<c>ResidentTax</c>、<c>SocialInsurance</c>、<c>EmploymentInsurance</c>、<c>LaborInsurance</c>。大文字小文字は区別しない）。数字やコンマ区切りは受け付けない。</summary>
+    public string? Kind { get; set; }
 
     /// <summary>金額（1円以上の整数）。</summary>
     public decimal? Amount { get; set; }
@@ -99,7 +97,8 @@ public sealed record PayrollPostingStatusView(
 /// </summary>
 /// <param name="db">データベース。</param>
 /// <param name="numbers">伝票番号の採番。</param>
-public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGenerator numbers)
+/// <param name="timeProvider">今日の日付（日付の範囲の検査に使う）。</param>
+public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGenerator numbers, TimeProvider timeProvider)
 {
     /// <summary>送信番号の一意索引の名前（データベースの索引名と同じ）。</summary>
     private const string TokenIndex = "IX_PayrollPostings_Token";
@@ -120,20 +119,28 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
         var month = ParseMonth(input.PayrollMonth);
         var date = input.PaymentDate ?? throw new DomainException("支給日（paymentDate）を指定してください。");
         var amounts = ToAmounts(input);
+        // 入力の検査は、送信番号の照合より先に行う（登録済みの番号に、丸めると同じになる不正な金額を送っても、200 にしない）。
+        EnsureDate(date, "支給日（paymentDate）");
         if (date < month)
         {
             throw new DomainException("支給日（paymentDate）は、対象月の初日以降にしてください。");
         }
 
+        PayrollJournalBuilder.Validate(amounts);
         var signature = PayrollJournalBuilder.Signature(month, date, amounts);
         if (await FindExistingAsync(token, PayrollPostingKind.Payroll, signature, ct) is { } existing)
         {
             return existing;
         }
 
-        PayrollJournalBuilder.Validate(amounts);
         if (await db.PayrollPostings.AnyAsync(p => p.Kind == PayrollPostingKind.Payroll && p.Status == PayrollPostingStatus.Active && p.PayrollMonth == month, ct))
         {
+            // 同じ送信番号の先行の送信が、確認のあとに確定したのかもしれない。登録済みか、もう一度確かめる。
+            if (await FindExistingAsync(token, PayrollPostingKind.Payroll, signature, ct) is { } justRegistered)
+            {
+                return justRegistered;
+            }
+
             throw new ConcurrencyException($"{month.Year}年{month.Month}月の給与は、すでに登録されています。やり直すときは、先に取り消してください。");
         }
 
@@ -159,12 +166,13 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
         ArgumentNullException.ThrowIfNull(input);
         var token = RequireToken(input.SubmissionToken);
         var date = input.PaymentDate ?? throw new DomainException("納付日（paymentDate）を指定してください。");
-        if (input.Items.Any(i => i is null || i.Kind is null || i.Amount is null))
+        if (input.Items is null || input.Items.Any(i => i is null || i.Kind is null || i.Amount is null))
         {
             throw new DomainException("納付の明細（items）の種類（kind）と金額（amount）を指定してください。");
         }
 
-        var items = input.Items.Select(i => new PayrollPaymentItem(i!.Kind!.Value, i.Amount!.Value)).ToList();
+        EnsureDate(date, "納付日（paymentDate）");
+        var items = input.Items.Select(i => new PayrollPaymentItem(ParseKind(i!.Kind!), i.Amount!.Value)).ToList();
         PayrollJournalBuilder.Validate(items);
         var signature = PayrollJournalBuilder.Signature(date, items);
         if (await FindExistingAsync(token, PayrollPostingKind.Payment, signature, ct) is { } existing)
@@ -184,7 +192,7 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>取消の結果。</returns>
     /// <exception cref="NotFoundException">この送信番号の登録がない（種類が違う場合を含む）。</exception>
-    /// <exception cref="ConcurrencyException">同時に別の取消があった。</exception>
+    /// <exception cref="DomainException">赤仕訳の日付が、元の仕訳の日付より前、または範囲外のとき（400）。</exception>
     public async Task<PayrollCancelResult> CancelAsync(Guid token, PayrollPostingKind kind, DateOnly? date, CancellationToken ct = default)
     {
         var posting = await db.PayrollPostings
@@ -199,6 +207,15 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
             return new PayrollCancelResult(token, CancelNumbers(posting), true);
         }
 
+        if (date is { } reversalDate)
+        {
+            EnsureDate(reversalDate, "取消の日付（date）");
+            if (reversalDate < posting.PostingDate)
+            {
+                throw new DomainException("取消の日付（date）は、元の仕訳の日付以降にしてください。");
+            }
+        }
+
         // 仕訳番号は、取り消せることが分かってから使う。
         var prepared = new Dictionary<JournalEntry, string>();
         foreach (var entry in new[] { posting.JournalEntry, posting.EmployerJournalEntry }.OfType<JournalEntry>())
@@ -211,9 +228,16 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException)
         {
-            throw new ConcurrencyException("同時に別の取消がありました。もう一度、取消を送ってください。", ex);
+            // 同じ送信番号の取消が、ほぼ同時に届いて先に済んだ。取り消し済みなら、その結果を返す（二重の赤仕訳は、行バージョンで防いである）。
+            var done = await db.PayrollPostings.AsNoTracking()
+                .Include(p => p.CancelJournalEntry)
+                .Include(p => p.CancelEmployerJournalEntry)
+                .FirstOrDefaultAsync(p => p.Token == token && p.Kind == kind && p.Status == PayrollPostingStatus.Cancelled, ct);
+            return done is null
+                ? throw new ConcurrencyException("ほかの更新と重なりました。もう一度、取消を送ってください。")
+                : new PayrollCancelResult(token, CancelNumbers(done), true);
         }
 
         return new PayrollCancelResult(token, CancelNumbers(posting), false);
@@ -306,7 +330,7 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
         var missing = codes.Where(c => !accounts.ContainsKey(c)).ToList();
         return missing.Count == 0
             ? code => accounts[code]
-            : throw new DomainException($"給与の仕訳に使う勘定科目（{string.Join("、", missing)}）がありません。");
+            : throw new InvalidOperationException($"給与の仕訳に使う勘定科目（{string.Join("、", missing)}）が、基幹に登録されていません。管理者に連絡してください。");
     }
 
     /// <summary>仕訳の番号（主な仕訳、会社負担の仕訳の順）。</summary>
@@ -320,6 +344,26 @@ public sealed class PayrollJournalService(IAppDbContext db, IDocumentNumberGener
     /// <returns>赤仕訳の番号（取り消していなければ空）。</returns>
     private static List<string> CancelNumbers(PayrollPosting posting)
         => new[] { posting.CancelJournalEntry, posting.CancelEmployerJournalEntry }.OfType<JournalEntry>().Select(j => j.EntryNumber).ToList();
+
+    /// <summary>日付が、2000年1月1日から今日の5年後までの範囲かを確かめる。</summary>
+    /// <param name="date">日付。</param>
+    /// <param name="name">項目名（メッセージ用）。</param>
+    /// <exception cref="DomainException">範囲外のとき。</exception>
+    private void EnsureDate(DateOnly date, string name)
+    {
+        if (date < new DateOnly(2000, 1, 1) || date > timeProvider.Today().AddYears(5))
+        {
+            throw new DomainException($"{name}は、2000年1月1日から今日の5年後までの日付で指定してください。");
+        }
+    }
+
+    /// <summary>納付の種類の名前を、種類に直す。名前そのものだけを受け付ける（数字やコンマ区切りは受け付けない）。</summary>
+    /// <param name="name">種類の名前。</param>
+    /// <returns>納付の種類。</returns>
+    /// <exception cref="DomainException">知らない名前のとき。</exception>
+    private static PayrollPaymentKind ParseKind(string name)
+        => Enum.GetValues<PayrollPaymentKind>().Cast<PayrollPaymentKind?>().FirstOrDefault(k => string.Equals(k.ToString(), name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new DomainException("納付の種類（kind）が正しくありません。WithholdingTax、ResidentTax、SocialInsurance、EmploymentInsurance、LaborInsurance のどれかを指定してください。");
 
     /// <summary>送信番号が空でない UUID かを確かめる。</summary>
     /// <param name="token">入力の送信番号。</param>

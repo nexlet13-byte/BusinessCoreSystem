@@ -49,25 +49,25 @@ public sealed class PayrollJournalsApiController(PayrollJournalService service) 
     /// <param name="submissionToken">取り消す送信の送信番号。</param>
     /// <param name="date">赤仕訳の日付（省略すると、元の仕訳と同じ日付）。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>取り消したら 200、取り消し済みも 200（<c>alreadyCancelled</c>）、ないときは 404。</returns>
+    /// <returns>取り消したら 200、取り消し済みも 200（<c>alreadyCancelled</c>。同時の取消の後から来た分も）、日付が範囲外・元の日付より前・空は 400、ないときは 404。</returns>
     [HttpDelete("payroll-journals/{submissionToken:guid}")]
     [Authorize(AuthenticationSchemes = ApiTokenAuthentication.Scheme)]
     [RequirePermission(PermissionFeature.PayrollJournals, PermissionLevel.Cancel)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<ActionResult<PayrollCancelResult>> CancelPayroll(Guid submissionToken, [FromQuery] DateOnly? date, CancellationToken ct)
-        => RunAsync("給与の仕訳を取り消せません。", () => service.CancelAsync(submissionToken, PayrollPostingKind.Payroll, date, ct), Ok);
+        => EmptyDate() ?? RunAsync("給与の仕訳を取り消せません。", () => service.CancelAsync(submissionToken, PayrollPostingKind.Payroll, date, ct), Ok);
 
     /// <summary>納付の送信を取り消す（赤仕訳を作る）。すでに取り消し済みなら、新しく作らず 200 で返す。</summary>
     /// <param name="submissionToken">取り消す送信の送信番号。</param>
     /// <param name="date">赤仕訳の日付（省略すると、元の仕訳と同じ日付）。</param>
     /// <param name="ct">キャンセル通知。</param>
-    /// <returns>取り消したら 200、取り消し済みも 200（<c>alreadyCancelled</c>）、ないときは 404。</returns>
+    /// <returns>取り消したら 200、取り消し済みも 200（<c>alreadyCancelled</c>。同時の取消の後から来た分も）、日付が範囲外・元の日付より前・空は 400、ないときは 404。</returns>
     [HttpDelete("payroll-payments/{submissionToken:guid}")]
     [Authorize(AuthenticationSchemes = ApiTokenAuthentication.Scheme)]
     [RequirePermission(PermissionFeature.PayrollJournals, PermissionLevel.Cancel)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<ActionResult<PayrollCancelResult>> CancelPayment(Guid submissionToken, [FromQuery] DateOnly? date, CancellationToken ct)
-        => RunAsync("預り金の納付を取り消せません。", () => service.CancelAsync(submissionToken, PayrollPostingKind.Payment, date, ct), Ok);
+        => EmptyDate() ?? RunAsync("預り金の納付を取り消せません。", () => service.CancelAsync(submissionToken, PayrollPostingKind.Payment, date, ct), Ok);
 
     /// <summary>給与の送信の登録の状態を返す（勤怠システムが、送信済みかの突き合わせに使う）。</summary>
     /// <param name="submissionToken">送信番号。</param>
@@ -91,7 +91,16 @@ public sealed class PayrollJournalsApiController(PayrollJournalService service) 
     public Task<ActionResult<PayrollPostingStatusView>> GetPayment(Guid submissionToken, CancellationToken ct)
         => RunAsync("登録の状態を取得できません。", () => service.GetAsync(submissionToken, PayrollPostingKind.Payment, ct), Ok);
 
-    /// <summary>処理を実行し、業務上の誤りを、400・404・409 の ProblemDetails にする。</summary>
+    /// <summary>
+    /// <c>?date=</c> のように、日付の指定が空のとき、元の日付で取り消さず 400 にする（指定したつもりの日付が、黙って無視されないように）。
+    /// </summary>
+    /// <returns>空の指定なら 400 の応答。そうでなければ null。</returns>
+    private Task<ActionResult<PayrollCancelResult>>? EmptyDate()
+        => Request.Query.TryGetValue("date", out var value) && string.IsNullOrWhiteSpace(value.ToString())
+            ? Task.FromResult<ActionResult<PayrollCancelResult>>(Problem(title: "取消の日付が正しくありません。", detail: "取消の日付（date）は、yyyy-MM-dd の形で指定するか、指定しないでください。", statusCode: StatusCodes.Status400BadRequest))
+            : null;
+
+    /// <summary>処理を実行し、業務上の誤りを、400・404・409・503 の ProblemDetails にする。</summary>
     /// <typeparam name="T">処理の結果の型。</typeparam>
     /// <param name="title">誤りのときのタイトル。</param>
     /// <param name="work">処理。</param>
@@ -102,6 +111,12 @@ public sealed class PayrollJournalsApiController(PayrollJournalService service) 
         try
         {
             return ok(await work());
+        }
+        catch (RetryLaterException ex)
+        {
+            // 残高や在庫の再計算中など。入力の誤りではないので、400 でなく 503 にして、同じ内容でやり直せると伝える。
+            Response.Headers.RetryAfter = "30";
+            return Problem(title: "いまは保存できません。", detail: ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         catch (DomainException ex)
         {
