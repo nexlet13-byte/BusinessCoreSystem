@@ -10,7 +10,9 @@ namespace BusinessCore.Application.Home;
 /// <param name="Closing">今日が締日の得意先（請求の更新権限）。</param>
 /// <param name="Receipts">未消込の入金。</param>
 /// <param name="Inventory">在庫評価額。</param>
-public sealed record HomeDashboardScope(bool Sales, bool Orders, bool Invoices, bool Closing, bool Receipts, bool Inventory);
+/// <param name="ReceiptSchedule">本日の入荷予定（発注の照会権限）。</param>
+public sealed record HomeDashboardScope(
+    bool Sales, bool Orders, bool Invoices, bool Closing, bool Receipts, bool Inventory, bool ReceiptSchedule = false);
 
 /// <summary>今月の売上と、12か月の推移。</summary>
 /// <param name="Month">今月（yyyy-MM）。</param>
@@ -40,6 +42,11 @@ public sealed record HomeReceivableCard(decimal Balance, decimal OverdueAmount, 
 /// <param name="Amount">金額の合計。</param>
 public sealed record HomeUnmatchedCard(int Count, decimal Amount);
 
+/// <summary>本日の入荷予定（発注残のある明細）。</summary>
+/// <param name="TodayCount">納期が今日の明細の数。</param>
+/// <param name="OverdueCount">納期を過ぎても入荷していない明細の数。</param>
+public sealed record HomeReceiptScheduleCard(int TodayCount, int OverdueCount);
+
 /// <summary>
 /// ホームのダッシュボード。権限のない項目は null（画面に出さない）。
 /// </summary>
@@ -50,6 +57,7 @@ public sealed record HomeUnmatchedCard(int Count, decimal Amount);
 /// <param name="Unmatched">未消込の入金。</param>
 /// <param name="StockAmount">在庫評価額の合計。</param>
 /// <param name="ClosingTodayCount">今日が締日の得意先の数（締められるかどうかは調べない）。</param>
+/// <param name="ReceiptSchedule">本日の入荷予定。</param>
 public sealed record HomeDashboardModel(
     DateOnly Today, HomeSalesCard? Sales, HomeBacklogCard? Backlog, HomeReceivableCard? Receivable, HomeUnmatchedCard? Unmatched,
-    decimal? StockAmount, int? ClosingTodayCount);
+    decimal? StockAmount, int? ClosingTodayCount, HomeReceiptScheduleCard? ReceiptSchedule = null);

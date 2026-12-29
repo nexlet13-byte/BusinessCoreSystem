@@ -156,7 +156,9 @@ public sealed record PurchaseOrderDetail(
 /// <param name="WarehouseId">入荷先の倉庫の Id。</param>
 /// <param name="To">納期の終わり（この日までに入荷する予定のものだけ）。</param>
 /// <param name="Page">ページ番号。</param>
-public sealed record ReceiptScheduleSearch(string? SupplierCode = null, int? WarehouseId = null, DateOnly? To = null, int Page = 1);
+/// <param name="From">納期の始まり（この日以降に入荷する予定のものだけ）。</param>
+public sealed record ReceiptScheduleSearch(
+    string? SupplierCode = null, int? WarehouseId = null, DateOnly? To = null, int Page = 1, DateOnly? From = null);
 
 /// <summary>入荷予定（発注残のある明細）の1行。</summary>
 /// <param name="OrderId">発注の Id。</param>

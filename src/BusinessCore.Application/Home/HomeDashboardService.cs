@@ -1,6 +1,7 @@
 using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Inventory;
+using BusinessCore.Application.Purchasing;
 using BusinessCore.Application.Reports;
 using BusinessCore.Application.Sales;
 using BusinessCore.Domain.Billing;
@@ -19,10 +20,11 @@ namespace BusinessCore.Application.Home;
 /// <param name="receivables">売掛金残高一覧表。</param>
 /// <param name="receiptBalances">入金残一覧。</param>
 /// <param name="inventory">在庫一覧。</param>
+/// <param name="purchaseOrders">発注（入荷予定の集計）。</param>
 /// <param name="timeProvider">今日の日付を決める時計。</param>
 public sealed class HomeDashboardService(
     IAppDbContext db, SalesDashboardService salesDashboard, OrderBacklogService backlog, ReceivableBalanceService receivables,
-    ReceiptBalanceListService receiptBalances, InventoryService inventory, TimeProvider timeProvider)
+    ReceiptBalanceListService receiptBalances, InventoryService inventory, PurchaseOrderService purchaseOrders, TimeProvider timeProvider)
 {
     /// <summary>要対応リストに出す受注残の明細の数。</summary>
     public const int OverdueLineCount = 5;
@@ -42,7 +44,19 @@ public sealed class HomeDashboardService(
             scope.Invoices ? await ReceivableAsync(today, ct) : null,
             scope.Receipts ? await UnmatchedAsync(ct) : null,
             scope.Inventory ? (await inventory.SearchAsync(new InventorySearch(), ct)).TotalAmount : null,
-            scope.Closing ? await ClosingTodayCountAsync(today, ct) : null);
+            scope.Closing ? await ClosingTodayCountAsync(today, ct) : null,
+            scope.ReceiptSchedule ? await ReceiptScheduleAsync(today, ct) : null);
+    }
+
+    /// <summary>本日の入荷予定の明細数と、納期を過ぎた明細数を数える（入荷予定の一覧と同じ条件）。</summary>
+    /// <param name="today">今日。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>入荷予定。</returns>
+    private async Task<HomeReceiptScheduleCard> ReceiptScheduleAsync(DateOnly today, CancellationToken ct)
+    {
+        var due = await purchaseOrders.ScheduleAsync(new ReceiptScheduleSearch(From: today, To: today), ct);
+        var overdue = await purchaseOrders.ScheduleAsync(new ReceiptScheduleSearch(To: today.AddDays(-1)), ct);
+        return new HomeReceiptScheduleCard(due.TotalCount, overdue.TotalCount);
     }
 
     /// <summary>今月の売上と12か月の推移を作る。</summary>

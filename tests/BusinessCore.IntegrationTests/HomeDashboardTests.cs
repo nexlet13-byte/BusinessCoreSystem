@@ -53,6 +53,53 @@ public class HomeDashboardTests(BusinessCoreWebFactory factory) : IntegrationTes
         Assert.Null(model.Unmatched);
         Assert.Null(model.StockAmount);
         Assert.Null(model.ClosingTodayCount);
+        Assert.Null(model.ReceiptSchedule);
+    }
+
+    /// <summary>納期を指定して、発注を登録する。</summary>
+    private Task<int> PurchaseOrderAsync(DateOnly? expected, decimal quantity = 5)
+        => WithAsync(async sp =>
+        {
+            var supplier = await SupplierIdAsync("T-HM-S");
+            var warehouse = await WarehouseIdAsync("T-HM-W");
+            var product = await StockProductIdAsync("T-HM-P");
+            return await sp.GetRequiredService<BusinessCore.Application.Purchasing.PurchaseOrderService>().CreateAsync(new BusinessCore.Application.Purchasing.PurchaseOrderInput
+            {
+                SubmissionToken = Guid.NewGuid(), SupplierId = supplier, WarehouseId = warehouse, OrderDate = Today.AddDays(-10), ExpectedDate = expected,
+                Lines = [new BusinessCore.Application.Purchasing.PurchaseOrderLineInput { ProductId = product, Quantity = quantity, UnitPrice = 100 }],
+            });
+        });
+
+    [Fact]
+    public async Task 本日の入荷予定は_納期が今日の明細と_納期を過ぎた明細を数える()
+    {
+        var before = (await BuildAsync(Everything with { ReceiptSchedule = true })).ReceiptSchedule!;
+        await PurchaseOrderAsync(Today);
+        await PurchaseOrderAsync(Today.AddDays(-1));
+        await PurchaseOrderAsync(Today.AddDays(1));
+        await PurchaseOrderAsync(null);
+
+        var after = (await BuildAsync(Everything with { ReceiptSchedule = true })).ReceiptSchedule!;
+        Assert.Equal(before.TodayCount + 1, after.TodayCount);
+        Assert.Equal(before.OverdueCount + 1, after.OverdueCount);
+
+        // 入荷予定の一覧へのリンク（今日だけ）と同じ件数になる。
+        var list = await WithAsync(sp => sp.GetRequiredService<BusinessCore.Application.Purchasing.PurchaseOrderService>()
+            .ScheduleAsync(new BusinessCore.Application.Purchasing.ReceiptScheduleSearch(From: Today, To: Today)));
+        Assert.Equal(after.TodayCount, list.TotalCount);
+        Assert.All(list.Items, i => Assert.Equal(Today, i.ExpectedDate));
+    }
+
+    [Fact]
+    public async Task 本日の入荷予定のカードは_発注の照会権限のある人だけに出し_一覧へのリンクを持つ()
+    {
+        var admin = await HomeAsync("admin@demo.local");
+        Assert.Contains("id=\"card-receipt-schedule\"", admin, StringComparison.Ordinal);
+        Assert.Contains($"/ReceiptSchedule?from={Today:yyyy-MM-dd}&amp;to={Today:yyyy-MM-dd}", admin, StringComparison.Ordinal);
+
+        // 営業部は発注の権限がない。
+        var sales = await HomeAsync("sales@demo.local");
+        Assert.DoesNotContain("id=\"card-receipt-schedule\"", sales, StringComparison.Ordinal);
     }
 
     [Fact]

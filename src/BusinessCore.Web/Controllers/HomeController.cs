@@ -23,7 +23,8 @@ public sealed class HomeController(HomeDashboardService dashboard) : Controller
             Invoices: HttpContext.Can(PermissionFeature.Invoices, PermissionLevel.View),
             Closing: HttpContext.Can(PermissionFeature.Invoices, PermissionLevel.Edit),
             Receipts: HttpContext.Can(PermissionFeature.Receipts, PermissionLevel.View),
-            Inventory: HttpContext.Can(PermissionFeature.Inventory, PermissionLevel.View));
+            Inventory: HttpContext.Can(PermissionFeature.Inventory, PermissionLevel.View),
+            ReceiptSchedule: HttpContext.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View));
         return View(await dashboard.BuildAsync(scope, ct));
     }
 
