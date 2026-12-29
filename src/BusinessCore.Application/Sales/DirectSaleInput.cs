@@ -31,6 +31,12 @@ public sealed class DirectSaleInput
     [Display(Name = "担当者")]
     public int? StaffEmployeeId { get; set; }
 
+    /// <summary>
+    /// 在庫を動かす倉庫（在庫管理の商品を売る・サンプルにする・返品で戻すときに必須。会社マスタの既定の倉庫を画面の初期値にする）。
+    /// </summary>
+    [Display(Name = "倉庫")]
+    public int? WarehouseId { get; set; }
+
     /// <summary>備考。</summary>
     [Display(Name = "備考")]
     [StringLength(200, ErrorMessage = "{0}は{1}文字以内で入力してください。")]

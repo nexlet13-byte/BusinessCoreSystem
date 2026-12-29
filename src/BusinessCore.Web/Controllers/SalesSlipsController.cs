@@ -130,7 +130,12 @@ public sealed class SalesSlipsController(
     /// <returns>直接売上の登録画面。</returns>
     [RequirePermission(PermissionFeature.SalesSlips, PermissionLevel.Edit)]
     [HttpGet]
-    public Task<IActionResult> Direct(CancellationToken ct) => DirectViewAsync(directSales.NewDirectInput(), ct);
+    public async Task<IActionResult> Direct(CancellationToken ct)
+    {
+        var input = directSales.NewDirectInput();
+        input.WarehouseId = await directSales.DefaultWarehouseIdAsync(ct);
+        return await DirectViewAsync(input, ct);
+    }
 
     /// <summary>直接売上を登録する。</summary>
     /// <param name="input">入力内容。</param>
@@ -168,6 +173,7 @@ public sealed class SalesSlipsController(
     private void SetDirectViewData()
     {
         ViewBag.TotalsEditable = true;
+        ViewBag.ShowReturnToStock = true;
         ViewBag.TotalsNote = "得意先の現在の設定で計算し、登録した時点の金額で固定します。";
     }
 
@@ -190,6 +196,7 @@ public sealed class SalesSlipsController(
             : null;
         ViewBag.ProductItems = await lookup.GetByIdsAsync(LookupType.Product, productIds, ct);
         ViewBag.LineCategories = await directSales.LineCategoriesAsync(ct);
+        ViewBag.Warehouses = await inventory.WarehouseOptionsAsync(activeOnly: true, ct);
         ViewBag.Totals = await directSales.PreviewDirectAsync(input, ct);
         SetDirectViewData();
         return View("Direct", input);

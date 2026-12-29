@@ -121,7 +121,17 @@
 
                     <tr>
                         <td>@line.OrderLineNo</td>
-                        <td><span class="font-monospace small text-muted">@line.ProductCode</span> @line.ProductName</td>
+                        <td>
+                            <span class="font-monospace small text-muted">@line.ProductCode</span> @line.ProductName
+                            @if (line.IsStockReturn)
+                            {
+                                @* 在庫管理の商品の返品。在庫に戻すか、廃棄して在庫も原価も動かさないかを選ぶ。 *@
+                                <select name="Lines[@i].ReturnToStock" class="form-select form-select-sm mt-1" aria-label="@(line.OrderLineNo)行目の返品の扱い">
+                                    <option value="true" selected="@Model.Lines[i].ReturnToStock">在庫に戻す</option>
+                                    <option value="false" selected="@(!Model.Lines[i].ReturnToStock)">廃棄（在庫に戻さない）</option>
+                                </select>
+                            }
+                        </td>
                         <td class="text-end">@line.UnitPrice.ToString("#,##0.###")<partial name="_BasisBadge" model="line.IsTaxInclusive" /></td>
                         <td class="text-end">@line.OrderedQuantity.ToString("#,##0.##")</td>
                         <td class="text-end"><partial name="_Qty" model="new QtyCell(line.ShippedQuantity, line.ConversionQuantity, line.Unit, line.BaseUnit)" /></td>

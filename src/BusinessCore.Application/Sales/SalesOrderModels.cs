@@ -78,6 +78,9 @@ public sealed record SalesOrderDetail(
 {
     /// <summary>輸出免税の取引か（受注した時点の値）。</summary>
     public bool IsExportTrade { get; init; }
+
+    /// <summary>出荷元の倉庫の名称（指定がなければ null）。</summary>
+    public string? WarehouseName { get; init; }
 }
 
 /// <summary>受注の合計。消費税は、適用した計算単位と丸め方での金額。</summary>

@@ -289,6 +289,7 @@ public partial class SalesSlip
             }
 
             var line = source.CopyIdentity(corrected.Lines.Count + 1);
+            line.CorrectionSourceLineNo = source.LineNo;
             corrected.SetValues(line, input.Quantity, input.UnitPrice, input.Amount);
             changed |= line.Quantity != source.Quantity || line.UnitPrice != source.UnitPrice
                 || line.Amount != source.Amount || line.TaxDelta != source.TaxDelta;

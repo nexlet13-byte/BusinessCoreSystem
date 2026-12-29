@@ -20,6 +20,8 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         builder.Property(o => o.Note).HasMaxLength(200);
         builder.Property(o => o.StaffEmployeeId).HasComment("担当者");
         builder.Property(o => o.DepartmentId).HasComment("受注した時点の担当者の部署");
+        builder.Property(o => o.WarehouseId).HasComment("出荷元の倉庫（任意。出荷の画面の初期値。null は会社マスタの既定の倉庫）");
+        builder.HasOne<Warehouse>().WithMany().HasForeignKey(o => o.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Employee>().WithMany().HasForeignKey(o => o.StaffEmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Department>().WithMany().HasForeignKey(o => o.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(o => o.DeliveryName).HasMaxLength(100).HasComment("納入先名（null=得意先に納入）");

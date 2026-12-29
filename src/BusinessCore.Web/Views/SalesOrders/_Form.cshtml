@@ -71,7 +71,18 @@
                 <partial name="_LookupField" model="staff" />
             </div>
         </div>
-        <div class="col-md-7">
+        <div class="col-md-4">
+            <label asp-for="WarehouseId" class="form-label"></label>
+            <select asp-for="WarehouseId" class="form-select">
+                <option value="">指定なし（会社の既定の倉庫）</option>
+                @foreach (var w in (IReadOnlyList<BusinessCore.Application.Inventory.WarehouseOption>)ViewBag.Warehouses)
+                {
+                    <option value="@w.Id" selected="@(w.Id == Model.WarehouseId)">@w.Label</option>
+                }
+            </select>
+            <div class="form-text">出荷の画面の倉庫の初期値になります。</div>
+        </div>
+        <div class="col-md-3">
             <label asp-for="Note" class="form-label"></label>
             <input asp-for="Note" class="form-control" />
             <span asp-validation-for="Note" class="text-danger small"></span>

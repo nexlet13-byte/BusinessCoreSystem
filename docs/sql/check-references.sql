@@ -258,6 +258,10 @@ SELECT N'SalesOrders' AS TableName, N'StaffEmployeeId' AS ColumnName, N'Employee
 FROM [SalesOrders] AS x
 WHERE x.[StaffEmployeeId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Employees] AS r WHERE r.[Id] = x.[StaffEmployeeId])
 UNION ALL
+SELECT N'SalesOrders' AS TableName, N'WarehouseId' AS ColumnName, N'Warehouses' AS ReferencedTable, x.[Id], x.[WarehouseId] AS MissingValue
+FROM [SalesOrders] AS x
+WHERE x.[WarehouseId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Warehouses] AS r WHERE r.[Id] = x.[WarehouseId])
+UNION ALL
 SELECT N'SalesOrderTaxAdjustments' AS TableName, N'SalesOrderId' AS ColumnName, N'SalesOrders' AS ReferencedTable, x.[Id], x.[SalesOrderId] AS MissingValue
 FROM [SalesOrderTaxAdjustments] AS x
 WHERE x.[SalesOrderId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [SalesOrders] AS r WHERE r.[Id] = x.[SalesOrderId])

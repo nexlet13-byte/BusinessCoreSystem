@@ -27,6 +27,7 @@ erDiagram
     Departments |o--o{ SalesOrders : "受注時点の部署"
     Employees |o--o{ Customers : "営業担当"
     Employees |o--o{ SalesOrders : "担当"
+    Warehouses |o--o{ SalesOrders : "出荷元の倉庫（任意）"
     SalesOrders ||--|{ SalesOrderLines : "明細"
     SalesOrders ||--o{ SalesOrderTaxAdjustments : "消費税の手入力"
     Units ||--o{ Products : "単位"
@@ -558,6 +559,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | Status | int |  |  | 状態（1=受注、2=一部出荷、3=出荷済、9=取消） |
 | DepartmentId | int | ○ | FK → Departments | 受注した時点の担当者の部署 |
 | StaffEmployeeId | int | ○ | FK → Employees | 担当者 |
+| WarehouseId | int | ○ | FK → Warehouses | 出荷元の倉庫（任意。出荷の画面の初期値。null は会社マスタの既定の倉庫） |
 | DeliveryAddress | nvarchar(200) | ○ |  | 納入先住所（受注時点） |
 | DeliveryDestinationId | int | ○ | FK → DeliveryDestinations | 納入先マスタ（直送先は null） |
 | DeliveryName | nvarchar(100) | ○ |  | 納入先名（null=得意先に納入） |
@@ -664,7 +666,7 @@ NULL 欄の「○」は NULL を許可する列。監査項目は省略。
 | TaxCategory | int |  |  | 税区分（1=標準、2=軽減、3=輸出免税、4=不課税、9=非課税。商品は輸出免税を設定できない） |
 | Amount | decimal(18,0) |  |  | 金額（円。数量×単価。内税の行は税込） |
 | NetAmount | decimal(18,0) |  |  | 税抜金額（円。外税の行は Amount と同じ。内税の行は税率ごとの合計が伝票の税抜金額に合うように決める） |
-| CostAmount | decimal(18,0) | ○ |  | 原価（円）。在庫管理の商品の行は、出荷で払い出した在庫の評価額（赤伝はマイナス）。原価のない行は null |
+| CostAmount | decimal(18,0) | ○ |  | 原価（円）。在庫管理の商品の行は、払い出した在庫の評価額。在庫に戻した返品の行は、戻した評価額のマイナス（赤伝は符号が逆）。原価のない行（廃棄した返品を含む）は null |
 | CostKind | int | ○ |  | 原価の種類（1=在庫の払出原価。null=原価なし） |
 | Behavior | int |  |  | 区分の扱い（1=通常、2=値引き、3=サンプル、4=送料・手数料、5=諸口、6=返品、7=割戻し、8=金額調整、9=消費税調整） |
 | CategoryName | nvarchar(20) |  |  | 区分名 |

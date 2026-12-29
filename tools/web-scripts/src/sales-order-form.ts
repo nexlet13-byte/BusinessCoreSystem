@@ -444,6 +444,8 @@
     const wasAdjustment = $row.data("adjustment") === true;
     $row.data("adjustment", adjustment);
     $row.find(".js-adjust-part").toggleClass("d-none", !adjustment);
+    // 返品の行だけ、在庫に戻すか廃棄するかを選べる（直接売上の画面だけにある選択）。
+    $row.find(".js-return-part").toggleClass("d-none", behavior !== LineBehavior.Return);
     $fixed.prop("readonly", adjustment).toggleClass("bg-body-secondary", adjustment).attr("data-enter-skip", adjustment ? "" : null);
     $row.find("input[name$='.Unit']").prop("readonly", adjustment).toggleClass("bg-body-secondary", adjustment);
     $amount.attr("data-enter-skip", adjustment ? null : "")

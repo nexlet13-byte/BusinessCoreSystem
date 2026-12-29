@@ -93,6 +93,7 @@ public sealed class SalesOrderService(
 
         var staffName = await db.Employees.Where(e => e.Id == order.StaffEmployeeId).Select(e => e.Name).FirstOrDefaultAsync(ct);
         var departmentName = await db.Departments.Where(d => d.Id == order.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync(ct);
+        var warehouseName = await db.Warehouses.Where(w => w.Id == order.WarehouseId).Select(w => w.Name).FirstOrDefaultAsync(ct);
 
         return new SalesOrderDetail(
             order.Id, order.OrderNumber, order.OrderDate, order.RequestedDeliveryDate,
@@ -109,6 +110,7 @@ public sealed class SalesOrderService(
             totals, order.CreatedBy, BusinessCalendar.ToJapanTime(order.CreatedAt), Convert.ToBase64String(order.RowVersion))
         {
             IsExportTrade = order.IsExportTrade,
+            WarehouseName = warehouseName,
         };
     }
 
@@ -160,6 +162,7 @@ public sealed class SalesOrderService(
             OrderId = order.Id,
             IsExportTrade = order.IsExportTrade,
             StaffEmployeeId = order.StaffEmployeeId,
+            WarehouseId = order.WarehouseId,
             DeliveryDestinationId = order.DeliveryDestinationId,
             DeliveryName = order.DeliveryName,
             DeliveryPostalCode = order.DeliveryPostalCode,
@@ -334,7 +337,26 @@ public sealed class SalesOrderService(
         order.SetContents(customerId, orderDate, input.RequestedDeliveryDate, input.Note, specs, settings, trade.IsExport);
         order.SetTaxAdjustments(EnteredTax(input));
         order.AssignStaff(staff?.Id, staff?.DepartmentId);
+        order.SetWarehouse(await ResolveWarehouseAsync(order, input.WarehouseId, ct));
         order.SetDelivery(await ResolveDeliveryAsync(order, customerId, input, ct));
+    }
+
+    /// <summary>出荷元の倉庫を確かめる。使えるのは有効な倉庫（その受注がすでに指定している倉庫は、無効になっていても残せる）。</summary>
+    /// <param name="order">受注。</param>
+    /// <param name="warehouseId">入力した倉庫の Id（指定なしは null）。</param>
+    /// <param name="ct">キャンセル通知。</param>
+    /// <returns>倉庫の Id（指定なしは null）。</returns>
+    private async Task<int?> ResolveWarehouseAsync(SalesOrder order, int? warehouseId, CancellationToken ct)
+    {
+        if (warehouseId is not { } id)
+        {
+            return null;
+        }
+
+        var warehouse = await db.Warehouses.AsNoTracking().SingleOrDefaultAsync(w => w.Id == id, ct);
+        return warehouse is null || (!warehouse.IsActive && order.WarehouseId != id)
+            ? throw new DomainException("選択した出荷元の倉庫は使えません。")
+            : id;
     }
 
     /// <summary>

@@ -50,7 +50,18 @@
                 </div>
                 <div class="form-text">空欄なら、調整の元伝票、得意先の営業担当者、入力した人の順で決めます。</div>
             </div>
-            <div class="col-md-5">
+            <div class="col-md-3">
+                <label asp-for="WarehouseId" class="form-label"></label>
+                <select asp-for="WarehouseId" class="form-select">
+                    <option value="">選択しない</option>
+                    @foreach (var w in (IReadOnlyList<BusinessCore.Application.Inventory.WarehouseOption>)ViewBag.Warehouses)
+                    {
+                        <option value="@w.Id" selected="@(w.Id == Model.WarehouseId)">@w.Label</option>
+                    }
+                </select>
+                <div class="form-text">在庫管理の商品の売上・サンプル・返品（在庫に戻す）で在庫を動かす倉庫</div>
+            </div>
+            <div class="col-md-2">
                 <label asp-for="Note" class="form-label"></label>
                 <input asp-for="Note" class="form-control" />
                 <span asp-validation-for="Note" class="text-danger small"></span>

@@ -79,6 +79,9 @@ public class SalesOrder : AuditableEntity
     /// <summary>担当者（社員）。担当者印入りの帳票ではこの人の印を使う。</summary>
     public int? StaffEmployeeId { get; private set; }
 
+    /// <summary>出荷元の倉庫（任意）。出荷の画面の倉庫の初期値になる。null は会社マスタの既定の倉庫。</summary>
+    public int? WarehouseId { get; private set; }
+
     /// <summary>担当者の部署。後で異動しても伝票の部署が変わらないように保存する。</summary>
     public int? DepartmentId { get; private set; }
 
@@ -210,6 +213,14 @@ public class SalesOrder : AuditableEntity
         DeliveryPostalCode = delivery?.PostalCode;
         DeliveryAddress = delivery?.Address;
         DeliveryPhone = delivery?.Phone;
+    }
+
+    /// <summary>出荷元の倉庫を設定する（任意）。</summary>
+    /// <param name="warehouseId">倉庫の Id（指定しないなら null）。</param>
+    public void SetWarehouse(int? warehouseId)
+    {
+        EnsureModifiable("変更");
+        WarehouseId = warehouseId;
     }
 
     /// <summary>担当者を設定する。担当者が変わらなければ、部署は受注した時点のままにする。</summary>

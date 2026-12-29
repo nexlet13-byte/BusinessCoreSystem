@@ -104,6 +104,10 @@ public sealed class ShipLineInput
     [Display(Name = "出荷の単位")]
     [StringLength(10, ErrorMessage = "{0}は{1}文字以内で入力してください。")]
     public string? Unit { get; set; }
+
+    /// <summary>返品の行で、在庫管理の商品を在庫に戻すか（true。既定）、戻さず廃棄するか（false）。</summary>
+    [Display(Name = "返品の扱い")]
+    public bool ReturnToStock { get; set; } = true;
 }
 
 /// <summary>
@@ -122,10 +126,11 @@ public sealed class ShipLineInput
 /// <param name="ConversionQuantity">換算数量。</param>
 /// <param name="UnitOptions">出荷で選べる単位。</param>
 /// <param name="IsTaxInclusive">受注の単価が税込か（出荷では変えられない）。</param>
+/// <param name="IsStockReturn">在庫管理の商品の返品の行か（在庫に戻すか廃棄するかを選ぶ）。</param>
 public sealed record ShipSourceLine(
     int OrderLineNo, string ProductCode, string ProductName, string Unit, decimal UnitPrice,
     decimal OrderedQuantity, decimal ShippedQuantity, decimal RemainingQuantity,
-    string BaseUnit, decimal ConversionQuantity, IReadOnlyList<UnitOption> UnitOptions, bool IsTaxInclusive);
+    string BaseUnit, decimal ConversionQuantity, IReadOnlyList<UnitOption> UnitOptions, bool IsTaxInclusive, bool IsStockReturn = false);
 
 /// <summary>出荷の画面に表示する受注の内容。</summary>
 /// <param name="OrderId">受注の Id。</param>

@@ -171,8 +171,14 @@ public partial class SalesSlip : AuditableEntity
     /// <summary>売上原価の仕訳の Id。</summary>
     public int? CostJournalEntryId { get; private set; }
 
-    /// <summary>在庫の払出原価の合計（赤伝はマイナス）。在庫を払い出した行がなければ 0。</summary>
+    /// <summary>
+    /// 在庫の払出原価の合計（赤伝はマイナス。在庫に戻した返品の分は引く）。サンプルの原価を含む。在庫を動かした行がなければ 0。
+    /// </summary>
     public decimal StockCostAmount => Lines.Where(l => l.CostKind == SalesLineCostKind.StockIssue).Sum(l => l.CostAmount ?? 0);
+
+    /// <summary>在庫の払出原価のうち、サンプル（無償）の行の分（見本品費にする分）。</summary>
+    public decimal SampleCostAmount
+        => Lines.Where(l => l.CostKind == SalesLineCostKind.StockIssue && l.Behavior == LineBehavior.Sample).Sum(l => l.CostAmount ?? 0);
 
     /// <summary>伝票の明細。</summary>
     public List<SalesSlipLine> Lines { get; private set; } = [];
