@@ -51,6 +51,20 @@ public static class SystemAccountCodes
     public const string MiscellaneousIncome = "4910";
     /// <summary>前受金。</summary>
     public const string AdvancesReceived = "2230";
+    /// <summary>預り金（源泉所得税）。</summary>
+    public const string WithholdingTaxPayable = "2310";
+    /// <summary>預り金（住民税）。</summary>
+    public const string ResidentTaxPayable = "2320";
+    /// <summary>預り金（社会保険料。本人負担分と会社負担分）。</summary>
+    public const string SocialInsurancePayable = "2330";
+    /// <summary>預り金（雇用保険料。本人負担分）。</summary>
+    public const string EmploymentInsurancePayable = "2340";
+    /// <summary>未払費用（労働保険料。会社負担分）。</summary>
+    public const string AccruedLaborInsurance = "2350";
+    /// <summary>給料手当。</summary>
+    public const string SalaryExpense = "5510";
+    /// <summary>法定福利費。</summary>
+    public const string StatutoryWelfare = "5520";
     /// <summary>開始残高（前のシステムから引き継ぐ残高の相手科目）。</summary>
     public const string OpeningBalance = "3900";
     /// <summary>繰越利益剰余金。</summary>

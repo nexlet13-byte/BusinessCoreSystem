@@ -79,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<ReceiptSummaryService>();
         services.AddScoped<AllowanceProvisionService>();
         services.AddScoped<AllowanceOpeningBalanceService>();
+        services.AddScoped<PayrollJournalService>();
         services.AddScoped<InventoryOpeningService>();
         services.AddScoped<InventoryService>();
         services.AddScoped<PurchaseOrderService>();

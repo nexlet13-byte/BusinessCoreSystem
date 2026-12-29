@@ -336,4 +336,20 @@ WHERE x.[ReceiptId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Receipts] AS r WH
 UNION ALL
 SELECT N'CustomerPayerAliases' AS TableName, N'CustomerId' AS ColumnName, N'Customers' AS ReferencedTable, x.[Id], x.[CustomerId] AS MissingValue
 FROM [CustomerPayerAliases] AS x
-WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId]);
+WHERE x.[CustomerId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [Customers] AS r WHERE r.[Id] = x.[CustomerId])
+UNION ALL
+SELECT N'PayrollPostings' AS TableName, N'CancelEmployerJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelEmployerJournalEntryId] AS MissingValue
+FROM [PayrollPostings] AS x
+WHERE x.[CancelEmployerJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelEmployerJournalEntryId])
+UNION ALL
+SELECT N'PayrollPostings' AS TableName, N'CancelJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[CancelJournalEntryId] AS MissingValue
+FROM [PayrollPostings] AS x
+WHERE x.[CancelJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[CancelJournalEntryId])
+UNION ALL
+SELECT N'PayrollPostings' AS TableName, N'EmployerJournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[EmployerJournalEntryId] AS MissingValue
+FROM [PayrollPostings] AS x
+WHERE x.[EmployerJournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[EmployerJournalEntryId])
+UNION ALL
+SELECT N'PayrollPostings' AS TableName, N'JournalEntryId' AS ColumnName, N'JournalEntries' AS ReferencedTable, x.[Id], x.[JournalEntryId] AS MissingValue
+FROM [PayrollPostings] AS x
+WHERE x.[JournalEntryId] IS NOT NULL AND NOT EXISTS (SELECT 1 FROM [JournalEntries] AS r WHERE r.[Id] = x.[JournalEntryId]);

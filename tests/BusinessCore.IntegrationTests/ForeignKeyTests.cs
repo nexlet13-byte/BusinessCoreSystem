@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using BusinessCore.Application.Abstractions;
+using BusinessCore.Application.Accounting;
 using BusinessCore.Infrastructure.Persistence;
 using BusinessCore.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
@@ -84,5 +86,36 @@ public class ForeignKeyTests(BusinessCoreWebFactory factory) : IClassFixture<Bus
             return found;
         });
         Assert.Equal(["Receipts.CustomerId"], broken);
+    }
+
+    [Fact]
+    public async Task 給与仕訳の記録の仕訳を指す列も確認SQLが調べる()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var today = scope.ServiceProvider.GetRequiredService<TimeProvider>().Today();
+        var month = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        var token = Guid.NewGuid();
+        await scope.ServiceProvider.GetRequiredService<PayrollJournalService>().RegisterPayrollAsync(new PayrollJournalInput
+        {
+            SubmissionToken = token, PayrollMonth = month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), PaymentDate = month.AddDays(24),
+            Gross = 100_000, WithholdingTax = 1_000, ResidentTax = 2_000, SocialInsuranceEmployee = 3_000, EmploymentInsuranceEmployee = 500, NetPay = 93_500,
+            SocialInsuranceEmployer = 3_000, LaborInsuranceEmployer = 600,
+        });
+        var db = scope.ServiceProvider.GetRequiredService<BusinessCoreDbContext>();
+        Assert.Empty(await BrokenReferencesAsync(db));
+
+        // 手直しで、存在しない仕訳を指してしまった場合。確認 SQL で、4つの列ごとに見つかる。
+        var broken = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync(
+                "UPDATE PayrollPostings SET JournalEntryId = 999999, EmployerJournalEntryId = 999998, CancelJournalEntryId = 999997, CancelEmployerJournalEntryId = 999996");
+            var found = await BrokenReferencesAsync(db);
+            await transaction.RollbackAsync();
+            return found;
+        });
+        Assert.Equal(
+            ["PayrollPostings.CancelEmployerJournalEntryId", "PayrollPostings.CancelJournalEntryId", "PayrollPostings.EmployerJournalEntryId", "PayrollPostings.JournalEntryId"],
+            broken.Order(StringComparer.Ordinal).ToList());
     }
 }

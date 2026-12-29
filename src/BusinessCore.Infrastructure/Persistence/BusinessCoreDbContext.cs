@@ -61,6 +61,9 @@ public partial class BusinessCoreDbContext(DbContextOptions<BusinessCoreDbContex
     public DbSet<AllowanceOpeningBalance> AllowanceOpeningBalances => Set<AllowanceOpeningBalance>();
 
     /// <inheritdoc/>
+    public DbSet<PayrollPosting> PayrollPostings => Set<PayrollPosting>();
+
+    /// <inheritdoc/>
     public DbSet<InventoryOpening> InventoryOpenings => Set<InventoryOpening>();
 
     /// <inheritdoc/>
