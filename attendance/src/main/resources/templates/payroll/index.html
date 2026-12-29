@@ -56,7 +56,8 @@
           <th scope="col" class="text-start">社員</th><th scope="col">基本給</th><th scope="col">固定手当</th><th scope="col">通勤手当</th>
           <th scope="col">割増・手当</th><th scope="col" title="欠勤・遅刻早退と、週40時間超で時間外に移った所定内の分（月給に含まれる分）の差引">控除（欠勤ほか）</th><th scope="col">総支給額</th>
           <th scope="col">健保</th><th scope="col">厚年</th><th scope="col">雇用</th><th scope="col">源泉所得税</th><th scope="col">住民税</th>
-          <th scope="col">差引支給額</th><th scope="col">会社負担（保険）</th></tr></thead>
+          <th scope="col">差引支給額</th><th scope="col">会社負担（保険）</th>
+          <th scope="col" th:if="${view.run.confirmed}">明細</th></tr></thead>
         <tbody>
           <tr th:each="s : ${view.slips}">
             <td class="text-start"><span th:text="${s.employeeNo}">E1</span> <span th:text="${s.employeeName}">氏名</span></td>
@@ -73,6 +74,8 @@
             <td th:text="${#numbers.formatInteger(s.residentTax, 1, 'COMMA')}">0</td>
             <td class="fw-semibold" th:text="${#numbers.formatInteger(s.netPay, 1, 'COMMA')}">0</td>
             <td th:text="${#numbers.formatInteger(s.healthEmployer + s.pensionEmployer + s.employmentEmployer + s.workersCompEmployer, 1, 'COMMA')}">0</td>
+            <td th:if="${view.run.confirmed}"><a class="btn btn-outline-secondary btn-sm"
+                th:href="@{/masters/payroll/{runId}/slips/{employeeId}.pdf(runId=${view.run.id}, employeeId=${s.employeeId})}">PDF</a></td>
           </tr>
         </tbody>
         <tfoot class="table-light fw-semibold"><tr>
@@ -81,6 +84,8 @@
           <td colspan="5" th:text="'控除 ' + ${#numbers.formatInteger(view.totals.deductions, 1, 'COMMA')}">0</td>
           <td th:text="${#numbers.formatInteger(view.totals.net, 1, 'COMMA')}">0</td>
           <td th:text="${#numbers.formatInteger(view.totals.employerInsurance, 1, 'COMMA')}">0</td>
+          <td th:if="${view.run.confirmed}"><a class="btn btn-outline-primary btn-sm text-nowrap"
+              th:href="@{/masters/payroll/{runId}/slips.pdf(runId=${view.run.id})}">全員分 PDF</a></td>
         </tr></tfoot>
       </table>
     </div>

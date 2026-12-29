@@ -5,8 +5,10 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import jp.businesscore.attendance.common.BusinessRuleException;
 import jp.businesscore.attendance.summary.Minutes;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,17 +26,22 @@ public class PayrollController {
     /** 給与計算のサービス。 */
     private final PayrollService service;
 
+    /** 給与明細のサービス（PDF 用）。 */
+    private final PayslipService payslips;
+
     /** 時計。 */
     private final Clock clock;
 
     /**
      * コントローラーを作る。
      *
-     * @param service 給与計算のサービス
-     * @param clock   時計
+     * @param service  給与計算のサービス
+     * @param payslips 給与明細のサービス
+     * @param clock    時計
      */
-    public PayrollController(PayrollService service, Clock clock) {
+    public PayrollController(PayrollService service, PayslipService payslips, Clock clock) {
         this.service = service;
+        this.payslips = payslips;
         this.clock = clock;
     }
 
@@ -100,6 +107,32 @@ public class PayrollController {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/masters/payroll?month=" + ym;
+    }
+
+    /**
+     * 確定した給与の、1人分の明細を PDF で返す。
+     *
+     * @param runId      給与計算の主キー
+     * @param employeeId 社員の主キー
+     * @return PDF
+     */
+    @GetMapping("/{runId}/slips/{employeeId}.pdf")
+    public ResponseEntity<byte[]> slipPdf(@PathVariable Long runId, @PathVariable Long employeeId) {
+        PayslipView view = payslips.forAdmin(runId, employeeId);
+        return PayslipDownload.pdf(PayslipPdfRenderer.render(List.of(view)),
+                "payslip-" + view.month() + "-" + PayslipDownload.safe(view.employeeNo()) + ".pdf");
+    }
+
+    /**
+     * 確定した給与の、全員分の明細を、1つの PDF にして返す。
+     *
+     * @param runId 給与計算の主キー
+     * @return PDF
+     */
+    @GetMapping("/{runId}/slips.pdf")
+    public ResponseEntity<byte[]> allSlipsPdf(@PathVariable Long runId) {
+        List<PayslipView> views = payslips.allForAdmin(runId);
+        return PayslipDownload.pdf(PayslipPdfRenderer.render(views), "payslips-" + views.get(0).month() + ".pdf");
     }
 
     /**

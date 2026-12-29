@@ -1,5 +1,6 @@
 package jp.businesscore.attendance.payroll;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -16,6 +17,15 @@ public interface PayrollRunRepository extends JpaRepository<PayrollRun, Long> {
      * @return 給与計算（なければ空）
      */
     Optional<PayrollRun> findByClosingId(Long closingId);
+
+    /**
+     * ある月の、ある状態の給与計算を返す（確定した給与計算は、月に1つだけ）。
+     *
+     * @param month  月の初日
+     * @param status 状態
+     * @return 給与計算
+     */
+    Optional<PayrollRun> findByMonthAndStatus(LocalDate month, PayrollStatus status);
 
     /**
      * 締めに、指定の状態の給与計算があるかを返す。
