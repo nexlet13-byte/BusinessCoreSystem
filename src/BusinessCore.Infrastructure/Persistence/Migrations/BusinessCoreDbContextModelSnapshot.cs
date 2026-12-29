@@ -143,7 +143,7 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("SourceType")
                         .HasColumnType("int")
-                        .HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫、8=入荷、9=売上原価）");
+                        .HasComment("仕訳の種別（1=売上、2=入金、3=締めの調整、4=開始残高、5=引当金の開始残高、6=引当金の繰入・戻入、7=開始在庫、8=入荷、9=売上原価、10=給与）");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -275,6 +275,110 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_MonthlyBalances_MonthStart", "DAY([MonthStart]) = 1");
 
                             t.HasCheckConstraint("CK_MonthlyBalances_OneSubledger", "[CustomerId] = 0 OR [SupplierId] = 0");
+                        });
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.PayrollPosting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CancelEmployerJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("会社負担の仕訳の取消の赤仕訳");
+
+                    b.Property<int?>("CancelJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("主な仕訳の取消の赤仕訳");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("EmployerJournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("会社負担の仕訳（給与のみ）");
+
+                    b.Property<int?>("JournalEntryId")
+                        .HasColumnType("int")
+                        .HasComment("主な仕訳（給与は支給の仕訳、納付は納付の仕訳）");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int")
+                        .HasComment("種類（1=給与の支給、2=預り金の納付）");
+
+                    b.Property<DateOnly?>("PayrollMonth")
+                        .HasColumnType("date")
+                        .HasComment("対象月の初日（給与のみ）");
+
+                    b.Property<DateOnly>("PostingDate")
+                        .HasColumnType("date")
+                        .HasComment("仕訳の日付（給与は支給日、納付は納付日）");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Signature")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasComment("送信の内容を表す文字列（同じ送信番号で内容が違う再送を見分ける）");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasComment("状態（1=有効、9=取消）");
+
+                    b.Property<Guid>("Token")
+                        .HasColumnType("uniqueidentifier")
+                        .HasComment("勤怠システムが付けた送信番号");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelEmployerJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CancelEmployerJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("CancelJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[CancelJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("EmployerJournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[EmployerJournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("JournalEntryId")
+                        .IsUnique()
+                        .HasFilter("[JournalEntryId] IS NOT NULL");
+
+                    b.HasIndex("PayrollMonth")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PayrollPostings_ActiveMonth")
+                        .HasFilter("[Kind] = 1 AND [Status] = 1");
+
+                    b.HasIndex("Token")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PayrollPostings_Token");
+
+                    b.ToTable("PayrollPostings", null, t =>
+                        {
+                            t.HasComment("勤怠システムから送られた給与・預り金の仕訳の記録（二重登録の防止）");
                         });
                 });
 
@@ -4281,6 +4385,37 @@ namespace BusinessCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessCore.Domain.Accounting.PayrollPosting", b =>
+                {
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelEmployerJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Accounting.PayrollPosting", "CancelEmployerJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "CancelJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Accounting.PayrollPosting", "CancelJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "EmployerJournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Accounting.PayrollPosting", "EmployerJournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessCore.Domain.Accounting.JournalEntry", "JournalEntry")
+                        .WithOne()
+                        .HasForeignKey("BusinessCore.Domain.Accounting.PayrollPosting", "JournalEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CancelEmployerJournalEntry");
+
+                    b.Navigation("CancelJournalEntry");
+
+                    b.Navigation("EmployerJournalEntry");
+
+                    b.Navigation("JournalEntry");
                 });
 
             modelBuilder.Entity("BusinessCore.Domain.Billing.AllowanceOpeningBalance", b =>

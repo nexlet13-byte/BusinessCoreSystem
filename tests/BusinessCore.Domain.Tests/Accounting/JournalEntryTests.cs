@@ -18,6 +18,7 @@ public class JournalEntryTests
     [InlineData(JournalSourceType.OpeningBalance)]
     [InlineData(JournalSourceType.AllowanceOpeningBalance)]
     [InlineData(JournalSourceType.AllowanceProvision)]
+    [InlineData(JournalSourceType.Payroll)]
     public void 作った仕訳の種別を持ち取消の赤仕訳も元と同じ種別になる(JournalSourceType type)
     {
         var entry = Create(type);

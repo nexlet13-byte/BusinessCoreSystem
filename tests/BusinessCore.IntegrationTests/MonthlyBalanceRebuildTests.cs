@@ -131,7 +131,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
         try
         {
             await using var rebuilding = await HoldLockAsync("Exclusive");
-            var ex = await Assert.ThrowsAsync<DomainException>(() => DbAsync(async db =>
+            var ex = await Assert.ThrowsAnyAsync<DomainException>(() => DbAsync(async db =>
             {
                 db.JournalEntries.Add(entry);
                 return await db.SaveChangesAsync();
@@ -165,8 +165,10 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
         try
         {
             await using var saving = await HoldLockAsync("Shared");
-            var ex = await Assert.ThrowsAsync<DomainException>(RebuildAsync);
+            var ex = await Assert.ThrowsAnyAsync<DomainException>(RebuildAsync);
             Assert.Contains("作り直せません", ex.Message, StringComparison.Ordinal);
+            // 入力の誤りではなく、やり直せる一時的な事情（給与仕訳の API が 503 にするために、種類を分けている）。
+            Assert.IsType<RetryLaterException>(ex);
             await saving.RollbackAsync();
         }
         finally
@@ -291,7 +293,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
             var ex = await DbAsync(db =>
             {
                 db.JournalEntries.Add(entry);
-                return Task.FromResult(Assert.Throws<DomainException>(() => db.SaveChanges()));
+                return Task.FromResult(Assert.ThrowsAny<DomainException>(() => db.SaveChanges()));
             });
             Assert.Contains("再計算中", ex.Message, StringComparison.Ordinal);
             await rebuilding.RollbackAsync();
@@ -320,8 +322,9 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
                 {
                     await using var outer = await db.Database.BeginTransactionAsync();
                     db.JournalEntries.Add(entry);
-                    var ex = await Assert.ThrowsAsync<DomainException>(() => db.SaveChangesAsync());
+                    var ex = await Assert.ThrowsAnyAsync<DomainException>(() => db.SaveChangesAsync());
                     Assert.Contains("再計算中", ex.Message, StringComparison.Ordinal);
+                    Assert.IsType<RetryLaterException>(ex);
                     await outer.RollbackAsync();
                 });
                 return 0;
@@ -350,7 +353,7 @@ public class MonthlyBalanceRebuildTests(BusinessCoreWebFactory factory) : Integr
                 db.JournalEntries.Add(entry);
                 await using (var rebuilding = await HoldLockAsync("Exclusive"))
                 {
-                    await Assert.ThrowsAsync<DomainException>(() => db.SaveChangesAsync());
+                    await Assert.ThrowsAnyAsync<DomainException>(() => db.SaveChangesAsync());
                     await rebuilding.RollbackAsync();
                 }
 

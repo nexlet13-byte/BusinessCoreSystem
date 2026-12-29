@@ -132,6 +132,13 @@ public sealed partial class DataSeeder(
             (SystemAccountCodes.AdvancesReceived, "前受金", AccountCategory.Liability, false, true),
             (SystemAccountCodes.PurchasePriceVariance, "仕入価格差異", AccountCategory.Expense, false, true),
             (SystemAccountCodes.SampleExpense, "見本品費", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.WithholdingTaxPayable, "預り金（源泉所得税）", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.ResidentTaxPayable, "預り金（住民税）", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.SocialInsurancePayable, "預り金（社会保険料）", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.EmploymentInsurancePayable, "預り金（雇用保険料）", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.AccruedLaborInsurance, "未払費用（労働保険料）", AccountCategory.Liability, false, true),
+            (SystemAccountCodes.SalaryExpense, "給料手当", AccountCategory.Expense, false, true),
+            (SystemAccountCodes.StatutoryWelfare, "法定福利費", AccountCategory.Expense, false, true),
         ];
 
         var existing = await db.Accounts.Select(a => a.Code).ToListAsync(ct);

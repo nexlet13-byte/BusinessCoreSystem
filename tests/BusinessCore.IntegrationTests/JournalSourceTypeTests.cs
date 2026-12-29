@@ -1,3 +1,4 @@
+using BusinessCore.Application.Abstractions;
 using BusinessCore.Application.Accounting;
 using BusinessCore.Application.Billing;
 using BusinessCore.Application.Reports;
@@ -151,6 +152,21 @@ public class JournalSourceTypeTests(BusinessCoreWebFactory factory) : Integratio
     {
         // 売上・赤伝・入金・入金の取消を作ってから、このデータベースにある全仕訳で確かめる（締めの調整と引当金は、他のテストの分は含まない）。
         await JulyScenarioAsync("T-JS5");
+        // 給与の仕訳（支給・会社負担・それぞれの取消）も作って、業務の表（PayrollPostings）と仕訳の種別が合うことを確かめる。
+        var today = Factory.Services.GetRequiredService<TimeProvider>().Today();
+        var payrollMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        var payrollToken = Guid.NewGuid();
+        await WithAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<PayrollJournalService>();
+            await service.RegisterPayrollAsync(new PayrollJournalInput
+            {
+                SubmissionToken = payrollToken, PayrollMonth = payrollMonth.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), PaymentDate = payrollMonth.AddDays(24),
+                Gross = 100_000, WithholdingTax = 1_000, ResidentTax = 2_000, SocialInsuranceEmployee = 3_000, EmploymentInsuranceEmployee = 500, NetPay = 93_500,
+                SocialInsuranceEmployer = 3_000, LaborInsuranceEmployer = 600,
+            });
+            return await service.CancelAsync(payrollToken, BusinessCore.Domain.Accounting.PayrollPostingKind.Payroll, null);
+        });
         var (undefined, mismatches) = await DbAsync(async db =>
         {
             var all = await db.JournalEntries.Select(j => new { j.Id, j.SourceType }).ToDictionaryAsync(j => j.Id, j => j.SourceType);
@@ -179,6 +195,11 @@ public class JournalSourceTypeTests(BusinessCoreWebFactory factory) : Integratio
             {
                 expected.Add((p.JournalEntryId, JournalSourceType.AllowanceProvision));
                 expected.Add((p.CancelJournalEntryId, JournalSourceType.AllowanceProvision));
+            }
+
+            foreach (var p in await db.PayrollPostings.Select(x => new { x.JournalEntryId, x.EmployerJournalEntryId, x.CancelJournalEntryId, x.CancelEmployerJournalEntryId }).ToListAsync())
+            {
+                expected.AddRange(new[] { p.JournalEntryId, p.EmployerJournalEntryId, p.CancelJournalEntryId, p.CancelEmployerJournalEntryId }.Select(i => (i, JournalSourceType.Payroll)));
             }
 
             return (

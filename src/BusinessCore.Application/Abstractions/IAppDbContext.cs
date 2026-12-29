@@ -58,6 +58,9 @@ public interface IAppDbContext
     /// <summary>貸倒引当金の開始残高。</summary>
     DbSet<AllowanceOpeningBalance> AllowanceOpeningBalances { get; }
 
+    /// <summary>勤怠システムから送られた給与・預り金の仕訳の記録。</summary>
+    DbSet<PayrollPosting> PayrollPostings { get; }
+
     /// <summary>電子印の画像。</summary>
     DbSet<SealImage> SealImages { get; }
 

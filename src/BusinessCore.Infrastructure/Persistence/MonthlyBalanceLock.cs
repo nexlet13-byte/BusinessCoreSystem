@@ -80,7 +80,7 @@ internal static class MonthlyBalanceLock
             case >= 0:
                 return;
             case -1:
-                throw new DomainException(message);
+                throw new RetryLaterException(message);
             default:
                 throw new InvalidOperationException($"月次残高のアプリケーションロックを取れませんでした（sp_getapplock の戻り値 {result}）。");
         }
