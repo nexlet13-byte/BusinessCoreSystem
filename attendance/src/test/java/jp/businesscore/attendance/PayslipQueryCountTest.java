@@ -3,6 +3,7 @@ package jp.businesscore.attendance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.Comparator;
@@ -16,6 +17,7 @@ import jp.businesscore.attendance.payroll.PayrollProfileService;
 import jp.businesscore.attendance.payroll.PayrollRun;
 import jp.businesscore.attendance.payroll.PayrollService;
 import jp.businesscore.attendance.payroll.PayslipService;
+import jp.businesscore.attendance.payroll.PayslipSummary;
 import jp.businesscore.attendance.punch.PunchService;
 import jp.businesscore.attendance.workpattern.WorkPatternRepository;
 import org.hibernate.SessionFactory;
@@ -151,6 +153,9 @@ class PayslipQueryCountTest {
         long allMany = statements(() -> assertThat(payslips.allForAdmin(last.getId()).size())
                 .isGreaterThan(payslips.allForAdmin(first.getId()).size()));
 
+        // 新しい月から並ぶ
+        assertThat(payslips.list(e.getEmployeeNo())).extracting(PayslipSummary::month)
+                .containsExactly(LocalDate.of(2073, 7, 1), LocalDate.of(2073, 5, 1), LocalDate.of(2073, 3, 1));
         assertThat(listThree).isEqualTo(listOne);
         // allMany は、2回の取得（多い月と少ない月）の合計
         assertThat(allMany).isEqualTo(allFew * 2);
