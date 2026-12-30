@@ -454,6 +454,72 @@
 - 勘定科目（2310〜2350、5510、5520）は、起動時にコードがなければ足す。同じコードを別の用途で手で登録した環境では、区分を確かめずにその科目へ計上するので、使われていないコードにしておくこと。
 - 画面はない（API だけ）。仕訳帳・元帳・試算表には、通常の仕訳として出る。
 
+## データベースの関係（外部キーなし）
+
+**DB に外部キー制約は作らない**（V19 で、V1〜V18 の外部キー 43 か所を外した。データの保守をしやすくするため。基幹システムと同じ方針）。主キー・一意制約・CHECK・排他制約・索引は残す。業務上の関係は、この節の ER 図と表で示し、アプリのサービスが存在を確かめる（社員・部署・勤務区分・代理人などを指す入力は、保存の前に探して、なければ断る）。手でデータを直したあとは、`docs/sql/attendance-check-references.sql` を実行して、参照切れ（存在しない行を指す値）がないことを確かめる。
+
+```mermaid
+erDiagram
+    departments ||--o{ employees : "department_id"
+    work_patterns ||--o{ employees : "work_pattern_id"
+    employees ||--o{ employees : "manager_id（上長）"
+    employees ||--o{ work_sessions : "employee_id"
+    employees ||--o{ requests : "employee_id"
+    work_sessions ||--o{ requests : "target_session_id"
+    requests ||--o{ requests : "target_request_id / cancelled_by_id / compensates_request_id"
+    requests ||--o{ request_steps : "request_id"
+    requests ||--o{ request_events : "request_id"
+    requests ||--o{ work_session_revisions : "request_id"
+    work_sessions ||--o{ work_session_revisions : "session_id"
+    departments ||--o{ department_routes : "department_id"
+    employees ||--o{ employee_routes : "employee_id"
+    employees ||--o{ approval_delegations : "delegator_id / delegate_id / created_by"
+    employees ||--o{ paid_leave_grants : "employee_id"
+    employees ||--o{ month_closing_totals : "employee_id"
+    month_closings ||--o{ month_closing_totals : "closing_id"
+    month_closings ||--o| payroll_runs : "closing_id"
+    payroll_runs ||--o{ payroll_slips : "run_id"
+    employees ||--o{ payroll_slips : "employee_id"
+    employees ||--o| employee_payroll_profiles : "employee_id"
+```
+
+社員（`employees`）を「だれが操作したか」で指す列は、図には出していない（下の表）。
+
+| 表 | 列 | 指す先 | 空にできるか |
+|---|---|---|---|
+| employees | department_id | departments | できる |
+| employees | work_pattern_id | work_patterns | できない |
+| employees | manager_id | employees（上長） | できる |
+| work_sessions | employee_id | employees | できない |
+| requests | employee_id | employees | できない |
+| requests | target_session_id | work_sessions（打刻の修正の対象） | できる |
+| requests | target_request_id | requests（取消の対象） | できる |
+| requests | cancelled_by_id | requests（この申請を取り消した申請） | できる |
+| requests | compensates_request_id | requests（代休が対応する休日労働） | できる |
+| request_steps | request_id | requests | できない |
+| request_steps | applicant_id、decided_by、resolver_employee_id、acted_for_id | employees（申請者・決裁者・決める人・代理した相手） | applicant_id 以外はできる |
+| request_events | request_id | requests | できない |
+| request_events | actor_id、acted_for_id | employees | できる |
+| work_session_revisions | session_id、request_id | work_sessions、requests | できない |
+| work_session_revisions | revised_by_id | employees（管理者の修正） | できる |
+| department_routes | department_id | departments | できない |
+| department_routes、employee_routes | resolver_employee_id | employees | できる |
+| employee_routes | employee_id | employees | できない |
+| approval_delegations | delegator_id、delegate_id、created_by | employees | できない |
+| paid_leave_grants | employee_id、created_by_id | employees | できない |
+| paid_leave_grants | revoked_by_id | employees | できる |
+| labor_agreement_settings、payroll_settings | updated_by_id | employees | できる |
+| month_closings | closed_by_id | employees | できない |
+| month_closings | reopened_by_id | employees | できる |
+| month_closing_totals | closing_id、employee_id | month_closings、employees | できない |
+| payroll_runs | closing_id、calculated_by_id | month_closings、employees | できない |
+| payroll_runs | confirmed_by_id | employees | できる |
+| payroll_slips | run_id、employee_id | payroll_runs、employees | できない |
+| employee_payroll_profiles | employee_id、updated_by_id | employees | できない |
+
+- 外部キーのとき `request_steps.request_id` と `request_events.request_id` は ON DELETE CASCADE だった。アプリは申請を削除しないので動きは変わらない（手で申請を消すときは、先に `request_steps`・`request_events` の行を消す）。
+- 外部キーがないので、存在しない行を指す値をデータベースは断らない。守りはアプリ側の検査で、試験（`AttendanceReferencesTest`）が「参照切れの SQL が、外した43か所の関係を漏れなく調べること」と「壊れたデータを見つけること」を確かめる。
+
 ## 画面（予定）
 
 | 画面 | 内容 |
@@ -503,6 +569,7 @@
 | J5a（実装済み） | 簡易な給与計算：給与の設定（率・社員ごとの額・サンプルの源泉税の区間表）、割増・控除・社会保険・源泉税の計算、管理者の画面で計算・確定、確定した月は再開できない。詳細は上の「簡易な給与計算」 |
 | J5b（実装済み） | 給与明細：確定した月の本人の画面と PDF、管理者の社員ごと・全員分の PDF（PDFBox、日本語フォント同梱） |
 | J6（実装済み） | 基幹側：給与・預り金の仕訳の API（登録・納付・取消・照会）、勘定科目、権限（給与仕訳）、同じ月の二重計上の防止。詳細は上の「給与・預り金の仕訳（J6）」「API（J6 で実装）」 |
+| 整理（実装済み） | 勤怠 DB の外部キーをすべて外す（V19）。関係は ER 図に残す。詳細は上の「データベースの関係（外部キーなし）」 |
 | J7 | 勤怠から基幹への連携（再試行、送信済みの記録） |
 | J8（任意） | 弥生会計の仕訳日記帳形式の CSV 出力 |
 

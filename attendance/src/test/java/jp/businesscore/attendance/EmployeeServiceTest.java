@@ -343,7 +343,8 @@ class EmployeeServiceTest {
     /** 入社日は、1950年から、1年先までの日付にする（登録・更新・単独の変更のどれでも）。 */
     @Test
     void hiredOnMustBeInRange() {
-        LocalDate today = LocalDate.now();
+        // 入社日の範囲は日本時間の今日で決まる（CI は UTC なので、日本時間の0〜9時は日付がずれて落ちていた）
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Tokyo"));
         assertThatThrownBy(() -> service.register(TestSupport.uniqueEmployeeNo(), new EmployeeService.Details("範囲外",
                 Role.EMPLOYEE, standardId(), null, null, LocalDate.of(1949, 12, 31)), "password-1"))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("入社日は、1950年から");
