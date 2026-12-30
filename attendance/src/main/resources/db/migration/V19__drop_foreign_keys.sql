@@ -1,0 +1,50 @@
+-- 外部キー制約をすべて外す（データの保守をしやすくするため。基幹システムと同じ方針）。
+-- 業務上の関係は、設計書（docs/design/11-attendance.md の ER 図と表の定義）に残し、存在しない行を指していないかは
+-- docs/sql/attendance-check-references.sql で確かめる。V1〜V18 は適用済みの環境があるので書き換えず、ここで外す。
+-- 主キー・一意制約・CHECK・排他制約・索引は残す。名前は PostgreSQL が付けた既定の名前（実際の DB の pg_constraint で確認した）。
+-- 注意：request_steps と request_events の request_id は ON DELETE CASCADE だった。申請を削除する処理はアプリにないので、
+-- 外しても動きは変わらない（手で申請を消すときは、先に子の行を消す）。
+
+ALTER TABLE employees DROP CONSTRAINT employees_department_id_fkey;
+ALTER TABLE employees DROP CONSTRAINT employees_manager_id_fkey;
+ALTER TABLE employees DROP CONSTRAINT employees_work_pattern_id_fkey;
+ALTER TABLE work_sessions DROP CONSTRAINT work_sessions_employee_id_fkey;
+ALTER TABLE requests DROP CONSTRAINT requests_cancelled_by_id_fkey;
+ALTER TABLE requests DROP CONSTRAINT requests_compensates_request_id_fkey;
+ALTER TABLE requests DROP CONSTRAINT requests_employee_id_fkey;
+ALTER TABLE requests DROP CONSTRAINT requests_target_request_id_fkey;
+ALTER TABLE requests DROP CONSTRAINT requests_target_session_id_fkey;
+ALTER TABLE request_steps DROP CONSTRAINT request_steps_acted_for_id_fkey;
+ALTER TABLE request_steps DROP CONSTRAINT request_steps_applicant_id_fkey;
+ALTER TABLE request_steps DROP CONSTRAINT request_steps_decided_by_fkey;
+ALTER TABLE request_steps DROP CONSTRAINT request_steps_request_id_fkey;
+ALTER TABLE request_steps DROP CONSTRAINT request_steps_resolver_employee_id_fkey;
+ALTER TABLE request_events DROP CONSTRAINT request_events_acted_for_id_fkey;
+ALTER TABLE request_events DROP CONSTRAINT request_events_actor_id_fkey;
+ALTER TABLE request_events DROP CONSTRAINT request_events_request_id_fkey;
+ALTER TABLE work_session_revisions DROP CONSTRAINT work_session_revisions_request_id_fkey;
+ALTER TABLE work_session_revisions DROP CONSTRAINT work_session_revisions_revised_by_id_fkey;
+ALTER TABLE work_session_revisions DROP CONSTRAINT work_session_revisions_session_id_fkey;
+ALTER TABLE department_routes DROP CONSTRAINT department_routes_department_id_fkey;
+ALTER TABLE department_routes DROP CONSTRAINT department_routes_resolver_employee_id_fkey;
+ALTER TABLE employee_routes DROP CONSTRAINT employee_routes_employee_id_fkey;
+ALTER TABLE employee_routes DROP CONSTRAINT employee_routes_resolver_employee_id_fkey;
+ALTER TABLE approval_delegations DROP CONSTRAINT approval_delegations_created_by_fkey;
+ALTER TABLE approval_delegations DROP CONSTRAINT approval_delegations_delegate_id_fkey;
+ALTER TABLE approval_delegations DROP CONSTRAINT approval_delegations_delegator_id_fkey;
+ALTER TABLE paid_leave_grants DROP CONSTRAINT paid_leave_grants_created_by_id_fkey;
+ALTER TABLE paid_leave_grants DROP CONSTRAINT paid_leave_grants_employee_id_fkey;
+ALTER TABLE paid_leave_grants DROP CONSTRAINT paid_leave_grants_revoked_by_id_fkey;
+ALTER TABLE labor_agreement_settings DROP CONSTRAINT labor_agreement_settings_updated_by_id_fkey;
+ALTER TABLE month_closings DROP CONSTRAINT month_closings_closed_by_id_fkey;
+ALTER TABLE month_closings DROP CONSTRAINT month_closings_reopened_by_id_fkey;
+ALTER TABLE month_closing_totals DROP CONSTRAINT month_closing_totals_closing_id_fkey;
+ALTER TABLE month_closing_totals DROP CONSTRAINT month_closing_totals_employee_id_fkey;
+ALTER TABLE payroll_settings DROP CONSTRAINT payroll_settings_updated_by_id_fkey;
+ALTER TABLE employee_payroll_profiles DROP CONSTRAINT employee_payroll_profiles_employee_id_fkey;
+ALTER TABLE employee_payroll_profiles DROP CONSTRAINT employee_payroll_profiles_updated_by_id_fkey;
+ALTER TABLE payroll_runs DROP CONSTRAINT payroll_runs_calculated_by_id_fkey;
+ALTER TABLE payroll_runs DROP CONSTRAINT payroll_runs_closing_id_fkey;
+ALTER TABLE payroll_runs DROP CONSTRAINT payroll_runs_confirmed_by_id_fkey;
+ALTER TABLE payroll_slips DROP CONSTRAINT payroll_slips_employee_id_fkey;
+ALTER TABLE payroll_slips DROP CONSTRAINT payroll_slips_run_id_fkey;
