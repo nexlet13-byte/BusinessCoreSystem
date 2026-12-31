@@ -17,6 +17,8 @@ public enum SubmissionKind
     Receiving = 6,
     /// <summary>仕入先の請求書（仕入の確定）の登録。</summary>
     SupplierInvoice = 7,
+    /// <summary>仕入返品。</summary>
+    PurchaseReturn = 8,
 }
 
 /// <summary>

@@ -145,6 +145,76 @@ internal sealed class ReceivingLineConfiguration : IEntityTypeConfiguration<Rece
 }
 
 
+/// <summary>仕入返品のテーブル定義。</summary>
+internal sealed class PurchaseReturnConfiguration : IEntityTypeConfiguration<PurchaseReturn>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<PurchaseReturn> builder)
+    {
+        builder.ToTable("PurchaseReturns", t => t.HasComment("仕入返品（仕入先へ返して在庫から出す。金額は暫定の単価。仕入先の赤伝で確定するまでは未仕入）"));
+        builder.ConfigureAudit();
+
+        builder.HasIndex(r => r.ReturnNumber).IsUnique();
+        builder.HasIndex(r => new { r.SupplierId, r.ReturnDate });
+        builder.HasIndex(r => r.ReturnDate);
+        builder.HasIndex(r => r.SupplierInvoiceId);
+        builder.Property(r => r.ReturnNumber).HasMaxLength(10).IsRequired().HasComment("返品番号");
+        builder.Property(r => r.SupplierId).HasComment("仕入先");
+        builder.Property(r => r.WarehouseId).HasComment("返品する商品を出す倉庫");
+        builder.Property(r => r.ReturnDate).HasComment("返品日（在庫と仕訳の日付）");
+        builder.Property(r => r.Note).HasMaxLength(PurchaseReturn.NoteMaxLength).HasComment("備考");
+        builder.Property(r => r.TaxRounding).HasComment("返品時点の消費税の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(r => r.AmountRounding).HasComment("返品時点の金額の端数処理（1=切捨、2=四捨五入、3=切上）");
+        builder.Property(r => r.Status).HasComment("状態（1=返品済、9=取消）");
+        builder.Property(r => r.SupplierInvoiceId).HasComment("仕入を確定した請求書（空なら未仕入。請求書の取消で空に戻る）");
+        builder.Property(r => r.JournalEntryId).HasComment("返品の仕訳");
+        builder.Property(r => r.CancelJournalEntryId).HasComment("取消の仕訳");
+        builder.Ignore(r => r.Settings);
+        builder.Ignore(r => r.AmountExcludingTax);
+        builder.Ignore(r => r.IssuedAmount);
+
+        builder.HasOne<Supplier>().WithMany().HasForeignKey(r => r.SupplierId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Warehouse>().WithMany().HasForeignKey(r => r.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(r => r.Lines).WithOne().HasForeignKey(l => l.PurchaseReturnId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(r => r.JournalEntry).WithOne().HasForeignKey<PurchaseReturn>(r => r.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(r => r.CancelJournalEntry).WithOne().HasForeignKey<PurchaseReturn>(r => r.CancelJournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(r => r.SupplierInvoice).WithMany().HasForeignKey(r => r.SupplierInvoiceId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>仕入返品明細のテーブル定義。</summary>
+internal sealed class PurchaseReturnLineConfiguration : IEntityTypeConfiguration<PurchaseReturnLine>
+{
+    /// <inheritdoc/>
+    public void Configure(EntityTypeBuilder<PurchaseReturnLine> builder)
+    {
+        builder.ToTable("PurchaseReturnLines", t =>
+        {
+            t.HasComment("仕入返品明細");
+            t.HasCheckConstraint("CK_PurchaseReturnLines_Quantity", "[Quantity] > 0");
+            t.HasCheckConstraint("CK_PurchaseReturnLines_Conversion", "[ConversionQuantity] > 0");
+        });
+
+        builder.HasIndex(l => new { l.PurchaseReturnId, l.LineNo }).IsUnique();
+        builder.HasIndex(l => l.ProductId);
+        builder.Property(l => l.LineNo).HasComment("行番号");
+        builder.Property(l => l.ProductId).HasComment("商品");
+        builder.Property(l => l.ProductName).HasMaxLength(100).IsRequired().HasComment("返品時点の商品名");
+        builder.Property(l => l.Unit).HasMaxLength(10).IsRequired().HasComment("返品した単位（数量と単価はこの単位）");
+        builder.Property(l => l.BaseUnit).HasMaxLength(10).IsRequired().HasComment("基準単位の名称");
+        builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
+            .HasComment("換算数量（返品した単位1つが基準単位いくつか）");
+        builder.Property(l => l.Quantity).HasPrecision(18, 2).HasComment("返品した数量（返品した単位）");
+        builder.Property(l => l.UnitPrice).HasPrecision(18, ProductUnit.PurchasePriceDecimalPlaces).HasComment("暫定の単価（税抜。返品した単位あたり）");
+        builder.Property(l => l.TaxCategory).HasComment("返品時点の税区分（1=標準、2=軽減、4=不課税、9=非課税）");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("金額（円。税抜。買掛金から減らす額）");
+        builder.Property(l => l.IssuedAmount).HasPrecision(18, 0).HasComment("在庫から出した評価額（円。出したときの平均単価で払い出した額）");
+        builder.Ignore(l => l.BaseQuantity);
+
+        builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 /// <summary>仕入先の請求書（仕入）のテーブル定義。</summary>
 internal sealed class SupplierInvoiceConfiguration : IEntityTypeConfiguration<SupplierInvoice>
 {
@@ -194,30 +264,37 @@ internal sealed class SupplierInvoiceLineConfiguration : IEntityTypeConfiguratio
     {
         builder.ToTable("SupplierInvoiceLines", t =>
         {
-            t.HasComment("仕入先の請求書の明細（入荷の明細に結びつく行と、勘定科目で入れる行）");
-            t.HasCheckConstraint("CK_SupplierInvoiceLines_Kind", "([ReceivingLineId] IS NOT NULL AND [AccountId] IS NULL) OR ([ReceivingLineId] IS NULL AND [AccountId] IS NOT NULL)");
+            t.HasComment("仕入先の請求書の明細（入荷・仕入返品の明細に結びつく行と、勘定科目で入れる行）");
+            t.HasCheckConstraint(
+                "CK_SupplierInvoiceLines_Kind",
+                "([ReceivingLineId] IS NOT NULL AND [PurchaseReturnLineId] IS NULL AND [AccountId] IS NULL)"
+                + " OR ([ReceivingLineId] IS NULL AND [PurchaseReturnLineId] IS NOT NULL AND [AccountId] IS NULL)"
+                + " OR ([ReceivingLineId] IS NULL AND [PurchaseReturnLineId] IS NULL AND [AccountId] IS NOT NULL)");
         });
 
         builder.HasIndex(l => new { l.SupplierInvoiceId, l.LineNo }).IsUnique();
         builder.HasIndex(l => l.ReceivingLineId);
+        builder.HasIndex(l => l.PurchaseReturnLineId);
         builder.HasIndex(l => l.ProductId);
         builder.HasIndex(l => l.AccountId);
         builder.Property(l => l.LineNo).HasComment("行番号");
         builder.Property(l => l.ReceivingLineId).HasComment("結びつけた入荷の明細（結びつかない行は空）");
-        builder.Property(l => l.ProductId).HasComment("商品（入荷に結びつく行だけ）");
-        builder.Property(l => l.AccountId).HasComment("勘定科目（入荷に結びつかない行だけ）");
+        builder.Property(l => l.PurchaseReturnLineId).HasComment("結びつけた仕入返品の明細（結びつかない行は空）");
+        builder.Property(l => l.ProductId).HasComment("商品（入荷・返品に結びつく行だけ）");
+        builder.Property(l => l.AccountId).HasComment("勘定科目（入荷・返品に結びつかない行だけ）");
         builder.Property(l => l.Description).HasMaxLength(SupplierInvoice.DescriptionMaxLength).IsRequired().HasComment("品名（入荷に結びつく行）または摘要");
         builder.Property(l => l.Unit).HasMaxLength(10).HasComment("入荷した単位（入荷に結びつく行）");
         builder.Property(l => l.ConversionQuantity).HasPrecision(18, ProductUnit.ConversionDecimalPlaces).HasDefaultValue(1m)
             .HasComment("換算数量（1つが基準単位いくつか）");
-        builder.Property(l => l.Quantity).HasPrecision(18, 2).HasComment("請求数量（入荷した単位。結びつかない行は0）");
+        builder.Property(l => l.Quantity).HasPrecision(18, 2).HasComment("請求数量（入荷した単位。返品の行はマイナス。結びつかない行は0）");
         builder.Property(l => l.UnitPrice).HasPrecision(18, ProductUnit.PurchasePriceDecimalPlaces).HasComment("請求書の単価（税抜。入荷した単位あたり）");
         builder.Property(l => l.TaxCategory).HasComment("税区分（1=標準、2=軽減、4=不課税、9=非課税）");
-        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("請求書の金額（円。税抜。値引きなどはマイナス）");
-        builder.Property(l => l.ProvisionalAmount).HasPrecision(18, 0).HasComment("入荷の暫定の金額（円。税抜。結びつく行だけ）");
+        builder.Property(l => l.Amount).HasPrecision(18, 0).HasComment("請求書の金額（円。税抜。返品・値引きなどはマイナス）");
+        builder.Property(l => l.ProvisionalAmount).HasPrecision(18, 0).HasComment("入荷・返品の暫定の金額（円。税抜。結びつく行だけ。返品の行はマイナス）");
         builder.Ignore(l => l.BaseQuantity);
 
         builder.HasOne<ReceivingLine>().WithMany().HasForeignKey(l => l.ReceivingLineId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<PurchaseReturnLine>().WithMany().HasForeignKey(l => l.PurchaseReturnLineId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Domain.Accounting.Account>().WithMany().HasForeignKey(l => l.AccountId).OnDelete(DeleteBehavior.Restrict);
     }

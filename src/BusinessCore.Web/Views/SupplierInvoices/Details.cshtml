@@ -41,6 +41,16 @@
                     <a class="me-2 font-monospace" asp-controller="Receivings" asp-action="Details" asp-route-id="@r.Id">@r.Number</a>
                 }
             </dd>
+            @if (Model.Returns.Count > 0)
+            {
+                <dt class="col-sm-2">突き合わせた返品</dt>
+                <dd class="col-sm-10">
+                    @foreach (var r in Model.Returns)
+                    {
+                        <a class="me-2 font-monospace" asp-controller="PurchaseReturns" asp-action="Details" asp-route-id="@r.Id">@r.Number</a>
+                    }
+                </dd>
+            }
             <dt class="col-sm-2">備考</dt>
             <dd class="col-sm-10">@Model.Note</dd>
             <dt class="col-sm-2">登録</dt>

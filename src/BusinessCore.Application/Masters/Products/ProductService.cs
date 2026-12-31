@@ -129,13 +129,14 @@ public sealed class ProductService(IAppDbContext db)
 
     /// <summary>
     /// 未仕入の入荷（取り消していない入荷）、入荷待ちの発注残、検収待ちの出荷（出荷して在庫を払い出したが、売上と売上原価が未計上のもの）が
-    /// あるかを調べる。仕入（請求書）を確定した入荷は、未仕入に数えない。
+    /// あるかを調べる。仕入（請求書）を確定した入荷・返品は、未仕入に数えない。
     /// </summary>
     /// <param name="productId">商品の Id。</param>
     /// <param name="ct">キャンセル通知。</param>
     /// <returns>あれば true。</returns>
     private async Task<bool> HasOpenPurchasingAsync(int productId, CancellationToken ct)
         => await db.Receivings.AnyAsync(r => r.Status == ReceivingStatus.Received && r.SupplierInvoiceId == null && r.Lines.Any(l => l.ProductId == productId), ct)
+           || await db.PurchaseReturns.AnyAsync(r => r.Status == PurchaseReturnStatus.Returned && r.SupplierInvoiceId == null && r.Lines.Any(l => l.ProductId == productId), ct)
            || await db.PurchaseOrders
                .Where(o => o.Status == PurchaseOrderStatus.Ordered || o.Status == PurchaseOrderStatus.PartiallyReceived)
                .SelectMany(o => o.Lines)
@@ -155,7 +156,8 @@ public sealed class ProductService(IAppDbContext db)
            || await db.SalesOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct)
            || await db.SalesSlips.SelectMany(s => s.Lines).AnyAsync(l => l.ProductId == productId, ct)
            || await db.PurchaseOrders.SelectMany(o => o.Lines).AnyAsync(l => l.ProductId == productId, ct)
-           || await db.Receivings.SelectMany(r => r.Lines).AnyAsync(l => l.ProductId == productId, ct);
+           || await db.Receivings.SelectMany(r => r.Lines).AnyAsync(l => l.ProductId == productId, ct)
+           || await db.PurchaseReturns.SelectMany(r => r.Lines).AnyAsync(l => l.ProductId == productId, ct);
 
     /// <summary>商品と単位を更新する。</summary>
     /// <param name="id">商品の Id。</param>

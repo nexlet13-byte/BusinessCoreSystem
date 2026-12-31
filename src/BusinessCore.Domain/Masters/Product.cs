@@ -82,9 +82,9 @@ public class Product : AuditableEntity, IActivatable
     public const string StockRemainsMessage =
         "在庫が残っている（数量または評価額が0でない倉庫がある）ため、在庫区分と評価方法は変えられません。在庫を0にしてから変えてください。";
 
-    /// <summary>未仕入の入荷・発注残・検収待ちの出荷がある商品の、在庫区分・評価方法の変更を断る文。</summary>
+    /// <summary>未仕入の入荷・未仕入の返品・発注残・検収待ちの出荷がある商品の、在庫区分・評価方法の変更を断る文。</summary>
     public const string OpenPurchasingMessage =
-        "未仕入の入荷、入荷待ちの発注残、検収待ちの出荷のどれかがあるため、在庫区分と評価方法は変えられません。入荷の取消・仕入の確定・発注の打ち切り・検収などで片づけてから変えてください。";
+        "未仕入の入荷・返品、入荷待ちの発注残、検収待ちの出荷のどれかがあるため、在庫区分と評価方法は変えられません。入荷の取消・仕入の確定・返品の取消・発注の打ち切り・検収などで片づけてから変えてください。";
 
     /// <summary>取引のある商品の、基準単位の変更を断る文。</summary>
     public const string BaseUnitInUseMessage =

@@ -368,7 +368,7 @@ public class SupplierInvoiceTests(BusinessCoreWebFactory factory) : IntegrationT
             return s.Id;
         });
 
-        var (input, _) = await InvoiceAsync(s => s.NewInputAsync(supplier));
+        var (input, _, _) = await InvoiceAsync(s => s.NewInputAsync(supplier));
 
         var closing = new ClosingDay(20).ClosingDateFor(Today);
         Assert.Equal(new ClosingDay(ClosingDay.EndOfMonthValue).ClosingDateOf(closing.AddMonths(1).Year, closing.AddMonths(1).Month), input.DueDate);

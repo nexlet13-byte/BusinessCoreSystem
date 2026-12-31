@@ -88,7 +88,7 @@
                         @if (Context.Can(PermissionFeature.Inventory, PermissionLevel.View) || Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View) || Context.Can(PermissionFeature.Receivings, PermissionLevel.View) || Context.Can(PermissionFeature.Purchases, PermissionLevel.View))
                         {
                             <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @Active("PurchaseOrders") @Active("ReceiptSchedule") @Active("Receivings") @Active("SupplierInvoices") @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
+                                <a class="nav-link dropdown-toggle @Active("PurchaseOrders") @Active("ReceiptSchedule") @Active("Receivings") @Active("PurchaseReturns") @Active("SupplierInvoices") @Active("Inventory") @Active("InventoryOpenings") @Active("InventoryMovements")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">仕入・在庫</a>
                                 <ul class="dropdown-menu">
                                     @if (Context.Can(PermissionFeature.PurchaseOrders, PermissionLevel.View))
                                     {
@@ -98,6 +98,7 @@
                                     @if (Context.Can(PermissionFeature.Receivings, PermissionLevel.View))
                                     {
                                         <li><a class="dropdown-item" asp-controller="Receivings" asp-action="Index">入荷</a></li>
+                                        <li><a class="dropdown-item" asp-controller="PurchaseReturns" asp-action="Index">仕入返品</a></li>
                                     }
                                     @if (Context.Can(PermissionFeature.Purchases, PermissionLevel.View))
                                     {

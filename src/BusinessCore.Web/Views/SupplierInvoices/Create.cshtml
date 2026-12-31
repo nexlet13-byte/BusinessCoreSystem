@@ -6,6 +6,8 @@
     ViewData["Title"] = "仕入の確定（請求書の登録）";
     var supplier = (LookupItem?)ViewBag.Supplier;
     var candidates = (IReadOnlyList<UnpurchasedReceiving>)ViewBag.Candidates;
+    var returnCandidates = (IReadOnlyList<UnpurchasedReturn>)ViewBag.ReturnCandidates;
+    var returnIndex = 0;
     var accounts = (IReadOnlyList<(int Id, string Label)>)ViewBag.Accounts;
     var index = 0;
 }
@@ -13,7 +15,7 @@
 <h1 class="h3 mb-1">仕入の確定（請求書の登録）</h1>
 <p class="text-muted small mb-3">
     仕入先の請求書と入荷を突き合わせて、仕入を確定します。入荷のときの暫定の金額との差（単価の違い）は仕入価格差異に、消費税の差は仮払消費税に計上し、買掛金を請求額に合わせます。
-    入荷は、明細をすべて請求書に載せます（一部の明細だけを確定することはできません）。登録した請求書は変更できません（誤りは、取り消して登録し直します）。
+    入荷・返品は、明細をすべて請求書に載せます（一部の明細だけを確定することはできません）。仕入先の赤伝は、返品として突き合わせます。登録した請求書は変更できません（誤りは、取り消して登録し直します）。
 </p>
 
 <form asp-action="Create" method="post">
@@ -94,6 +96,57 @@
                                 <td><input type="text" inputmode="decimal" name="Lines[@index].Amount" value="@entered?.Amount?.ToString("0")" class="form-control form-control-sm text-end" /></td>
                             </tr>
                             index++;
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (returnCandidates.Count > 0)
+    {
+        <h2 class="h5">突き合わせる仕入返品（仕入先の赤伝）</h2>
+        <p class="text-muted small">赤伝の数量・単価・金額を、プラスで入れます（請求書では、買掛金を減らす側になります）。</p>
+    }
+
+    @foreach (var r in returnCandidates)
+    {
+        <div class="card mb-3">
+            <div class="card-header d-flex align-items-center gap-3">
+                <div class="form-check m-0">
+                    <input class="form-check-input" type="checkbox" name="ReturnIds" value="@r.Id" id="return@(r.Id)" checked="@Model.ReturnIds.Contains(r.Id)" />
+                    <label class="form-check-label" for="return@(r.Id)"><span class="font-monospace">@r.ReturnNumber</span>　@r.ReturnDate.ToString("yyyy/MM/dd")　@r.Warehouse</label>
+                </div>
+                <span class="ms-auto small text-muted">暫定 @r.Amount.ToString("N0") 円（消費税 @r.Tax.ToString("N0") 円）の返品</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>商品</th>
+                            <th>単位</th>
+                            <th class="text-end">暫定の単価</th>
+                            <th class="text-end" style="width: 8rem">赤伝の数量</th>
+                            <th class="text-end" style="width: 9rem">赤伝の単価（税抜）</th>
+                            <th class="text-end" style="width: 9rem">金額（税抜・空なら数量×単価）</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in r.Lines)
+                        {
+                            var entered = Model.ReturnLines.FirstOrDefault(x => x.ReturnLineId == l.ReturnLineId);
+                            <tr>
+                                <td><span class="font-monospace small text-muted">@l.ProductCode</span> @l.ProductName</td>
+                                <td>@l.Unit</td>
+                                <td class="text-end">@l.UnitPrice.ToString("#,##0.###")（返品 @l.Quantity.ToString("#,##0.##")）</td>
+                                <td>
+                                    <input type="hidden" name="ReturnLines[@returnIndex].ReturnLineId" value="@l.ReturnLineId" />
+                                    <input type="text" inputmode="decimal" name="ReturnLines[@returnIndex].Quantity" value="@entered?.Quantity?.ToString("0.##")" class="form-control form-control-sm text-end" />
+                                </td>
+                                <td><input type="text" inputmode="decimal" name="ReturnLines[@returnIndex].UnitPrice" value="@entered?.UnitPrice?.ToString("0.###")" class="form-control form-control-sm text-end" /></td>
+                                <td><input type="text" inputmode="decimal" name="ReturnLines[@returnIndex].Amount" value="@entered?.Amount?.ToString("0")" class="form-control form-control-sm text-end" /></td>
+                            </tr>
+                            returnIndex++;
                         }
                     </tbody>
                 </table>

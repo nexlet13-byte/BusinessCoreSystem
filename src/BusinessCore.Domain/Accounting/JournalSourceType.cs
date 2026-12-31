@@ -51,4 +51,8 @@ public enum JournalSourceType
     /// <summary>仕入（仕入先の請求書の確定。暫定との差の調整と、取消を含む）。</summary>
     [Display(Name = "仕入")]
     SupplierInvoice = 11,
+
+    /// <summary>仕入返品（返品した分の買掛金・在庫・仮払消費税。取消を含む）。</summary>
+    [Display(Name = "仕入返品")]
+    PurchaseReturn = 12,
 }
